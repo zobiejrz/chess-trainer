@@ -1,0 +1,66 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chess-puzzle-trainer"
+version = "0.1.0"
+description = "Woodpecker-method chess puzzle trainer"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "PySide6-Essentials>=6.7",
+    "chess>=1.11",
+    "miniaudio>=1.71",
+    "platformdirs>=4.2",
+    "zstandard>=0.23",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.11",
+    "pytest>=8.0",
+    "pytest-qt>=4.4",
+    "ruff>=0.6",
+]
+build = [
+    "pillow>=10",        # PyInstaller converts the PNG app icon to .ico / .icns with it
+    "pyinstaller>=6.10",
+]
+
+[project.scripts]
+wpset = "chess_puzzle_trainer.setbuild.cli:main"
+
+[project.gui-scripts]
+chess-puzzle-trainer = "chess_puzzle_trainer.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chess_puzzle_trainer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
+qt_api = "pyside6"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests", "scripts"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["zstandard.*", "miniaudio"]
+ignore_missing_imports = true
+
+[tool.ruff.format]
+# SPEC.md code blocks are illustrative signatures, not formatted source.
+exclude = ["*.md"]

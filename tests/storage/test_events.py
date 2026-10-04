@@ -1,0 +1,328 @@
+import sqlite3
+import uuid
+from pathlib import Path
+from typing import Any
+
+import chess
+import pytest
+
+from chess_puzzle_trainer.clock import Instant, ManualClock
+from chess_puzzle_trainer.storage import (
+    DigestMismatchError,
+    Event,
+    EventRejectedError,
+    EventStore,
+    EventType,
+    NoCycleError,
+    UnknownSetError,
+)
+
+HALVING = {"kind": "halving"}
+
+
+# --- known sets ----------------------------------------------------------------------------
+
+
+def test_register_set(store: EventStore, clock: ManualClock) -> None:
+    set_id = uuid.uuid4()
+    assert store.known_set(set_id) is None
+    known = store.register_set(set_id, b"\x01" * 32, "My set", 7)
+    assert (known.set_id, known.digest, known.name, known.puzzle_count) == (
+        set_id,
+        b"\x01" * 32,
+        "My set",
+        7,
+    )
+    assert known.first_seen_ms == clock.now().ts_ms
+    clock.advance(days=1)
+    assert store.register_set(set_id, b"\x01" * 32, "My set", 7) == known  # idempotent
+    assert store.known_set(set_id) == known
+
+
+def test_register_set_refuses_changed_content(store: EventStore) -> None:
+    set_id = uuid.uuid4()
+    store.register_set(set_id, b"\x01" * 32, "Original", 7)
+    with pytest.raises(DigestMismatchError, match="different content"):
+        store.register_set(set_id, b"\x02" * 32, "Edited", 8)
+    known = store.known_set(set_id)
+    assert known is not None
+    assert (known.digest, known.name) == (b"\x01" * 32, "Original")
+
+
+@pytest.mark.parametrize(("digest", "count"), [(b"\x01" * 31, 1), (b"\x01" * 32, 0)])
+def test_register_set_validates(store: EventStore, digest: bytes, count: int) -> None:
+    with pytest.raises(ValueError):
+        store.register_set(uuid.uuid4(), digest, "x", count)
+
+
+def test_require_set(store: EventStore, set_id: uuid.UUID) -> None:
+    assert store.require_set(set_id).puzzle_count == 10
+    with pytest.raises(UnknownSetError):
+        store.require_set(uuid.uuid4())
+
+
+# --- cycle and schedule events -------------------------------------------------------------
+
+
+def test_cycles_are_numbered_per_set(store: EventStore, set_id: uuid.UUID) -> None:
+    other = uuid.uuid4()
+    store.register_set(other, bytes(32), "Other", 3)
+    assert store.current_cycle(set_id) is None
+    first = store.record_cycle_started(set_id, 1, HALVING)
+    store.record_cycle_started(other, 1, HALVING)
+    second = store.record_cycle_started(set_id, 2, {"kind": "fixed_days", "days": 3})
+    assert (first.cycle, second.cycle) == (1, 2)
+    assert store.current_cycle(set_id) == 2
+    assert store.current_cycle(other) == 1
+    assert first.type is EventType.CYCLE_STARTED
+    assert first.data == {"program_cycle": 1, "strategy": HALVING}
+    assert second.data == {"program_cycle": 2, "strategy": {"kind": "fixed_days", "days": 3}}
+    assert first.puzzle_index is None and first.shown_id is None
+
+
+def test_cycle_started_validation(store: EventStore, set_id: uuid.UUID) -> None:
+    with pytest.raises(UnknownSetError):
+        store.record_cycle_started(uuid.uuid4(), 1, HALVING)
+    for program_cycle in (0, -1, True):
+        with pytest.raises(EventRejectedError, match="program cycle"):
+            store.record_cycle_started(set_id, program_cycle, HALVING)
+    with pytest.raises(EventRejectedError, match="JSON"):
+        store.record_cycle_started(set_id, 1, {"kind": object()})
+    assert store.events(set_id) == []
+
+
+def test_schedule_changed(store: EventStore, set_id: uuid.UUID) -> None:
+    with pytest.raises(NoCycleError):
+        store.record_schedule_changed(set_id, HALVING)
+    store.record_cycle_started(set_id, 1, HALVING)
+    event = store.record_schedule_changed(set_id, {"kind": "fixed_days", "days": 9})
+    assert (event.type, event.cycle) == (EventType.SCHEDULE_CHANGED, 1)
+    assert event.data == {"strategy": {"kind": "fixed_days", "days": 9}}
+
+
+# --- puzzle events -------------------------------------------------------------------------
+
+
+@pytest.fixture
+def cycle(store: EventStore, set_id: uuid.UUID) -> int:
+    return store.record_cycle_started(set_id, 1, HALVING).cycle
+
+
+def test_puzzle_shown(store: EventStore, set_id: uuid.UUID, clock: ManualClock) -> None:
+    with pytest.raises(NoCycleError):
+        store.record_puzzle_shown(set_id, 0)
+    store.record_cycle_started(set_id, 1, HALVING)
+    store.record_cycle_started(set_id, 1, HALVING)
+    shown = store.record_puzzle_shown(set_id, 9)
+    assert (shown.type, shown.cycle, shown.puzzle_index) == (EventType.PUZZLE_SHOWN, 2, 9)
+    assert shown.at == clock.now()
+    assert store.event(shown.id) == shown
+
+
+@pytest.mark.parametrize("index", [-1, 10, True])
+def test_puzzle_shown_index_range(
+    store: EventStore, set_id: uuid.UUID, cycle: int, index: int
+) -> None:
+    with pytest.raises(EventRejectedError, match="out of range"):
+        store.record_puzzle_shown(set_id, index)
+
+
+def test_puzzle_shown_unknown_set(store: EventStore) -> None:
+    with pytest.raises(UnknownSetError):
+        store.record_puzzle_shown(uuid.uuid4(), 0)
+
+
+def test_record_moves(store: EventStore, set_id: uuid.UUID, cycle: int, clock: ManualClock) -> None:
+    shown = store.record_puzzle_shown(set_id, 4)
+    clock.advance(seconds=3)
+    (wrong,) = store.record_move(shown.id, 0, "e2e4", False)
+    clock.advance(seconds=2)
+    (right,) = store.record_move(shown.id, 0, chess.Move.from_uci("d2d4"), True)
+    clock.advance(seconds=4)
+    final, solved = store.record_move(shown.id, 2, "e7e8q", True, solves=True)
+
+    assert wrong == Event(
+        id=wrong.id,
+        type=EventType.MOVE_ATTEMPTED,
+        at=Instant(shown.at.ts_ms + 3000, 7200),
+        set_id=set_id,
+        cycle=1,
+        puzzle_index=4,
+        shown_id=shown.id,
+        ply=0,
+        move_uci="e2e4",
+        correct=False,
+    )
+    assert (right.move_uci, right.correct) == ("d2d4", True)
+    assert (final.ply, final.move_uci, final.correct) == (2, "e7e8q", True)
+    assert solved.type is EventType.PUZZLE_SOLVED
+    assert (solved.puzzle_index, solved.shown_id, solved.cycle) == (4, shown.id, 1)
+    assert solved.at == final.at
+    assert solved.ply is None and solved.move_uci is None and solved.correct is None
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ((1, "e2e4", True), "even plies"),
+        ((-2, "e2e4", True), "even plies"),
+        ((0, "e2e9", True), "not a UCI move"),
+        ((0, "0000", True), "null move"),
+        ((0, chess.Move.null(), True), "null move"),
+    ],
+)
+def test_record_move_validation(
+    store: EventStore, set_id: uuid.UUID, cycle: int, args: tuple[Any, ...], message: str
+) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    with pytest.raises(EventRejectedError, match=message):
+        store.record_move(shown.id, *args)
+
+
+def test_only_a_correct_move_solves(store: EventStore, set_id: uuid.UUID, cycle: int) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    with pytest.raises(EventRejectedError, match="correct"):
+        store.record_move(shown.id, 0, "e2e4", False, solves=True)
+
+
+def test_record_move_needs_a_presentation(store: EventStore, set_id: uuid.UUID, cycle: int) -> None:
+    with pytest.raises(EventRejectedError, match="not a puzzle_shown"):
+        store.record_move(999, 0, "e2e4", True)
+    started = store.events(set_id)[0]
+    with pytest.raises(EventRejectedError, match="not a puzzle_shown"):
+        store.record_move(started.id, 0, "e2e4", True)
+
+
+def test_solved_presentation_is_closed(store: EventStore, set_id: uuid.UUID, cycle: int) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    store.record_move(shown.id, 0, "e2e4", True, solves=True)
+    with pytest.raises(EventRejectedError, match="already solved"):
+        store.record_move(shown.id, 0, "e2e4", True)
+    # A new presentation of the same puzzle is fine.
+    again = store.record_puzzle_shown(set_id, 0)
+    store.record_move(again.id, 0, "e2e4", True, solves=True)
+
+
+def test_stale_presentation(store: EventStore, set_id: uuid.UUID, cycle: int) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    store.record_cycle_started(set_id, 2, HALVING)
+    with pytest.raises(EventRejectedError, match=r"no\s+longer current"):
+        store.record_move(shown.id, 0, "e2e4", True)
+
+
+def test_final_move_and_solved_are_atomic(
+    store: EventStore, set_id: uuid.UUID, cycle: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    insert = store._insert
+
+    def failing_insert(type_: EventType, *args: Any, **kwargs: Any) -> Event:
+        if type_ is EventType.PUZZLE_SOLVED:
+            raise OSError("disk full")
+        return insert(type_, *args, **kwargs)
+
+    monkeypatch.setattr(store, "_insert", failing_insert)
+    with pytest.raises(OSError):
+        store.record_move(shown.id, 0, "e2e4", True, solves=True)
+    assert [e.type for e in store.events(set_id)] == [
+        EventType.CYCLE_STARTED,
+        EventType.PUZZLE_SHOWN,
+    ]
+
+
+def test_events_are_written_with_the_clock(
+    store: EventStore, set_id: uuid.UUID, clock: ManualClock
+) -> None:
+    store.record_cycle_started(set_id, 1, HALVING)
+    clock.advance(hours=5)
+    clock.set_utc_offset(-4 * 3600)
+    shown = store.record_puzzle_shown(set_id, 0)
+    assert shown.at == clock.now()
+    assert shown.at.utc_offset_s == -14400
+
+
+# --- reads ---------------------------------------------------------------------------------
+
+
+def test_event_filters(store: EventStore, set_id: uuid.UUID) -> None:
+    other = uuid.uuid4()
+    store.register_set(other, bytes(32), "Other", 3)
+    store.record_cycle_started(other, 1, HALVING)
+    store.record_puzzle_shown(other, 0)
+    store.record_cycle_started(set_id, 1, HALVING)
+    a = store.record_puzzle_shown(set_id, 0)
+    store.record_move(a.id, 0, "e2e4", True, solves=True)
+    store.record_cycle_started(set_id, 2, HALVING)
+    b = store.record_puzzle_shown(set_id, 1)
+    store.record_move(b.id, 0, "e2e4", False)
+
+    all_events = store.events(set_id)
+    assert [e.id for e in all_events] == sorted(e.id for e in all_events)
+    assert {e.set_id for e in all_events} == {set_id}
+    assert len(all_events) == 7
+    assert [e.type for e in store.events(set_id, cycle=2)] == [
+        EventType.CYCLE_STARTED,
+        EventType.PUZZLE_SHOWN,
+        EventType.MOVE_ATTEMPTED,
+    ]
+    shown = store.events(set_id, types=[EventType.PUZZLE_SHOWN])
+    assert [e.puzzle_index for e in shown] == [0, 1]
+    assert [e.type for e in store.events(set_id, puzzle_index=0)] == [
+        EventType.PUZZLE_SHOWN,
+        EventType.MOVE_ATTEMPTED,
+        EventType.PUZZLE_SOLVED,
+    ]
+    assert store.events(set_id, cycle=1, types=[EventType.PUZZLE_SOLVED], puzzle_index=1) == []
+    assert store.event(10_000) is None
+
+
+def test_persists_across_reopen(tmp_path: Path, clock: ManualClock) -> None:
+    set_id = uuid.uuid4()
+    with EventStore.open(tmp_path / "db.sqlite3", clock) as store:
+        store.register_set(set_id, bytes(32), "x", 2)
+        store.record_cycle_started(set_id, 1, HALVING)
+        written = store.events(set_id)
+    with EventStore.open(tmp_path / "db.sqlite3", clock) as store:
+        assert store.events(set_id) == written
+        assert store.current_cycle(set_id) == 1
+
+
+def test_in_memory_store(clock: ManualClock) -> None:
+    with EventStore.open(":memory:", clock) as store:
+        set_id = uuid.uuid4()
+        store.register_set(set_id, bytes(32), "x", 2)
+        assert store.record_cycle_started(set_id, 1, HALVING).cycle == 1
+
+
+# --- erase (§5.1, §8) ------------------------------------------------------------------------
+
+
+def test_erase_history_deletes_every_event_but_keeps_sets(
+    tmp_path: Path, store: EventStore, set_id: uuid.UUID, cycle: int
+) -> None:
+    shown = store.record_puzzle_shown(set_id, 4)
+    store.record_move(shown.id, 0, "e2e4", False)
+    store.record_move(shown.id, 0, "d2d4", True, solves=True)
+    known = store.known_set(set_id)
+
+    store.erase_history()
+    assert store.events(set_id) == []
+    assert store.current_cycle(set_id) is None
+    assert store.known_set(set_id) == known
+
+    started = store.record_cycle_started(set_id, program_cycle=1, strategy=HALVING)
+    assert (started.id, started.cycle) == (1, 1)  # numbering starts afresh
+
+
+def test_log_stays_append_only_after_an_erase(
+    tmp_path: Path, store: EventStore, set_id: uuid.UUID, cycle: int
+) -> None:
+    store.erase_history()
+    store.record_cycle_started(set_id, program_cycle=1, strategy=HALVING)
+    conn = sqlite3.connect(tmp_path / "trainer.sqlite3")
+    try:
+        for statement in ("DELETE FROM events", "UPDATE events SET cycle = 2"):
+            with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+                conn.execute(statement)
+    finally:
+        conn.close()

@@ -31,6 +31,7 @@ MANIFEST
 #   before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
+!/packaging/*.spec
 
 # Installer logs
 pip-log.txt
@@ -218,3 +219,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Downloaded source data (e.g. the Lichess puzzle DB for scripts/build_default_set.py)
+/data/
+
+# A virtual environment created in the project root by mistake (use .venv/)
+/bin/
+/include/
+/lib64
+/pyvenv.cfg

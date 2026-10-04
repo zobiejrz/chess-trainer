@@ -1,0 +1,37 @@
+"""Settings file load/save and app data paths. See SPEC.md §4.1 and §9.1."""
+
+from chess_puzzle_trainer.settings.draft import DIALOG_FIELDS, RESET_FIELDS, SettingsDraft
+from chess_puzzle_trainer.settings.model import (
+    MAX_DELAY_MS,
+    SCHEMA_VERSION,
+    AppTheme,
+    BoardColours,
+    Settings,
+    SettingsStore,
+    load_settings,
+    save_settings,
+    settings_from_json,
+    settings_to_json,
+)
+from chess_puzzle_trainer.settings.paths import AppPaths
+from chess_puzzle_trainer.settings.presets import BOARD_PRESETS, BoardPreset, preset_for
+
+__all__ = [
+    "BOARD_PRESETS",
+    "DIALOG_FIELDS",
+    "MAX_DELAY_MS",
+    "RESET_FIELDS",
+    "SCHEMA_VERSION",
+    "AppPaths",
+    "AppTheme",
+    "BoardColours",
+    "BoardPreset",
+    "Settings",
+    "SettingsDraft",
+    "SettingsStore",
+    "load_settings",
+    "preset_for",
+    "save_settings",
+    "settings_from_json",
+    "settings_to_json",
+]

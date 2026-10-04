@@ -1,0 +1,122 @@
+import json
+import os
+import uuid
+from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import chess
+import pytest
+
+from chess_puzzle_trainer import i18n
+from chess_puzzle_trainer.clock import ManualClock
+from chess_puzzle_trainer.scheduling import CycleManager
+from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section
+from chess_puzzle_trainer.solving import Trainer
+from chess_puzzle_trainer.storage import EventStore  # core packages never import Qt
+
+# Run Qt headless in tests and CI; must be set before any Qt import.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+LOCAL = timezone(timedelta(hours=2))
+
+GERMAN = {
+    "language": {"name": "Deutsch", "english_name": "German"},
+    "strings": {
+        "common": {"settings": "Einstellungen", "close": "Schließen"},
+        "home": {
+            "title": "Puzzlesätze",
+            "plan": "Zyklen planen…",
+            "puzzle_count": {"one": "{count:,} Aufgabe", "other": "{count:,} Aufgaben"},
+        },
+        "cycle": {"start": "Zyklus {cycle} starten"},
+        "settings": {"language": "Sprache", "theme": "Farbschema"},
+        "solving": {"your_move": "Du bist am Zug"},
+        "app": {"title_set": "{set} · {app}"},
+        "date": {"month": {"oct": "Okt."}},
+        "stats": {"tab_cycles": "Zyklen"},
+    },
+}
+"""A partial German catalog for the tests: every key it lacks falls back to English."""
+
+
+@pytest.fixture(autouse=True)
+def english() -> Iterator[None]:
+    """Every test starts and ends in English with the bundled language files."""
+    bundled = i18n.translator()
+    i18n.set_language(i18n.DEFAULT_LANGUAGE)
+    yield
+    if i18n.translator() is not bundled:
+        i18n.install(bundled)
+    i18n.set_language(i18n.DEFAULT_LANGUAGE)
+
+
+@pytest.fixture
+def german(tmp_path: Path) -> Path:
+    """Install language files for English (the bundled file) and a partial German."""
+    folder = tmp_path / "i18n"
+    folder.mkdir()
+    english_file = i18n.bundled_root().joinpath("en.json")
+    (folder / "en.json").write_text(english_file.read_text(encoding="utf-8"), encoding="utf-8")
+    (folder / "de.json").write_text(json.dumps(GERMAN, ensure_ascii=False), encoding="utf-8")
+    i18n.install(i18n.Translator(folder))
+    return folder
+
+
+@pytest.fixture
+def clock() -> ManualClock:
+    """Noon, 3 October 2026, at UTC+2."""
+    return ManualClock(datetime(2026, 10, 3, 12, 0, tzinfo=LOCAL))
+
+
+@pytest.fixture
+def store(tmp_path: Path, clock: ManualClock) -> Iterator[EventStore]:
+    with EventStore.open(tmp_path / "trainer.sqlite3", clock) as event_store:
+        yield event_store
+
+
+@pytest.fixture
+def set_id(store: EventStore) -> uuid.UUID:
+    """A registered set of 10 puzzles."""
+    set_id = uuid.UUID("5e7c0de5-0000-4000-8000-000000000010")
+    store.register_set(set_id, bytes(32), "Ten puzzles", 10)
+    return set_id
+
+
+def _puzzle(fen: str, setup: str, *solution: str) -> Puzzle:
+    return Puzzle(
+        chess.Board(fen),
+        chess.Move.from_uci(setup),
+        tuple(chess.Move.from_uci(uci) for uci in solution),
+    )
+
+
+@pytest.fixture
+def puzzle_set() -> PuzzleSet:
+    """Three puzzles: a line with captures, a quiet line, and a knight under-promotion."""
+    return PuzzleSet(
+        set_id=uuid.UUID("5e7c0de5-0000-4000-8000-000000000003"),
+        name="Three puzzles",
+        tiers=("Easy", "Hard"),
+        sections=(Section("Easy 1", 0, 2), Section("Hard 1", 1, 1)),
+        puzzles=(
+            # 1.e4 d5 2.exd5 Qxd5: the user plays Black.
+            _puzzle(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"),
+            # 1.e4 e5 2.Nf3 Nc6 3.Bb5: the user plays White.
+            _puzzle(
+                "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+                "e7e5",
+                "g1f3",
+                "b8c6",
+                "f1b5",
+            ),
+            _puzzle("k7/6P1/8/8/8/8/8/2K5 b - - 0 1", "a8b7", "g7g8n"),
+        ),
+    )
+
+
+@pytest.fixture
+def trainer(store: EventStore, puzzle_set: PuzzleSet) -> Trainer:
+    """A trainer on `puzzle_set` (registered, no cycle started)."""
+    store.register_set(puzzle_set.set_id, bytes(32), puzzle_set.name, len(puzzle_set.puzzles))
+    return Trainer(store, CycleManager(store), puzzle_set)

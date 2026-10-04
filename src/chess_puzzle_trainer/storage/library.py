@@ -1,0 +1,273 @@
+"""Puzzle-set discovery: the bundled default set plus user `.wpset` files. See SPEC.md §4.2.
+
+Every set that loads is registered in `known_sets`, which enforces §3.7 (same id, same
+content). A user file that cannot be read or decoded, for whatever reason, becomes a
+`SetProblem`; it never stops the scan or the app. Removal goes through an injected `trash`
+function so this module stays Qt-free; the UI passes one built on `QFile.moveToTrash`.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import tempfile
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import StrEnum
+from importlib import resources
+from pathlib import Path
+
+from chess_puzzle_trainer.setfile import (
+    PuzzleSet,
+    SetFileError,
+    content_digest,
+    decode_payload,
+    decompress,
+    read_file,
+)
+from chess_puzzle_trainer.storage.events import DigestMismatchError, EventStore
+
+SET_SUFFIX = ".wpset"
+
+_log = logging.getLogger(__name__)
+
+
+def read_bundled_default() -> bytes:
+    """The bundled default set's file bytes, read through `importlib.resources` (§4.1)."""
+    return (
+        resources.files("chess_puzzle_trainer.resources")
+        .joinpath("sets", "default.wpset")
+        .read_bytes()
+    )
+
+
+class ProblemKind(StrEnum):
+    INVALID = "invalid"
+    """Unreadable, or fails a §3 check."""
+    CHANGED = "changed"
+    """Same set id as a set seen before, different content (§3.7)."""
+    DUPLICATE = "duplicate"
+    """Same set id as a set that won the collision (§4.2)."""
+
+
+@dataclass(frozen=True, slots=True)
+class SetEntry:
+    """A loadable set."""
+
+    puzzle_set: PuzzleSet
+    digest: bytes
+    path: Path | None
+    """File in the user sets folder; `None` for the bundled default set."""
+
+    @property
+    def set_id(self) -> uuid.UUID:
+        return self.puzzle_set.set_id
+
+    @property
+    def name(self) -> str:
+        return self.puzzle_set.name
+
+    @property
+    def bundled(self) -> bool:
+        return self.path is None
+
+
+@dataclass(frozen=True, slots=True)
+class SetProblem:
+    """A file in the user sets folder that is not loaded, and why."""
+
+    path: Path
+    kind: ProblemKind
+    message: str
+    set_id: uuid.UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LibraryScan:
+    sets: tuple[SetEntry, ...]
+    """The default set first, then user sets in file-name order."""
+    problems: tuple[SetProblem, ...]
+
+    @property
+    def default(self) -> SetEntry:
+        return self.sets[0]
+
+    def get(self, set_id: uuid.UUID) -> SetEntry | None:
+        return next((entry for entry in self.sets if entry.set_id == set_id), None)
+
+
+class SetLibraryError(Exception):
+    """A library operation was refused."""
+
+
+class ProtectedSetError(SetLibraryError):
+    """The bundled default set cannot be removed."""
+
+
+class DuplicateSetError(SetLibraryError):
+    """A set with the same id is already in the library."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Loaded:
+    stamp: tuple[int, int]  # (size, mtime_ns)
+    result: tuple[PuzzleSet, bytes] | str  # decoded set and digest, or the error message
+
+
+def _parse(data: bytes) -> tuple[PuzzleSet, bytes]:
+    """Decode file bytes; any failure is a `SetFileError`, even one the decoder did not expect.
+
+    Corrupt files are expected (§4.2): an unexpected exception from the decoder or its
+    libraries must make the file invalid, not take the app down.
+    """
+    try:
+        payload = decompress(data)
+        return decode_payload(payload), content_digest(payload)
+    except SetFileError:
+        raise
+    except Exception as exc:
+        _log.exception("unexpected error while decoding a puzzle set")
+        raise SetFileError(f"cannot be decoded ({type(exc).__name__}: {exc})") from exc
+
+
+class SetLibrary:
+    """The bundled default set plus every `*.wpset` file in `sets_dir`."""
+
+    def __init__(
+        self,
+        sets_dir: Path,
+        store: EventStore,
+        *,
+        bundled: Callable[[], bytes] = read_bundled_default,
+    ) -> None:
+        self.sets_dir = sets_dir
+        self._store = store
+        self._read_bundled = bundled
+        self._bundled: SetEntry | None = None
+        self._cache: dict[Path, _Loaded] = {}
+
+    def scan(self) -> LibraryScan:
+        """(Re)scan the sets folder. Decoded files are cached by size and mtime.
+
+        Raises if the bundled default set itself cannot be loaded (a broken install).
+        """
+        default = self.default_entry()
+        sets = [default]
+        problems: list[SetProblem] = []
+        winners = {default.set_id: default}
+        files = self._user_files()
+        for path in files:
+            try:
+                pset, digest = self._load(path)
+            except (SetFileError, OSError) as exc:
+                problems.append(SetProblem(path, ProblemKind.INVALID, str(exc)))
+                continue
+            winner = winners.get(pset.set_id)
+            if winner is not None:
+                where = "the bundled default set" if winner.path is None else winner.path.name
+                problems.append(
+                    SetProblem(
+                        path,
+                        ProblemKind.DUPLICATE,
+                        f"same set id as {where} ({winner.name!r}), which is loaded instead",
+                        pset.set_id,
+                    )
+                )
+                continue
+            try:
+                self._register(pset, digest)
+            except DigestMismatchError as exc:
+                problems.append(SetProblem(path, ProblemKind.CHANGED, str(exc), pset.set_id))
+                continue
+            entry = SetEntry(pset, digest, path)
+            winners[pset.set_id] = entry
+            sets.append(entry)
+        self._cache = {path: self._cache[path] for path in files if path in self._cache}
+        return LibraryScan(tuple(sets), tuple(problems))
+
+    def add(self, source: Path) -> SetEntry:
+        """Validate `source` fully, then copy it into the sets folder (§4.2).
+
+        Raises `SetFileError` for an invalid file, `DuplicateSetError` if the set is already in
+        the library, or `DigestMismatchError` if its id was seen with other content. Nothing is
+        copied on error.
+        """
+        data = read_file(source)
+        pset, digest = _parse(data)
+        existing = self.scan().get(pset.set_id)
+        if existing is not None:
+            where = "the default set" if existing.path is None else existing.path.name
+            raise DuplicateSetError(f"{pset.name!r} is already in the library as {where}")
+        self._register(pset, digest)
+        destination = self._free_name(source)
+        fd, tmp = tempfile.mkstemp(dir=self.sets_dir, prefix=".", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            os.replace(tmp, destination)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return SetEntry(pset, digest, destination)
+
+    def remove(self, target: SetEntry | SetProblem, trash: Callable[[Path], None]) -> None:
+        """Remove a user set (or a problem file) with `trash`; history is kept (§4.2)."""
+        if target.path is None:
+            raise ProtectedSetError("the default set cannot be removed")
+        trash(target.path)
+        self._cache.pop(target.path, None)
+
+    # --- helpers -------------------------------------------------------------------------
+
+    def default_entry(self) -> SetEntry:
+        """The bundled default set (registered); raises `SetFileError` for a broken install."""
+        if self._bundled is None:
+            pset, digest = _parse(self._read_bundled())
+            self._bundled = SetEntry(pset, digest, None)
+        self._register(self._bundled.puzzle_set, self._bundled.digest)
+        return self._bundled
+
+    def _register(self, pset: PuzzleSet, digest: bytes) -> None:
+        self._store.register_set(pset.set_id, digest, pset.name, len(pset.puzzles))
+
+    def _user_files(self) -> list[Path]:
+        try:
+            self.sets_dir.mkdir(parents=True, exist_ok=True)
+            files = [
+                path
+                for path in self.sets_dir.iterdir()
+                if not path.name.startswith(".")
+                and path.suffix.lower() == SET_SUFFIX
+                and path.is_file()
+            ]
+        except OSError as exc:
+            _log.warning("cannot list the sets folder %s: %s", self.sets_dir, exc)
+            return []
+        return sorted(files, key=lambda path: path.name)
+
+    def _load(self, path: Path) -> tuple[PuzzleSet, bytes]:
+        stat = path.stat()
+        stamp = (stat.st_size, stat.st_mtime_ns)
+        loaded = self._cache.get(path)
+        if loaded is None or loaded.stamp != stamp:
+            try:
+                result: tuple[PuzzleSet, bytes] | str = _parse(read_file(path))
+            except SetFileError as exc:
+                result = str(exc)
+            loaded = self._cache[path] = _Loaded(stamp, result)
+        if isinstance(loaded.result, str):
+            raise SetFileError(loaded.result)
+        return loaded.result
+
+    def _free_name(self, source: Path) -> Path:
+        """`<stem>.wpset` in the sets folder, numbered if taken (compared case-insensitively)."""
+        name = source.name
+        stem = name[: -len(SET_SUFFIX)] if name.lower().endswith(SET_SUFFIX) else name
+        stem = stem.lstrip(".") or "set"  # dot files are ignored by the scan
+        taken = {path.name.casefold() for path in self.sets_dir.iterdir()}
+        candidate, n = f"{stem}{SET_SUFFIX}", 1
+        while candidate.casefold() in taken:
+            n += 1
+            candidate = f"{stem} ({n}){SET_SUFFIX}"
+        return self.sets_dir / candidate

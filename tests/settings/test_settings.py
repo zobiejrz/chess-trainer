@@ -1,0 +1,191 @@
+import json
+import logging
+import uuid
+from pathlib import Path
+
+import pytest
+
+from chess_puzzle_trainer import APP_ID
+from chess_puzzle_trainer.settings import (
+    BOARD_PRESETS,
+    AppPaths,
+    AppTheme,
+    BoardColours,
+    Settings,
+    SettingsStore,
+    load_settings,
+    preset_for,
+    save_settings,
+    settings_from_json,
+)
+
+SET_ID = uuid.UUID("c7f4a1e2-0000-4000-8000-000000000001")
+
+
+def test_missing_file_means_defaults(tmp_path: Path) -> None:
+    assert load_settings(tmp_path / "settings.json") == Settings()
+
+
+def test_defaults_match_spec() -> None:
+    settings = Settings()
+    assert settings.active_set_id is None
+    assert settings.piece_set == "cburnett"
+    assert settings.board_theme == BoardColours("#f0d9b5", "#b58863")
+    assert (settings.animation_ms, settings.setup_move_delay_ms) == (200, 500)
+    assert (settings.opponent_reply_delay_ms, settings.wrong_move_display_ms) == (300, 600)
+    assert (settings.auto_advance, settings.auto_advance_delay_ms) == (True, 800)
+    assert (settings.sound_enabled, settings.rollover_hour) == (True, 4)
+
+
+def test_round_trip_preserves_unknown_keys(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    window = {"geometry": "AAAA", "state": "BBBB"}
+    path.write_text(
+        json.dumps({"schema_version": 1, "window": window, "future": [1, 2], "animation_ms": 0}),
+        encoding="utf-8",
+    )
+    settings = load_settings(path).replace(active_set_id=SET_ID, sound_enabled=False)
+    save_settings(path, settings)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["schema_version"] == 1
+    assert data["window"] == window and data["future"] == [1, 2]
+    assert data["active_set_id"] == str(SET_ID)
+    assert data["board_theme"] == {"light": "#f0d9b5", "dark": "#b58863"}
+    assert load_settings(path) == settings
+    assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]  # no temp file left
+
+
+def test_invalid_values_fall_back_with_warning(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        settings = settings_from_json(
+            {
+                "animation_ms": True,  # bools are not numbers here
+                "setup_move_delay_ms": -1,
+                "rollover_hour": 24,
+                "active_set_id": str(SET_ID).upper(),  # not canonical
+                "piece_set": "../evil",
+                "board_theme": {"light": "red", "dark": "#000000"},
+                "sound_enabled": "yes",
+                "auto_advance": False,
+            }
+        )
+    defaults = Settings()
+    assert settings == defaults.replace(auto_advance=False)
+    assert len(caplog.records) == 7
+
+
+@pytest.mark.parametrize("text", ["not json", "[1, 2]"])
+def test_unreadable_file_means_defaults(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(text, encoding="utf-8")
+    assert load_settings(path) == Settings()
+
+
+def test_constructor_rejects_invalid_values() -> None:
+    with pytest.raises(ValueError, match="animation_ms"):
+        Settings(animation_ms=-5)
+    with pytest.raises(ValueError, match="rollover_hour"):
+        Settings().replace(rollover_hour=25)
+
+
+def test_store_saves_and_notifies(tmp_path: Path) -> None:
+    path = tmp_path / "config" / "settings.json"
+    store = SettingsStore(path)
+    seen: list[Settings] = []
+    unsubscribe = store.subscribe(seen.append)
+    store.update(sound_enabled=False)
+    assert store.current.sound_enabled is False
+    assert seen == [store.current]
+    assert load_settings(path).sound_enabled is False
+    unsubscribe()
+    store.update(animation_ms=0)
+    assert len(seen) == 1
+
+
+def test_in_memory_store_writes_nothing(tmp_path: Path) -> None:
+    store = SettingsStore(None, Settings(animation_ms=0))
+    store.update(auto_advance=False)
+    assert store.current == Settings(animation_ms=0, auto_advance=False)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_paths_under_base(tmp_path: Path) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    assert paths.settings_file == tmp_path / "config" / "settings.json"
+    assert paths.database == tmp_path / "data" / "trainer.sqlite3"
+    assert paths.log_file == tmp_path / "log" / "trainer.log"
+    assert paths.sets_dir.is_dir() and paths.pieces_dir.is_dir()
+
+
+def test_default_paths_use_app_id() -> None:
+    paths = AppPaths.default()
+    for directory in (paths.config_dir, paths.data_dir, paths.log_dir):
+        assert APP_ID in directory.parts
+
+
+def test_app_theme_defaults_to_system_and_round_trips(tmp_path: Path) -> None:
+    assert Settings().app_theme is AppTheme.SYSTEM
+    path = tmp_path / "settings.json"
+    save_settings(path, Settings(app_theme=AppTheme.DARK))
+    assert json.loads(path.read_text(encoding="utf-8"))["app_theme"] == "dark"
+    assert load_settings(path).app_theme is AppTheme.DARK
+
+
+@pytest.mark.parametrize("value", ["Dark", "night", 1, None])
+def test_invalid_app_theme_falls_back(value: object, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        assert settings_from_json({"app_theme": value}).app_theme is AppTheme.SYSTEM
+    assert "app_theme" in caplog.text
+
+
+def test_board_presets() -> None:
+    names = [preset.name for preset in BOARD_PRESETS]
+    assert names[0] == "Brown" and len(set(names)) == len(names)
+    assert BOARD_PRESETS[0].colours == Settings().board_theme
+    for preset in BOARD_PRESETS:
+        Settings(board_theme=preset.colours)  # valid #rrggbb colours
+        assert preset_for(preset.colours) == preset
+    assert preset_for(BoardColours("#EAEDD0", "#73955A")) == BOARD_PRESETS[1]
+    assert preset_for(BoardColours("#123456", "#654321")) is None
+
+
+def test_language_defaults_and_round_trips(tmp_path: Path) -> None:
+    settings = Settings()
+    assert settings.language == "en" and settings.language_picker_shown is False
+    path = tmp_path / "settings.json"
+    save_settings(path, Settings(language="pt-BR", language_picker_shown=True))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["language"] == "pt-BR" and data["language_picker_shown"] is True
+    loaded = load_settings(path)
+    assert loaded.language == "pt-BR" and loaded.language_picker_shown
+
+
+def test_unavailable_language_is_kept() -> None:
+    """An unknown but well-formed code is kept; the UI falls back to English (§9.1)."""
+    assert settings_from_json({"language": "xx"}).language == "xx"
+
+
+@pytest.mark.parametrize("value", ["EN", "english", "", "en_US", 1, None])
+def test_invalid_language_falls_back(value: object, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        assert settings_from_json({"language": value}).language == "en"
+    assert "language" in caplog.text
+
+
+def test_custom_board_theme_round_trips(tmp_path: Path) -> None:
+    assert Settings().custom_board_theme is None
+    path = tmp_path / "settings.json"
+    save_settings(path, Settings(custom_board_theme=BoardColours("#aabbcc", "#102030")))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["custom_board_theme"] == {"light": "#aabbcc", "dark": "#102030"}
+    assert load_settings(path).custom_board_theme == BoardColours("#aabbcc", "#102030")
+
+
+@pytest.mark.parametrize("value", [{"light": "#fff"}, "brown", 3])
+def test_invalid_custom_board_theme_falls_back(
+    value: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        assert settings_from_json({"custom_board_theme": value}).custom_board_theme is None
+    assert "custom_board_theme" in caplog.text

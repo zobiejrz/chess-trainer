@@ -1,0 +1,321 @@
+import importlib.util
+import logging
+import shutil
+import sqlite3
+import uuid
+from pathlib import Path
+
+import chess
+import pytest
+from PySide6.QtGui import QImage
+from pytestqt.qtbot import QtBot
+
+from chess_puzzle_trainer import APP_NAME
+from chess_puzzle_trainer.app import (
+    MainWindow,
+    configure_logging,
+    create_main_window,
+    startup_error_message,
+)
+from chess_puzzle_trainer.clock import ManualClock
+from chess_puzzle_trainer.pieceset.folder import bundled_pieces_root
+from chess_puzzle_trainer.scheduling import HalvingStrategy, Plan
+from chess_puzzle_trainer.setfile import (
+    Puzzle,
+    PuzzleSet,
+    Section,
+    SetFileError,
+    dumps,
+    normalize_board,
+)
+from chess_puzzle_trainer.settings import AppPaths, SettingsStore
+from chess_puzzle_trainer.storage import DigestMismatchError, SchemaVersionError
+from chess_puzzle_trainer.ui import settings_dialog
+from chess_puzzle_trainer.ui.dialogs import QtDialogs
+from chess_puzzle_trainer.ui.goal_dialog import GoalChoice
+from chess_puzzle_trainer.ui.settings_dialog import CloseChoice
+
+USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
+
+
+def open_window(qtbot: QtBot, paths: AppPaths, clock: ManualClock) -> MainWindow:
+    window = create_main_window(
+        paths,
+        clock=clock,
+        goal_popup=lambda goal, name: GoalChoice.KEEP_GOING,
+        plan=lambda request: Plan(HalvingStrategy(), request.today),
+    )
+    qtbot.addWidget(window)
+    window.show()
+    return window
+
+
+def plan_and_start(window: MainWindow, set_id: uuid.UUID) -> None:
+    """Plan a run for a set on the home screen (it stays there), then press Start."""
+    card = window.home.card(set_id)
+    assert card is not None and card.primary_button.text() == "Plan cycles…"
+    card.primary_button.click()
+    assert window.current_view() is window.home  # planning never opens the set (§8)
+    card = window.home.card(set_id)
+    assert card is not None and card.primary_button.text() == "Start"
+    card.primary_button.click()
+
+
+def user_set_bytes() -> bytes:
+    puzzle = Puzzle(
+        normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+    )
+    return dumps(PuzzleSet(USER_ID, "Mine", ("All",), (Section("All", 0, 1),), (puzzle,)))
+
+
+def test_main_window_opens_on_the_home_screen(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    assert window.windowTitle() == APP_NAME
+    assert window.current_view() is window.home
+    [default] = window.home.cards()
+    assert default.entry.bundled and default.primary_button.text() == "Plan cycles…"
+    assert paths.database.is_file() and paths.sets_dir.is_dir()
+    window.close()  # closes the event store
+
+
+def test_start_opens_the_solving_view_and_back_returns_home(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    [default] = window.home.cards()
+    plan_and_start(window, default.entry.set_id)
+    assert window.current_view() is window.solving
+    assert window.windowTitle() == f"{default.entry.name} — {APP_NAME}"
+    solver = window.solving.solver
+    assert solver is not None and solver.puzzle_index == 0
+    window.solving.back_button.click()
+    assert window.current_view() is window.home
+    assert not window.solving.board.is_interactive()
+    [default] = window.home.cards()
+    assert default.primary_button.text() == "Start"  # nothing solved yet
+    assert default.cycle_label.text().startswith("Cycle 1 of 6")
+    window.close()
+
+
+def test_opening_a_set_makes_it_active(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
+    window = open_window(qtbot, paths, clock)
+    plan_and_start(window, USER_ID)
+    assert window.solving.trainer.set_id == USER_ID
+    assert window.solving.set_label.text() == "Mine"
+    assert SettingsStore(paths.settings_file).current.active_set_id == USER_ID
+    window.solving.back_button.click()
+    mine = window.home.card(USER_ID)
+    assert mine is not None and mine.property("active") is True
+    plan_and_start(window, window.home.cards()[0].entry.set_id)  # stored as `null`
+    assert SettingsStore(paths.settings_file).current.active_set_id is None
+    window.close()
+
+
+def test_unknown_active_set_falls_back_to_default(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    SettingsStore(paths.settings_file).update(active_set_id=uuid.uuid4())
+    window = open_window(qtbot, paths, clock)
+    [default] = window.home.cards()
+    assert default.property("active") is True
+    assert window.solving.trainer.set_id == default.entry.set_id
+    window.close()
+
+
+def test_statistics_view_and_back(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    [default] = window.home.cards()
+    plan_and_start(window, default.entry.set_id)
+    window.solving.back_button.click()
+    [default] = window.home.cards()
+    default.stats_button.click()
+    assert window.current_view() is window.stats
+    assert window.windowTitle() == f"{default.entry.name} statistics — {APP_NAME}"
+    assert window.stats.selected_cycle == 1
+    assert window.stats.cycle_table.rowCount() == 1
+    window.stats.back_button.click()
+    assert window.current_view() is window.home
+    assert window.windowTitle() == APP_NAME
+    window.close()
+
+
+def test_settings_dialog_opens_once_and_applies_on_apply(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    dialog = window.open_settings()
+    assert dialog.isVisible()
+    window.home.settings_button.click()
+    assert window.open_settings() is dialog
+    before = window.solving.board.theme().light
+    dialog.swatches[1].click()
+    assert window.solving.board.theme().light == before  # pending
+    dialog.apply_button.click()
+    assert window.solving.board.theme().light == dialog.swatches[1].preset.colours.light
+    assert (
+        SettingsStore(paths.settings_file).current.board_theme
+        == window.settings.current.board_theme
+    )
+    window.close()
+    assert not dialog.isVisible()
+
+
+def test_settings_shortcut_and_solving_gear(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    assert window.settings_action.shortcut().toString() == "Ctrl+,"
+    window.settings_action.trigger()
+    dialog = window.open_settings()
+    dialog.close()
+    window.solving.settings_button.click()
+    assert dialog.isVisible()
+    window.close()
+
+
+def test_piece_sets_installed_while_running_can_be_chosen(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    dialog = window.open_settings()
+    shutil.copytree(
+        Path(str(bundled_pieces_root().joinpath("cburnett"))), paths.pieces_dir / "copy"
+    )
+    dialog.reload_piece_sets()
+    assert dialog.piece_set_ids() == ["cburnett", "copy"]
+    dialog.piece_combo.activated.emit(1)
+    dialog.apply()
+    assert window.settings.current.piece_set == "copy"
+    assert window.solving.board.theme().piece_set.id == "copy"
+    window.close()
+
+
+def test_closing_the_window_asks_about_pending_settings(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = [CloseChoice.CANCEL, CloseChoice.DISCARD]
+    monkeypatch.setattr(settings_dialog, "qt_ask_close", lambda parent: lambda: answers.pop(0))
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    dialog = window.open_settings()
+    dialog.sound_box.click()
+    assert not window.close()  # cancelled: the window stays
+    assert window.isVisible() and dialog.isVisible() and dialog.pending
+    assert window.close()
+    assert answers == [] and window.settings.current.sound_enabled
+
+
+def test_erase_data_clears_history_and_refreshes_views(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
+    window = open_window(qtbot, paths, clock)
+    window.settings.update(sound_enabled=False)
+    plan_and_start(window, USER_ID)
+    assert window.current_view() is window.solving
+    assert window.solving.solver is not None
+
+    assert window.erase_data()
+    assert window.solving.solver is None
+    assert window.solving.status_text() == "Plan your cycles on the home screen to begin"
+    window.show_home()
+    mine = next(card for card in window.home.cards() if card.entry.set_id == USER_ID)
+    assert mine.primary_button.text() == "Plan cycles…"
+    assert not mine.stats_button.isEnabled()
+    assert (paths.sets_dir / "mine.wpset").is_file()  # set files are kept
+    assert not SettingsStore(paths.settings_file).current.sound_enabled  # so are settings
+    window.close()
+
+
+def test_settings_erase_button_erases_through_the_window(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    erased: list[bool] = []
+    monkeypatch.setattr(window, "erase_data", lambda: erased.append(True))
+    monkeypatch.setattr(QtDialogs, "confirm", lambda self, title, text, action: True)
+    dialog = window.open_settings()
+    assert not dialog.erase_button.isHidden()
+    dialog.erase_button.click()
+    assert erased == [True]
+    window.close()
+
+
+def test_about_dialog_lists_assets_libraries_and_folders(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    window.home.about_button.click()
+    dialog = window.open_about()  # reopening replaces the first one
+    text = dialog.credits.toPlainText()
+    for expected in ("Lichess Woodpecker Set", "CC0-1.0", "Cburnett", "Kenney", "python-chess"):
+        assert expected in text
+    assert str(paths.sets_dir) in dialog.folders_label.text()
+    assert str(paths.pieces_dir) in dialog.folders_label.text()
+    window.close()
+    assert not dialog.isVisible()
+
+
+def test_configure_logging_writes_the_log_file(tmp_path: Path) -> None:
+    log_file = tmp_path / "log" / "trainer.log"
+    logger = logging.getLogger("test_configure_logging")
+    handler = configure_logging(log_file, logger)
+    try:
+        logger.info("hello %s", "log")
+        handler.flush()
+        assert "INFO test_configure_logging: hello log" in log_file.read_text(encoding="utf-8")
+    finally:
+        for h in list(logger.handlers):
+            logger.removeHandler(h)
+            h.close()
+
+
+@pytest.mark.parametrize(
+    ("exc", "expected"),
+    [
+        (SetFileError("bad magic"), "built-in puzzle set is damaged"),
+        (DigestMismatchError("changed"), "built-in puzzle set is damaged"),
+        (SchemaVersionError("v9"), "newer version"),
+        (sqlite3.DatabaseError("file is not a database"), "cannot be opened"),
+        (PermissionError("denied"), "cannot read or write its data folder"),
+        (RuntimeError("boom"), "RuntimeError: boom"),
+    ],
+)
+def test_startup_error_messages(tmp_path: Path, exc: Exception, expected: str) -> None:
+    message = startup_error_message(exc, AppPaths.under(tmp_path))
+    assert expected in message and str(exc) in message
+
+
+def test_corrupt_database_fails_startup_with_a_database_error(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    paths.database.write_bytes(b"this is not an sqlite database" * 100)
+    with pytest.raises(sqlite3.DatabaseError) as info:
+        create_main_window(paths, clock=clock)
+    assert str(paths.database) in startup_error_message(info.value, paths)
+
+
+def test_icon_script_writes_a_solid_png(tmp_path: Path) -> None:
+    script = Path(__file__).parent.parent / "scripts" / "build_app_icon.py"
+    spec = importlib.util.spec_from_file_location("build_app_icon", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    out = tmp_path / "icon.png"
+    assert module.main(["--size", "64", "--colour", "#123456", "-o", str(out)]) == 0
+    image = QImage(str(out))
+    assert (image.width(), image.height()) == (64, 64)
+    assert {image.pixel(x, y) for x in (0, 63) for y in (0, 63)} == {0xFF123456}

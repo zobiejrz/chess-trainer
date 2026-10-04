@@ -1,0 +1,49 @@
+import platform
+import uuid
+
+import chess
+
+from chess_puzzle_trainer.about import (
+    LIBRARIES,
+    UNKNOWN_LICENSE,
+    asset_credits,
+    library_credits,
+)
+from chess_puzzle_trainer.pieceset import bundled_piece_set
+from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section, loads, normalize_board
+from chess_puzzle_trainer.storage.library import read_bundled_default
+
+
+def test_asset_credits_come_from_the_assets_metadata() -> None:
+    default = loads(read_bundled_default())
+    puzzles, pieces, sounds, chime, icon = asset_credits(default, [bundled_piece_set()])
+    assert puzzles.name == f"Puzzles: {default.name}"
+    assert puzzles.detail == f"{len(default.puzzles):,} puzzles"
+    assert puzzles.license == "CC0-1.0"
+    assert puzzles.sources == ("https://database.lichess.org/#puzzles",)
+    assert pieces.name == "Pieces: Cburnett" and pieces.detail == "Bundled piece set"
+    assert pieces.license.startswith("BSD-3-Clause")
+    assert sounds.license == "CC0-1.0" and sounds.author is not None and len(sounds.sources) == 2
+    assert chime.name == "Daily-goal chime" and chime.license == "CC0-1.0"
+    assert icon.license == "CC0-1.0"
+
+
+def test_set_without_licence_metadata() -> None:
+    puzzle = Puzzle(
+        normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+    )
+    pset = PuzzleSet(uuid.uuid4(), "Bare", ("All",), (Section("All", 0, 1),), (puzzle,))
+    [puzzles, _sounds, _chime, _icon] = asset_credits(pset, [])
+    assert puzzles.license == UNKNOWN_LICENSE
+    assert puzzles.author is None and puzzles.sources == ()
+
+
+def test_library_credits_have_versions_and_licences() -> None:
+    credits = library_credits()
+    assert [c.name for c in credits] == [lib.name for lib in LIBRARIES]
+    python, *rest = credits
+    assert python.detail == platform.python_version()
+    chess_credit = next(c for c in credits if c.name == "python-chess")
+    assert chess_credit.detail == chess.__version__
+    assert chess_credit.license == "GPL-3.0-or-later"
+    assert all(c.license and c.sources for c in rest)

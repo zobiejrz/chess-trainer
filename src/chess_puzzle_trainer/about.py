@@ -1,0 +1,145 @@
+"""What the About dialog lists: bundled assets and libraries with their licences. See SPEC.md §8,
+§9.3.
+
+Asset credits are read from the assets' own metadata (the default set's `.wpset` metadata, each
+piece set's manifest) where it exists; sounds and the icon have no metadata container, so their
+credits are constants next to the files' `LICENSE.md`. Library licences are fixed SPDX
+expressions (package metadata is inconsistent, and a frozen build may not ship it); versions are
+read from the installed distributions when available. Credit texts are in the current
+language (§8.1); names, licences and sources are not translated.
+"""
+
+from __future__ import annotations
+
+import platform
+from collections.abc import Iterable
+from dataclasses import dataclass
+from importlib import metadata
+
+from chess_puzzle_trainer.audio.sounds import (
+    GOAL_SOUND_AUTHOR,
+    GOAL_SOUND_LICENSE,
+    SOUNDS_AUTHOR,
+    SOUNDS_LICENSE,
+    SOUNDS_SOURCES,
+)
+from chess_puzzle_trainer.i18n import tr
+from chess_puzzle_trainer.pieceset import PieceSet
+from chess_puzzle_trainer.setfile import PuzzleSet
+
+UNKNOWN_LICENSE = "unknown"
+
+ICON_LICENSE = "CC0-1.0"
+ICON_AUTHOR = "chess-puzzle-trainer contributors"
+
+
+@dataclass(frozen=True, slots=True)
+class Credit:
+    """One asset or library and its licence."""
+
+    name: str
+    detail: str
+    """What it is or which version, e.g. "Piece images" or "1.11.2"."""
+    license: str
+    """SPDX licence expression, or `UNKNOWN_LICENSE`."""
+    author: str | None = None
+    sources: tuple[str, ...] = ()
+    """URLs (or citations) of the upstream sources."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Library:
+    name: str
+    distribution: str | None
+    """Distribution name for the version lookup; `None` for Python itself."""
+    license: str
+    source: str
+
+
+LIBRARIES: tuple[_Library, ...] = (
+    _Library("Python", None, "PSF-2.0", "https://www.python.org"),
+    _Library(
+        "Qt for Python (PySide6)",
+        "PySide6-Essentials",
+        "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
+        "https://pyside.org",
+    ),
+    _Library(
+        "python-chess", "chess", "GPL-3.0-or-later", "https://github.com/niklasf/python-chess"
+    ),
+    _Library("pyminiaudio", "miniaudio", "MIT", "https://github.com/irmen/pyminiaudio"),
+    _Library("cffi", "cffi", "MIT-0", "https://github.com/python-cffi/cffi"),
+    _Library("platformdirs", "platformdirs", "MIT", "https://github.com/tox-dev/platformdirs"),
+    _Library(
+        "python-zstandard",
+        "zstandard",
+        "BSD-3-Clause",
+        "https://github.com/indygreg/python-zstandard",
+    ),
+)
+
+
+def _version(distribution: str | None) -> str:
+    if distribution is None:
+        return platform.python_version()
+    try:
+        return metadata.version(distribution)
+    except metadata.PackageNotFoundError:
+        return tr("about.version_unknown")
+
+
+def _sources(source: str | None) -> tuple[str, ...]:
+    return (source,) if source else ()
+
+
+def asset_credits(default_set: PuzzleSet, piece_sets: Iterable[PieceSet]) -> list[Credit]:
+    """The bundled default set, the given piece sets, the sounds and the icon (§9.3)."""
+    meta = default_set.metadata
+    credits = [
+        Credit(
+            tr("about.credit_puzzles", name=default_set.name),
+            tr("about.credit_puzzle_count", count=len(default_set.puzzles)),
+            meta.get("license", UNKNOWN_LICENSE),
+            meta.get("author"),
+            _sources(meta.get("source")),
+        )
+    ]
+    credits += [
+        Credit(
+            tr("about.credit_pieces", name=piece_set.name),
+            tr("about.bundled_piece_set")
+            if piece_set.bundled
+            else tr("about.piece_set_folder", id=piece_set.id),
+            piece_set.license,
+            piece_set.author,
+            _sources(piece_set.source),
+        )
+        for piece_set in piece_sets
+    ]
+    credits.append(
+        Credit(
+            tr("about.sounds"),
+            tr("about.sounds_detail"),
+            SOUNDS_LICENSE,
+            SOUNDS_AUTHOR,
+            SOUNDS_SOURCES,
+        )
+    )
+    credits.append(
+        Credit(
+            tr("about.goal_sound"),
+            tr("about.goal_sound_detail"),
+            GOAL_SOUND_LICENSE,
+            GOAL_SOUND_AUTHOR,
+        )
+    )
+    credits.append(Credit(tr("about.icon"), tr("about.icon_detail"), ICON_LICENSE, ICON_AUTHOR))
+    return credits
+
+
+def library_credits() -> list[Credit]:
+    """The libraries the app runs on, with their installed versions."""
+    return [
+        Credit(lib.name, _version(lib.distribution), lib.license, sources=(lib.source,))
+        for lib in LIBRARIES
+    ]

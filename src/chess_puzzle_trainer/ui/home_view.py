@@ -1,0 +1,578 @@
+"""The home screen: every puzzle set with its cycle and today's quota, plus set management.
+
+See SPEC.md §4.2 and §8. Each set is a card: its current cycle, the day of the cycle, today's
+quota and progress, and a start/continue button. Sets are imported and removed here; the sets
+folder is watched so files dropped in or deleted by hand show up at once. Cycle and quota
+figures come from the Qt-free `Trainer`; files go through `SetLibrary`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import QFile, QFileSystemWatcher, Qt, QTimer, Signal
+from PySide6.QtGui import QKeySequence, QShowEvent
+from PySide6.QtWidgets import (
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QProgressBar,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from chess_puzzle_trainer.i18n import format_day_month, tr
+from chess_puzzle_trainer.scheduling import CycleInProgressError, PlanError, RunInProgressError
+from chess_puzzle_trainer.setfile import PuzzleSet, SetFileError
+from chess_puzzle_trainer.settings import SettingsStore
+from chess_puzzle_trainer.solving import Trainer, TrainingStatus
+from chess_puzzle_trainer.storage import (
+    LibraryScan,
+    SetEntry,
+    SetLibrary,
+    SetLibraryError,
+    SetProblem,
+    StorageError,
+)
+from chess_puzzle_trainer.ui.appearance import ACCENT
+from chess_puzzle_trainer.ui.dialogs import Dialogs, QtDialogs
+from chess_puzzle_trainer.ui.formatting import cycle_name
+from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
+from chess_puzzle_trainer.ui.icons import GearButton
+from chess_puzzle_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
+
+CONTENT_WIDTH = 720
+RESCAN_DELAY_MS = 250
+"""Folder changes arrive in bursts (copy, rename); rescan once they settle."""
+
+_STYLE = f"""
+#title {{ font-size: 22px; font-weight: 600; }}
+#setCard, #problem {{ border: 1px solid palette(mid); border-radius: 8px;
+                     background: palette(base); }}
+#setCard[active="true"] {{ border: 2px solid {ACCENT}; }}
+#setName {{ font-size: 16px; font-weight: 600; }}
+#statsButton {{ padding: 8px 12px; }}
+#menuButton {{ font-size: 18px; padding: 2px 8px; }}
+#menuButton::menu-indicator {{ image: none; }}
+"""
+
+
+class _Cancelled(Exception):
+    """The user declined a step of a multi-step action."""
+
+
+def move_to_trash(path: Path) -> bool:
+    """Move `path` to the OS trash (§4.2); `False` if the platform cannot."""
+    return QFile(str(path)).moveToTrash()
+
+
+# --- card texts (pure, so they are easy to test) -------------------------------------------
+
+
+def cycle_text(status: TrainingStatus) -> str:
+    cycle = status.cycle
+    if cycle is None:
+        return tr("home.no_run") if status.has_history else tr("home.no_plan")
+    solved = tr("cycle.solved", solved=cycle.solved, total=cycle.puzzle_count)
+    return f"{cycle_name(cycle)} · {solved}"
+
+
+def day_text(status: TrainingStatus) -> str:
+    """Days elapsed in the cycle against its length, when it starts, or how it ended."""
+    cycle, day = status.cycle, status.cycle_day
+    if cycle is None or day is None:
+        return tr("home.plan_to_begin")
+    if status.not_started:
+        return tr("home.starts_on", date=format_day_month(cycle.start_day))
+    if cycle.program_complete:
+        return tr("home.program_complete")
+    if cycle.complete:
+        return tr("home.cycle_complete", cycle=cycle.program_cycle)
+    text = tr("home.day", day=day, length=cycle.length_days)
+    overdue = day - cycle.length_days
+    if overdue > 0:
+        text += " · " + tr("home.overdue", count=overdue)
+    return text
+
+
+def today_text(status: TrainingStatus) -> str:
+    quota = status.quota
+    if quota is None or status.not_started:
+        return ""
+    if status.cycle is not None and status.cycle.complete:
+        return ""
+    if quota.met:
+        return tr("home.today_met", solved=quota.solved_today, quota=quota.quota)
+    return tr("home.today_left", solved=quota.solved_today, quota=quota.quota, left=quota.left)
+
+
+def primary_text(status: TrainingStatus) -> str:
+    """The card's main action: plan a run, start or continue solving, or the next cycle."""
+    cycle = status.cycle
+    if cycle is None:
+        return tr("home.plan")
+    if cycle.complete:
+        return tr("cycle.start", cycle=cycle.program_cycle + 1)
+    if status.not_started:
+        return tr("home.start_early")
+    if cycle.solved == 0:
+        return tr("home.start")
+    return tr("home.continue")
+
+
+def _label(text: str = "", name: str | None = None) -> QLabel:
+    label = QLabel(text)
+    if name is not None:
+        label.setObjectName(name)
+    label.setWordWrap(True)
+    return label
+
+
+# --- widgets -------------------------------------------------------------------------------
+
+
+class SetCard(QFrame):
+    """One loadable set on the home screen."""
+
+    def __init__(self, entry: SetEntry, status: TrainingStatus, *, active: bool) -> None:
+        super().__init__()
+        self.entry = entry
+        self.status = status
+        self.setObjectName("setCard")
+        self.setProperty("active", active)
+
+        count = len(entry.puzzle_set.puzzles)
+        source = tr("home.built_in") if entry.bundled else (entry.path.name if entry.path else "")
+        self.name_label = _label(entry.name, "setName")
+        self.meta_label = _label(f"{tr('home.puzzle_count', count=count)} · {source}", "muted")
+        self.cycle_label = _label(cycle_text(status))
+        self.day_label = _label(day_text(status))
+        self.today_label = _label(today_text(status))
+        self.today_bar = QProgressBar()
+        self.today_bar.setObjectName("todayBar")
+        self.today_bar.setTextVisible(False)
+        self.today_bar.setFixedHeight(6)
+        quota = status.quota
+        target = max(1, quota.quota) if quota is not None else 1
+        self.today_bar.setRange(0, target)
+        self.today_bar.setValue(min(target, quota.solved_today) if quota is not None else 0)
+        self.today_bar.setVisible(bool(self.today_label.text()))
+        self.today_label.setVisible(bool(self.today_label.text()))
+
+        self.primary_button = QPushButton(primary_text(status))
+        self.primary_button.setObjectName("primaryButton")
+        self.primary_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.primary_button.setAutoDefault(True)
+        self.stats_button = QPushButton(tr("home.statistics"))
+        self.stats_button.setObjectName("statsButton")
+        self.stats_button.setEnabled(status.has_history)
+        self.stats_button.setToolTip(
+            tr("home.statistics_tip") if status.has_history else tr("home.statistics_disabled_tip")
+        )
+        if status.not_started and status.cycle is not None:
+            start = format_day_month(status.cycle.start_day)
+            self.primary_button.setToolTip(tr("home.start_early_tip", date=start))
+
+        self.menu = QMenu(self)
+        cycle = status.cycle
+        in_progress = cycle is not None and not cycle.complete
+        self.edit_plan_action = self.menu.addAction(tr("home.edit_plan_action"))
+        self.edit_plan_action.setVisible(cycle is not None)
+        self.new_cycle_action = self.menu.addAction(
+            tr("home.abandon_action", cycle=cycle.program_cycle + 1)
+            if cycle
+            else tr("home.new_cycle_action")
+        )
+        self.new_cycle_action.setVisible(in_progress)
+        self.restart_action = self.menu.addAction(tr("home.restart_action"))
+        self.restart_action.setVisible(cycle is not None)
+        if cycle is not None:
+            self.menu.addSeparator()
+        self.remove_action = self.menu.addAction(tr("home.remove_action"))
+        self.remove_action.setEnabled(not entry.bundled)
+        if entry.bundled:
+            self.remove_action.setText(tr("home.remove_built_in"))
+        self.menu_button = QToolButton()
+        self.menu_button.setObjectName("menuButton")
+        self.menu_button.setText("⋯")
+        self.menu_button.setToolTip(tr("home.more_actions"))
+        self.menu_button.setAutoRaise(True)
+        self.menu_button.setMenu(self.menu)
+        self.menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+
+        details = QVBoxLayout()
+        details.setSpacing(4)
+        details.addWidget(self.name_label)
+        details.addWidget(self.meta_label)
+        details.addSpacing(8)
+        details.addWidget(self.cycle_label)
+        details.addWidget(self.day_label)
+        details.addWidget(self.today_label)
+        details.addWidget(self.today_bar)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(4)
+        buttons.addWidget(self.stats_button)
+        buttons.addWidget(self.primary_button)
+        buttons.addWidget(self.menu_button)
+
+        layout = QGridLayout(self)
+        layout.setContentsMargins(18, 16, 12, 16)
+        layout.setHorizontalSpacing(16)
+        layout.addLayout(details, 0, 0)
+        layout.addLayout(buttons, 0, 1, Qt.AlignmentFlag.AlignTop)
+        layout.setColumnStretch(0, 1)
+
+
+class ProblemRow(QFrame):
+    """A file in the sets folder that is not loaded, with the reason (§4.2)."""
+
+    def __init__(self, problem: SetProblem) -> None:
+        super().__init__()
+        self.problem = problem
+        self.setObjectName("problem")
+        self.name_label = _label(problem.path.name, "setName")
+        self.message_label = _label(problem.message, "muted")
+        self.remove_button = QPushButton(tr("home.remove_problem"))
+        layout = QGridLayout(self)
+        layout.setContentsMargins(18, 12, 12, 12)
+        layout.addWidget(self.name_label, 0, 0)
+        layout.addWidget(self.message_label, 1, 0)
+        layout.addWidget(self.remove_button, 0, 1, 2, 1, Qt.AlignmentFlag.AlignVCenter)
+        layout.setColumnStretch(0, 1)
+
+
+class HomeView(QWidget):
+    """Every set with its progress; opening a set emits `open_requested(SetEntry)`, its
+    statistics `stats_requested(SetEntry)`, the gear button `settings_requested()` and the
+    About button `about_requested()`. The cards are rebuilt after a language switch."""
+
+    open_requested = Signal(object)
+    stats_requested = Signal(object)
+    settings_requested = Signal()
+    about_requested = Signal()
+
+    def __init__(
+        self,
+        library: SetLibrary,
+        trainer_for: Callable[[PuzzleSet], Trainer],
+        settings: SettingsStore,
+        *,
+        dialogs: Dialogs | None = None,
+        trash: Callable[[Path], bool] = move_to_trash,
+        plan: PlanChooser | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        """`plan` shows the plan dialog (default: the modal `PlanDialog`)."""
+        super().__init__(parent)
+        self._plan = plan or qt_plan_chooser(self)
+        self._library = library
+        self._trainer_for = trainer_for
+        self._settings = settings
+        self._dialogs: Dialogs = dialogs or QtDialogs(self)
+        self._trash = trash
+        self._cards: list[SetCard] = []
+        self._problems: list[ProblemRow] = []
+        self._stale = False
+        """The language changed while the screen was hidden."""
+
+        self._texts = Texts()
+        self.title_label = _label(name="title")
+        self._texts.bind(self.title_label.setText, "home.title")
+        self.import_button = QPushButton()
+        self._texts.bind(self.import_button.setText, "home.import")
+        self.import_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Open))
+        self._texts.bind(self.import_button.setToolTip, "home.import_tip")
+        self.import_button.clicked.connect(self.import_set)
+        self.about_button = QPushButton()
+        self._texts.bind(self.about_button.setText, "home.about")
+        self._texts.bind(self.about_button.setToolTip, "home.about_tip")
+        self.about_button.clicked.connect(lambda: self.about_requested.emit())
+        self.settings_button = GearButton()
+        self.settings_button.clicked.connect(lambda: self.settings_requested.emit())
+        header = QHBoxLayout()
+        header.addWidget(self.title_label, 1)
+        header.addWidget(self.import_button)
+        header.addWidget(self.about_button)
+        header.addWidget(self.settings_button)
+
+        self._list = QVBoxLayout()
+        self._list.setSpacing(12)
+        self.problems_caption = _label(name="caption")
+        self._texts.bind(self.problems_caption.setText, "home.not_loaded")
+        self._problem_list = QVBoxLayout()
+        self._problem_list.setSpacing(8)
+
+        column = QWidget()
+        column.setMaximumWidth(CONTENT_WIDTH)
+        column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        column_layout = QVBoxLayout(column)
+        column_layout.setContentsMargins(24, 24, 24, 24)
+        column_layout.setSpacing(12)
+        column_layout.addLayout(header)
+        column_layout.addSpacing(4)
+        column_layout.addLayout(self._list)
+        column_layout.addSpacing(12)
+        column_layout.addWidget(self.problems_caption)
+        column_layout.addLayout(self._problem_list)
+        column_layout.addStretch(1)
+
+        content = QWidget()
+        centre = QHBoxLayout(content)
+        centre.setContentsMargins(0, 0, 0, 0)
+        centre.addStretch(1)
+        centre.addWidget(column, 100)
+        centre.addStretch(1)
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setWidget(content)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.scroll_area)
+        self.setStyleSheet(_STYLE)
+
+        # The sets folder is watched so hand-made changes show up (§4.2).
+        self._rescan = QTimer(self)
+        self._rescan.setSingleShot(True)
+        self._rescan.setInterval(RESCAN_DELAY_MS)
+        self._rescan.timeout.connect(self.refresh)
+        self._watcher = QFileSystemWatcher(self)
+        self._watcher.directoryChanged.connect(lambda _path: self._rescan.start())
+        on_language_changed(self, self.retranslate)
+
+    # -- public -----------------------------------------------------------------------------
+
+    @property
+    def library(self) -> SetLibrary:
+        return self._library
+
+    def cards(self) -> list[SetCard]:
+        return list(self._cards)
+
+    def card(self, set_id: uuid.UUID) -> SetCard | None:
+        return next((card for card in self._cards if card.entry.set_id == set_id), None)
+
+    def problem_rows(self) -> list[ProblemRow]:
+        return list(self._problems)
+
+    def refresh(self) -> LibraryScan:
+        """Rescan the sets folder and rebuild every card from the event log."""
+        self._rescan.stop()
+        scan = self._library.scan()
+        sets_dir = str(self._library.sets_dir)
+        if sets_dir not in self._watcher.directories():
+            self._watcher.addPath(sets_dir)
+
+        active_id = self._settings.current.active_set_id
+        active = scan.get(active_id) if active_id is not None else None
+        active = active or scan.default
+        focused = self.focusWidget()
+        had_focus = focused is not None and self.isAncestorOf(focused)
+        for widget in (*self._cards, *self._problems):
+            widget.hide()
+            widget.deleteLater()
+        self._cards = [self._make_card(entry, entry is active) for entry in scan.sets]
+        for card in self._cards:
+            self._list.addWidget(card)
+        self._problems = [self._make_problem_row(problem) for problem in scan.problems]
+        for row in self._problems:
+            self._problem_list.addWidget(row)
+        self.problems_caption.setVisible(bool(self._problems))
+        if had_focus or self.isVisible():
+            self._focus(active.set_id)
+        return scan
+
+    def retranslate(self) -> None:
+        """Show every text in the current language (§8.1); rebuilds the cards now if the
+        screen is showing, else when it is next shown."""
+        self._texts.apply()
+        self._stale = not self.isVisible()
+        if not self._stale and (self._cards or self._problems):
+            self.refresh()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self._stale:
+            self.retranslate()
+
+    def import_set(self) -> None:
+        """Ask for a `.wpset` file, validate it and copy it into the sets folder (§4.2)."""
+        path = self._dialogs.choose_set_file()
+        if path is None:
+            return
+        try:
+            entry = self._library.add(path)
+        except (SetFileError, SetLibraryError, StorageError, OSError) as exc:
+            self._dialogs.error(
+                tr("home.import_failed_title"),
+                tr("home.import_failed", file=path.name, error=exc),
+            )
+            return
+        self.refresh()
+        self._focus(entry.set_id)
+
+    # -- actions ----------------------------------------------------------------------------
+
+    def _make_card(self, entry: SetEntry, active: bool) -> SetCard:
+        card = SetCard(entry, self._trainer_for(entry.puzzle_set).status(), active=active)
+        card.primary_button.clicked.connect(lambda: self._primary(card))
+        card.stats_button.clicked.connect(lambda: self.stats_requested.emit(card.entry))
+        card.edit_plan_action.triggered.connect(lambda: self.edit_plan(card.entry))
+        card.new_cycle_action.triggered.connect(lambda: self._abandon(card))
+        card.restart_action.triggered.connect(lambda: self.restart(card.entry))
+        card.remove_action.triggered.connect(lambda: self._remove(card.entry))
+        return card
+
+    def _make_problem_row(self, problem: SetProblem) -> ProblemRow:
+        row = ProblemRow(problem)
+        row.remove_button.clicked.connect(lambda: self._remove(problem))
+        return row
+
+    def _primary(self, card: SetCard) -> None:
+        if card.status.needs_plan:
+            self.plan_run(card.entry)
+        elif card.status.can_start_cycle:
+            self._start_cycle(card.entry)
+        else:
+            self.open_requested.emit(card.entry)
+
+    def plan_run(self, entry: SetEntry) -> bool:
+        """Plan a new run in the plan dialog and record it; the set is then ready on the home
+        screen (never opened straight away, §8). Whether a run was planned."""
+        trainer = self._trainer_for(entry.puzzle_set)
+        today = trainer.status_day()
+        plan = self._plan(PlanRequest(entry.name, len(entry.puzzle_set.puzzles), today))
+        if plan is None:
+            return False
+        try:
+            trainer.start_run(plan)
+        except (StorageError, RunInProgressError, PlanError) as exc:
+            self._dialogs.error(tr("home.plan_failed_title"), str(exc))
+            self.refresh()
+            return False
+        self.refresh()
+        self._focus(entry.set_id)
+        return True
+
+    def restart(self, entry: SetEntry) -> bool:
+        """Confirm, archive the active run (kept as a previous run) and plan a new one."""
+        if not self._dialogs.confirm(
+            tr("home.restart_title"),
+            tr("home.restart_text", set=entry.name),
+            tr("home.restart_confirm"),
+        ):
+            return False
+        try:
+            self._trainer_for(entry.puzzle_set).archive_run()
+        except StorageError as exc:
+            self._dialogs.error(tr("home.plan_failed_title"), str(exc))
+            self.refresh()
+            return False
+        self.refresh()
+        return self.plan_run(entry)
+
+    def edit_plan(self, entry: SetEntry) -> bool:
+        """Change the plan for the current and remaining cycles of the active run."""
+        trainer = self._trainer_for(entry.puzzle_set)
+        status = trainer.status()
+        cycle = status.cycle
+        if cycle is None or status.quota is None:
+            return False
+        request = PlanRequest(
+            entry.name,
+            cycle.puzzle_count,
+            status.quota.day,
+            strategy=cycle.strategy,
+            start_day=cycle.start_day,
+            first_editable=cycle.program_cycle,
+            editing=True,
+        )
+        plan = self._plan(request)
+        if plan is None or plan.strategy == cycle.strategy:
+            return False
+        try:
+            trainer.change_plan(plan.strategy)
+        except StorageError as exc:
+            self._dialogs.error(tr("home.plan_failed_title"), str(exc))
+            return False
+        self.refresh()
+        self._focus(entry.set_id)
+        return True
+
+    def _abandon(self, card: SetCard) -> None:
+        """Start the next cycle of the run early, abandoning the current one."""
+        cycle = card.status.cycle
+        if cycle is None or cycle.complete:
+            return
+        if not self._dialogs.confirm(
+            tr("home.abandon_title"),
+            tr(
+                "home.abandon_text",
+                cycle=cycle.program_cycle,
+                set=card.entry.name,
+                count=cycle.puzzle_count - cycle.solved,
+                next=cycle.program_cycle + 1,
+            ),
+            tr("home.abandon_confirm"),
+        ):
+            return
+        self._start_cycle(card.entry, abandon=True)
+
+    def _start_cycle(self, entry: SetEntry, *, abandon: bool = False) -> None:
+        """Start the run's next cycle and open the set."""
+        try:
+            self._trainer_for(entry.puzzle_set).start_cycle(abandon=abandon)
+        except (StorageError, CycleInProgressError) as exc:
+            self._dialogs.error(tr("home.start_failed_title"), str(exc))
+            self.refresh()
+            return
+        self.open_requested.emit(entry)
+
+    def _remove(self, target: SetEntry | SetProblem) -> None:
+        """Move a user set (or a problem file) to the trash; its history is kept (§4.2)."""
+        if target.path is None:
+            return  # the built-in set; its action is disabled
+        if isinstance(target, SetEntry):
+            question = tr("home.remove_set_text", set=target.name, file=target.path.name)
+        else:
+            question = tr("home.remove_file_text", file=target.path.name)
+        if not self._dialogs.confirm(tr("home.remove_title"), question, tr("home.remove_confirm")):
+            return
+        try:
+            self._library.remove(target, self._trash_or_delete)
+        except _Cancelled:
+            return
+        except (SetLibraryError, OSError) as exc:
+            self._dialogs.error(
+                tr("home.remove_failed_title"),
+                tr("home.remove_failed", file=target.path.name, error=exc),
+            )
+        self.refresh()
+
+    def _trash_or_delete(self, path: Path) -> None:
+        """Trash `path`; where the platform has no trash, delete it after asking (§4.2)."""
+        if self._trash(path):
+            return
+        if not self._dialogs.confirm(
+            tr("home.delete_title"),
+            tr("home.delete_text", file=path.name),
+            tr("home.delete_confirm"),
+        ):
+            raise _Cancelled
+        path.unlink()
+
+    def _focus(self, set_id: uuid.UUID) -> None:
+        card = self.card(set_id)
+        if card is None:
+            return
+        card.primary_button.setFocus()
+        self.scroll_area.ensureWidgetVisible(card)

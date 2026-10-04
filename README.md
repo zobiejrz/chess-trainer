@@ -1,1 +1,258 @@
 # chess-puzzle-trainer
+
+A cross-platform desktop chess puzzle trainer for the **Woodpecker method**:
+solve the same ordered set of tactics puzzles again and again in *cycles*,
+each cycle faster than the last (28 days, then 14, 7, 4, 2, 1). It runs on
+macOS, Windows and Linux (Python 3.12, PySide6, python-chess) and ships with
+1,128 puzzles from the Lichess puzzle database.
+
+- [SPEC.md](SPEC.md) is the design and file-format specification.
+- [CLAUDE.md](CLAUDE.md) has the development commands and code conventions.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every bundled asset
+  and library with its licence; the app's **About** dialog shows the same.
+
+## Running from source
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m chess_puzzle_trainer
+```
+
+On Windows, use `py -3.12 -m venv .venv`, then `.venv\Scripts\pip` and
+`.venv\Scripts\python` instead.
+
+## Where your data lives
+
+| | Puzzle sets, piece sets, history | Settings | Log |
+|---|---|---|---|
+| **Linux** | `~/.local/share/chess-puzzle-trainer/` | `~/.config/chess-puzzle-trainer/` | `~/.local/state/chess-puzzle-trainer/log/` |
+| **macOS** | `~/Library/Application Support/chess-puzzle-trainer/` | same folder | `~/Library/Logs/chess-puzzle-trainer/` |
+| **Windows** | `%LOCALAPPDATA%\chess-puzzle-trainer\` | same folder | `%LOCALAPPDATA%\chess-puzzle-trainer\Logs\` |
+
+Your own puzzle sets go in the `sets` subfolder and piece sets in `pieces`.
+**About** on the home screen links to both folders. Your history
+(`trainer.sqlite3`) is stored by set id, not by file. If you remove a set and
+add it back later, your progress comes back with it.
+
+## Adding puzzle sets
+
+The app reads puzzle sets as `.wpset` files (SPEC §3). You can add one in two
+ways:
+
+- **Import set…** on the home screen checks the file and copies it into the
+  `sets` folder. A file that fails the check is refused with the reason.
+- **Drop the file into the `sets` folder** by hand. The home screen picks it
+  up while the app is running. A file that doesn't load appears under
+  "Not loaded" with its error; it never stops the app.
+
+To create a `.wpset` file, use the `wpset` tool that comes with the app (see
+[Building](#building) for a stand-alone `wpset` executable). Run
+`.venv/bin/wpset --help` for every option. The options you'll use most:
+
+| Option | Effect |
+|---|---|
+| `--name` | Set name shown in the app (default: the study name or the file name) |
+| `--section-size N` | Split the set into sections of N puzzles |
+| `--set-id UUID` | Keep the same set id when you rebuild (see below) |
+| `--license`, `--author`, `--source` | Record where the puzzles came from |
+| `--strict` | Stop at the first entry that can't be converted (by default it is skipped and reported) |
+
+To check a file, or list every puzzle in it, run:
+
+```bash
+.venv/bin/wpset info mine.wpset --list
+```
+
+### From the Lichess puzzle database
+
+Download `lichess_db_puzzle.csv.zst` from
+<https://database.lichess.org/#puzzles> (CC0). You can feed it in as it is
+(compressed) or filter it down to the rows you want first. The command below
+makes up to 500 puzzles in three tiers by rating:
+
+```bash
+.venv/bin/wpset from-lichess lichess_db_puzzle.csv.zst -o lichess-500.wpset \
+    --name "My Lichess set" --limit 500 \
+    --rating-tiers "Easy:1500,Intermediate:2000,Advanced" --section-size 50 \
+    --license CC0-1.0 --source https://database.lichess.org/#puzzles
+```
+
+### From a Lichess study (PGN)
+
+Each chapter of the study becomes one puzzle:
+
+1. **Set up each chapter as a puzzle.** Start it from the puzzle position
+   (create the chapter "From position" or with a FEN), so the export has a
+   `FEN` header. Chapters that start from the normal starting position are
+   skipped. Then:
+   - Enter the solution as the **mainline**: your moves and the opponent's
+     replies, ending with your move. The trainer only accepts this exact line
+     (an alternative mate counts as wrong), so put alternatives in variations;
+     variations, comments and arrows are ignored.
+   - Set the chapter's **orientation** to the side that solves. You can also
+     start the mainline with the opponent's last move (the "setup move"),
+     which the trainer animates before you play. If the mainline starts with
+     your move, `wpset` invents a quiet opponent move that leads to the
+     position.
+2. **Export the study.** Open it and go to *Share & export* → *Study PGN*
+   (or download `https://lichess.org/api/study/<study id>.pgn`).
+3. **Convert it:**
+
+   ```bash
+   .venv/bin/wpset from-pgn my-study.pgn -o my-study.wpset --section-size 25
+   ```
+
+   The set is named after the study (`--name` changes that). `wpset` prints
+   every chapter it skipped, with the reason, and how many setup moves it
+   invented. You can pass several PGN files at once. Without `--section-size`, each
+   study becomes its own section.
+4. Import `my-study.wpset` in the app.
+
+A chapter's export looks like this:
+
+```
+[Event "Endgames: Back rank"]
+[FEN "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"]
+[SetUp "1"]
+[StudyName "Endgames"]
+[ChapterName "Back rank"]
+[Orientation "white"]
+
+1. Rd8# *
+```
+
+`--setup-move first-move` or `--setup-move synthesize` overrides the
+automatic choice, which is needed for PGN files without an `Orientation`
+header (SPEC §10.2). Any PGN with `FEN` headers works, not only Lichess
+exports.
+
+### Rebuilding a set you already train with
+
+Your progress is keyed by the set's id and each puzzle's position in it, and
+a published set must never change (SPEC §3.7):
+
+- **Same puzzles**, for example after changing the name or metadata only:
+  rebuild with `--set-id <old id>`, which `wpset info` shows. This keeps the
+  id and your progress.
+- **Added, removed or reordered puzzles**: build with a new id (leave out
+  `--set-id`). The app refuses a file that reuses an old id with different
+  puzzles.
+
+## Adding piece sets
+
+A piece set is a folder in the `pieces` data folder. Its name is the set's id
+(lowercase letters, digits, `-` and `_`). It holds a `manifest.json` and 12
+images: `wP wN wB wR wQ wK bP bN bB bR bQ bK`, as `.svg` (preferred) or
+square `.png` of at least 128 px, each 1 MiB at most.
+
+```
+pieces/
+  my-pieces/
+    manifest.json
+    wP.svg wN.svg wB.svg wR.svg wQ.svg wK.svg
+    bP.svg bN.svg bB.svg bR.svg bQ.svg bK.svg
+```
+
+```json
+{
+  "format": 1,
+  "name": "My Pieces",
+  "author": "Your Name",
+  "license": "CC0-1.0",
+  "source": "https://example.org/where-you-got-them",
+  "files": {"wP": "white-pawn.svg"}
+}
+```
+
+- `format`, `name` and `license` (an SPDX id) are required. `author` and
+  `source` are recommended and appear in Settings and in About.
+- `files` is optional. Use it only when the image names differ from
+  `<key>.svg`.
+- SVGs must render with Qt's SVG Tiny 1.2 renderer. Most piece sets do, but
+  SVGs that rely on CSS or filters may not.
+
+Open **Settings** (the gear button) → *Board*. **Open folder** goes to the
+`pieces` folder, and new sets appear in the piece-set list as soon as they
+are saved. A folder with a problem (a missing image, a bad manifest, an SVG
+Qt can't draw) is listed with its error. Only use pieces whose licence allows
+the use you have in mind. The full rules are in SPEC §9.2.
+
+## Building
+
+PyInstaller turns the app into a stand-alone program that runs without Python
+installed. It can't cross-compile, so build on each OS you want to ship for.
+The specs are in [`packaging/`](packaging):
+
+- `chess-puzzle-trainer.spec` builds the app.
+- `wpset.spec` builds the `wpset` command-line tool as one executable.
+
+Use a 64-bit Python 3.12 from <https://www.python.org/downloads/>, or your
+Linux distribution's package. Build from a clean virtual environment with
+the `build` extra, which installs PyInstaller and Pillow. Pillow converts the
+PNG icon to `.icns` and `.ico`.
+
+### macOS
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[build]"
+.venv/bin/pyinstaller --noconfirm --clean packaging/chess-puzzle-trainer.spec
+.venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
+```
+
+This produces `dist/Chess Puzzle Trainer.app` and `dist/wpset`.
+
+- To share the app, zip it with `ditto -c -k --keepParent "dist/Chess Puzzle Trainer.app" ChessPuzzleTrainer-mac.zip`,
+  which keeps the bundle's symlinks intact.
+- The build matches the Python's architecture: an Apple Silicon Mac builds
+  `arm64`, and an Intel Mac builds `x86_64`.
+- The app is unsigned, so on another Mac the first launch needs right-click →
+  *Open*. To distribute it widely, sign it and have Apple notarize it. Before
+  that, change `BUNDLE_ID` in the spec to your own reverse-DNS id.
+
+### Windows
+
+Run these in PowerShell or `cmd`:
+
+```bat
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -e ".[build]"
+.venv\Scripts\pyinstaller --noconfirm --clean packaging\chess-puzzle-trainer.spec
+.venv\Scripts\pyinstaller --noconfirm --clean packaging\wpset.spec
+```
+
+This produces `dist\chess-puzzle-trainer\chess-puzzle-trainer.exe` and
+`dist\wpset.exe`.
+
+- Ship the whole `dist\chess-puzzle-trainer` folder, zipped, not just the
+  `.exe`.
+- An unsigned executable triggers a SmartScreen warning ("More info" → "Run
+  anyway"). Signing it with a code-signing certificate avoids that.
+
+### Linux
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -e ".[build]"
+.venv/bin/pyinstaller --noconfirm --clean packaging/chess-puzzle-trainer.spec
+.venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
+```
+
+This produces `dist/chess-puzzle-trainer/chess-puzzle-trainer` and
+`dist/wpset`. Ship the whole `dist/chess-puzzle-trainer` folder, for example
+with `tar czf chess-puzzle-trainer-linux.tar.gz -C dist chess-puzzle-trainer`.
+
+- Qt needs a few X11/Wayland system libraries that aren't bundled. If the app
+  won't start with a "could not load the Qt platform plugin xcb" error,
+  install them: on Debian/Ubuntu, `sudo apt install libxcb-cursor0 libxkbcommon-x11-0`.
+- A build only runs on Linux systems at least as new as the one it was built
+  on (glibc). Build on the oldest distribution you want to support.
+
+### Changing the icon
+
+The app icon is `src/chess_puzzle_trainer/resources/icons/app.png`, currently
+a solid-green placeholder. Replace it with any square PNG (1024 px
+recommended), then rebuild. The app window, the About dialog and the macOS
+and Windows executables all use it. Record the new icon's licence in
+`resources/icons/LICENSE.md` and `THIRD_PARTY_NOTICES.md`.

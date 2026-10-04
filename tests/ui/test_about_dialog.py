@@ -1,0 +1,36 @@
+from pathlib import Path
+
+from pytestqt.qtbot import QtBot
+
+from chess_puzzle_trainer.about import Credit
+from chess_puzzle_trainer.ui.about_dialog import AboutDialog, credits_html
+from chess_puzzle_trainer.ui.icons import app_icon, app_icon_data
+
+ASSET = Credit("Pieces: <Mine>", "Piece set", "CC0-1.0", "A & B", ("https://example.org/x",))
+LIBRARY = Credit("lib", "1.0", "MIT", sources=("a citation",))
+
+
+def test_credits_html_escapes_text_and_links_urls() -> None:
+    html = credits_html([ASSET], [LIBRARY])
+    assert "Pieces: &lt;Mine&gt;" in html and "By A &amp; B" in html
+    assert '<a href="https://example.org/x">https://example.org/x</a>' in html
+    assert "Source: a citation" in html and '<a href="a citation"' not in html
+    assert html.index("Bundled assets") < html.index("Pieces") < html.index("Libraries")
+
+
+def test_dialog_shows_credits_and_folders(qtbot: QtBot, tmp_path: Path) -> None:
+    folder = tmp_path / "sets"
+    dialog = AboutDialog([ASSET], [LIBRARY], [("Puzzle sets folder", folder)])
+    qtbot.addWidget(dialog)
+    text = dialog.credits.toPlainText()
+    assert "Pieces: <Mine>" in text and "Licence: MIT" in text
+    assert str(folder) in dialog.folders_label.text()
+    assert dialog.folders_label.isVisibleTo(dialog)
+
+
+def test_app_icon_is_a_square_png() -> None:
+    assert app_icon_data().startswith(b"\x89PNG\r\n\x1a\n")
+    icon = app_icon()
+    assert not icon.isNull()
+    size = icon.availableSizes()[0]
+    assert size.width() == size.height() >= 256

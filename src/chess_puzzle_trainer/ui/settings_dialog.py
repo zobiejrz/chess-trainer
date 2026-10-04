@@ -1,0 +1,882 @@
+"""The settings dialog: look, language, board, moves and sound. See SPEC.md §8, §9.1, §9.2.
+
+Controls edit a `SettingsDraft`; nothing is saved or applied until Apply, and the Apply button
+is enabled only while something is pending. Reset loads the defaults as pending edits; closing
+with pending edits asks whether to apply or discard them. A small preview board shows the
+pending colours, piece set and animation speed. Settings saved elsewhere show up in every
+control the user has not edited. The dialog is not modal, so the board stays usable behind it.
+Installed piece sets are rescanned whenever the dialog is shown and whenever the user
+piece-set folder changes. The danger zone erases all training history after a confirmation.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from enum import Enum
+from pathlib import Path
+
+import chess
+from PySide6.QtCore import QFileSystemWatcher, QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QColor,
+    QDesktopServices,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPolygonF,
+    QShowEvent,
+)
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QColorDialog,
+    QDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QSlider,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from chess_puzzle_trainer.i18n import (
+    DEFAULT_LANGUAGE,
+    available_languages,
+    tr,
+    tr_key,
+    translator,
+)
+from chess_puzzle_trainer.pieceset import PieceSetScan
+from chess_puzzle_trainer.settings import (
+    BOARD_PRESETS,
+    AppTheme,
+    BoardColours,
+    BoardPreset,
+    Settings,
+    SettingsDraft,
+    SettingsStore,
+    preset_for,
+)
+from chess_puzzle_trainer.ui.appearance import ACCENT, BAD
+from chess_puzzle_trainer.ui.board import ChessBoardWidget
+from chess_puzzle_trainer.ui.dialogs import QtDialogs
+from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
+from chess_puzzle_trainer.ui.icons import draw_eyedropper
+from chess_puzzle_trainer.ui.theme import board_theme
+from chess_puzzle_trainer.ui.widgets import ComboBox, Toggle
+
+ColourChooser = Callable[[str, str], str | None]
+"""`(title, initial "#rrggbb")` → the chosen `#rrggbb`, or `None` if cancelled."""
+Confirm = Callable[[str, str, str], bool]
+"""`(title, text, action)` → whether the user accepted; Cancel is the default."""
+
+PREVIEW_SIZE = 248
+RESCAN_DELAY_MS = 250
+PREVIEW_MOVES = ("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6")
+"""An Italian Game; the last move is replayed to show the animation speed."""
+THEME_KEYS = {
+    AppTheme.SYSTEM: tr_key("settings.theme_system"),
+    AppTheme.LIGHT: tr_key("settings.theme_light"),
+    AppTheme.DARK: tr_key("settings.theme_dark"),
+}
+
+_STYLE = f"""
+#sectionTitle {{ font-size: 15px; font-weight: 600; }}
+#dangerTitle {{ font-size: 15px; font-weight: 600; color: {BAD}; }}
+#segment {{ padding: 6px 16px; border-radius: 0; }}
+#segment:checked {{ color: #ffffff; background: {ACCENT}; border-color: {ACCENT}; }}
+#segment[position="first"] {{ border-top-left-radius: 6px; border-bottom-left-radius: 6px; }}
+#segment[position="last"] {{ border-top-right-radius: 6px; border-bottom-right-radius: 6px; }}
+#problems {{ color: {BAD}; }}
+#swatch {{ border: none; background: transparent; }}
+#dangerButton {{ color: {BAD}; border-color: {BAD}; }}
+#dangerButton:hover {{ color: #ffffff; background: {BAD}; }}
+"""
+
+
+def format_ms(milliseconds: int, zero: str) -> str:
+    """`zero` for 0, `350 ms` below a second, `1.5 s` from a second on."""
+    if milliseconds <= 0:
+        return zero
+    if milliseconds < 1000:
+        return tr("settings.milliseconds", value=milliseconds)
+    return tr("settings.seconds", value=milliseconds / 1000)
+
+
+def qt_colour_chooser(parent: QWidget) -> ColourChooser:
+    def choose(title: str, initial: str) -> str | None:
+        colour = QColorDialog.getColor(QColor(initial), parent, title)
+        return colour.name() if colour.isValid() else None
+
+    return choose
+
+
+def open_in_file_manager(path: Path) -> bool:
+    path.mkdir(parents=True, exist_ok=True)
+    return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+
+def _section(texts: Texts, key: str) -> QLabel:
+    label = QLabel()
+    label.setObjectName("sectionTitle")
+    texts.bind(label.setText, key)
+    return label
+
+
+def _muted() -> QLabel:
+    label = QLabel()
+    label.setObjectName("muted")
+    label.setWordWrap(True)
+    return label
+
+
+class MsSlider(QWidget):
+    """A duration slider in `step_ms` steps with its value beside it.
+
+    `committed(ms)` fires when the user lets go of the handle or uses the keyboard, not while
+    dragging, so the settings file is not rewritten on every pixel. Values above the slider's
+    range (possible in a hand-edited file) are shown as they are and left alone until moved.
+    `zero_key` is the message shown for 0.
+    """
+
+    committed = Signal(int)
+
+    def __init__(self, maximum_ms: int, step_ms: int, zero_key: str) -> None:
+        super().__init__()
+        self._step = step_ms
+        self._zero = zero_key
+        self._value = 0
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(0, maximum_ms // step_ms)
+        self.slider.setPageStep(max(1, 500 // step_ms))
+        self.slider.setTracking(False)
+        self.slider.valueChanged.connect(self._on_committed)
+        self.slider.sliderMoved.connect(lambda steps: self._show(steps * self._step))
+        self.value_label = QLabel()
+        self.value_label.setMinimumWidth(56)
+        self.value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.slider, 1)
+        layout.addWidget(self.value_label)
+        on_language_changed(self, self.retranslate)
+
+    def retranslate(self) -> None:
+        self._show(self._value)
+
+    @property
+    def value_ms(self) -> int:
+        return self._value
+
+    def set_value_ms(self, milliseconds: int) -> None:
+        """Show `milliseconds` without emitting `committed`."""
+        self._value = milliseconds
+        self.slider.blockSignals(True)
+        self.slider.setValue(round(milliseconds / self._step))
+        self.slider.blockSignals(False)
+        self._show(milliseconds)
+
+    def _show(self, milliseconds: int) -> None:
+        self.value_label.setText(format_ms(milliseconds, tr(self._zero)))
+
+    def _on_committed(self, steps: int) -> None:
+        self._value = steps * self._step
+        self._show(self._value)
+        self.committed.emit(self._value)
+
+
+class Swatch(QToolButton):
+    """A checkable two-by-two board-colour sample; the checked one has an accent ring."""
+
+    SIDE = 36
+
+    def __init__(self, preset: BoardPreset) -> None:
+        super().__init__()
+        self.preset = preset
+        self.setObjectName("swatch")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedSize(self.SIDE + 6, self.SIDE + 6)
+        self.retranslate()
+        on_language_changed(self, self.retranslate)
+
+    def retranslate(self) -> None:
+        name = self.preset.name
+        self.setToolTip(name)
+        self.setAccessibleName(tr("settings.preset_board", preset=name))
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.SIDE + 6, self.SIDE + 6)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        outer = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
+        if self.isChecked() or self.underMouse():
+            colour = QColor(ACCENT) if self.isChecked() else self.palette().mid().color()
+            painter.setPen(colour)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            pen = painter.pen()
+            pen.setWidthF(2.5)
+            painter.setPen(pen)
+            painter.drawRoundedRect(outer, 7, 7)
+        inner = outer.adjusted(3, 3, -3, -3)
+        clip = QPainterPath()
+        clip.addRoundedRect(inner, 4, 4)
+        painter.setClipPath(clip)
+        half_w, half_h = inner.width() / 2, inner.height() / 2
+        colours = self.preset.colours
+        for column in range(2):
+            for row in range(2):
+                light = (column + row) % 2 == 0
+                cell = QRectF(inner.x() + column * half_w, inner.y() + row * half_h, half_w, half_h)
+                painter.fillRect(cell, QColor(colours.light if light else colours.dark))
+        painter.end()
+
+
+class CustomSwatch(Swatch):
+    """The custom-colours option: the custom pair split diagonally, with an eyedropper."""
+
+    def __init__(self) -> None:
+        super().__init__(BOARD_PRESETS[0])
+        self._colours = BoardColours()
+
+    def retranslate(self) -> None:
+        self.setToolTip(tr("settings.custom_colours"))
+        self.setAccessibleName(tr("settings.custom_colours"))
+
+    @property
+    def colours(self) -> BoardColours:
+        return self._colours
+
+    def set_colours(self, colours: BoardColours) -> None:
+        self._colours = colours
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        outer = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
+        if self.isChecked() or self.underMouse():
+            pen = painter.pen()
+            pen.setColor(QColor(ACCENT) if self.isChecked() else self.palette().mid().color())
+            pen.setWidthF(2.5)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(outer, 7, 7)
+        inner = outer.adjusted(3, 3, -3, -3)
+        clip = QPainterPath()
+        clip.addRoundedRect(inner, 4, 4)
+        painter.setClipPath(clip)
+        painter.fillRect(inner, QColor(self._colours.dark))
+        light = QPolygonF([inner.topLeft(), inner.topRight(), inner.bottomLeft()])
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(self._colours.light))
+        painter.drawPolygon(light)
+        icon = inner.width() * 0.62
+        centre = inner.center()
+        draw_eyedropper(
+            painter, QRectF(centre - QPointF(icon / 2, icon / 2), QSize(int(icon), int(icon)))
+        )
+        painter.end()
+
+
+class ColourButton(QPushButton):
+    """A button showing a square colour; clicking it asks for a new one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._colour = "#000000"
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    @property
+    def colour(self) -> str:
+        return self._colour
+
+    def set_colour(self, colour: str) -> None:
+        self._colour = colour
+        self.setToolTip(colour)
+        self.update()
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        return QSize(hint.width() + 22, hint.height())
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        side = 14.0
+        chip = QRectF(10, (self.height() - side) / 2, side, side)
+        painter.setPen(self.palette().mid().color())
+        painter.setBrush(QColor(self._colour))
+        painter.drawRoundedRect(chip, 3, 3)
+        painter.end()
+
+
+class CloseChoice(Enum):
+    """The answer to "Closing will discard your changes"."""
+
+    APPLY = "apply"
+    DISCARD = "discard"
+    CANCEL = "cancel"
+
+
+def qt_ask_close(parent: QWidget) -> Callable[[], CloseChoice]:
+    def ask() -> CloseChoice:
+        box = QMessageBox(
+            QMessageBox.Icon.Warning,
+            tr("settings.discard_title"),
+            tr("settings.discard_text"),
+            parent=parent,
+        )
+        apply = box.addButton(tr("settings.apply"), QMessageBox.ButtonRole.AcceptRole)
+        discard = box.addButton(tr("settings.discard"), QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(tr("common.cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is apply:
+            return CloseChoice.APPLY
+        if clicked is discard:
+            return CloseChoice.DISCARD
+        return CloseChoice.CANCEL
+
+    return ask
+
+
+class SettingsDialog(QDialog):
+    """Every user-facing setting of §9.1 except the active set and the day rollover."""
+
+    def __init__(
+        self,
+        settings: SettingsStore,
+        piece_sets: Callable[[], PieceSetScan],
+        *,
+        pieces_dir: Path | None = None,
+        choose_colour: ColourChooser | None = None,
+        open_folder: Callable[[Path], object] = open_in_file_manager,
+        erase_data: Callable[[], object] | None = None,
+        confirm: Confirm | None = None,
+        ask_close: Callable[[], CloseChoice] | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
+        """`piece_sets` rescans the installed piece sets; `pieces_dir` is the user folder;
+        `erase_data` deletes the training history (no Erase button without it)."""
+        super().__init__(parent)
+        self._texts = Texts()
+        self._texts.bind(self.setWindowTitle, "common.settings")
+        self.setModal(False)
+        self._settings = settings
+        self._draft = SettingsDraft(settings.current)
+        self._rescan_piece_sets = piece_sets
+        self._scan = piece_sets()
+        self._pieces_dir = pieces_dir
+        self._choose_colour = choose_colour or qt_colour_chooser(self)
+        self._open_folder = open_folder
+        self._erase_data = erase_data
+        self._confirm = confirm or QtDialogs(self).confirm
+        self._ask_close = ask_close or qt_ask_close(self)
+        self._syncing = False
+
+        self.preview = ChessBoardWidget(board_theme(settings.current, self._scan))
+        self.preview.setFixedSize(PREVIEW_SIZE, PREVIEW_SIZE)
+        self.preview.set_interactive(False)
+        self.preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._preview_position()
+
+        form = QWidget()
+        form_layout = QVBoxLayout(form)
+        form_layout.setContentsMargins(0, 0, 8, 0)
+        form_layout.setSpacing(10)
+        form_layout.addLayout(self._build_appearance())
+        form_layout.addWidget(self._rule())
+        form_layout.addLayout(self._build_board())
+        form_layout.addWidget(self._rule())
+        form_layout.addLayout(self._build_moves())
+        form_layout.addWidget(self._rule())
+        form_layout.addLayout(self._build_sound())
+        form_layout.addWidget(self._rule())
+        form_layout.addLayout(self._build_danger_zone())
+        form_layout.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(form)
+        scrollbar = scroll.verticalScrollBar().sizeHint().width()
+        scroll.setMinimumWidth(form.minimumSizeHint().width() + scrollbar)  # scroll down only
+
+        preview_column = QVBoxLayout()
+        preview_column.addWidget(self.preview)
+        preview_label = _muted()
+        self._texts.bind(preview_label.setText, "settings.preview")
+        preview_column.addWidget(preview_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        preview_column.addStretch(1)
+
+        self.reset_button = QPushButton()
+        self._texts.bind(self.reset_button.setText, "settings.reset")
+        self._texts.bind(self.reset_button.setToolTip, "settings.reset_tip")
+        self.reset_button.clicked.connect(self.reset)
+        self.apply_button = QPushButton()
+        self._texts.bind(self.apply_button.setText, "settings.apply")
+        self.apply_button.setObjectName("primaryButton")
+        self.apply_button.setDefault(True)
+        self.apply_button.clicked.connect(self.apply)
+        self.close_button = QPushButton()
+        self._texts.bind(self.close_button.setText, "common.close")
+        self.close_button.setAutoDefault(False)
+        self.close_button.clicked.connect(self.close)
+        footer = QHBoxLayout()
+        footer.addWidget(self.reset_button)
+        footer.addStretch(1)
+        footer.addWidget(self.apply_button)
+        footer.addWidget(self.close_button)
+
+        body = QHBoxLayout()
+        body.setSpacing(24)
+        body.addLayout(preview_column)
+        body.addWidget(scroll, 1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 24, 24, 16)
+        layout.setSpacing(16)
+        layout.addLayout(body, 1)
+        layout.addLayout(footer)
+        self.setStyleSheet(_STYLE)
+        self.resize(780, 620)
+
+        self._rescan = QTimer(self)
+        self._rescan.setSingleShot(True)
+        self._rescan.setInterval(RESCAN_DELAY_MS)
+        self._rescan.timeout.connect(self.reload_piece_sets)
+        self._watcher = QFileSystemWatcher(self)
+        self._watcher.directoryChanged.connect(lambda _path: self._rescan.start())
+
+        self._fill_piece_sets()
+        self._show_draft()
+        unsubscribe = settings.subscribe(self._on_saved)
+        self.destroyed.connect(lambda: unsubscribe())
+        on_language_changed(self, self.retranslate)
+
+    # -- sections ---------------------------------------------------------------------------
+
+    @staticmethod
+    def _rule() -> QFrame:
+        rule = QFrame()
+        rule.setFrameShape(QFrame.Shape.HLine)
+        rule.setFrameShadow(QFrame.Shadow.Plain)
+        rule.setStyleSheet("color: palette(mid);")
+        return rule
+
+    def _row(self, form: QFormLayout, key: str, field: QWidget | QHBoxLayout | QVBoxLayout) -> None:
+        """Add `field` to `form` under the label message `key` (empty: no label)."""
+        label = QLabel()
+        if key:
+            self._texts.bind(label.setText, key)
+        form.addRow(label, field)
+
+    @staticmethod
+    def _form() -> QFormLayout:
+        form = QFormLayout()
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        return form
+
+    def _build_appearance(self) -> QVBoxLayout:
+        self.theme_group = QButtonGroup(self)
+        self.theme_group.setExclusive(True)
+        self.theme_buttons: dict[AppTheme, QPushButton] = {}
+        segments = QHBoxLayout()
+        segments.setSpacing(0)
+        themes = list(AppTheme)
+        for index, theme in enumerate(themes):
+            button = QPushButton()
+            self._texts.bind(button.setText, THEME_KEYS[theme])
+            button.setObjectName("segment")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            if index == 0:
+                button.setProperty("position", "first")
+            elif index == len(themes) - 1:
+                button.setProperty("position", "last")
+            self.theme_group.addButton(button)
+            self.theme_buttons[theme] = button
+            segments.addWidget(button)
+            button.clicked.connect(lambda _checked, t=theme: self._edit(app_theme=t))
+        segments.addStretch(1)
+        self.language_combo = ComboBox()
+        self.language_combo.setMinimumContentsLength(14)
+        self.language_combo.activated.connect(self._on_language_chosen)
+        language_row = QHBoxLayout()
+        language_row.addWidget(self.language_combo)
+        language_row.addStretch(1)
+        form = self._form()
+        self._row(form, tr_key("settings.theme"), segments)
+        self._row(form, tr_key("settings.language"), language_row)
+        column = QVBoxLayout()
+        column.addWidget(_section(self._texts, tr_key("settings.appearance")))
+        column.addLayout(form)
+        return column
+
+    def _build_board(self) -> QVBoxLayout:
+        self.swatches = [Swatch(preset) for preset in BOARD_PRESETS]
+        swatch_row = QHBoxLayout()
+        swatch_row.setSpacing(2)
+        for swatch in self.swatches:
+            swatch.clicked.connect(lambda _checked, s=swatch: self._choose_preset(s.preset))
+            swatch_row.addWidget(swatch)
+        self.custom_swatch = CustomSwatch()
+        self.custom_swatch.clicked.connect(self._choose_custom)
+        swatch_row.addWidget(self.custom_swatch)
+        swatch_row.addStretch(1)
+        self.preset_label = _muted()
+
+        self.light_button = ColourButton()
+        self._texts.bind(self.light_button.setText, "settings.light_squares")
+        self.dark_button = ColourButton()
+        self._texts.bind(self.dark_button.setText, "settings.dark_squares")
+        self.light_button.clicked.connect(lambda: self._pick_colour(light=True))
+        self.dark_button.clicked.connect(lambda: self._pick_colour(light=False))
+        self.custom_row = QWidget()
+        custom_row = QHBoxLayout(self.custom_row)
+        custom_row.setContentsMargins(0, 0, 0, 0)
+        custom_row.addWidget(self.light_button)
+        custom_row.addWidget(self.dark_button)
+        custom_row.addStretch(1)
+
+        self.piece_combo = ComboBox()
+        self.piece_combo.setMinimumContentsLength(14)
+        self.piece_combo.activated.connect(self._on_piece_set_chosen)
+        self.open_pieces_button = QPushButton()
+        self._texts.bind(self.open_pieces_button.setText, "settings.open_folder")
+        self._texts.bind(self.open_pieces_button.setToolTip, "settings.open_folder_tip")
+        self.open_pieces_button.setEnabled(self._pieces_dir is not None)
+        self.open_pieces_button.clicked.connect(self._open_pieces_folder)
+        piece_row = QHBoxLayout()
+        piece_row.addWidget(self.piece_combo, 1)
+        piece_row.addWidget(self.open_pieces_button)
+        self.piece_info = _muted()
+        self.piece_problems = QLabel()
+        self.piece_problems.setObjectName("problems")
+        self.piece_problems.setWordWrap(True)
+
+        self.coordinates_box = Toggle()
+        self._texts.bind(self.coordinates_box.setText, "settings.show_coordinates")
+        self.last_move_box = Toggle()
+        self._texts.bind(self.last_move_box.setText, "settings.highlight_last_move")
+        self.legal_moves_box = Toggle()
+        self._texts.bind(self.legal_moves_box.setText, "settings.show_legal_moves")
+        for box, name in (
+            (self.coordinates_box, "show_coordinates"),
+            (self.last_move_box, "highlight_last_move"),
+            (self.legal_moves_box, "show_legal_moves"),
+        ):
+            box.toggled.connect(lambda on, n=name: self._edit(**{n: on}))
+
+        form = self._form()
+        colours = QVBoxLayout()
+        colours.setSpacing(6)
+        colours.addLayout(swatch_row)
+        colours.addWidget(self.preset_label)
+        colours.addWidget(self.custom_row)
+        self._row(form, tr_key("settings.colours"), colours)
+        pieces = QVBoxLayout()
+        pieces.setSpacing(4)
+        pieces.addLayout(piece_row)
+        pieces.addWidget(self.piece_info)
+        pieces.addWidget(self.piece_problems)
+        self._row(form, tr_key("settings.pieces"), pieces)
+        toggles = QVBoxLayout()
+        toggles.setSpacing(6)
+        toggles.addWidget(self.coordinates_box)
+        toggles.addWidget(self.last_move_box)
+        toggles.addWidget(self.legal_moves_box)
+        self._row(form, tr_key("settings.show"), toggles)
+        column = QVBoxLayout()
+        column.addWidget(_section(self._texts, tr_key("settings.board")))
+        column.addLayout(form)
+        return column
+
+    def _build_moves(self) -> QVBoxLayout:
+        off, instant = tr_key("settings.off"), tr_key("settings.instant")
+        self.animation_slider = MsSlider(1000, 25, off)
+        self.animation_slider.committed.connect(self._on_animation_committed)
+        self.setup_slider = MsSlider(3000, 100, instant)
+        self.setup_slider.committed.connect(lambda ms: self._edit(setup_move_delay_ms=ms))
+        self.reply_slider = MsSlider(3000, 100, instant)
+        self.reply_slider.committed.connect(lambda ms: self._edit(opponent_reply_delay_ms=ms))
+        self.auto_advance_box = Toggle()
+        self._texts.bind(self.auto_advance_box.setText, "settings.auto_advance")
+        self.auto_advance_box.toggled.connect(lambda on: self._edit(auto_advance=on))
+        self.advance_slider = MsSlider(5000, 100, instant)
+        self.advance_slider.committed.connect(lambda ms: self._edit(auto_advance_delay_ms=ms))
+
+        form = self._form()
+        self._row(form, tr_key("settings.animation"), self.animation_slider)
+        self._row(form, tr_key("settings.setup_delay"), self.setup_slider)
+        self._row(form, tr_key("settings.reply_delay"), self.reply_slider)
+        self._row(form, tr_key("settings.after_solving"), self.auto_advance_box)
+        self._row(form, "", self.advance_slider)
+        note = _muted()
+        self._texts.bind(note.setText, "settings.moves_note")
+        column = QVBoxLayout()
+        column.addWidget(_section(self._texts, tr_key("settings.moves")))
+        column.addWidget(note)
+        column.addLayout(form)
+        return column
+
+    def _build_sound(self) -> QVBoxLayout:
+        self.sound_box = Toggle()
+        self._texts.bind(self.sound_box.setText, "settings.play_sounds")
+        self.sound_box.toggled.connect(lambda on: self._edit(sound_enabled=on))
+        form = self._form()
+        self._row(form, tr_key("settings.sound"), self.sound_box)
+        column = QVBoxLayout()
+        column.addWidget(_section(self._texts, tr_key("settings.sound")))
+        column.addLayout(form)
+        return column
+
+    def _build_danger_zone(self) -> QVBoxLayout:
+        title = QLabel()
+        title.setObjectName("dangerTitle")
+        self._texts.bind(title.setText, "settings.danger_zone")
+        note = _muted()
+        self._texts.bind(note.setText, "settings.erase_note")
+        self.erase_button = QPushButton()
+        self.erase_button.setObjectName("dangerButton")
+        self.erase_button.setAutoDefault(False)
+        self._texts.bind(self.erase_button.setText, "settings.erase")
+        self.erase_button.clicked.connect(self.erase_data)
+        row = QHBoxLayout()
+        row.addWidget(note, 1)
+        row.addWidget(self.erase_button, 0, Qt.AlignmentFlag.AlignTop)
+        column = QVBoxLayout()
+        column.addWidget(title)
+        column.addLayout(row)
+        visible = self._erase_data is not None
+        for widget in (title, note, self.erase_button):
+            widget.setVisible(visible)
+        return column
+
+    # -- pending changes --------------------------------------------------------------------
+
+    @property
+    def draft(self) -> SettingsDraft:
+        return self._draft
+
+    @property
+    def pending(self) -> bool:
+        """Whether there are edits that Apply would save."""
+        return self._draft.pending
+
+    def apply(self) -> None:
+        """Save and apply the pending edits."""
+        self._draft.apply(self._settings)
+        self._show_draft()
+
+    def reset(self) -> None:
+        """Load the default values into the form as pending edits (saved only by Apply)."""
+        self._draft.reset()
+        self._show_draft()
+
+    def discard(self) -> None:
+        """Drop the pending edits; the form shows the saved settings again."""
+        self._draft.discard()
+        self._show_draft()
+
+    def confirm_close(self) -> bool:
+        """Whether the dialog may close: with pending edits, ask to apply or discard them."""
+        if not self._draft.pending:
+            return True
+        choice = self._ask_close()
+        if choice is CloseChoice.APPLY:
+            self.apply()
+        elif choice is CloseChoice.DISCARD:
+            self.discard()
+        return choice is not CloseChoice.CANCEL
+
+    def reject(self) -> None:
+        """Close button, window close and Escape all end here; pending edits are asked about."""
+        if self.confirm_close():
+            super().reject()
+
+    def erase_data(self) -> None:
+        """Ask "Are you sure?" (Cancel by default), then erase the training history."""
+        if self._erase_data is None:
+            return
+        if self._confirm(tr("settings.erase"), tr("settings.erase_text"), tr("settings.erase")):
+            self._erase_data()
+
+    # -- state ------------------------------------------------------------------------------
+
+    def _show_draft(self) -> None:
+        """Show the draft in every control without editing it."""
+        values = self._draft.values
+        custom = self._draft.custom_selected
+        self._syncing = True
+        try:
+            self.theme_buttons[values.app_theme].setChecked(True)
+            self._select_language(values.language)
+            preset = None if custom else preset_for(values.board_theme)
+            for swatch in self.swatches:
+                swatch.setChecked(swatch.preset == preset)
+            self.custom_swatch.setChecked(custom)
+            self.custom_swatch.set_colours(self._draft.custom_colours)
+            self.preset_label.setText(
+                tr("settings.custom_colours") if preset is None else preset.name
+            )
+            self.custom_row.setVisible(custom)
+            self.light_button.set_colour(values.board_theme.light)
+            self.dark_button.set_colour(values.board_theme.dark)
+            self._select_piece_set(values.piece_set)
+            self.coordinates_box.setChecked(values.show_coordinates)
+            self.last_move_box.setChecked(values.highlight_last_move)
+            self.legal_moves_box.setChecked(values.show_legal_moves)
+            self.animation_slider.set_value_ms(values.animation_ms)
+            self.setup_slider.set_value_ms(values.setup_move_delay_ms)
+            self.reply_slider.set_value_ms(values.opponent_reply_delay_ms)
+            self.auto_advance_box.setChecked(values.auto_advance)
+            self.advance_slider.set_value_ms(values.auto_advance_delay_ms)
+            self.advance_slider.setEnabled(values.auto_advance)
+            self.sound_box.setChecked(values.sound_enabled)
+        finally:
+            self._syncing = False
+        self.apply_button.setEnabled(self._draft.pending)
+        self.preview.set_theme(board_theme(values, self._scan))
+        self.preview.set_show_coordinates(values.show_coordinates)
+        self.preview.set_highlight_last_move(values.highlight_last_move)
+        self.preview.set_animation_ms(values.animation_ms)
+
+    def _on_saved(self, saved: Settings) -> None:
+        """Settings were saved (here or elsewhere): unedited controls follow them."""
+        self._draft.rebase(saved)
+        self._show_draft()
+
+    def retranslate(self) -> None:
+        """Show every text in the current language (§8.1)."""
+        self._texts.apply()
+        self.reload_piece_sets()
+
+    def reload_piece_sets(self) -> PieceSetScan:
+        """Rescan the installed piece sets and list them."""
+        self._rescan.stop()
+        self._scan = self._rescan_piece_sets()
+        self._fill_piece_sets()
+        self._show_draft()
+        return self._scan
+
+    def piece_set_ids(self) -> list[str]:
+        return [self.piece_combo.itemData(i) for i in range(self.piece_combo.count())]
+
+    def language_codes(self) -> list[str]:
+        return [self.language_combo.itemData(i) for i in range(self.language_combo.count())]
+
+    def _edit(self, **changes: object) -> None:
+        if not self._syncing:
+            self._draft.set(**changes)
+            self._show_draft()
+
+    def _choose_preset(self, preset: BoardPreset) -> None:
+        self._draft.select_preset(preset)
+        self._show_draft()
+
+    def _choose_custom(self) -> None:
+        self._draft.select_custom()
+        self._show_draft()
+
+    def _fill_piece_sets(self) -> None:
+        self.piece_combo.blockSignals(True)
+        self.piece_combo.clear()
+        for piece_set in self._scan.sets.values():
+            label = (
+                piece_set.name
+                if piece_set.bundled
+                else tr("settings.installed", name=piece_set.name)
+            )
+            self.piece_combo.addItem(label, piece_set.id)
+        self.piece_combo.blockSignals(False)
+        problems = [f"{p.name}: {p.message}" for p in self._scan.problems]
+        self.piece_problems.setText(
+            tr("settings.not_loaded", problems="\n".join(problems)) if problems else ""
+        )
+        self.piece_problems.setVisible(bool(problems))
+        self._fill_languages()
+
+    def _fill_languages(self) -> None:
+        self.language_combo.blockSignals(True)
+        self.language_combo.clear()
+        for language in available_languages():
+            self.language_combo.addItem(language.name, language.code)
+        self.language_combo.blockSignals(False)
+
+    def _select_language(self, code: str) -> None:
+        """Select the configured language, or English if it is not available (not written)."""
+        shown = code if translator().is_available(code) else DEFAULT_LANGUAGE
+        self.language_combo.setCurrentIndex(self.language_combo.findData(shown))
+
+    def _on_language_chosen(self, index: int) -> None:
+        code = self.language_combo.itemData(index)
+        if isinstance(code, str):
+            self._edit(language=code)
+
+    def _select_piece_set(self, piece_set_id: str) -> None:
+        """Select the configured set, or the default it falls back to (not written back)."""
+        shown = self._scan.resolve(piece_set_id)
+        self.piece_combo.setCurrentIndex(self.piece_combo.findData(shown.id))
+        credit = [tr("settings.by_author", author=shown.author)] if shown.author else []
+        credit.append(shown.license)
+        self.piece_info.setText(" · ".join(credit))
+
+    def _on_piece_set_chosen(self, index: int) -> None:
+        piece_set_id = self.piece_combo.itemData(index)
+        if isinstance(piece_set_id, str):
+            self._edit(piece_set=piece_set_id)
+
+    def _pick_colour(self, *, light: bool) -> None:
+        current = self._draft.custom_colours
+        initial = current.light if light else current.dark
+        title = tr("settings.light_colour_title") if light else tr("settings.dark_colour_title")
+        chosen = self._choose_colour(title, initial)
+        if chosen is None or chosen.lower() == initial.lower():
+            return
+        if light:
+            self._draft.set_custom_colour(light=chosen.lower())
+        else:
+            self._draft.set_custom_colour(dark=chosen.lower())
+        self._show_draft()
+
+    def _open_pieces_folder(self) -> None:
+        if self._pieces_dir is not None:
+            self._open_folder(self._pieces_dir)
+
+    def _on_animation_committed(self, milliseconds: int) -> None:
+        self._edit(animation_ms=milliseconds)
+        self._preview_position(replay=True)
+
+    def _preview_position(self, *, replay: bool = False) -> None:
+        """The preview position; with `replay`, its last move is animated again."""
+        board = chess.Board()
+        for uci in PREVIEW_MOVES[:-1]:
+            board.push_uci(uci)
+        last = chess.Move.from_uci(PREVIEW_MOVES[-1])
+        if replay:
+            self.preview.set_board(board, orientation=chess.WHITE)
+            self.preview.play_move(last)
+        else:
+            board.push(last)
+            self.preview.set_board(board, orientation=chess.WHITE)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        folder = self._pieces_dir
+        watched = self._watcher.directories()
+        if folder is not None and folder.is_dir() and str(folder) not in watched:
+            self._watcher.addPath(str(folder))
+        self.reload_piece_sets()
+        super().showEvent(event)
