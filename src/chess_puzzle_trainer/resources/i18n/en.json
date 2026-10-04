@@ -122,7 +122,11 @@
       "position": "#{number} of {count}",
       "section": "{section} · #{number}",
       "starts": "starts {date}",
-      "plan_first": "Plan your cycles on the home screen to begin"
+      "plan_first": "Plan your cycles on the home screen to begin",
+      "nav_first": "First move (Home)",
+      "nav_previous": "Previous move (←)",
+      "nav_next": "Next move (→)",
+      "nav_last": "Current move (End)"
     },
     "review": {
       "label": "Review · #{number} · {set}",

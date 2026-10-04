@@ -22,6 +22,11 @@ flow, but its solver records nothing, the training figures are hidden, and a sol
 loads another puzzle nor checks the daily goal. "Show solution" plays the rest of the line;
 "Reset" replays from the start; the back button and "Back to statistics" emit
 `stats_requested`.
+
+Move navigation (§7.2): four arrow buttons above the controls step through the moves shown so
+far (a `MoveHistory`), in training and review alike. Away from the live position the board takes
+no input and no premoves; a move the controller has to play (setup, reply, revealed move) first
+returns the board to the live position.
 """
 
 from __future__ import annotations
@@ -57,6 +62,7 @@ from chess_puzzle_trainer.scheduling import CycleInProgressError
 from chess_puzzle_trainer.settings import Settings, SettingsStore
 from chess_puzzle_trainer.solving import (
     DailyGoal,
+    MoveHistory,
     PuzzleSolver,
     ReviewSession,
     SolvePhase,
@@ -70,7 +76,7 @@ from chess_puzzle_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_puzzle_trainer.ui.formatting import cycle_name, format_elapsed
 from chess_puzzle_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
-from chess_puzzle_trainer.ui.icons import GearButton
+from chess_puzzle_trainer.ui.icons import GearButton, NavButton, NavIcon
 from chess_puzzle_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_puzzle_trainer.ui.theme import board_theme
 
@@ -148,6 +154,12 @@ class SolvingView(QWidget):
         """In review: the rest of the solution is being played (§7.1)."""
         self._halted = False
         """Recording failed: the puzzle on the board takes no more moves."""
+        self._history: MoveHistory | None = None
+        """The moves shown so far in this presentation, and which position is shown (§7.2)."""
+        self._live_interactive = False
+        """Whether the board takes moves at the live position (it never does elsewhere)."""
+        self._navigated_solved = False
+        """The user stepped through the solved puzzle: no auto-advance from it (§7.2)."""
         self._after_animation: Callable[[], None] | None = None
         self._texts = Texts()
         self._stale = False
@@ -156,7 +168,7 @@ class SolvingView(QWidget):
         """The status line's message key, parameters and tone; empty key: no text."""
 
         self.board = ChessBoardWidget(board_theme(settings.current, piece_sets))
-        self.board.set_interactive(False)
+        self._set_interactive(False)
         self.board.move_made.connect(self._on_user_move)
         self.board.animation_finished.connect(self._on_animation_finished)
 
@@ -236,6 +248,27 @@ class SolvingView(QWidget):
         self.stats_button.setObjectName("primaryButton")
         self.stats_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.stats_button.clicked.connect(lambda: self.stats_requested.emit())
+        self.first_button = NavButton(NavIcon.FIRST)
+        self.first_button.setShortcut(QKeySequence(Qt.Key.Key_Home))
+        self.first_button.clicked.connect(self.go_to_first)
+        self.previous_button = NavButton(NavIcon.PREVIOUS)
+        self.previous_button.setShortcut(QKeySequence(Qt.Key.Key_Left))
+        self.previous_button.setAutoRepeat(True)
+        self.previous_button.clicked.connect(self.go_back)
+        self.forward_button = NavButton(NavIcon.NEXT)
+        self.forward_button.setShortcut(QKeySequence(Qt.Key.Key_Right))
+        self.forward_button.setAutoRepeat(True)
+        self.forward_button.clicked.connect(self.go_forward)
+        self.last_button = NavButton(NavIcon.LAST)
+        self.last_button.setShortcut(QKeySequence(Qt.Key.Key_End))
+        self.last_button.clicked.connect(self.go_to_live)
+        navigation = QHBoxLayout()
+        navigation.setContentsMargins(0, 0, 0, 4)
+        navigation.setSpacing(4)
+        navigation.addStretch(1)
+        for button in self._nav_buttons():
+            navigation.addWidget(button)
+        navigation.addStretch(1)
 
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
@@ -274,6 +307,7 @@ class SolvingView(QWidget):
         layout.addSpacing(8)
         layout.addWidget(self.timer_label, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addStretch(1)
+        layout.addLayout(navigation)
         layout.addWidget(self.next_button)
         layout.addWidget(self.start_cycle_button)
         layout.addWidget(self.show_solution_button)
@@ -282,6 +316,10 @@ class SolvingView(QWidget):
         self._training_widgets: tuple[QWidget, ...] = (self.cycle_label, today, self.next_button)
         """Shown only while training: review never touches the cycle or the quota (§7.1)."""
         self._apply_mode()
+        self._update_nav()
+
+    def _nav_buttons(self) -> tuple[NavButton, NavButton, NavButton, NavButton]:
+        return (self.first_button, self.previous_button, self.forward_button, self.last_button)
 
     # -- geometry ---------------------------------------------------------------------------
 
@@ -322,9 +360,10 @@ class SolvingView(QWidget):
     def set_trainer(self, trainer: Trainer) -> None:
         """Switch to another set; call `load_next` to present its next puzzle."""
         self._cancel_pending()
-        self.board.set_interactive(False)
+        self._set_interactive(False)
         self._trainer = trainer
         self._solver = None
+        self._set_history(None)
         self._leave_review()
         self._update_premoves()
         self.set_label.setText(trainer.puzzle_set.name)
@@ -354,10 +393,35 @@ class SolvingView(QWidget):
     def end_review(self) -> None:
         """Stop reviewing; call `load_next` to train again."""
         self._cancel_pending()
-        self.board.set_interactive(False)
+        self._set_interactive(False)
         self._solver = None
+        self._set_history(None)
         self._leave_review()
         self._update_premoves()
+
+    @property
+    def history(self) -> MoveHistory | None:
+        """The moves shown so far in the puzzle on the board (§7.2)."""
+        return self._history
+
+    def go_to_first(self) -> None:
+        """Show the puzzle's pre-setup position (§7.2)."""
+        self._navigate(0)
+
+    def go_back(self) -> None:
+        """Show the position one ply earlier (§7.2)."""
+        if self._history is not None:
+            self._navigate(self._history.shown_ply - 1)
+
+    def go_forward(self) -> None:
+        """Show the position one ply later (§7.2)."""
+        if self._history is not None:
+            self._navigate(self._history.shown_ply + 1)
+
+    def go_to_live(self) -> None:
+        """Show the live position: the current ply, or the end of a solved puzzle (§7.2)."""
+        if self._history is not None:
+            self._navigate(self._history.live_ply)
 
     def show_solution(self) -> None:
         """In review: play the rest of the line, both sides, at the normal pace (§7.1)."""
@@ -367,7 +431,7 @@ class SolvingView(QWidget):
         if solver.phase is SolvePhase.SOLVED:
             return
         self._revealing = True
-        self.board.set_interactive(False)
+        self._set_interactive(False)
         self._update_premoves()
         self._update_review_buttons()
         self._set_status(tr_key("review.showing_solution"))
@@ -421,8 +485,10 @@ class SolvingView(QWidget):
         """Show `solver`'s puzzle from the pre-setup position and schedule its setup move."""
         self._cancel_pending()
         self._solver = solver
+        self._set_history(None if solver is None else MoveHistory(solver.board()))
         self._halted = False
         self._revealing = False
+        self._navigated_solved = False
         self._update_premoves()
         self._update_review_buttons()
         self.next_button.setEnabled(False)
@@ -430,7 +496,7 @@ class SolvingView(QWidget):
         if self._review is None:
             status = self.refresh_status()
             if solver is None:
-                self.board.set_interactive(False)
+                self._set_interactive(False)
                 self.puzzle_label.setText("—")
                 self.section_label.clear()
                 self._set_idle_status(status)
@@ -438,7 +504,7 @@ class SolvingView(QWidget):
         assert solver is not None
         self._show_location(solver.puzzle_index)
         self.board.set_board(solver.board(), orientation=solver.user_side)
-        self.board.set_interactive(False)
+        self._set_interactive(False)
         white = solver.user_side == chess.WHITE
         side = tr_key("solving.you_play_white") if white else tr_key("solving.you_play_black")
         self._set_status(side)
@@ -481,7 +547,7 @@ class SolvingView(QWidget):
     def shutdown(self) -> None:
         """Stop every pending step and timer (the window is closing)."""
         self._cancel_pending()
-        self.board.set_interactive(False)
+        self._set_interactive(False)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.shutdown()
@@ -493,8 +559,10 @@ class SolvingView(QWidget):
         """Animate the opponent's setup move; the puzzle is shown once it lands (§7 rule 2)."""
         solver = self._solver
         assert solver is not None
+        self._go_live()
         self._sounds.play(move_sound(solver.board(), solver.setup_move))
         self._after_animation = self._setup_shown
+        self._record_shown(solver.setup_move)
         self.board.play_move(solver.setup_move)
 
     def _setup_shown(self) -> None:
@@ -509,7 +577,7 @@ class SolvingView(QWidget):
         if self._revealing:
             self._continue_reveal()
             return
-        self.board.set_interactive(True)
+        self._set_interactive(True)
         self._set_status(tr_key("solving.your_move"))
         self.board.execute_premove()  # last: it may be judged at once
 
@@ -529,9 +597,10 @@ class SolvingView(QWidget):
             self._set_status(tr_key("solving.wrong"), Tone.BAD)
             self.board.reject_move(settings.wrong_move_display_ms)
             return
+        self._record_shown(move)
         self.board.clear_marks()
         self.board.set_mark(move.to_square, SquareMark.CORRECT)
-        self.board.set_interactive(False)
+        self._set_interactive(False)
         self._sounds.play(move_sound(before, move))
         if verdict is Verdict.SOLVED:
             self._solved()
@@ -544,15 +613,17 @@ class SolvingView(QWidget):
     def _play_reply(self) -> None:
         solver = self._solver
         assert solver is not None
+        self._go_live()
         before = solver.board()
         reply = solver.play_opponent_reply()
         self._sounds.play(move_sound(before, reply))
         self.board.clear_marks()
+        self._record_shown(reply)
         self.board.play_move(reply)
         if self._revealing:
             self._continue_reveal()
             return
-        self.board.set_interactive(True)  # input during the animation completes it first
+        self._set_interactive(True)  # input during the animation completes it first
         self._set_status(tr_key("solving.your_move"))
         self.board.execute_premove()  # last: it may be judged at once
 
@@ -562,10 +633,12 @@ class SolvingView(QWidget):
         assert solver is not None and self._review is not None
         move = solver.expected_move
         assert move is not None
+        self._go_live()
         before = solver.board()
         verdict = solver.try_move(move)  # a review solver records nothing
         self._sounds.play(move_sound(before, move))
         self.board.clear_marks()
+        self._record_shown(move)
         self.board.play_move(move)
         if verdict is Verdict.SOLVED:
             self._solved()
@@ -614,7 +687,7 @@ class SolvingView(QWidget):
 
     def _auto_advance(self) -> None:
         settings = self._settings.current
-        if settings.auto_advance:
+        if settings.auto_advance and not self._navigated_solved:
             self._when_board_idle(
                 lambda: self._schedule(settings.auto_advance_delay_ms, self.load_next)
             )
@@ -657,7 +730,7 @@ class SolvingView(QWidget):
         self._cancel_pending()
         self._halted = True
         self._update_premoves()
-        self.board.set_interactive(False)
+        self._set_interactive(False)
         self._set_status(tr_key("solving.record_failed"), Tone.BAD, error=exc)
 
     def _go_back(self) -> None:
@@ -720,11 +793,97 @@ class SolvingView(QWidget):
             or solver.phase is SolvePhase.SOLVED
             or self._revealing
             or self._halted
+            or self._browsing()
             or not self._settings.current.premoves
         ):
             self.board.set_premove_color(None)
         else:
             self.board.set_premove_color(solver.user_side)
+
+    # -- move navigation (§7.2) -------------------------------------------------------------
+
+    def _set_interactive(self, interactive: bool) -> None:
+        """Whether the board takes moves at the live position; away from it, it never does."""
+        self._live_interactive = interactive
+        if not self._browsing():
+            self.board.set_interactive(interactive)
+
+    def _browsing(self) -> bool:
+        """An earlier position than the live one is shown."""
+        return self._history is not None and not self._history.at_live
+
+    def _set_history(self, history: MoveHistory | None) -> None:
+        self._history = history
+        self._update_nav()
+
+    def _record_shown(self, move: chess.Move) -> None:
+        """`move` is being played on the board at the live position."""
+        assert self._history is not None and self._history.at_live
+        self._history.push(move)
+        self._update_nav()
+
+    def _navigate(self, ply: int) -> None:
+        """Show the position after `ply` moves, with the sound of the move stepped over."""
+        history, solver = self._history, self._solver
+        if history is None or solver is None:
+            return
+        self.board.finish_animations()  # may land a pending move and extend the history
+        if self._history is not history:
+            return  # finishing it advanced to the next puzzle
+        ply = max(0, min(ply, history.live_ply))
+        shown = history.shown_ply
+        if ply == shown:
+            return
+        if solver.phase is SolvePhase.SOLVED:
+            self._navigated_solved = True  # looking back at a solved puzzle: no auto-advance
+            self._step.stop()
+            self._step_action = None
+        if ply < shown:
+            move = history.moves[ply]
+            self._sounds.play(move_sound(history.board(ply), move))
+        else:
+            move = history.moves[ply - 1]
+            self._sounds.play(move_sound(history.board(ply - 1), move))
+        self.board.clear_marks()
+        self._step_board(ply, animate=abs(ply - shown) == 1)
+        self.board.set_interactive(self._live_interactive and history.at_live)
+        self._update_premoves()
+        self._update_nav()
+
+    def _go_live(self) -> None:
+        """Return the board to the live position at once, before the controller plays on it."""
+        if not self._browsing():
+            return
+        assert self._history is not None
+        pending, self._after_animation = self._after_animation, None
+        self.board.finish_animations()
+        self._step_board(self._history.live_ply, animate=False)
+        self._after_animation = pending
+        self.board.set_interactive(self._live_interactive)
+        self._update_premoves()
+        self._update_nav()
+
+    def _step_board(self, ply: int, *, animate: bool) -> None:
+        """Take back or replay moves on the board from the shown ply to `ply`; programmatic
+        moves keep the annotations (§8)."""
+        history = self._history
+        assert history is not None
+        shown = history.shown_ply
+        history.go(ply)
+        for _ in range(shown - ply):
+            self.board.undo_move(animate=animate)
+        for move in history.moves[shown:ply]:
+            self.board.play_move(move, animate=animate)
+
+    def _update_nav(self) -> None:
+        """Back buttons while an earlier position exists, forward ones until the live one."""
+        history = self._history
+        back = history is not None and history.can_go_back
+        forward = history is not None and history.can_go_forward
+        self.first_button.setEnabled(back)
+        self.previous_button.setEnabled(back)
+        self.forward_button.setEnabled(forward)
+        self.last_button.setEnabled(forward)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape and self.board.premove() is not None:

@@ -4,7 +4,7 @@ from pathlib import Path
 import chess
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QKeyEvent, QMouseEvent
+from PySide6.QtGui import QKeyEvent, QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -817,3 +817,167 @@ def test_load_next_ends_a_review(view: SolvingView, clock: ManualClock) -> None:
     solver = view.solver
     assert solver is not None and solver.puzzle_index == 0
     assert view.set_label.text() == "Three puzzles" and view.today_label.isVisible()
+
+
+# -- move navigation (§7.2) ------------------------------------------------------------------
+
+
+def nav_state(view: SolvingView) -> tuple[bool, bool, bool, bool]:
+    buttons = (view.first_button, view.previous_button, view.forward_button, view.last_button)
+    return tuple(button.isEnabled() for button in buttons)  # type: ignore[return-value]
+
+
+def stack(view: SolvingView) -> list[str]:
+    return [move.uci() for move in view.board.board().move_stack]
+
+
+def test_nav_buttons_form_a_centred_row_above_next(view: SolvingView) -> None:
+    start(view)
+    buttons = (view.first_button, view.previous_button, view.forward_button, view.last_button)
+    tops = {button.geometry().top() for button in buttons}
+    assert len(tops) == 1
+    lefts = [button.geometry().left() for button in buttons]
+    assert lefts == sorted(lefts)
+    row_centre = (buttons[0].geometry().left() + buttons[-1].geometry().right()) / 2
+    assert abs(row_centre - view.next_button.geometry().center().x()) <= 2
+    assert buttons[0].geometry().bottom() < view.next_button.geometry().top()
+    assert view.first_button.toolTip() == "First move (Home)"
+
+
+def test_nav_buttons_follow_the_shown_position(view: SolvingView) -> None:
+    assert nav_state(view) == (False, False, False, False)  # nothing to solve
+    start(view)
+    assert nav_state(view) == (True, True, False, False)  # at the live position
+    view.previous_button.click()
+    assert stack(view) == []  # before the setup move
+    assert nav_state(view) == (False, False, True, True)
+    assert not view.board.is_interactive()
+    play(view, "d7d5")  # the board takes no moves away from the live position
+    assert view.solver is not None and view.solver.ply == 0
+    view.forward_button.click()
+    assert stack(view) == ["e2e4"]
+    assert nav_state(view) == (True, True, False, False)
+    assert view.board.is_interactive()
+    play(view, "d7d5")
+    assert stack(view) == ["e2e4", "d7d5", "e4d5"]
+    view.first_button.click()
+    view.forward_button.click()
+    assert stack(view) == ["e2e4"]
+    assert nav_state(view) == (True, True, True, True)  # in the middle
+    view.last_button.click()
+    assert stack(view) == ["e2e4", "d7d5", "e4d5"]
+    assert nav_state(view) == (True, True, False, False)
+    assert view.board.is_interactive()
+
+
+def test_navigation_plays_the_sound_of_the_move_stepped_over(
+    view: SolvingView, sounds: Recorder
+) -> None:
+    start(view)
+    play(view, "d7d5")
+    sounds.played.clear()
+    view.previous_button.click()  # takes back e4xd5
+    view.previous_button.click()  # takes back d7d5
+    view.forward_button.click()  # d7d5 again
+    view.last_button.click()  # lands on e4xd5
+    view.first_button.click()  # from the live position: back over e2e4 first
+    assert sounds.played == [Sound.CAPTURE, Sound.MOVE, Sound.MOVE, Sound.CAPTURE, Sound.MOVE]
+
+
+def test_solved_puzzle_can_be_stepped_to_its_end(view: SolvingView) -> None:
+    start(view)
+    for uci in ("d7d5", "d8d5"):
+        play(view, uci)
+    assert nav_state(view) == (True, True, False, False)
+    view.first_button.click()
+    assert stack(view) == [] and nav_state(view) == (False, False, True, True)
+    view.last_button.click()
+    assert stack(view) == ["e2e4", "d7d5", "e4d5", "d8d5"]
+    assert not view.board.is_interactive()  # still solved
+    assert view.next_button.isEnabled()
+
+
+def test_navigating_a_solved_puzzle_stops_the_auto_advance(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore
+) -> None:
+    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    start(view)
+    for uci in ("d7d5", "d8d5"):
+        play(view, uci)
+    view.previous_button.click()
+    qtbot.wait(30)  # the goal popup comes and goes; no advance follows
+    assert view.solver is not None and view.solver.puzzle_index == 0
+    view.next_button.click()
+    assert view.solver.puzzle_index == 1
+
+
+def test_a_reply_while_browsing_returns_to_the_live_position(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore
+) -> None:
+    start(view)
+    settings.update(opponent_reply_delay_ms=50)
+    play(view, "d7d5")
+    view.first_button.click()
+    assert stack(view) == []
+    qtbot.waitUntil(lambda: stack(view) == ["e2e4", "d7d5", "e4d5"])
+    assert nav_state(view) == (True, True, False, False)
+    assert view.board.is_interactive()
+    assert view.status_text() == "Your move"
+
+
+def test_no_premoves_away_from_the_live_position(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore
+) -> None:
+    start(view)
+    settings.update(opponent_reply_delay_ms=50)
+    play(view, "d7d5")
+    play(view, "d8d6")  # premoved while the reply is due
+    assert view.board.premove() == M("d8d6")
+    view.previous_button.click()
+    assert view.board.premove() is None
+    assert view.board.premove_color() is None
+    view.last_button.click()
+    assert view.board.premove_color() == chess.BLACK
+
+
+def test_navigation_keeps_the_annotations(view: SolvingView) -> None:
+    start(view)
+    annotate(view)
+    view.previous_button.click()
+    view.forward_button.click()
+    assert view.board.annotations()
+
+
+def test_new_puzzle_resets_the_navigation(qtbot: QtBot, view: SolvingView) -> None:
+    start(view)
+    view.previous_button.click()
+    view.load_next()
+    assert stack(view) == ["e2e4"]
+    assert nav_state(view) == (True, True, False, False)
+    assert view.board.is_interactive()
+
+
+def test_navigation_in_review(view: SolvingView, clock: ManualClock) -> None:
+    review(view, clock)
+    assert view.first_button.isVisible()
+    play(view, "d7d5")
+    view.first_button.click()
+    assert stack(view) == [] and nav_state(view) == (False, False, True, True)
+    view.show_solution_button.click()  # returns to the live position, then reveals
+    assert stack(view) == ["e2e4", "d7d5", "e4d5", "d8d5"]
+    assert view.status_text() == "Solution shown"
+    view.previous_button.click()
+    assert stack(view) == ["e2e4", "d7d5", "e4d5"]
+    view.reset_button.click()
+    assert stack(view) == ["e2e4"] and nav_state(view) == (True, True, False, False)
+
+
+def test_nav_buttons_have_keyboard_shortcuts(view: SolvingView) -> None:
+    keys = {
+        view.first_button: Qt.Key.Key_Home,
+        view.previous_button: Qt.Key.Key_Left,
+        view.forward_button: Qt.Key.Key_Right,
+        view.last_button: Qt.Key.Key_End,
+    }
+    for button, key in keys.items():
+        assert button.shortcut() == QKeySequence(key)

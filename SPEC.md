@@ -596,8 +596,9 @@ quota          = ceil(remaining / remaining_days)        # default
    on an empty board (pawn pushes and both diagonals, castling while the
    king keeps its rights, own pieces' squares included); nothing is
    recorded. There is at most one premove; a new one replaces it;
-   right-click or Escape cancels it; a new puzzle, solving the puzzle or
-   turning the setting off drops it. The moment the turn passes to the user
+   right-click or Escape cancels it; a new puzzle, solving the puzzle,
+   navigating away from the live position (§7.2) or turning the setting off
+   drops it. The moment the turn passes to the user
    (`puzzle_shown`, or the opponent's reply played) the premove is executed:
    if it is not legal there it is silently discarded; otherwise it is judged
    and recorded exactly like a move made then (rules 4–6; a wrong premove is
@@ -636,6 +637,30 @@ no change to statistics, quota, cycles or the daily goal (§6.4, §8), and no
    sides, at the normal pace: each move animated with `animation_ms`,
    `opponent_reply_delay_ms` between moves. Input is blocked meanwhile and a
    queued premove is dropped.
+
+### 7.2 Move navigation
+
+In training and in review the user can step through the moves shown so far
+in the current presentation: the setup move, correct user moves, opponent
+replies and revealed solution moves (never wrong moves). Navigation is
+display only; nothing is recorded and the solver is not affected.
+
+1. Positions are numbered by ply: 0 is the pre-setup position, the *live*
+   ply is the position the puzzle is at (the end of the line once solved).
+2. Four controls: **first** (ply 0), **previous** (one ply back), **next**
+   (one ply forward) and **live** (the live ply). First and previous are
+   disabled at ply 0; next and live are disabled at the live ply (all four
+   before the setup move has started). A single step is animated (a step
+   back as a take-back); first and live jump at once. Each step plays the
+   *move* or *capture* sound of the move stepped over (for a jump, of the
+   move next to the target position).
+3. Away from the live ply the board takes no moves and no premoves; a queued
+   premove is dropped. Returning to the live ply restores input as it was.
+4. A move due on the live position (the setup move, an opponent reply, a
+   revealed move) first returns the board to the live ply at once, then is
+   played as usual. A running animation is completed before navigating.
+5. Navigating within a solved puzzle cancels its auto-advance; "Next"
+   still advances. A new or re-presented puzzle starts navigation afresh.
 
 ---
 
@@ -743,7 +768,9 @@ no change to statistics, quota, cycles or the daily goal (§6.4, §8), and no
 - **Panel**: a card; back to the home screen and the settings gear; set name; cycle ("Cycle *n* of
   *planned*") with its due date (or planned start); today's quota and progress; puzzle number (overall and "section
   label #n"); status line ("Your move", "Wrong — try again", "Solved");
-  elapsed-time display; controls (Next, start the next cycle of the run once
+  elapsed-time display; a centred row of four arrow buttons painted in code
+  (first, previous, next, live; §7.2; keys Home, ←, →, End) directly above
+  the controls; controls (Next, start the next cycle of the run once
   complete). The solving view never starts a run: without one it says to plan
   the cycles on the home screen. In review (§7.1) the panel instead shows a
   "Review · #*n* · *set*" label and a note that nothing is recorded, hides
@@ -791,8 +818,8 @@ no change to statistics, quota, cycles or the daily goal (§6.4, §8), and no
   the first in that order wins. Arrows are drawn translucent above the pieces,
   highlights translucent below them. A left-click anywhere on the board, a
   user move (an executed premove included, a wrong one too) and a new or
-  re-presented puzzle clear them all; the setup move, opponent replies and
-  take-backs do not. A right-click while a premove is pending only cancels the
+  re-presented puzzle clear them all; the setup move, opponent replies,
+  take-backs and move navigation (§7.2) do not. A right-click while a premove is pending only cancels the
   premove (§7 rule 3a) and starts no annotation.
 - **Premove input** (§7 rule 3a): the user's pieces are selected, dragged and
   dropped as for a move, with the premove candidates as targets (dots, rings
@@ -814,7 +841,7 @@ no change to statistics, quota, cycles or the daily goal (§6.4, §8), and no
   running animation instantly, or (opponent to move) enters a premove.
 - **Sound**: five effects, played only while `sound_enabled` (§9.1) is true:
   *move* for a quiet move by either side (setup move, user moves, opponent
-  replies), *capture* for a capturing move, *wrong* for a move that is not the
+  replies, move navigation §7.2), *capture* for a capturing move, *wrong* for a move that is not the
   solution (instead of the move sound), *solved* together with the move
   sound of the puzzle's last move, and *goal* with the daily-goal popup. The
   bundled files are CC0 (§9.3, `resources/sounds/LICENSE.md`): four Kenney
@@ -829,8 +856,8 @@ no change to statistics, quota, cycles or the daily goal (§6.4, §8), and no
   app's own light and dark palettes and one green accent, so the app looks
   alike everywhere. `app_theme` (§9.1) picks the palette; `system` follows the
   operating system's colour scheme, including when it changes while the app
-  runs. Controls that would otherwise need image files (gear icon, toggle
-  switches, combo-box arrows) are painted in code.
+  runs. Controls that would otherwise need image files (gear icon, move
+  navigation arrows, toggle switches, combo-box arrows) are painted in code.
 - **Settings dialog**: a non-modal window with a preview board.
   - *Pending changes*: edits are pending — shown in the controls and the
     preview board, but neither saved nor applied — until **Apply** saves
