@@ -1,7 +1,8 @@
 """One presentation of one puzzle: the strict-solving state machine. See SPEC.md §7.
 
-The solver owns the position and the expected line and writes every event through the
-`EventStore` (§5.4). It never waits: the UI animates the setup move and opponent replies and
+The solver owns the position and the expected line and writes every event through a
+`SolveRecorder`: the `EventStore` when training (§5.4), a recorder that writes nothing when
+reviewing (§7.1). It never waits: the UI animates the setup move and opponent replies and
 tells the solver when each step has happened.
 
 - AWAITING_SETUP → `mark_shown` → USER_TO_MOVE
@@ -12,13 +13,31 @@ tells the solver when each step has happened.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from enum import Enum, auto
+from typing import Protocol
 
 import chess
 
 from chess_puzzle_trainer.clock import Instant
 from chess_puzzle_trainer.setfile import Puzzle
-from chess_puzzle_trainer.storage import EventStore
+from chess_puzzle_trainer.storage import Event
+
+
+class SolveRecorder(Protocol):
+    """Where a solver writes its events; `EventStore` is one."""
+
+    def record_puzzle_shown(self, set_id: uuid.UUID, puzzle_index: int) -> Event: ...
+
+    def record_move(
+        self,
+        shown_id: int,
+        ply: int,
+        move: chess.Move | str,
+        correct: bool,
+        *,
+        solves: bool = False,
+    ) -> Sequence[Event]: ...
 
 
 class SolvePhase(Enum):
@@ -50,7 +69,7 @@ class PuzzleSolver:
     """A single presentation of `puzzle` (index `puzzle_index` of set `set_id`)."""
 
     def __init__(
-        self, store: EventStore, set_id: uuid.UUID, puzzle_index: int, puzzle: Puzzle
+        self, store: SolveRecorder, set_id: uuid.UUID, puzzle_index: int, puzzle: Puzzle
     ) -> None:
         self._store = store
         self.set_id = set_id
@@ -86,6 +105,13 @@ class PuzzleSolver:
     def ply(self) -> int:
         """Index into the solution of the next move to be played."""
         return self._ply
+
+    @property
+    def expected_move(self) -> chess.Move | None:
+        """The solution move due next (either side's); `None` once solved."""
+        if self._phase is SolvePhase.SOLVED:
+            return None
+        return self.puzzle.solution[self._ply]
 
     @property
     def shown_id(self) -> int | None:

@@ -4,8 +4,8 @@ from pathlib import Path
 import chess
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QKeyEvent, QMouseEvent
+from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_puzzle_trainer.clock import ManualClock
@@ -14,8 +14,9 @@ from chess_puzzle_trainer.pieceset.folder import bundled_pieces_root
 from chess_puzzle_trainer.scheduling import CycleManager
 from chess_puzzle_trainer.setfile import PuzzleSet
 from chess_puzzle_trainer.settings import BoardColours, Settings, SettingsStore
-from chess_puzzle_trainer.solving import DailyGoal, SolvePhase, Trainer
+from chess_puzzle_trainer.solving import DailyGoal, ReviewSession, SolvePhase, Trainer
 from chess_puzzle_trainer.storage import EventStore, EventType
+from chess_puzzle_trainer.ui.annotations import AnnotationColor
 from chess_puzzle_trainer.ui.board import SquareMark
 from chess_puzzle_trainer.ui.formatting import format_elapsed
 from chess_puzzle_trainer.ui.goal_dialog import GoalChoice, GoalDialog
@@ -469,3 +470,350 @@ def test_goal_dialog_shows_todays_figures(qtbot: QtBot, trainer: Trainer) -> Non
     assert dialog.keep_going_button.isDefault()
     dialog.done_button.click()
     assert dialog.choice is GoalChoice.DONE
+
+
+# -- Premoves (§7 rule 3a) -------------------------------------------------------------------
+
+
+def moves_events(store: EventStore, puzzle_set: PuzzleSet) -> list[int]:
+    """Times (UTC epoch ms) of the recorded move attempts."""
+    events = store.events(puzzle_set.set_id, types=[EventType.MOVE_ATTEMPTED])
+    return [e.at.ts_ms for e in events]
+
+
+def last_move(view: SolvingView) -> chess.Move | None:
+    stack = view.board.board().move_stack
+    return stack[-1] if stack else None
+
+
+def right_click(widget: QWidget, pos: QPointF) -> None:
+    event = QMouseEvent(
+        QEvent.Type.MouseButtonPress,
+        pos,
+        widget.mapToGlobal(pos),
+        Qt.MouseButton.RightButton,
+        Qt.MouseButton.RightButton,
+        Qt.KeyboardModifier(0),
+    )
+    QApplication.sendEvent(widget, event)
+
+
+def test_premove_during_setup_delay_runs_when_shown_and_is_timed_then(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    store: EventStore,
+    puzzle_set: PuzzleSet,
+    clock: ManualClock,
+) -> None:
+    settings.update(setup_move_delay_ms=50)
+    start(view)
+    assert view.solver is not None and view.solver.phase is SolvePhase.AWAITING_SETUP
+    play(view, "d7d5")  # queued: the setup move has not even been played
+    assert view.board.premove() == M("d7d5")
+    assert attempts(store, puzzle_set) == []
+    clock.advance(seconds=3)
+    executed_at = clock.now().ts_ms
+    qtbot.waitUntil(lambda: last_move(view) == M("e4d5"))  # judged, reply played
+    assert attempts(store, puzzle_set) == [("d7d5", True)]
+    assert moves_events(store, puzzle_set) == [executed_at]  # timed at execution
+    assert view.status_text() == "Your move"
+    assert view.board.premove() is None
+
+
+def test_wrong_premove_counts_as_a_wrong_attempt(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    store: EventStore,
+    puzzle_set: PuzzleSet,
+    sounds: Recorder,
+) -> None:
+    start(view)
+    settings.update(opponent_reply_delay_ms=50)
+    play(view, "d7d5")
+    play(view, "d8d6")  # premove during the reply delay; the line wants Qxd5
+    qtbot.waitUntil(lambda: len(attempts(store, puzzle_set)) == 2)
+    assert attempts(store, puzzle_set) == [("d7d5", True), ("d8d6", False)]
+    assert view.status_text() == "Wrong — try again"
+    assert sounds.played[-1] is Sound.WRONG
+    assert view.board.board().peek() == M("e4d5")  # taken back
+    play(view, "d8d5")
+    assert view.status_text() == "Solved"
+
+
+def test_illegal_premove_is_silently_discarded(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    store: EventStore,
+    puzzle_set: PuzzleSet,
+) -> None:
+    start(view)
+    settings.update(opponent_reply_delay_ms=50)
+    play(view, "d7d5")
+    play(view, "d8d4")  # will be blocked by the pawn that recaptures on d5
+    assert view.board.premove() == M("d8d4")
+    qtbot.waitUntil(lambda: last_move(view) == M("e4d5"))
+    assert view.board.premove() is None
+    assert attempts(store, puzzle_set) == [("d7d5", True)]
+    assert view.status_text() == "Your move"
+    assert view.board.is_interactive()
+
+
+def test_new_premove_replaces_the_queued_one(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    store: EventStore,
+    puzzle_set: PuzzleSet,
+) -> None:
+    settings.update(setup_move_delay_ms=50)
+    start(view)
+    play(view, "e7e5")
+    play(view, "d7d5")
+    qtbot.waitUntil(lambda: bool(attempts(store, puzzle_set)))
+    assert attempts(store, puzzle_set) == [("d7d5", True)]
+
+
+def test_cancelled_premove_is_not_played(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    store: EventStore,
+    puzzle_set: PuzzleSet,
+) -> None:
+    settings.update(setup_move_delay_ms=50)
+    start(view)
+    play(view, "d7d5")
+    right_click(view, QPointF(view.panel.geometry().center()))  # outside the board
+    assert view.board.premove() is None
+    play(view, "d7d5")
+    event = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier(0))
+    QApplication.sendEvent(view.board, event)
+    assert view.board.premove() is None
+    qtbot.waitUntil(lambda: view.solver is not None and view.status_text() == "Your move")
+    assert attempts(store, puzzle_set) == []
+
+
+def test_promotion_premove_through_picker(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore
+) -> None:
+    start(view)
+    for uci in ("d7d5", "d8d5"):
+        play(view, uci)
+    view.load_next()
+    for uci in ("g1f3", "f1b5"):
+        play(view, uci)
+    settings.update(setup_move_delay_ms=50)
+    view.load_next()
+    play(view, "g7g8n")  # the picker opens for the premove too
+    assert view.board.premove() == M("g7g8n")
+    qtbot.waitUntil(lambda: view.status_text() == "Cycle 1 complete!")
+    assert view.board.premove_color() is None  # nothing left to premove
+
+
+def test_premoves_follow_the_setting(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    store: EventStore,
+    puzzle_set: PuzzleSet,
+) -> None:
+    settings.update(setup_move_delay_ms=50, premoves=False)
+    start(view)
+    assert view.board.premove_color() is None
+    play(view, "d7d5")
+    assert view.board.premove() is None
+    settings.update(premoves=True)
+    assert view.board.premove_color() == chess.BLACK
+    play(view, "d7d5")
+    settings.update(premoves=False)  # switching off drops the queued premove
+    assert view.board.premove() is None
+    qtbot.waitUntil(lambda: view.status_text() == "Your move")
+    assert attempts(store, puzzle_set) == []
+
+
+# -- Annotations (§8) ------------------------------------------------------------------------
+
+
+def annotate(view: SolvingView) -> None:
+    view.board.annotations().toggle_arrow(chess.D8, chess.D5, AnnotationColor.GREEN)
+
+
+def test_annotations_survive_the_reply_until_the_user_moves(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore
+) -> None:
+    start(view)
+    settings.update(opponent_reply_delay_ms=50)
+    play(view, "d7d5")
+    annotate(view)  # drawn while waiting for the reply
+    qtbot.waitUntil(lambda: last_move(view) == M("e4d5"))
+    assert view.board.annotations()
+    play(view, "d8d6")  # a wrong move is still a move
+    assert not view.board.annotations()
+
+
+def test_premove_executed_by_the_view_clears_annotations(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore
+) -> None:
+    settings.update(setup_move_delay_ms=50)
+    start(view)
+    play(view, "d7d5")
+    annotate(view)
+    qtbot.waitUntil(lambda: last_move(view) == M("e4d5"))
+    assert not view.board.annotations()
+
+
+def test_new_puzzle_clears_annotations(view: SolvingView) -> None:
+    start(view)
+    annotate(view)
+    view.load_next()  # presented afresh
+    assert not view.board.annotations()
+
+
+# -- review (§7.1) ---------------------------------------------------------------------------
+
+
+def review(view: SolvingView, clock: ManualClock, index: int = 0) -> ReviewSession:
+    session = ReviewSession(view.trainer.puzzle_set, index, clock)
+    view.start_review(session)
+    return session
+
+
+def all_events(store: EventStore, puzzle_set: PuzzleSet) -> list[object]:
+    return list(store.events(puzzle_set.set_id))
+
+
+def test_review_panel(view: SolvingView, clock: ManualClock) -> None:
+    start(view)
+    review(view, clock, 1)
+    assert view.review_label.isVisible()
+    assert view.review_label.text() == "Review · #2 · Three puzzles"
+    assert view.review_note.text() == "Practice only: nothing is recorded"
+    assert view.back_button.text() == "← Statistics"
+    for widget in (view.cycle_label, view.today_label, view.next_button, view.start_cycle_button):
+        assert not widget.isVisible()
+    assert view.show_solution_button.isVisible() and view.reset_button.isVisible()
+    assert not view.stats_button.isVisible()
+    assert view.puzzle_label.text() == "#2 of 3"
+    assert view.board.orientation() == chess.WHITE
+    assert view.status_text() == "Your move"
+    assert view.board.premove_color() == chess.WHITE
+    view.retranslate()
+    assert view.back_button.text() == "← Statistics"
+
+
+def test_review_records_nothing_and_stays_on_the_puzzle(
+    qtbot: QtBot,
+    view: SolvingView,
+    clock: ManualClock,
+    settings: SettingsStore,
+    store: EventStore,
+    puzzle_set: PuzzleSet,
+    popup: Popup,
+    sounds: Recorder,
+) -> None:
+    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    start(view)
+    before = all_events(store, puzzle_set)
+    review(view, clock)
+    position = view.board.board().fen()
+    play(view, "e7e5")
+    assert view.status_text() == "Wrong — try again"
+    assert view.board.board().fen() == position  # taken back
+    assert sounds.played[-1:] == [Sound.WRONG]
+    play(view, "d7d5")
+    assert view.board.board().peek() == M("e4d5")
+    play(view, "d8d5")
+    assert view.status_text() == "Solved"
+    assert sounds.played[-1:] == [Sound.SOLVED]
+    qtbot.wait(20)
+    solver = view.solver
+    assert solver is not None and solver.puzzle_index == 0  # no next puzzle
+    assert popup.shown == []  # today's quota of 1 would have been met
+    assert view.stats_button.isVisible() and view.reset_button.isVisible()
+    assert not view.show_solution_button.isVisible()
+    assert all_events(store, puzzle_set) == before
+
+
+def test_review_reset_replays_from_the_start(view: SolvingView, clock: ManualClock) -> None:
+    review(view, clock)
+    play(view, "d7d5")
+    play(view, "d8d5")
+    view.reset_button.click()
+    solver = view.solver
+    assert solver is not None and solver.phase is SolvePhase.USER_TO_MOVE and solver.ply == 0
+    assert view.board.board().peek() == M("e2e4")
+    assert view.board.is_interactive()
+    assert view.show_solution_button.isVisible() and not view.stats_button.isVisible()
+
+
+def test_show_solution_plays_the_rest_of_the_line(
+    view: SolvingView, clock: ManualClock, store: EventStore, puzzle_set: PuzzleSet
+) -> None:
+    start(view)
+    before = all_events(store, puzzle_set)
+    review(view, clock)
+    play(view, "d7d5")
+    view.show_solution_button.click()
+    assert [m.uci() for m in view.board.board().move_stack[-3:]] == ["d7d5", "e4d5", "d8d5"]
+    assert view.status_text() == "Solution shown"
+    assert not view.board.is_interactive()
+    assert view.board.premove_color() is None
+    assert view.stats_button.isVisible()
+    assert all_events(store, puzzle_set) == before
+
+
+@pytest.mark.parametrize("moves", [(), ("d7d5",)])
+def test_show_solution_at_the_animation_pace(
+    qtbot: QtBot,
+    view: SolvingView,
+    clock: ManualClock,
+    settings: SettingsStore,
+    moves: tuple[str, ...],
+) -> None:
+    """From before the setup move, or while the opponent's reply is pending."""
+    settings.update(animation_ms=20, setup_move_delay_ms=200, opponent_reply_delay_ms=30)
+    review(view, clock)
+    if moves:
+        qtbot.waitUntil(lambda: view.board.is_interactive())
+        for uci in moves:
+            play(view, uci)
+    view.show_solution_button.click()
+    assert not view.show_solution_button.isEnabled()
+    assert view.status_text() == "Showing the solution"
+    qtbot.waitUntil(lambda: view.status_text() == "Solution shown", timeout=3000)
+    qtbot.waitUntil(lambda: not view.board.is_animating())
+    board = view.board.board()
+    assert [m.uci() for m in board.move_stack] == ["e2e4", "d7d5", "e4d5", "d8d5"]
+
+
+def test_review_back_buttons_and_leaving(
+    qtbot: QtBot, view: SolvingView, clock: ManualClock
+) -> None:
+    start(view)
+    review(view, clock, 2)
+    with qtbot.waitSignal(view.stats_requested):
+        view.back_button.click()
+    play(view, "g7g8n")
+    with qtbot.waitSignal(view.stats_requested):
+        view.stats_button.click()
+    view.end_review()
+    assert view.review is None and view.solver is None
+    assert not view.review_label.isVisible() and not view.reset_button.isVisible()
+    view.load_next()
+    assert view.cycle_label.isVisible() and view.next_button.isVisible()
+    assert view.back_button.text() == "← Puzzle sets"
+    with qtbot.waitSignal(view.home_requested):
+        view.back_button.click()
+
+
+def test_load_next_ends_a_review(view: SolvingView, clock: ManualClock) -> None:
+    start(view)
+    review(view, clock, 2)
+    view.load_next()
+    assert view.review is None
+    solver = view.solver
+    assert solver is not None and solver.puzzle_index == 0
+    assert view.set_label.text() == "Three puzzles" and view.today_label.isVisible()

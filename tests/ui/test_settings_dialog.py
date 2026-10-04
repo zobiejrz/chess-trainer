@@ -192,6 +192,7 @@ def test_edits_are_pending_until_applied(dialog: SettingsDialog, store: Settings
     dialog.legal_moves_box.click()
     dialog.last_move_box.click()
     dialog.auto_advance_box.click()
+    dialog.premoves_box.click()
     assert store.current == Settings() and seen == []  # nothing saved yet
     assert dialog.pending and dialog.apply_button.isEnabled()
     assert dialog.preview.theme().dark == BOARD_PRESETS[1].colours.dark  # previewed
@@ -206,6 +207,7 @@ def test_edits_are_pending_until_applied(dialog: SettingsDialog, store: Settings
         show_legal_moves=False,
         highlight_last_move=False,
         auto_advance=False,
+        premoves=False,
     )
     assert store.current == expected
     assert len(seen) == 1  # one save for the whole batch

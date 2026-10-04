@@ -7,7 +7,9 @@ from pathlib import Path
 
 import chess
 import pytest
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QImage, QMouseEvent
+from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_puzzle_trainer import APP_NAME
@@ -29,11 +31,15 @@ from chess_puzzle_trainer.setfile import (
     normalize_board,
 )
 from chess_puzzle_trainer.settings import AppPaths, SettingsStore
+from chess_puzzle_trainer.solving import SolvePhase
+from chess_puzzle_trainer.stats import PuzzleFilter
 from chess_puzzle_trainer.storage import DigestMismatchError, SchemaVersionError
 from chess_puzzle_trainer.ui import settings_dialog
+from chess_puzzle_trainer.ui.board import ChessBoardWidget
 from chess_puzzle_trainer.ui.dialogs import QtDialogs
 from chess_puzzle_trainer.ui.goal_dialog import GoalChoice
 from chess_puzzle_trainer.ui.settings_dialog import CloseChoice
+from chess_puzzle_trainer.ui.stats_view import PuzzleColumn
 
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
 
@@ -319,3 +325,95 @@ def test_icon_script_writes_a_solid_png(tmp_path: Path) -> None:
     image = QImage(str(out))
     assert (image.width(), image.height()) == (64, 64)
     assert {image.pixel(x, y) for x in (0, 63) for y in (0, 63)} == {0xFF123456}
+
+
+def click_at(widget: QWidget, pos: QPointF) -> None:
+    for kind, buttons in (
+        (QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+        (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton),
+    ):
+        event = QMouseEvent(
+            kind,
+            pos,
+            widget.mapToGlobal(pos),
+            Qt.MouseButton.LeftButton,
+            buttons,
+            Qt.KeyboardModifier(0),
+        )
+        QApplication.sendEvent(widget, event)
+
+
+def click_square(board: ChessBoardWidget, square: chess.Square) -> None:
+    click_at(board, QPointF(board.square_rect(square).center()))
+
+
+def make_move(window: MainWindow, uci: str) -> None:
+    move = chess.Move.from_uci(uci)
+    click_square(window.solving.board, move.from_square)
+    click_square(window.solving.board, move.to_square)
+
+
+def database_dump(path: Path) -> list[str]:
+    conn = sqlite3.connect(path)
+    try:
+        return list(conn.iterdump())
+    finally:
+        conn.close()
+
+
+def test_a_full_review_session_leaves_the_database_unchanged(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
+    window = open_window(qtbot, paths, clock)
+    window.settings.update(
+        animation_ms=0,
+        setup_move_delay_ms=0,
+        opponent_reply_delay_ms=0,
+        wrong_move_display_ms=0,
+        auto_advance=False,
+        sound_enabled=False,
+    )
+    plan_and_start(window, USER_ID)
+    make_move(window, "a7a6")  # missed, then solved: one row in the Puzzles tab
+    make_move(window, "e7e5")
+    solver = window.solving.solver
+    assert solver is not None and solver.phase is SolvePhase.SOLVED
+    window.solving.back_button.click()
+    mine = window.home.card(USER_ID)
+    assert mine is not None
+    mine.stats_button.click()
+    stats = window.stats
+    stats.tabs.setCurrentIndex(1)
+    stats.puzzle_table.sortByColumn(PuzzleColumn.PUZZLE, Qt.SortOrder.AscendingOrder)
+    stats.set_puzzle_filter(PuzzleFilter.MISSED)
+    before = database_dump(paths.database)
+
+    clock.advance(seconds=5)
+    table = stats.puzzle_table
+    cell = table.visualRect(table.model().index(0, PuzzleColumn.PLAY)).center()
+    click_at(table.viewport(), QPointF(cell))
+    assert window.current_view() is window.solving
+    assert window.windowTitle() == f"Mine review — {APP_NAME}"
+    solving = window.solving
+    assert solving.review is not None and solving.review_label.text() == "Review · #1 · Mine"
+    make_move(window, "a7a6")  # wrong: shown, then taken back
+    assert solving.status_text() == "Wrong — try again"
+    clock.advance(seconds=5)
+    make_move(window, "e7e5")
+    assert solving.status_text() == "Solved"
+    assert solving.solver is not None and solving.solver.puzzle_index == 0  # no next puzzle
+    solving.reset_button.click()
+    solving.show_solution_button.click()
+    assert solving.status_text() == "Solution shown"
+    solving.stats_button.click()
+
+    assert window.current_view() is stats
+    assert stats.tabs.currentIndex() == 1
+    assert stats.puzzle_table.horizontalHeader().sortIndicatorSection() == PuzzleColumn.PUZZLE
+    assert stats.filter_combo.currentData() == PuzzleFilter.MISSED
+    assert stats.puzzle_proxy.puzzle_indices() == [0]
+    assert database_dump(paths.database) == before
+    window.close()

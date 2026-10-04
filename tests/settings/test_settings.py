@@ -35,6 +35,7 @@ def test_defaults_match_spec() -> None:
     assert (settings.opponent_reply_delay_ms, settings.wrong_move_display_ms) == (300, 600)
     assert (settings.auto_advance, settings.auto_advance_delay_ms) == (True, 800)
     assert (settings.sound_enabled, settings.rollover_hour) == (True, 4)
+    assert settings.premoves is True
 
 
 def test_round_trip_preserves_unknown_keys(tmp_path: Path) -> None:

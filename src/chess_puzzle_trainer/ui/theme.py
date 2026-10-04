@@ -28,6 +28,8 @@ class BoardTheme:
     """Centre of the radial glow on a king in check."""
     wrong: str = "#a0dc2828"
     correct: str = "#a028a050"
+    premove: str = "#80141e55"
+    """From and to squares of a queued premove."""
 
     def __post_init__(self) -> None:
         for field in dataclasses.fields(self):

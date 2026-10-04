@@ -34,6 +34,19 @@ PUZZLE = Puzzle(
 )
 
 
+def click(widget: QWidget, pos: QPointF) -> None:
+    press(widget, pos)
+    event = QMouseEvent(
+        QEvent.Type.MouseButtonRelease,
+        pos,
+        widget.mapToGlobal(pos),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier(0),
+    )
+    QApplication.sendEvent(widget, event)
+
+
 def press(widget: QWidget, pos: QPointF) -> None:
     left = Qt.MouseButton.LeftButton
     event = QMouseEvent(
@@ -219,6 +232,25 @@ def test_puzzle_filters(view: StatsView, puzzle_set: PuzzleSet) -> None:
     assert view.puzzle_proxy.puzzle_indices() == [4, 2]
     view.show_set(puzzle_set)  # a fresh visit resets the filters
     assert view.puzzle_proxy.rowCount() == 6
+
+
+@pytest.mark.usefixtures("history")
+def test_play_button_requests_a_review_of_its_row(
+    qtbot: QtBot, view: StatsView, puzzle_set: PuzzleSet
+) -> None:
+    view.show_set(puzzle_set)
+    view.tabs.setCurrentIndex(1)
+    view.set_puzzle_filter(PuzzleFilter.MISSED)  # weakest first: 4, 1, 2
+    table = view.puzzle_table
+    play = view.puzzle_proxy.index(1, PuzzleColumn.PLAY)
+    assert play.data(Qt.ItemDataRole.ToolTipRole) == "Replay puzzle #2 without recording anything"
+    assert play.data() is None
+    with qtbot.waitSignal(view.review_requested) as signal:
+        click(table.viewport(), QPointF(table.visualRect(play).center()))
+    assert signal.args == [1]
+    other = table.visualRect(view.puzzle_proxy.index(1, PuzzleColumn.PUZZLE)).center()
+    with qtbot.assertNotEmitted(view.review_requested):
+        click(table.viewport(), QPointF(other))
 
 
 def test_back_button(qtbot: QtBot, view: StatsView) -> None:

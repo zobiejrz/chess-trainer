@@ -583,10 +583,25 @@ quota          = ceil(remaining / remaining_days)        # default
 ## 7. Solving rules
 
 1. Load the pre-setup position. Orient the board for the user side.
-2. After `setup_move_delay_ms`, animate the setup move. Input is disabled
-   until it finishes; then emit `puzzle_shown`.
+2. After `setup_move_delay_ms`, animate the setup move. Moves (other than
+   premoves, rule 3a) are disabled until it finishes; then emit `puzzle_shown`.
 3. The user moves by drag-and-drop or click-click. Promotion always opens a
    piece picker (no auto-queen, because under-promotions must be exact).
+
+   3a. **Premoves** (while `premoves` is on, §9.1): whenever the user cannot
+   move yet — before and during the setup move, and from a correct move
+   until the opponent's reply has been played (delay and animations
+   included) — the user may move one of their own pieces by the same input
+   to queue a *premove*. Candidate targets are the piece's movement pattern
+   on an empty board (pawn pushes and both diagonals, castling while the
+   king keeps its rights, own pieces' squares included); nothing is
+   recorded. There is at most one premove; a new one replaces it;
+   right-click or Escape cancels it; a new puzzle, solving the puzzle or
+   turning the setting off drops it. The moment the turn passes to the user
+   (`puzzle_shown`, or the opponent's reply played) the premove is executed:
+   if it is not legal there it is silently discarded; otherwise it is judged
+   and recorded exactly like a move made then (rules 4–6; a wrong premove is
+   a wrong attempt), its time being that of the execution.
 4. **Illegal** moves snap back and are not recorded.
 5. A **legal** move is compared with the expected solution move by exact
    equality (from, to, promotion). Only the encoded line is accepted —
@@ -600,9 +615,27 @@ quota          = ceil(remaining / remaining_days)        # default
    show success, then advance to the next puzzle (automatically if
    `auto_advance`, else on "Next").
 7. Puzzles are presented strictly in set order (§5.5 "Next puzzle"). There is
-   no skip, hint or reveal in v1.
+   no skip, hint or reveal in v1 (outside review, §7.1).
 8. Closing the app mid-puzzle loses nothing already recorded; on return the
    puzzle is presented afresh from the pre-setup position.
+
+### 7.1 Review
+
+Any puzzle can be replayed from the statistics view (§8) without affecting
+the training data. A review is a read-only session: it holds the puzzle set
+and a clock but **no event store**, so it records nothing — no events, hence
+no change to statistics, quota, cycles or the daily goal (§6.4, §8), and no
+`goal_reached`.
+
+1. The puzzle is presented and solved by rules 1–5 (premoves included, a
+   wrong move shown and taken back); moves are judged but not recorded.
+2. Solving it neither loads another puzzle nor checks the daily goal. The
+   panel offers **Reset** (replay from the pre-setup position, available
+   throughout) and **Back to statistics**.
+3. **Show solution** (while unsolved) plays the rest of the line, both
+   sides, at the normal pace: each move animated with `animation_ms`,
+   `opponent_reply_delay_ms` between moves. Input is blocked meanwhile and a
+   queued premove is dropped.
 
 ---
 
@@ -617,7 +650,10 @@ quota          = ceil(remaining / remaining_days)        # default
   it the `active_set_id` (§9.1). The *settings dialog* opens from a gear
   button on the home screen and in the solving panel, and from Ctrl+,
   (Cmd+, on macOS) on any screen. The *About dialog* opens from the home
-  screen's "About" button.
+  screen's "About" button. A puzzle's play button in the statistics opens it
+  in the solving view in *review* (§7.1); its back button (and the platform
+  Back shortcut) returns to the statistics with the tab, scroll position,
+  sort and filter as they were left.
 - **Home screen** (also the set manager, §4.2): one card per loadable set,
   the default set first, then user sets in file-name order. Each card shows
   the set name, puzzle count and source (built-in or file name); the current
@@ -698,7 +734,8 @@ quota          = ceil(remaining / remaining_days)        # default
     attempts, then average solve time (slowest first), then puzzle index
     ascending. Filters: tier (when the set has several), and all puzzles /
     missed at least once / missed in its latest attempt / latest solve
-    slower than the one before.
+    slower than the one before. Each row ends with a play button that
+    replays the puzzle in review (§7.1).
 - **Solving view**: the board on the left (square, resizes with the window,
   keeps aspect ratio, slightly rounded corners) and a side panel on the
   right, centred together in the window with the panel as tall as the board.
@@ -708,7 +745,10 @@ quota          = ceil(remaining / remaining_days)        # default
   label #n"); status line ("Your move", "Wrong — try again", "Solved");
   elapsed-time display; controls (Next, start the next cycle of the run once
   complete). The solving view never starts a run: without one it says to plan
-  the cycles on the home screen.
+  the cycles on the home screen. In review (§7.1) the panel instead shows a
+  "Review · #*n* · *set*" label and a note that nothing is recorded, hides
+  the cycle, today's progress and Next, and offers Show solution, Reset and
+  (once solved) Back to statistics; its back button reads "← Statistics".
 - **Daily goal**: when a solve brings today's progress up to the quota (a
   quota of at least 1, §6.4) and the set has no `goal_reached` event on
   today's local day yet, the event is recorded and, once the final move's
@@ -732,13 +772,37 @@ quota          = ceil(remaining / remaining_days)        # default
   wrong (red) / correct (green) square flashes; drag shows the piece under the
   cursor. Colours and piece set come from a board theme (§9.1, §9.2).
 - **Board input**: only pieces of the side to move are movable, and only while
-  the board accepts input. Pressing a movable piece selects it; dropping it on
+  the board accepts input (premoves aside, §7 rule 3a). Pressing a movable piece selects it; dropping it on
   a legal target, or clicking a legal target while it is selected, plays the
   move. Clicking the selected piece again, clicking elsewhere, right-click or
   Escape deselects; an illegal drop snaps the piece back (§7 rule 4).
   Promotion opens a picker on the promotion square, Queen, Knight, Rook, Bishop
   in a column towards the board centre; clicking outside it or Escape cancels
   the move.
+- **Annotations** (lichess / chess.com style; display only, never recorded):
+  dragging with the right button from one square to another draws an arrow
+  (L-shaped for a knight jump, turning after the long leg), shown while
+  dragging; pressing and releasing the right button on one square toggles a
+  highlight of it; releasing off the board draws nothing. Drawing an arrow or
+  highlight that exists in the same colour removes it; in another colour it is
+  recoloured. The modifier held when the right button is pressed picks the
+  colour: none green, Shift red, Alt blue, Ctrl yellow — on macOS Shift,
+  Option and Command (the Control key also gives yellow); with several held,
+  the first in that order wins. Arrows are drawn translucent above the pieces,
+  highlights translucent below them. A left-click anywhere on the board, a
+  user move (an executed premove included, a wrong one too) and a new or
+  re-presented puzzle clear them all; the setup move, opponent replies and
+  take-backs do not. A right-click while a premove is pending only cancels the
+  premove (§7 rule 3a) and starts no annotation.
+- **Premove input** (§7 rule 3a): the user's pieces are selected, dragged and
+  dropped as for a move, with the premove candidates as targets (dots, rings
+  on squares held by the opponent); clicking another of the user's own pieces
+  selects it, dropping on it premoves there. A promotion premove opens the
+  picker. The queued premove marks its from and to squares in a distinct
+  premove colour and shows the piece (the chosen piece for a promotion) on
+  its target square. Entering a premove never completes a running animation;
+  executing one completes it instantly, then the premove lands unanimated.
+  A selection still open when the turn passes becomes a move selection.
 - **Board/controller split**: the board applies each legal user move and
   reports it; the solving controller decides. A wrong move is shown with the
   destination square marked red for `wrong_move_display_ms` and then animated
@@ -746,8 +810,8 @@ quota          = ceil(remaining / remaining_days)        # default
 - **Animation**: moves animate with `QVariantAnimation` (ease-out,
   `animation_ms`, default 200 ms; 0 disables animation); captures fade;
   take-backs animate in reverse. Programmatic moves queue and play in order.
-  No dropped input during animation: new input waits or completes the
-  running animation instantly.
+  No dropped input during animation: new input waits, completes the
+  running animation instantly, or (opponent to move) enters a premove.
 - **Sound**: five effects, played only while `sound_enabled` (§9.1) is true:
   *move* for a quiet move by either side (setup move, user moves, opponent
   replies), *capture* for a capturing move, *wrong* for a move that is not the
@@ -801,8 +865,8 @@ quota          = ceil(remaining / remaining_days)        # default
     moves.
   - *Moves*: sliders for `animation_ms` (0–1000 ms, 25 ms steps),
     `setup_move_delay_ms` and `opponent_reply_delay_ms` (0–3000 ms, 100 ms
-    steps), and `auto_advance` with `auto_advance_delay_ms` (0–5000 ms,
-    100 ms steps). A slider edits when released or moved by keyboard, not
+    steps), `premoves` ("Allow premoves"), and `auto_advance` with
+    `auto_advance_delay_ms` (0–5000 ms, 100 ms steps). A slider edits when released or moved by keyboard, not
     while dragging. A value outside a slider's range (hand-edited file) is
     shown as it is and kept until the slider is moved.
   - *Sound*: `sound_enabled`.
@@ -912,6 +976,7 @@ defaults.
   "setup_move_delay_ms": 500,
   "opponent_reply_delay_ms": 300,
   "wrong_move_display_ms": 600,
+  "premoves": true,
   "auto_advance": true,
   "auto_advance_delay_ms": 800,
   "sound_enabled": true,

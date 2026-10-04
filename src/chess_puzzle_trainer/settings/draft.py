@@ -26,6 +26,7 @@ DIALOG_FIELDS = (
     "animation_ms",
     "setup_move_delay_ms",
     "opponent_reply_delay_ms",
+    "premoves",
     "auto_advance",
     "auto_advance_delay_ms",
     "sound_enabled",

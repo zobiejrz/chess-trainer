@@ -9,6 +9,16 @@ Programmatic changes (`play_move`, `undo_move`, `reject_move`) are queued and ru
 another, animated over `animation_ms`. `animation_finished` is emitted each time the queue
 drains (synchronously when nothing needed to wait). Mouse input during an animation first
 completes the queue instantly, so no input is dropped.
+
+Premoves (§7 rule 3a): with `set_premove_color`, the pieces of that colour can also be moved
+while they cannot move for real: on the other side's turn or while input is blocked, including
+during animations. The move is not played but
+queued as the one premove (shown on its target square, a new one replaces it; right-click or
+Escape cancels it). The caller runs it with `execute_premove` once the turn passes.
+
+Annotations (§8): right-drag draws an arrow, a right-click on one square toggles a highlight,
+in the colour of the modifier held at the press (`annotation_color`). A left-click, a user move
+(an executed premove included) and `set_board` clear them; programmatic moves do not.
 """
 
 from __future__ import annotations
@@ -38,6 +48,7 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPainterPath,
+    QPainterPathStroker,
     QPaintEvent,
     QPen,
     QPixmap,
@@ -45,6 +56,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
+from chess_puzzle_trainer.solving import premove_targets
+from chess_puzzle_trainer.ui.annotations import AnnotationColor, Annotations, arrow_squares
 from chess_puzzle_trainer.ui.pieces import PiecePixmaps
 from chess_puzzle_trainer.ui.theme import BoardTheme
 
@@ -52,6 +65,31 @@ PROMOTION_PIECES = (chess.QUEEN, chess.KNIGHT, chess.ROOK, chess.BISHOP)
 """Promotion picker order, starting on the promotion square."""
 CORNER_RADIUS = 0.05
 """Board corner radius, as a fraction of the square size."""
+
+
+ANNOTATION_COLOURS = {
+    AnnotationColor.GREEN: "#15781b",
+    AnnotationColor.RED: "#882020",
+    AnnotationColor.BLUE: "#003088",
+    AnnotationColor.YELLOW: "#e68f00",
+}
+"""Annotation colours (lichess's); drawn translucent, see `ARROW_ALPHA` / `HIGHLIGHT_ALPHA`."""
+ARROW_ALPHA = 0.7
+HIGHLIGHT_ALPHA = 0.5
+
+
+def annotation_color(modifiers: Qt.KeyboardModifier) -> AnnotationColor:
+    """The annotation colour for the held modifiers (§8): none green, Shift red, Alt (Option
+    on macOS) blue, Ctrl (Command on macOS; the Control key too) yellow. With several held,
+    the first in that order wins."""
+    mod = Qt.KeyboardModifier
+    if modifiers & mod.ShiftModifier:
+        return AnnotationColor.RED
+    if modifiers & mod.AltModifier:
+        return AnnotationColor.BLUE
+    if modifiers & (mod.ControlModifier | mod.MetaModifier):
+        return AnnotationColor.YELLOW
+    return AnnotationColor.GREEN
 
 
 class SquareMark(Enum):
@@ -71,6 +109,7 @@ class _Palette:
     check: QColor
     wrong: QColor
     correct: QColor
+    premove: QColor
 
     @classmethod
     def of(cls, theme: BoardTheme) -> _Palette:
@@ -83,6 +122,7 @@ class _Palette:
             QColor(theme.check),
             QColor(theme.wrong),
             QColor(theme.correct),
+            QColor(theme.premove),
         )
 
 
@@ -145,6 +185,15 @@ class _Press:
     dragging: bool = False
 
 
+@dataclass(slots=True)
+class _Drawing:
+    """A right-button annotation being drawn."""
+
+    start: chess.Square
+    color: AnnotationColor
+    current: chess.Square | None
+
+
 @dataclass(frozen=True, slots=True)
 class _Promotion:
     from_square: chess.Square
@@ -157,7 +206,8 @@ class ChessBoardWidget(QWidget):
     """A square chess board that keeps its aspect ratio inside any widget size."""
 
     move_made = Signal(object)
-    """A legal user move (`chess.Move`), already applied to the board."""
+    """A legal user move (`chess.Move`), already applied to the board (also an executed
+    premove)."""
     animation_finished = Signal()
     """The animation queue drained."""
 
@@ -182,6 +232,10 @@ class ChessBoardWidget(QWidget):
         self._press: _Press | None = None
         self._drag_pos: QPointF | None = None
         self._promotion: _Promotion | None = None
+        self._premove_color: chess.Color | None = None
+        self._premove: chess.Move | None = None
+        self._annotations = Annotations()
+        self._drawing: _Drawing | None = None
 
         self._queue: deque[_Step] = deque()
         self._current: _Step | None = None
@@ -235,6 +289,9 @@ class ChessBoardWidget(QWidget):
         self._base_last_move = last_move
         self._orientation = board.turn if orientation is None else orientation
         self._marks.clear()
+        self._premove = None
+        self._annotations.clear()
+        self._drawing = None
         self.update()
 
     def orientation(self) -> chess.Color:
@@ -261,12 +318,71 @@ class ChessBoardWidget(QWidget):
         return self._interactive
 
     def set_interactive(self, interactive: bool) -> None:
-        """Allow or block user moves; blocking also cancels a selection, drag or picker."""
+        """Allow or block user moves; blocking also cancels a selection, drag or picker unless
+        it can go on as a premove (a premove being entered becomes a move when allowed)."""
         self._interactive = interactive
+        self._refresh_selection()
         if not interactive:
-            self._cancel_input()
             self.unsetCursor()
         self.update()
+
+    def premove_color(self) -> chess.Color | None:
+        return self._premove_color
+
+    def set_premove_color(self, color: chess.Color | None) -> None:
+        """Let the user premove `color`'s pieces while the other side is to move (`None`:
+        no premoves). A change cancels the premove and any premove being entered."""
+        if color == self._premove_color:
+            return
+        self._premove_color = color
+        self._premove = None
+        if self._selected is not None or self._promotion is not None:
+            self._refresh_selection()
+        self.update()
+
+    def annotations(self) -> Annotations:
+        """The arrows and highlights drawn by the user (the live state; call `update` after
+        changing it directly)."""
+        return self._annotations
+
+    def clear_annotations(self) -> None:
+        if self._annotations.clear():
+            self.update()
+
+    def premove(self) -> chess.Move | None:
+        """The queued premove, if any."""
+        return self._premove
+
+    def cancel_premove(self) -> None:
+        if self._premove is not None:
+            self._premove = None
+            self.update()
+
+    def execute_premove(self) -> chess.Move | None:
+        """Play the queued premove now, as if the user had just made it, and return it.
+
+        The premove is dropped either way. Nothing happens (`None`) unless the board accepts
+        input, it is the premove side's turn and the move is legal in the current position.
+        Running animations are completed first: the premove lands at once.
+        """
+        move, self._premove = self._premove, None
+        if move is None:
+            return None
+        self.update()
+        if not self._premove_playable(move):
+            return None
+        self.finish_animations()
+        if not self._premove_playable(move):  # an animation_finished handler changed the board
+            return None
+        self._commit(move, animate=False)
+        return move
+
+    def _premove_playable(self, move: chess.Move) -> bool:
+        return (
+            self._interactive
+            and self._premove_color == self._board.turn
+            and self._board.is_legal(move)
+        )
 
     def animation_ms(self) -> int:
         return self._animation_ms
@@ -296,8 +412,15 @@ class ChessBoardWidget(QWidget):
         """Target squares of the selected piece, each with whether moving there captures.
 
         Captures are drawn as rings, other moves as dots (§8); en passant counts as a capture
-        although its target square is empty.
+        although its target square is empty. For a premove the targets are its candidates
+        (§7 rule 3a), a capture being a square held by the opponent now.
         """
+        if self._selected is not None and self._is_premovable(self._selected):
+            mover = self._board.color_at(self._selected)
+            return {
+                square: self._board.color_at(square) not in (None, mover)
+                for square in self._targets
+            }
         return {square: self._board.is_capture(moves[0]) for square, moves in self._targets.items()}
 
     def is_promotion_pending(self) -> bool:
@@ -324,9 +447,9 @@ class ChessBoardWidget(QWidget):
         """Play a legal `move` for either side (e.g. a setup move or opponent reply)."""
         if not self._board.is_legal(move):
             raise ValueError(f"illegal move {move.uci()} in {self._board.fen()}")
-        self._cancel_input()
         before = self._board.copy()
         self._board.push(move)
+        self._refresh_selection()  # a premove being entered may now be a move
         transition = _transition(before, self._board, _move_pairs(before, move))
         self._enqueue(_Step(self._duration(animate), transition))
 
@@ -496,22 +619,31 @@ class ChessBoardWidget(QWidget):
         pos = event.position()
         if event.button() == Qt.MouseButton.RightButton:
             self._cancel_input()
+            if self._premove is not None:
+                self.cancel_premove()  # and no annotation
+            else:
+                square = self.square_at(pos)
+                if square is not None:
+                    self._drawing = _Drawing(square, annotation_color(event.modifiers()), square)
             self.update()
             return
         if event.button() != Qt.MouseButton.LeftButton:
             return
+        self._drawing = None
+        self.clear_annotations()
         if self._promotion is not None:
             self._click_promotion(pos)
             return
-        if not self._interactive:
+        if not self._accepts_input():
             return
-        self.finish_animations()
-        if not self._interactive:  # an animation_finished handler may have blocked input
-            return
+        if not self._premoving():  # a premove lets the opponent's move animate on
+            self.finish_animations()
+            if not self._accepts_input():  # an animation_finished handler may block input
+                return
         square = self.square_at(pos)
-        if square is not None and self._selected is not None and square in self._targets:
+        if square is not None and self._selected is not None and self._is_click_target(square):
             self._user_move(self._selected, square, animate=True)
-        elif square is not None and self._is_movable(square):
+        elif square is not None and (self._is_movable(square) or self._is_premovable(square)):
             was_selected = square == self._selected
             self._select(square)
             self._press = _Press(square, pos, was_selected)
@@ -522,6 +654,12 @@ class ChessBoardWidget(QWidget):
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         pos = event.position()
+        drawing = self._drawing
+        if drawing is not None:
+            square = self.square_at(pos)
+            if square != drawing.current:
+                drawing.current = square
+                self.update()
         press = self._press
         if press is not None:
             distance = (pos - press.pos).manhattanLength()
@@ -533,6 +671,9 @@ class ChessBoardWidget(QWidget):
         self._update_cursor(pos)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.RightButton:
+            self._finish_drawing(self.square_at(event.position()))
+            return
         if event.button() != Qt.MouseButton.LeftButton:
             return
         pos = event.position()
@@ -551,14 +692,41 @@ class ChessBoardWidget(QWidget):
         self._update_cursor(pos)
         self.update()
 
+    def _finish_drawing(self, square: chess.Square | None) -> None:
+        drawing, self._drawing = self._drawing, None
+        if drawing is None or square is None:  # released off the board: nothing drawn
+            self.update()
+            return
+        if square == drawing.start:
+            self._annotations.toggle_highlight(square, drawing.color)
+        else:
+            self._annotations.toggle_arrow(drawing.start, square, drawing.color)
+        self.update()
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape and (
-            self._selected is not None or self._promotion is not None
+            self._selected is not None or self._promotion is not None or self._premove is not None
         ):
             self._cancel_input()
+            self.cancel_premove()
             self.update()
         else:
             super().keyPressEvent(event)
+
+    def _is_click_target(self, square: chess.Square) -> bool:
+        """A click on a target plays (or premoves) there; for a premove, clicking one of the
+        user's own pieces selects it instead (dropping on it premoves a recapture)."""
+        if square not in self._targets:
+            return False
+        return not (self._premoving() and self._board.color_at(square) == self._premove_color)
+
+    def _premoving(self) -> bool:
+        """Whether input now enters a premove: the premove side cannot move for real."""
+        color = self._premove_color
+        return color is not None and (color != self._board.turn or not self._interactive)
+
+    def _accepts_input(self) -> bool:
+        return self._interactive or self._premoving()
 
     def _is_movable(self, square: chess.Square) -> bool:
         piece = self._board.piece_at(square)
@@ -569,12 +737,35 @@ class ChessBoardWidget(QWidget):
             and piece.color == self._board.turn
         )
 
+    def _is_premovable(self, square: chess.Square) -> bool:
+        return (
+            self._premoving()
+            and self._promotion is None
+            and self._board.color_at(square) == self._premove_color
+        )
+
     def _select(self, square: chess.Square) -> None:
         self._selected = square
         self._targets = {}
-        for move in self._board.legal_moves:
+        premove = self._is_premovable(square)
+        moves = premove_targets(self._board, square) if premove else self._board.legal_moves
+        for move in moves:
             if move.from_square == square:
                 self._targets.setdefault(move.to_square, []).append(move)
+
+    def _refresh_selection(self) -> None:
+        """After the position or the premove side changed: keep a selection whose piece can
+        still move (with fresh targets), else cancel the input."""
+        square = self._selected
+        if self._promotion is not None:
+            mover = self._board.color_at(self._promotion.from_square)
+            movable = self._interactive and mover == self._board.turn
+            if not (movable or (self._premoving() and mover == self._premove_color)):
+                self._cancel_input()
+        elif square is not None and (self._is_movable(square) or self._is_premovable(square)):
+            self._select(square)
+        else:
+            self._cancel_input()
 
     def _deselect(self) -> None:
         self._selected = None
@@ -592,7 +783,7 @@ class ChessBoardWidget(QWidget):
             self._promotion = _Promotion(from_square, to_square, animate)
             self.update()
         else:
-            self._commit(moves[0], animate)
+            self._finish(moves[0], animate)
 
     def _click_promotion(self, pos: QPointF) -> None:
         promotion = self._promotion
@@ -600,13 +791,31 @@ class ChessBoardWidget(QWidget):
         for piece_type, rect in self.promotion_rects():
             if QRectF(rect).contains(pos):
                 move = chess.Move(promotion.from_square, promotion.to_square, piece_type)
-                self._commit(move, promotion.animate)
+                self._finish(move, promotion.animate)
                 return
         self._cancel_input()  # clicking outside the picker cancels the move
         self.update()
 
+    def _finish(self, move: chess.Move, animate: bool) -> None:
+        """The user completed `move`: play it on their turn, else queue it as the premove."""
+        mover = self._board.color_at(move.from_square)
+        if self._interactive and mover is not None and mover == self._board.turn:
+            if self._board.is_legal(move):
+                self._commit(move, animate)
+            else:
+                self._cancel_input()
+                self.update()
+        elif mover is not None and mover == self._premove_color:
+            self._cancel_input()
+            self._premove = move  # replaces any earlier premove
+            self.update()
+        else:
+            self._cancel_input()
+            self.update()
+
     def _commit(self, move: chess.Move, animate: bool) -> None:
         self._cancel_input()
+        self._annotations.clear()  # a user move clears the annotations
         before = self._board.copy()
         self._board.push(move)
         transition = _transition(before, self._board, _move_pairs(before, move))
@@ -622,7 +831,8 @@ class ChessBoardWidget(QWidget):
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             return
         square = self.square_at(pos)
-        if square is not None and (self._is_movable(square) or square in self._targets):
+        movable = square is not None and (self._is_movable(square) or self._is_premovable(square))
+        if movable or square in self._targets:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
         else:
             self.unsetCursor()
@@ -647,6 +857,7 @@ class ChessBoardWidget(QWidget):
             self._paint_coordinates(painter)
         painter.setClipping(False)
         self._paint_pieces(painter)
+        self._paint_arrows(painter)
         if self._show_legal_moves and self._promotion is None:
             self._paint_legal_moves(painter)
         if self._press is not None and self._drag_pos is not None:
@@ -670,6 +881,13 @@ class ChessBoardWidget(QWidget):
                 painter.fillRect(self.square_rect(square), palette.last_move)
         for square, mark in self._marks.items():
             color = palette.wrong if mark is SquareMark.WRONG else palette.correct
+            painter.fillRect(self.square_rect(square), color)
+        if self._premove is not None:
+            for square in (self._premove.from_square, self._premove.to_square):
+                painter.fillRect(self.square_rect(square), palette.premove)
+        for square, annotation in self._annotations.highlights.items():
+            color = QColor(ANNOTATION_COLOURS[annotation])
+            color.setAlphaF(HIGHLIGHT_ALPHA)
             painter.fillRect(self.square_rect(square), color)
         if self._selected is not None:
             painter.fillRect(self.square_rect(self._selected), palette.selected)
@@ -726,8 +944,13 @@ class ChessBoardWidget(QWidget):
             return QPointF(self.square_rect(square).topLeft())
 
         transition, progress = self._transition, self._progress
+        premove = self._premove
+        premove_piece = self._premove_piece()
+        premoved: set[chess.Square] = set()
+        if premove is not None and premove_piece is not None:
+            premoved = {premove.from_square, premove.to_square}
         if transition is None:
-            hidden: set[chess.Square] = set()
+            hidden = set(premoved)
             if self._press is not None and self._press.dragging:
                 hidden.add(self._press.square)
             promotion = self._promotion
@@ -742,13 +965,70 @@ class ChessBoardWidget(QWidget):
                     draw(pawn, corner(promotion.to_square))
         else:
             for square, piece in transition.after.piece_map().items():
-                if square not in transition.hidden:
+                if square not in transition.hidden and square not in premoved:
                     draw(piece, corner(square), progress if square in transition.fade_in else 1.0)
             for piece, square in transition.fade_out:
-                draw(piece, corner(square), 1.0 - progress)
+                if square not in premoved:
+                    draw(piece, corner(square), 1.0 - progress)
             for piece, a, b in transition.movers:
                 draw(piece, corner(a) + (corner(b) - corner(a)) * progress)
+        if premove is not None and premove_piece is not None:
+            draw(premove_piece, corner(premove.to_square))
         painter.setOpacity(1.0)
+
+    def _paint_arrows(self, painter: QPainter) -> None:
+        """The drawn arrows, then the one being drawn, translucent above the pieces."""
+        arrows = list(self._annotations.arrows.items())
+        drawing = self._drawing
+        if drawing is not None and drawing.current not in (None, drawing.start):
+            assert drawing.current is not None
+            arrows.append(((drawing.start, drawing.current), drawing.color))
+        for (from_square, to_square), annotation in arrows:
+            color = QColor(ANNOTATION_COLOURS[annotation])
+            color.setAlphaF(ARROW_ALPHA)
+            painter.fillPath(self.arrow_path(from_square, to_square), color)
+
+    def arrow_path(self, from_square: chess.Square, to_square: chess.Square) -> QPainterPath:
+        """The outline of an arrow (L-shaped for a knight jump), filled as one shape so
+        overlapping parts do not darken."""
+        size = self.square_size()
+        points = [
+            QPointF(self.square_rect(sq).center()) for sq in arrow_squares(from_square, to_square)
+        ]
+        width, head_length, head_width = size * 0.16, size * 0.4, size * 0.4
+        tip = points[-1]
+        base = points[-2]
+        direction = tip - base
+        length = math.hypot(direction.x(), direction.y())
+        unit = direction / length
+        normal = QPointF(-unit.y(), unit.x())
+        neck = tip - unit * head_length
+        shaft = QPainterPath(points[0])
+        for point in points[1:-1]:
+            shaft.lineTo(point)
+        shaft.lineTo(neck + unit * 1.0)  # a hair into the head so they join
+        stroker = QPainterPathStroker()
+        stroker.setWidth(width)
+        stroker.setCapStyle(Qt.PenCapStyle.FlatCap)
+        stroker.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+        head = QPainterPath(tip)
+        head.lineTo(neck + normal * (head_width / 2))
+        head.lineTo(neck - normal * (head_width / 2))
+        head.closeSubpath()
+        return stroker.createStroke(shaft).united(head).simplified()
+
+    def _premove_piece(self) -> chess.Piece | None:
+        """The piece drawn on the premove's target square (the promoted piece for a
+        promotion); `None` once the premoved piece is gone (e.g. captured)."""
+        premove = self._premove
+        if premove is None:
+            return None
+        piece = self._board.piece_at(premove.from_square)
+        if piece is None or piece.color != self._premove_color:
+            return None
+        if premove.promotion is not None:
+            return chess.Piece(premove.promotion, piece.color)
+        return piece
 
     def _paint_legal_moves(self, painter: QPainter) -> None:
         size = self.square_size()
@@ -771,7 +1051,8 @@ class ChessBoardWidget(QWidget):
         promotion = self._promotion
         assert promotion is not None
         painter.fillRect(self.board_rect(), QColor(0, 0, 0, 110))
-        color = self._board.turn
+        mover = self._board.color_at(promotion.from_square)
+        color = self._board.turn if mover is None else mover
         size = self.square_size()
         painter.setPen(Qt.PenStyle.NoPen)
         for piece_type, rect in self.promotion_rects():

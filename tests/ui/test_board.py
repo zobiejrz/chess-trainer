@@ -5,11 +5,13 @@ from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
+from chess_puzzle_trainer.ui.annotations import AnnotationColor
 from chess_puzzle_trainer.ui.board import (
     ChessBoardWidget,
     SquareMark,
     _move_pairs,
     _transition,
+    annotation_color,
 )
 from chess_puzzle_trainer.ui.theme import default_theme
 
@@ -388,3 +390,308 @@ def test_capture_targets_are_marked_including_en_passant(widget: ChessBoardWidge
     widget.set_board(chess.Board("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3"))
     click(widget, chess.E5)
     assert widget.legal_targets() == {chess.E6: False, chess.F6: True}
+
+
+# -- Premoves (SPEC §7 rule 3a) --------------------------------------------------------------
+
+M = chess.Move.from_uci
+AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+
+
+@pytest.fixture
+def premoving(widget: ChessBoardWidget) -> ChessBoardWidget:
+    """Black to move; White (at the bottom) may premove and has no other input."""
+    widget.set_board(chess.Board(AFTER_E4), orientation=chess.WHITE)
+    widget.set_interactive(False)
+    widget.set_premove_color(chess.WHITE)
+    return widget
+
+
+def press_key(widget: ChessBoardWidget, key: Qt.Key) -> None:
+    event = QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier(0))
+    QApplication.sendEvent(widget, event)
+
+
+def test_premove_by_click_is_queued_not_played(premoving: ChessBoardWidget) -> None:
+    moves = record_moves(premoving)
+    click(premoving, chess.G1)
+    assert premoving.selected_square() == chess.G1
+    assert premoving.legal_targets() == {chess.E2: False, chess.F3: False, chess.H3: False}
+    click(premoving, chess.F3)
+    assert premoving.premove() == M("g1f3")
+    assert moves == []
+    assert premoving.board() == chess.Board(AFTER_E4)
+    assert premoving.selected_square() is None
+
+
+def test_premove_by_drag_onto_own_piece(premoving: ChessBoardWidget) -> None:
+    drag(premoving, chess.D1, chess.D2)  # a recapture on d2, should Black take there
+    assert premoving.premove() == M("d1d2")
+
+
+def test_clicking_own_piece_while_premoving_selects_it(premoving: ChessBoardWidget) -> None:
+    click(premoving, chess.D1)
+    click(premoving, chess.D2)
+    assert premoving.premove() is None
+    assert premoving.selected_square() == chess.D2
+
+
+def test_only_premove_side_can_premove(widget: ChessBoardWidget) -> None:
+    widget.set_board(chess.Board(AFTER_E4), orientation=chess.WHITE)
+    widget.set_interactive(False)
+    click(widget, chess.G1)  # no premove side
+    assert widget.selected_square() is None
+    widget.set_premove_color(chess.WHITE)
+    click(widget, chess.G8)  # the side to move, while input is blocked
+    assert widget.selected_square() is None
+
+
+def test_new_premove_replaces_old(premoving: ChessBoardWidget) -> None:
+    click(premoving, chess.G1)
+    click(premoving, chess.F3)
+    drag(premoving, chess.D2, chess.D4)
+    assert premoving.premove() == M("d2d4")
+
+
+@pytest.mark.parametrize("cancel", ["right_click", "escape"])
+def test_premove_cancelled(premoving: ChessBoardWidget, cancel: str) -> None:
+    click(premoving, chess.G1)
+    click(premoving, chess.F3)
+    if cancel == "right_click":
+        pos = centre(premoving, chess.A5)  # anywhere
+        send(premoving, QEvent.Type.MouseButtonPress, pos, Qt.MouseButton.RightButton)
+    else:
+        press_key(premoving, Qt.Key.Key_Escape)
+    assert premoving.premove() is None
+
+
+def test_premove_cleared_by_new_position_or_disabling(premoving: ChessBoardWidget) -> None:
+    click(premoving, chess.G1)
+    click(premoving, chess.F3)
+    premoving.set_premove_color(None)
+    assert premoving.premove() is None
+    premoving.set_premove_color(chess.WHITE)
+    click(premoving, chess.G1)
+    click(premoving, chess.F3)
+    premoving.set_board(chess.Board(AFTER_E4))
+    assert premoving.premove() is None
+
+
+def test_premove_during_animation_lets_it_run(widget: ChessBoardWidget) -> None:
+    widget.set_animation_ms(60_000)
+    widget.set_interactive(False)
+    widget.set_premove_color(chess.WHITE)
+    widget.play_move(M("e2e4"))  # White's own move still sliding; Black is to move
+    click(widget, chess.G1)
+    click(widget, chess.F3)
+    assert widget.is_animating()
+    assert widget.premove() == M("g1f3")
+    assert not widget.grab().isNull()  # premove highlight and piece drawn mid-animation
+
+
+def test_execute_legal_premove_plays_it(premoving: ChessBoardWidget) -> None:
+    moves = record_moves(premoving)
+    click(premoving, chess.G1)
+    click(premoving, chess.F3)
+    assert not premoving.grab().isNull()
+    premoving.play_move(M("e7e5"))
+    premoving.set_interactive(True)
+    assert premoving.execute_premove() == M("g1f3")
+    assert moves == [M("g1f3")]
+    assert premoving.board().peek() == M("g1f3")
+    assert premoving.premove() is None
+
+
+def test_execute_completes_the_reply_animation(premoving: ChessBoardWidget) -> None:
+    premoving.set_animation_ms(60_000)
+    drag(premoving, chess.G1, chess.F3)
+    premoving.play_move(M("e7e5"))
+    premoving.set_interactive(True)
+    assert premoving.is_animating()
+    assert premoving.execute_premove() == M("g1f3")
+    assert not premoving.is_animating()
+
+
+def test_execute_illegal_premove_discards_it(premoving: ChessBoardWidget) -> None:
+    moves = record_moves(premoving)
+    drag(premoving, chess.E4, chess.D5)  # exd5 needs a black piece on d5
+    premoving.play_move(M("e7e5"))
+    premoving.set_interactive(True)
+    assert premoving.execute_premove() is None
+    assert moves == [] and premoving.premove() is None
+    assert premoving.board().peek() == M("e7e5")
+
+
+def test_execute_waits_for_the_turn_and_input(premoving: ChessBoardWidget) -> None:
+    drag(premoving, chess.G1, chess.F3)
+    assert premoving.execute_premove() is None  # still Black's turn: dropped
+    drag(premoving, chess.G1, chess.F3)
+    premoving.play_move(M("e7e5"))
+    assert premoving.execute_premove() is None  # input blocked
+    assert premoving.board().peek() == M("e7e5")
+
+
+def test_blocked_input_on_own_turn_premoves(widget: ChessBoardWidget) -> None:
+    """E.g. while the setup move animates: the user's turn, but no moves yet."""
+    widget.set_interactive(False)
+    widget.set_premove_color(chess.WHITE)
+    moves = record_moves(widget)
+    click(widget, chess.G1)
+    assert widget.legal_targets() == {chess.E2: False, chess.F3: False, chess.H3: False}
+    widget.set_interactive(True)  # the selection becomes a real one
+    assert widget.legal_targets() == {chess.F3: False, chess.H3: False}
+    click(widget, chess.F3)
+    assert moves == [M("g1f3")] and widget.premove() is None
+
+
+def test_premove_capture_target_is_a_ring(premoving: ChessBoardWidget) -> None:
+    premoving.set_board(chess.Board("4k3/8/8/3p4/4P3/8/8/4K3 b - - 0 1"))
+    click(premoving, chess.E4)
+    assert premoving.legal_targets() == {chess.E5: False, chess.D5: True, chess.F5: False}
+
+
+def test_promotion_premove_uses_the_picker(premoving: ChessBoardWidget) -> None:
+    premoving.set_board(chess.Board("4k3/6P1/8/8/8/8/8/4K3 b - - 0 1"), orientation=chess.WHITE)
+    drag(premoving, chess.G7, chess.G8)
+    assert premoving.is_promotion_pending() and premoving.premove() is None
+    assert not premoving.grab().isNull()
+    rects = dict(premoving.promotion_rects())
+    pos = QPointF(rects[chess.KNIGHT].center())
+    send(premoving, QEvent.Type.MouseButtonPress, pos)
+    assert premoving.premove() == M("g7g8n")
+    assert not premoving.is_promotion_pending()
+    assert not premoving.grab().isNull()
+
+
+def test_selection_carries_over_when_the_turn_passes(premoving: ChessBoardWidget) -> None:
+    moves = record_moves(premoving)
+    click(premoving, chess.F1)
+    assert chess.A6 in premoving.legal_targets()  # a premove target through the e2 pawn
+    premoving.play_move(M("e7e5"))
+    premoving.set_interactive(True)
+    assert premoving.selected_square() == chess.F1
+    assert set(premoving.legal_targets()) == {chess.E2, chess.D3, chess.C4, chess.B5, chess.A6}
+    click(premoving, chess.C4)
+    assert moves == [M("f1c4")] and premoving.premove() is None
+
+
+# -- Annotations (§8) ------------------------------------------------------------------------
+
+RIGHT = Qt.MouseButton.RightButton
+MOD = Qt.KeyboardModifier
+
+
+def right_drag(
+    widget: ChessBoardWidget,
+    from_square: chess.Square,
+    to_square: chess.Square,
+    modifiers: Qt.KeyboardModifier = MOD.NoModifier,
+) -> None:
+    start, end = centre(widget, from_square), centre(widget, to_square)
+    for kind, pos, buttons in (
+        (QEvent.Type.MouseButtonPress, start, RIGHT),
+        (QEvent.Type.MouseMove, end, RIGHT),
+        (QEvent.Type.MouseButtonRelease, end, NO_BUTTON),
+    ):
+        button = NO_BUTTON if kind == QEvent.Type.MouseMove else RIGHT
+        event = QMouseEvent(kind, pos, widget.mapToGlobal(pos), button, buttons, modifiers)
+        QApplication.sendEvent(widget, event)
+
+
+def test_right_drag_draws_arrow_and_repeat_removes_it(widget: ChessBoardWidget) -> None:
+    right_drag(widget, chess.G1, chess.F3)
+    assert widget.annotations().arrows == {(chess.G1, chess.F3): AnnotationColor.GREEN}
+    assert not widget.grab().isNull()
+    right_drag(widget, chess.G1, chess.F3)
+    assert not widget.annotations()
+
+
+def test_right_click_toggles_highlight(widget: ChessBoardWidget) -> None:
+    right_drag(widget, chess.D5, chess.D5)
+    assert widget.annotations().highlights == {chess.D5: AnnotationColor.GREEN}
+    right_drag(widget, chess.D5, chess.D5)
+    assert not widget.annotations()
+
+
+def test_arrow_preview_while_dragging(widget: ChessBoardWidget) -> None:
+    start, end = centre(widget, chess.E2), centre(widget, chess.E4)
+    send(widget, QEvent.Type.MouseButtonPress, start, RIGHT, RIGHT)
+    send(widget, QEvent.Type.MouseMove, end, NO_BUTTON, RIGHT)
+    assert not widget.grab().isNull()
+    assert not widget.annotations()  # only on release
+    send(widget, QEvent.Type.MouseButtonRelease, QPointF(-5, -5), RIGHT, NO_BUTTON)
+    assert not widget.annotations()  # released off the board
+
+
+@pytest.mark.parametrize(
+    ("modifiers", "color"),
+    [
+        (MOD.NoModifier, AnnotationColor.GREEN),
+        (MOD.ShiftModifier, AnnotationColor.RED),
+        (MOD.AltModifier, AnnotationColor.BLUE),
+        (MOD.ControlModifier, AnnotationColor.YELLOW),
+        (MOD.MetaModifier, AnnotationColor.YELLOW),  # the Control key on macOS
+        (MOD.ShiftModifier | MOD.ControlModifier, AnnotationColor.RED),
+    ],
+)
+def test_modifiers_pick_colour(
+    widget: ChessBoardWidget, modifiers: Qt.KeyboardModifier, color: AnnotationColor
+) -> None:
+    assert annotation_color(modifiers) is color
+    right_drag(widget, chess.E2, chess.E4, modifiers)
+    right_drag(widget, chess.D5, chess.D5, modifiers)
+    assert widget.annotations().arrows == {(chess.E2, chess.E4): color}
+    assert widget.annotations().highlights == {chess.D5: color}
+
+
+def test_same_arrow_in_another_colour_recolours(widget: ChessBoardWidget) -> None:
+    right_drag(widget, chess.E2, chess.E4)
+    right_drag(widget, chess.E2, chess.E4, MOD.ShiftModifier)
+    assert widget.annotations().arrows == {(chess.E2, chess.E4): AnnotationColor.RED}
+
+
+def test_left_click_clears_annotations(widget: ChessBoardWidget) -> None:
+    widget.set_interactive(False)  # even when the board takes no moves
+    right_drag(widget, chess.E2, chess.E4)
+    right_drag(widget, chess.D5, chess.D5)
+    click(widget, chess.A5)
+    assert not widget.annotations()
+
+
+def test_user_move_clears_annotations(widget: ChessBoardWidget) -> None:
+    right_drag(widget, chess.E2, chess.E4)
+    drag(widget, chess.E2, chess.E4)
+    assert not widget.annotations()
+
+
+def test_executed_premove_clears_annotations(premoving: ChessBoardWidget) -> None:
+    drag(premoving, chess.G1, chess.F3)  # queue a premove
+    premoving.annotations().toggle_highlight(chess.D5, AnnotationColor.GREEN)  # no right-click:
+    premoving.play_move(chess.Move.from_uci("e7e5"))  # that would cancel the premove
+    assert premoving.annotations()  # the opponent's move keeps them
+    premoving.set_interactive(True)
+    assert premoving.execute_premove() == chess.Move.from_uci("g1f3")
+    assert not premoving.annotations()
+
+
+def test_opponent_moves_keep_annotations(widget: ChessBoardWidget) -> None:
+    right_drag(widget, chess.E2, chess.E4)
+    widget.play_move(chess.Move.from_uci("e2e4"))
+    widget.play_move(chess.Move.from_uci("e7e5"))
+    widget.undo_move()
+    assert widget.annotations().arrows == {(chess.E2, chess.E4): AnnotationColor.GREEN}
+
+
+def test_new_position_clears_annotations(widget: ChessBoardWidget) -> None:
+    right_drag(widget, chess.E2, chess.E4)
+    widget.set_board(chess.Board())
+    assert not widget.annotations()
+
+
+def test_right_click_with_premove_only_cancels_it(premoving: ChessBoardWidget) -> None:
+    drag(premoving, chess.G1, chess.F3)
+    right_drag(premoving, chess.D5, chess.D5)
+    assert premoving.premove() is None
+    assert not premoving.annotations()
+    right_drag(premoving, chess.D5, chess.D5)  # nothing pending now: draws
+    assert premoving.annotations().highlights == {chess.D5: AnnotationColor.GREEN}

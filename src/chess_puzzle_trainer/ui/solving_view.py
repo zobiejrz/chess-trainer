@@ -11,6 +11,17 @@ settings change applies from the next step on. The solve that completes today's 
 followed, once its last move has landed, by the daily-goal popup and its sound (once per day
 per set, §8). Every text is re-rendered after a language
 switch (§8.1), the status line included.
+
+Premoves (§7 rule 3a): while a puzzle is unsolved and `premoves` is on, the board takes premoves
+for the user side whenever the opponent is to move. The controller executes the premove the
+moment the turn passes to the user (setup move shown, opponent reply played); it then reaches
+the solver like any other move, so it is judged and timed when it is played.
+
+Review (§7.1): `start_review` replays one puzzle of a `ReviewSession` with the same board and
+flow, but its solver records nothing, the training figures are hidden, and a solve neither
+loads another puzzle nor checks the daily goal. "Show solution" plays the rest of the line;
+"Reset" replays from the start; the back button and "Back to statistics" emit
+`stats_requested`.
 """
 
 from __future__ import annotations
@@ -21,7 +32,14 @@ from enum import StrEnum
 
 import chess
 from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent, QKeySequence, QResizeEvent, QShowEvent
+from PySide6.QtGui import (
+    QCloseEvent,
+    QKeyEvent,
+    QKeySequence,
+    QMouseEvent,
+    QResizeEvent,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -40,6 +58,7 @@ from chess_puzzle_trainer.settings import Settings, SettingsStore
 from chess_puzzle_trainer.solving import (
     DailyGoal,
     PuzzleSolver,
+    ReviewSession,
     SolvePhase,
     Trainer,
     TrainingStatus,
@@ -73,6 +92,8 @@ _STYLE = f"""
           background: palette(alternate-base); }}
 #status[tone="good"] {{ color: #ffffff; background: {ACCENT}; }}
 #status[tone="bad"] {{ color: #ffffff; background: {BAD}; }}
+#review {{ font-size: 13px; font-weight: 700; color: #ffffff; background: {ACCENT};
+          padding: 6px 10px; border-radius: 6px; }}
 """
 
 
@@ -99,6 +120,8 @@ class SolvingView(QWidget):
     """The user asked to go back to the home screen."""
     settings_requested = Signal()
     """The user asked for the settings dialog."""
+    stats_requested = Signal()
+    """In review: the user asked to go back to the statistics."""
 
     def __init__(
         self,
@@ -119,6 +142,12 @@ class SolvingView(QWidget):
         self._sounds = sounds
         self._piece_sets = piece_sets
         self._solver: PuzzleSolver | None = None
+        self._review: ReviewSession | None = None
+        """The puzzle being reviewed; `None` while training."""
+        self._revealing = False
+        """In review: the rest of the solution is being played (§7.1)."""
+        self._halted = False
+        """Recording failed: the puzzle on the board takes no more moves."""
         self._after_animation: Callable[[], None] | None = None
         self._texts = Texts()
         self._stale = False
@@ -161,14 +190,15 @@ class SolvingView(QWidget):
         self.panel.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
 
         self.back_button = QPushButton()
-        self._texts.bind(self.back_button.setText, "common.back_home")
         self.back_button.setObjectName("backButton")
         self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.back_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
-        self._texts.bind(self.back_button.setToolTip, "common.back_home_tip")
-        self.back_button.clicked.connect(lambda: self.home_requested.emit())
+        self.back_button.clicked.connect(self._go_back)
         self.settings_button = GearButton()
         self.settings_button.clicked.connect(lambda: self.settings_requested.emit())
+        self.review_label = _label(name="review")
+        self.review_note = _label(name="muted")
+        self._texts.bind(self.review_note.setText, "review.note")
         self.set_label = _label(self._trainer.puzzle_set.name, "setName")
         self.cycle_label = _label(name="muted")
         self.today_label = _label(name="today")
@@ -191,6 +221,21 @@ class SolvingView(QWidget):
         self.start_cycle_button.setObjectName("primaryButton")
         self.start_cycle_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.start_cycle_button.clicked.connect(self._start_cycle)
+        self.show_solution_button = QPushButton()
+        self._texts.bind(self.show_solution_button.setText, "review.show_solution")
+        self._texts.bind(self.show_solution_button.setToolTip, "review.show_solution_tip")
+        self.show_solution_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.show_solution_button.clicked.connect(self.show_solution)
+        self.reset_button = QPushButton()
+        self._texts.bind(self.reset_button.setText, "review.reset")
+        self._texts.bind(self.reset_button.setToolTip, "review.reset_tip")
+        self.reset_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.reset_button.clicked.connect(self.reset_review)
+        self.stats_button = QPushButton()
+        self._texts.bind(self.stats_button.setText, "review.back_to_stats")
+        self.stats_button.setObjectName("primaryButton")
+        self.stats_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.stats_button.clicked.connect(lambda: self.stats_requested.emit())
 
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
@@ -203,15 +248,21 @@ class SolvingView(QWidget):
         layout.setSpacing(6)
         layout.addLayout(header)
         layout.addSpacing(4)
+        layout.addWidget(self.review_label)
+        layout.addWidget(self.review_note)
         layout.addWidget(self.set_label)
         layout.addWidget(self.cycle_label)
-        layout.addSpacing(16)
         today_caption = _label(name="caption")
         self._texts.bind(today_caption.setText, "solving.today_caption")
-        layout.addWidget(today_caption)
-        layout.addWidget(self.today_label)
-        layout.addWidget(self.today_bar)
-        layout.addWidget(self.today_note)
+        today = QWidget()
+        today_layout = QVBoxLayout(today)
+        today_layout.setContentsMargins(0, 16, 0, 0)
+        today_layout.setSpacing(6)
+        today_layout.addWidget(today_caption)
+        today_layout.addWidget(self.today_label)
+        today_layout.addWidget(self.today_bar)
+        today_layout.addWidget(self.today_note)
+        layout.addWidget(today)
         layout.addSpacing(16)
         puzzle_caption = _label(name="caption")
         self._texts.bind(puzzle_caption.setText, "solving.puzzle_caption")
@@ -225,6 +276,12 @@ class SolvingView(QWidget):
         layout.addStretch(1)
         layout.addWidget(self.next_button)
         layout.addWidget(self.start_cycle_button)
+        layout.addWidget(self.show_solution_button)
+        layout.addWidget(self.reset_button)
+        layout.addWidget(self.stats_button)
+        self._training_widgets: tuple[QWidget, ...] = (self.cycle_label, today, self.next_button)
+        """Shown only while training: review never touches the cycle or the quota (§7.1)."""
+        self._apply_mode()
 
     # -- geometry ---------------------------------------------------------------------------
 
@@ -268,6 +325,8 @@ class SolvingView(QWidget):
         self.board.set_interactive(False)
         self._trainer = trainer
         self._solver = None
+        self._leave_review()
+        self._update_premoves()
         self.set_label.setText(trainer.puzzle_set.name)
         self.refresh_status()
 
@@ -276,22 +335,67 @@ class SolvingView(QWidget):
         """The puzzle on the board, or `None` when there is nothing to solve."""
         return self._solver
 
+    @property
+    def review(self) -> ReviewSession | None:
+        """The puzzle being reviewed, or `None` while training."""
+        return self._review
+
+    def start_review(self, session: ReviewSession) -> None:
+        """Replay `session`'s puzzle from the start; nothing is recorded (§7.1)."""
+        self._review = session
+        self._apply_mode()
+        self._present(session.new_solver())
+
+    def reset_review(self) -> None:
+        """Replay the reviewed puzzle from the pre-setup position."""
+        if self._review is not None:
+            self._present(self._review.new_solver())
+
+    def end_review(self) -> None:
+        """Stop reviewing; call `load_next` to train again."""
+        self._cancel_pending()
+        self.board.set_interactive(False)
+        self._solver = None
+        self._leave_review()
+        self._update_premoves()
+
+    def show_solution(self) -> None:
+        """In review: play the rest of the line, both sides, at the normal pace (§7.1)."""
+        solver = self._solver
+        if self._review is None or solver is None or self._revealing:
+            return
+        if solver.phase is SolvePhase.SOLVED:
+            return
+        self._revealing = True
+        self.board.set_interactive(False)
+        self._update_premoves()
+        self._update_review_buttons()
+        self._set_status(tr_key("review.showing_solution"))
+        if solver.phase is SolvePhase.USER_TO_MOVE:
+            self._when_board_idle(self._reveal_user_move)
+        elif solver.phase is SolvePhase.AWAITING_SETUP and self._step_action is not None:
+            self._schedule(0, self._play_setup)  # not started yet: no need to wait for it
+        # Otherwise the setup move or the opponent's reply is under way and continues it.
+
     def apply_settings(self, settings: Settings) -> None:
         self.board.set_theme(board_theme(settings, self._piece_sets))
         self.board.set_animation_ms(settings.animation_ms)
         self.board.set_show_coordinates(settings.show_coordinates)
         self.board.set_show_legal_moves(settings.show_legal_moves)
         self.board.set_highlight_last_move(settings.highlight_last_move)
+        self._update_premoves()
         self.refresh_status()
 
     def retranslate(self) -> None:
         """Show every text in the current language (§8.1); the texts that come from the event
         log are re-read now if the view is showing, else when it is next shown."""
         self._texts.apply()
+        self._mode_texts()
         self._stale = not self.isVisible()
         if self._stale:
             return
-        self.refresh_status()
+        if self._review is None:
+            self.refresh_status()
         key, params, tone = self._status
         self._set_status(key, tone, **params)
         if self._solver is not None:
@@ -308,19 +412,30 @@ class SolvingView(QWidget):
         self.board.set_theme(board_theme(self._settings.current, piece_sets))
 
     def load_next(self) -> None:
-        """Present the next unsolved puzzle of the cycle in set order (§7 rules 1, 7)."""
+        """Present the next unsolved puzzle of the cycle in set order (§7 rules 1, 7); ends a
+        review."""
+        self._leave_review()
+        self._present(self._trainer.next_solver())
+
+    def _present(self, solver: PuzzleSolver | None) -> None:
+        """Show `solver`'s puzzle from the pre-setup position and schedule its setup move."""
         self._cancel_pending()
-        self._solver = self._trainer.next_solver()
-        status = self.refresh_status()
-        solver = self._solver
+        self._solver = solver
+        self._halted = False
+        self._revealing = False
+        self._update_premoves()
+        self._update_review_buttons()
         self.next_button.setEnabled(False)
         self.timer_label.setText(format_elapsed(0))
-        if solver is None:
-            self.board.set_interactive(False)
-            self.puzzle_label.setText("—")
-            self.section_label.clear()
-            self._set_idle_status(status)
-            return
+        if self._review is None:
+            status = self.refresh_status()
+            if solver is None:
+                self.board.set_interactive(False)
+                self.puzzle_label.setText("—")
+                self.section_label.clear()
+                self._set_idle_status(status)
+                return
+        assert solver is not None
         self._show_location(solver.puzzle_index)
         self.board.set_board(solver.board(), orientation=solver.user_side)
         self.board.set_interactive(False)
@@ -357,7 +472,8 @@ class SolvingView(QWidget):
                 if quota.met
                 else tr("solving.left_today", left=quota.left)
             )
-        self.start_cycle_button.setVisible(status.can_start_cycle)  # never a new run (§8)
+        # Never a new run (§8), and never from a review (§7.1).
+        self.start_cycle_button.setVisible(status.can_start_cycle and self._review is None)
         if cycle is not None:
             self.start_cycle_button.setText(tr("cycle.start", cycle=cycle.program_cycle + 1))
         return status
@@ -389,9 +505,13 @@ class SolvingView(QWidget):
         except StorageError as exc:
             self._storage_failed(exc)
             return
+        self._ticker.start()
+        if self._revealing:
+            self._continue_reveal()
+            return
         self.board.set_interactive(True)
         self._set_status(tr_key("solving.your_move"))
-        self._ticker.start()
+        self.board.execute_premove()  # last: it may be judged at once
 
     def _on_user_move(self, move: chess.Move) -> None:
         solver = self._solver
@@ -429,13 +549,51 @@ class SolvingView(QWidget):
         self._sounds.play(move_sound(before, reply))
         self.board.clear_marks()
         self.board.play_move(reply)
+        if self._revealing:
+            self._continue_reveal()
+            return
         self.board.set_interactive(True)  # input during the animation completes it first
         self._set_status(tr_key("solving.your_move"))
+        self.board.execute_premove()  # last: it may be judged at once
+
+    def _reveal_user_move(self) -> None:
+        """Show solution: play the user's next solution move as if it were made (§7.1)."""
+        solver = self._solver
+        assert solver is not None and self._review is not None
+        move = solver.expected_move
+        assert move is not None
+        before = solver.board()
+        verdict = solver.try_move(move)  # a review solver records nothing
+        self._sounds.play(move_sound(before, move))
+        self.board.clear_marks()
+        self.board.play_move(move)
+        if verdict is Verdict.SOLVED:
+            self._solved()
+            return
+        delay = self._settings.current.opponent_reply_delay_ms
+        self._when_board_idle(lambda: self._schedule(delay, self._play_reply))
+
+    def _continue_reveal(self) -> None:
+        """Show solution: the user's next move follows after the reply delay."""
+        delay = self._settings.current.opponent_reply_delay_ms
+        self._when_board_idle(lambda: self._schedule(delay, self._reveal_user_move))
 
     def _solved(self) -> None:
-        """The last move was right: `puzzle_solved` is recorded; show success (§7 rule 6)."""
+        """The last move was right: `puzzle_solved` is recorded; show success (§7 rule 6).
+        A review records nothing and stays on the puzzle (§7.1)."""
         self._ticker.stop()
         self._update_timer()
+        self._update_premoves()
+        if self._review is not None:
+            revealed, self._revealing = self._revealing, False
+            if not revealed:
+                self._sounds.play(Sound.SOLVED)
+            if revealed:
+                self._set_status(tr_key("review.solution_shown"))
+            else:
+                self._set_status(tr_key("solving.solved"), Tone.GOOD)
+            self._update_review_buttons()
+            return
         self._sounds.play(Sound.SOLVED)
         self._set_status(tr_key("solving.solved"), Tone.GOOD)
         status = self.refresh_status()
@@ -497,8 +655,88 @@ class SolvingView(QWidget):
     def _storage_failed(self, exc: Exception) -> None:
         """An event could not be recorded: stop the puzzle and say why."""
         self._cancel_pending()
+        self._halted = True
+        self._update_premoves()
         self.board.set_interactive(False)
         self._set_status(tr_key("solving.record_failed"), Tone.BAD, error=exc)
+
+    def _go_back(self) -> None:
+        if self._review is not None:
+            self.stats_requested.emit()
+        else:
+            self.home_requested.emit()
+
+    def _leave_review(self) -> None:
+        if self._review is not None:
+            self._review = None
+            self._revealing = False
+            self._apply_mode()
+
+    def _apply_mode(self) -> None:
+        """Show the panel for training or for a review (§7.1)."""
+        reviewing = self._review is not None
+        for widget in self._training_widgets:
+            widget.setVisible(not reviewing)
+        for widget in (self.review_label, self.review_note, self.reset_button):
+            widget.setVisible(reviewing)
+        if reviewing:
+            self.start_cycle_button.hide()
+        else:
+            self.show_solution_button.hide()
+            self.stats_button.hide()
+        puzzle_set = self._review.puzzle_set if self._review else self._trainer.puzzle_set
+        self.set_label.setText(puzzle_set.name)
+        self._mode_texts()
+        self._update_review_buttons()
+
+    def _mode_texts(self) -> None:
+        """The texts that depend on the mode, in the current language."""
+        review = self._review
+        if review is None:
+            self.back_button.setText(tr("common.back_home"))
+            self.back_button.setToolTip(tr("common.back_home_tip"))
+            return
+        self.back_button.setText(tr("review.back"))
+        self.back_button.setToolTip(tr("review.back_tip"))
+        self.review_label.setText(
+            tr("review.label", number=review.puzzle_index + 1, set=review.puzzle_set.name)
+        )
+
+    def _update_review_buttons(self) -> None:
+        """In review: Show solution while unsolved; Back to statistics once solved."""
+        if self._review is None:
+            return
+        solver = self._solver
+        solved = solver is not None and solver.phase is SolvePhase.SOLVED
+        self.show_solution_button.setVisible(not solved)
+        self.show_solution_button.setEnabled(solver is not None and not self._revealing)
+        self.stats_button.setVisible(solved)
+
+    def _update_premoves(self) -> None:
+        """Offer premoves for the user side while the puzzle on the board is unsolved."""
+        solver = self._solver
+        if (
+            solver is None
+            or solver.phase is SolvePhase.SOLVED
+            or self._revealing
+            or self._halted
+            or not self._settings.current.premoves
+        ):
+            self.board.set_premove_color(None)
+        else:
+            self.board.set_premove_color(solver.user_side)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape and self.board.premove() is not None:
+            self.board.cancel_premove()
+        else:
+            super().keyPressEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        """A right-click anywhere in the view cancels the premove (the board does its own)."""
+        if event.button() == Qt.MouseButton.RightButton:
+            self.board.cancel_premove()
+        super().mousePressEvent(event)
 
     def _schedule(self, delay_ms: int, action: Callable[[], None]) -> None:
         """Run `action` after `delay_ms`, replacing any pending step; 0 runs it at once."""
@@ -537,11 +775,13 @@ class SolvingView(QWidget):
 
     def _update_timer(self) -> None:
         if self._solver is not None:
-            elapsed = self._solver.elapsed_ms(self._trainer.clock.now())
+            clock = self._review.clock if self._review is not None else self._trainer.clock
+            elapsed = self._solver.elapsed_ms(clock.now())
             self.timer_label.setText(format_elapsed(elapsed))
 
     def _show_location(self, puzzle_index: int) -> None:
-        location = self._trainer.locate(puzzle_index)
+        review = self._review
+        location = review.locate() if review is not None else self._trainer.locate(puzzle_index)
         self.puzzle_label.setText(
             tr("solving.position", number=location.index + 1, count=location.count)
         )

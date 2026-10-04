@@ -22,6 +22,23 @@ python3.12 -m venv .venv
 On Windows, use `py -3.12 -m venv .venv`, then `.venv\Scripts\pip` and
 `.venv\Scripts\python` instead.
 
+## Using the board
+
+Move by dragging a piece or by clicking it and then its target. While the
+opponent is to move you can queue a *premove* the same way; right-click or
+Escape cancels it (it can be turned off in Settings → Moves).
+
+Right-drag draws an arrow, a right-click on a square highlights it; doing the
+same again removes it, and a left-click on the board clears them all. Hold a
+key while pressing the right button to pick the colour:
+
+| Colour | Windows / Linux | macOS |
+| ------ | --------------- | ----- |
+| Green  | —               | —     |
+| Red    | Shift           | Shift |
+| Blue   | Alt             | Option |
+| Yellow | Ctrl            | Command (or Control) |
+
 ## Where your data lives
 
 | | Puzzle sets, piece sets, history | Settings | Log |

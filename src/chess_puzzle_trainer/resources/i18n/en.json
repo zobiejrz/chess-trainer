@@ -16,7 +16,8 @@
     },
     "app": {
       "title_set": "{set} — {app}",
-      "title_stats": "{set} statistics — {app}"
+      "title_stats": "{set} statistics — {app}",
+      "title_review": "{set} review — {app}"
     },
     "startup": {
       "damaged_set": "The built-in puzzle set is damaged, so the app cannot start. Please reinstall {app}.\n\nDetails: {details}",
@@ -123,6 +124,20 @@
       "starts": "starts {date}",
       "plan_first": "Plan your cycles on the home screen to begin"
     },
+    "review": {
+      "label": "Review · #{number} · {set}",
+      "note": "Practice only: nothing is recorded",
+      "back": "← Statistics",
+      "back_tip": "Back to the statistics",
+      "back_to_stats": "Back to statistics",
+      "reset": "Reset",
+      "reset_tip": "Replay the puzzle from the start",
+      "show_solution": "Show solution",
+      "show_solution_tip": "Play the remaining moves of the solution",
+      "showing_solution": "Showing the solution",
+      "solution_shown": "Solution shown",
+      "play_tip": "Replay puzzle #{number} without recording anything"
+    },
     "settings": {
       "preview": "Preview",
       "appearance": "Appearance",
@@ -161,6 +176,9 @@
       "animation": "Animation",
       "setup_delay": "Opponent's first move",
       "reply_delay": "Opponent's replies",
+      "premoves": "Premoves",
+      "allow_premoves": "Allow premoves",
+      "allow_premoves_tip": "Queue your next move while the opponent is still to move",
       "after_solving": "After solving",
       "auto_advance": "Go to the next puzzle automatically",
       "off": "Off",
@@ -210,6 +228,7 @@
         "average": "Avg time",
         "last": "Last",
         "trend": "Trend",
+        "review": "Replay",
         "cycle": "Cycle",
         "started": "Started",
         "status": "Status",
@@ -226,7 +245,8 @@
         "wrong": "Wrong moves over all cycles",
         "average": "Average solve time over the cycles it was solved in",
         "last": "Solve time in its latest solved cycle",
-        "trend": "Solve time per cycle; change of the latest solve against the one before"
+        "trend": "Solve time per cycle; change of the latest solve against the one before",
+        "review": "Replay a puzzle without recording anything"
       },
       "status": {
         "in_progress": "in progress",

@@ -62,6 +62,8 @@ class Settings:
     setup_move_delay_ms: int = 500
     opponent_reply_delay_ms: int = 300
     wrong_move_display_ms: int = 600
+    premoves: bool = True
+    """Whether the user may queue a move during the opponent's turn (§7 rule 3a)."""
     auto_advance: bool = True
     auto_advance_delay_ms: int = 800
     sound_enabled: bool = True
@@ -153,6 +155,7 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "setup_move_delay_ms": _ms,
     "opponent_reply_delay_ms": _ms,
     "wrong_move_display_ms": _ms,
+    "premoves": _bool,
     "auto_advance": _bool,
     "auto_advance_delay_ms": _ms,
     "sound_enabled": _bool,

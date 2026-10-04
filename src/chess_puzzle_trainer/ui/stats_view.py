@@ -3,7 +3,9 @@
 A thin view over the Qt-free `stats` report. The *Cycles* tab summarises the selected cycle
 (tiles), lists every cycle, charts average time, accuracy and daily activity, and compares the
 selected cycle with the one before. The *Puzzles* tab is a sortable, filterable table, weakest
-puzzles first. Every text is rebuilt after a language switch (§8.1).
+puzzles first; each row's play button emits `review_requested` to replay the puzzle without
+recording anything (§7.1). Leaving the view for a review keeps its tab, scroll position, sort
+and filter. Every text is rebuilt after a language switch (§8.1).
 """
 
 from __future__ import annotations
@@ -18,9 +20,10 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QKeySequence, QShowEvent
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -29,6 +32,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QStackedWidget,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
     QTableView,
     QTableWidget,
     QTableWidgetItem,
@@ -57,6 +63,7 @@ from chess_puzzle_trainer.stats import (
     cycle_detail,
 )
 from chess_puzzle_trainer.storage import EventStore
+from chess_puzzle_trainer.ui.appearance import ACCENT
 from chess_puzzle_trainer.ui.charts import (
     SECOND_STEPS,
     SPARKLINE_ROLE,
@@ -143,7 +150,7 @@ _TEXT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 
 
 class PuzzleColumn:
-    PUZZLE, SECTION, ATTEMPTS, MISSED, WRONG, AVERAGE, LAST, TREND = range(8)
+    PUZZLE, SECTION, ATTEMPTS, MISSED, WRONG, AVERAGE, LAST, TREND, PLAY = range(9)
 
 
 _HEADERS = (
@@ -155,6 +162,7 @@ _HEADERS = (
     tr_key("stats.column.average"),
     tr_key("stats.column.last"),
     tr_key("stats.column.trend"),
+    tr_key("stats.column.review"),
 )
 _HEADER_TIPS = (
     tr_key("stats.column_tip.puzzle"),
@@ -165,6 +173,7 @@ _HEADER_TIPS = (
     tr_key("stats.column_tip.average"),
     tr_key("stats.column_tip.last"),
     tr_key("stats.column_tip.trend"),
+    tr_key("stats.column_tip.review"),
 )
 
 SortKey = tuple[float | int, ...]
@@ -241,6 +250,10 @@ class PuzzleTableModel(QAbstractTableModel):
         if not index.isValid():
             return None
         row, column = self._rows[index.row()], index.column()
+        if column == PuzzleColumn.PLAY:
+            if role in (Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.AccessibleTextRole):
+                return tr("review.play_tip", number=row.puzzle_index + 1)
+            return None
         if role == Qt.ItemDataRole.DisplayRole:
             return self._text(row, column)
         if role == Qt.ItemDataRole.TextAlignmentRole:
@@ -329,6 +342,36 @@ class PuzzleFilterProxy(QSortFilterProxyModel):
             model.row(self.mapToSource(self.index(r, 0)).row()).puzzle_index
             for r in range(self.rowCount())
         ]
+
+
+class PlayButtonDelegate(QStyledItemDelegate):
+    """Paints the play column's button: a triangle in the accent colour (§8)."""
+
+    SIZE = 12
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        style = opt.widget.style() if opt.widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        centre = opt.rect.center()
+        half = self.SIZE / 2
+        path = QPainterPath()
+        path.moveTo(centre.x() - half * 0.8, centre.y() - half)
+        path.lineTo(centre.x() + half, centre.y())
+        path.lineTo(centre.x() - half * 0.8, centre.y() + half)
+        path.closeSubpath()
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(ACCENT))
+        painter.drawPath(path)
+        painter.restore()
 
 
 # --- cycles tab -----------------------------------------------------------------------------
@@ -439,6 +482,8 @@ class StatsView(QWidget):
     """Statistics of one set (§8); the back button emits `home_requested`."""
 
     home_requested = Signal()
+    review_requested = Signal(int)
+    """The user asked to replay the puzzle with this index (§7.1)."""
 
     def __init__(
         self, store: EventStore, settings: SettingsStore, parent: QWidget | None = None
@@ -597,6 +642,12 @@ class StatsView(QWidget):
         self.puzzle_table.setItemDelegateForColumn(
             PuzzleColumn.TREND, SparklineDelegate(self.puzzle_table)
         )
+        self.puzzle_table.setItemDelegateForColumn(
+            PuzzleColumn.PLAY, PlayButtonDelegate(self.puzzle_table)
+        )
+        self.puzzle_table.setMouseTracking(True)
+        self.puzzle_table.clicked.connect(self._on_puzzle_clicked)
+        self.puzzle_table.entered.connect(self._on_puzzle_hovered)
         header = self.puzzle_table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(PuzzleColumn.SECTION, QHeaderView.ResizeMode.Stretch)
@@ -612,6 +663,11 @@ class StatsView(QWidget):
         return tab
 
     # -- public -----------------------------------------------------------------------------
+
+    @property
+    def puzzle_set(self) -> PuzzleSet | None:
+        """The set shown, if any."""
+        return self._puzzle_set
 
     @property
     def report(self) -> StatsReport | None:
@@ -757,6 +813,11 @@ class StatsView(QWidget):
     def sort_weakest_first(self) -> None:
         self.puzzle_table.sortByColumn(PuzzleColumn.MISSED, Qt.SortOrder.DescendingOrder)
 
+    def review_puzzle_at(self, row: int) -> None:
+        """Ask to replay the puzzle in table row `row` (display order)."""
+        source = self.puzzle_proxy.mapToSource(self.puzzle_proxy.index(row, 0))
+        self.review_requested.emit(self.puzzle_model.row(source.row()).puzzle_index)
+
     def set_puzzle_filter(self, kind: PuzzleFilter, tier: str | None = None) -> None:
         self.filter_combo.setCurrentIndex(self.filter_combo.findData(kind))
         self.tier_combo.setCurrentIndex(max(0, self.tier_combo.findData(tier)))
@@ -867,6 +928,17 @@ class StatsView(QWidget):
     def _on_cycle_bar_clicked(self, position: int) -> None:
         if self._report is not None:
             self.select_cycle(self._report.cycles[position].cycle)
+
+    def _on_puzzle_clicked(self, index: QModelIndex) -> None:
+        if index.column() == PuzzleColumn.PLAY:
+            self.review_puzzle_at(index.row())
+
+    def _on_puzzle_hovered(self, index: QModelIndex) -> None:
+        viewport = self.puzzle_table.viewport()
+        if index.column() == PuzzleColumn.PLAY:
+            viewport.setCursor(Qt.CursorShape.PointingHandCursor)
+        else:
+            viewport.unsetCursor()
 
     def _apply_filter(self) -> None:
         kind = self.filter_combo.currentData()

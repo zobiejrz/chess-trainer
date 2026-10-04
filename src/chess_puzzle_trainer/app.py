@@ -2,6 +2,8 @@
 
 The window starts on the home screen (every set with its progress); opening a set switches to
 the solving view and a set's statistics to the statistics view; both have a back button home.
+A puzzle's play button in the statistics replays it in the solving view's review mode, which
+records nothing and returns to the statistics as they were left (§7.1).
 The settings dialog opens from the gear buttons or Ctrl+, (Cmd+, on macOS) and applies every
 change at once; the About dialog from the home screen. `main` installs the light/dark
 appearance (§8, §9.1), the app icon and the rotating log file (§4.1), applies the configured
@@ -32,7 +34,7 @@ from chess_puzzle_trainer.pieceset import PieceSetScan
 from chess_puzzle_trainer.scheduling import CycleManager
 from chess_puzzle_trainer.setfile import PuzzleSet, SetFileError
 from chess_puzzle_trainer.settings import AppPaths, Settings, SettingsStore
-from chess_puzzle_trainer.solving import Trainer
+from chess_puzzle_trainer.solving import ReviewSession, Trainer
 from chess_puzzle_trainer.storage import (
     DigestMismatchError,
     EventStore,
@@ -92,6 +94,8 @@ class MainWindow(QMainWindow):
         self._pieces_dir = pieces_dir
         self._settings_dialog: SettingsDialog | None = None
         self._about_dialog: AboutDialog | None = None
+        self._stats_name = ""
+        """The name of the set shown in the statistics view."""
         self._title: tuple[str, str] | None = None
         """The window title's message key and set name; `None`: the app name alone."""
         self._stack = QStackedWidget()
@@ -103,6 +107,8 @@ class MainWindow(QMainWindow):
         home.stats_requested.connect(self.open_stats)
         solving.home_requested.connect(self.show_home)
         stats.home_requested.connect(self.show_home)
+        stats.review_requested.connect(self.open_review)
+        solving.stats_requested.connect(self.back_to_stats)
         home.settings_requested.connect(self.open_settings)
         home.about_requested.connect(self.open_about)
         solving.settings_requested.connect(self.open_settings)
@@ -182,10 +188,13 @@ class MainWindow(QMainWindow):
         return True
 
     def refresh_views(self) -> None:
-        """Re-read the event log into every view; the current view stays."""
+        """Re-read the event log into every view; the current view stays (a review too)."""
         self.home.refresh()
+        review = self.solving.review
         self.solving.set_trainer(self._trainer_for(self.solving.trainer.puzzle_set))
-        if self.current_view() is self.solving:
+        if review is not None:
+            self.solving.start_review(review)
+        elif self.current_view() is self.solving:
             self.solving.load_next()
         self.stats.refresh()
 
@@ -228,8 +237,23 @@ class MainWindow(QMainWindow):
     def open_stats(self, entry: SetEntry) -> None:
         """Show `entry`'s cycle and puzzle statistics (§8)."""
         self.stats.show_set(entry.puzzle_set)
+        self._stats_name = entry.name
         self._stack.setCurrentWidget(self.stats)
         self._set_title(tr_key("app.title_stats"), entry.name)
+
+    def open_review(self, puzzle_index: int) -> None:
+        """Replay a puzzle of the statistics' set; nothing is recorded (§7.1)."""
+        puzzle_set = self.stats.puzzle_set
+        assert puzzle_set is not None
+        self.solving.start_review(ReviewSession(puzzle_set, puzzle_index, self._store.clock))
+        self._stack.setCurrentWidget(self.solving)
+        self._set_title(tr_key("app.title_review"), self._stats_name)
+
+    def back_to_stats(self) -> None:
+        """End the review and show the statistics as they were left (tab, scroll, sort)."""
+        self.solving.end_review()
+        self._stack.setCurrentWidget(self.stats)
+        self._set_title(tr_key("app.title_stats"), self._stats_name)
 
     def show_home(self) -> None:
         """Leave any puzzle unfinished (it is presented afresh next time, §7 rule 8)."""

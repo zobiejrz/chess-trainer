@@ -95,6 +95,18 @@ class PuzzleLocation:
     tier: str
 
 
+def locate(puzzle_set: PuzzleSet, puzzle_index: int) -> PuzzleLocation:
+    """Where puzzle `puzzle_index` sits in `puzzle_set`."""
+    section, within = puzzle_set.section_of(puzzle_index)
+    return PuzzleLocation(
+        index=puzzle_index,
+        count=len(puzzle_set.puzzles),
+        section=section,
+        index_in_section=within,
+        tier=puzzle_set.tiers[section.tier_index],
+    )
+
+
 class Trainer:
     """Cycle control and puzzle selection for one loaded set."""
 
@@ -193,11 +205,4 @@ class Trainer:
         )
 
     def locate(self, puzzle_index: int) -> PuzzleLocation:
-        section, within = self.puzzle_set.section_of(puzzle_index)
-        return PuzzleLocation(
-            index=puzzle_index,
-            count=len(self.puzzle_set.puzzles),
-            section=section,
-            index_in_section=within,
-            tier=self.puzzle_set.tiers[section.tier_index],
-        )
+        return locate(self.puzzle_set, puzzle_index)
