@@ -1162,6 +1162,16 @@ cross-compile, so each OS builds its own.
   with Pillow. Unused weight is left out: zstandard's cffi backend, Qt's QML
   modules and Qt's translations (the app's own texts are in its language
   files, §8.1, which are collected with `resources/`).
+  On Linux the spec also copies `packaging/linux/install.sh`,
+  `uninstall.sh` and the icon (as `chess-puzzle-trainer.png`) into the output
+  folder. `install.sh` installs for the current user without root: it copies
+  the folder to `~/.local/opt/chess-puzzle-trainer/`, replacing an earlier
+  install, and writes `chess-puzzle-trainer.desktop` to
+  `$XDG_DATA_HOME/applications` (default `~/.local/share/applications`).
+  The app sets its desktop file name to `chess-puzzle-trainer` so the
+  desktop matches its windows to that entry. `uninstall.sh` removes the
+  install folder and the entry, and never the data or settings directories
+  (§4.1).
 - `wpset.spec`: the `wpset` CLI (§10) as a single console executable, without
   Qt.
 - Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`).

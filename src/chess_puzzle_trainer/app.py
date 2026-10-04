@@ -25,7 +25,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget, QWidget
 
-from chess_puzzle_trainer import APP_NAME, __version__
+from chess_puzzle_trainer import APP_ID, APP_NAME, __version__
 from chess_puzzle_trainer.about import asset_credits, library_credits
 from chess_puzzle_trainer.audio import AudioPlayer
 from chess_puzzle_trainer.clock import Clock, SystemClock
@@ -405,6 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setWindowIcon(app_icon())
+    app.setDesktopFileName(APP_ID)  # Linux: matches the launcher entry from install.sh (§11)
     paths = AppPaths.default()
     try:
         configure_logging(paths.log_file)

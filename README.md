@@ -256,15 +256,57 @@ python3.12 -m venv .venv
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
 ```
 
-This produces `dist/chess-puzzle-trainer/chess-puzzle-trainer` and
-`dist/wpset`. Ship the whole `dist/chess-puzzle-trainer` folder, for example
-with `tar czf chess-puzzle-trainer-linux.tar.gz -C dist chess-puzzle-trainer`.
+This produces `dist/chess-puzzle-trainer/` and `dist/wpset`. Next to the
+`chess-puzzle-trainer` executable, the folder has `install.sh`,
+`uninstall.sh` and the app icon. Ship the whole folder as a tarball:
 
-- Qt needs a few X11/Wayland system libraries that aren't bundled. If the app
-  won't start with a "could not load the Qt platform plugin xcb" error,
-  install them: on Debian/Ubuntu, `sudo apt install libxcb-cursor0 libxkbcommon-x11-0`.
+```bash
+tar czf chess-puzzle-trainer-linux.tar.gz -C dist chess-puzzle-trainer
+```
+
 - A build only runs on Linux systems at least as new as the one it was built
   on (glibc). Build on the oldest distribution you want to support.
+
+#### Installing on Linux
+
+These are the steps for the people you send the tarball to:
+
+1. Extract it, either with your file manager's "Extract here" or with:
+
+   ```bash
+   tar xzf chess-puzzle-trainer-linux.tar.gz
+   ```
+
+2. Run the install script once:
+
+   ```bash
+   ./chess-puzzle-trainer/install.sh
+   ```
+
+   It copies the app to `~/.local/opt/chess-puzzle-trainer/` and adds
+   **Chess Puzzle Trainer** to your app launcher. It doesn't need `sudo`.
+   Some desktops only show the new entry after you log out and back in.
+3. Start the app from the launcher. You can delete the tarball and the
+   extracted folder.
+
+To update, extract the new tarball and run its `install.sh`. It replaces the
+old version, and your puzzle history and settings stay as they are.
+
+To uninstall, run `~/.local/opt/chess-puzzle-trainer/uninstall.sh`. It
+removes the app and its launcher entry. Your history and settings are kept
+(see [Where your data lives](#where-your-data-lives)); delete those folders
+too to remove everything.
+
+You can also run the app without installing it: start
+`chess-puzzle-trainer/chess-puzzle-trainer` from the extracted folder.
+
+Qt needs a few X11/Wayland system libraries that aren't bundled. If the app
+won't start with a "could not load the Qt platform plugin xcb" error,
+install them. On Debian/Ubuntu:
+
+```bash
+sudo apt install libxcb-cursor0 libxkbcommon-x11-0
+```
 
 ### Changing the icon
 

@@ -5,12 +5,14 @@
 # Output (one folder, not one file: faster start, and Qt's LGPL libraries stay replaceable):
 #   macOS    dist/Chess Puzzle Trainer.app
 #   Windows  dist\chess-puzzle-trainer\chess-puzzle-trainer.exe
-#   Linux    dist/chess-puzzle-trainer/chess-puzzle-trainer
+#   Linux    dist/chess-puzzle-trainer/chess-puzzle-trainer, plus install.sh, uninstall.sh and
+#            the icon, which add the app to the user's launcher (packaging/linux)
 #
 # PyInstaller cannot cross-compile: build on each target OS. The icon is the PNG in package
 # resources; PyInstaller converts it to .ico / .icns with Pillow (the "build" extra).
 
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -64,6 +66,14 @@ exe = EXE(
 )
 
 coll = COLLECT(exe, a.binaries, a.datas, name=EXE_NAME, upx=False)
+
+if sys.platform.startswith("linux"):
+    # Next to the executable, so a user who unpacks the release can run ./install.sh.
+    out = Path(DISTPATH) / EXE_NAME
+    for script in ("install.sh", "uninstall.sh"):
+        shutil.copy(ROOT / "packaging" / "linux" / script, out / script)
+        (out / script).chmod(0o755)
+    shutil.copy(ICON, out / f"{EXE_NAME}.png")
 
 if sys.platform == "darwin":
     app = BUNDLE(
