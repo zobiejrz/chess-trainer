@@ -34,7 +34,58 @@
         "score_tip": "Learned score for this task: {score}",
         "no_score_tip": "Not practiced yet in this task",
         "checking": "Checking the tablebases… {percent}%",
-        "checking_tip": "Available once the tablebases have been checked"
+        "checking_tip": "Available once the tablebases have been checked",
+        "statistics": "Statistics",
+        "statistics_tip": "Your progress per endgame type and task"
+      },
+      "stats": {
+        "title": "Endgame statistics",
+        "back": "← Endgame training",
+        "back_tip": "Back to endgame training",
+        "empty": "No endgame positions finished yet. Play some from Endgame training and your progress appears here.",
+        "caption": "Your progress by endgame type and task, grouped by rating band. Only totals are kept, not individual attempts.",
+        "role_attack": "Win",
+        "role_defend": "Hold the draw",
+        "other": "Other",
+        "band": {
+          "unrated": "Unrated",
+          "E": "Class E · 1000–1199",
+          "D": "Class D · 1200–1399",
+          "C": "Class C · 1400–1599",
+          "B": "Class B · 1600–1799",
+          "A": "Class A · 1800–1999",
+          "expert": "Expert · 2000–2199"
+        },
+        "column": {
+          "name": "Endgame",
+          "role": "Task",
+          "attempts": "Attempts",
+          "completed": "Completed",
+          "failed": "Failed",
+          "accuracy": "Accuracy",
+          "learned": "Learned",
+          "average_time": "Avg time",
+          "best_time": "Best time",
+          "hints": "Hints",
+          "featured": "Featured",
+          "last": "Last practiced"
+        },
+        "column_tip": {
+          "name": "The endgame type",
+          "role": "Win: you play the stronger side. Hold the draw: you defend.",
+          "attempts": "Positions finished, completed or failed",
+          "completed": "Positions whose goal you reached",
+          "failed": "Positions you gave up on or ran out of moves in",
+          "accuracy": "Correct moves over all moves tried, retries included, plus half a move per level-1 hint and a whole move per level-2 hint. Time is ignored.",
+          "learned": "A moving average of your accuracy per position: recent positions weigh more, failed ones count too. Reaches 100% only with perfect positions and no hints.",
+          "average_time": "Average time per position",
+          "best_time": "Your fastest completed position",
+          "hints": "Hints used in total",
+          "featured": "Featured positions completed",
+          "last": "The day you last finished a position of this type and task"
+        },
+        "sort_by": "Sort by",
+        "order_tip": "Reverse the order"
       },
       "band": {
         "unrated": "Unrated",
@@ -595,54 +646,7 @@
       },
       "run_current": "Run {number} · started {date}",
       "run_archived": "Run {number} · started {date} · archived",
-      "run_tip": "Runs that were restarted stay here as previous runs",
-      "tab_endgames": "Endgames",
-      "endgames": {
-        "empty": "No endgame positions finished yet. Play some from Endgame training and your progress appears here.",
-        "caption": "Your progress by endgame type and task, grouped by rating band. Only totals are kept, not individual attempts.",
-        "role_attack": "Win",
-        "role_defend": "Hold the draw",
-        "other": "Other",
-        "band": {
-          "unrated": "Unrated",
-          "E": "Class E · 1000–1199",
-          "D": "Class D · 1200–1399",
-          "C": "Class C · 1400–1599",
-          "B": "Class B · 1600–1799",
-          "A": "Class A · 1800–1999",
-          "expert": "Expert · 2000–2199"
-        },
-        "column": {
-          "name": "Endgame",
-          "role": "Task",
-          "attempts": "Attempts",
-          "completed": "Completed",
-          "failed": "Failed",
-          "accuracy": "Accuracy",
-          "learned": "Learned",
-          "average_time": "Avg time",
-          "best_time": "Best time",
-          "hints": "Hints",
-          "featured": "Featured",
-          "last": "Last practiced"
-        },
-        "column_tip": {
-          "name": "The endgame type",
-          "role": "Win: you play the stronger side. Hold the draw: you defend.",
-          "attempts": "Positions finished, completed or failed",
-          "completed": "Positions whose goal you reached",
-          "failed": "Positions you gave up on or ran out of moves in",
-          "accuracy": "Correct moves over all moves tried, retries included, plus half a move per level-1 hint and a whole move per level-2 hint. Time is ignored.",
-          "learned": "A moving average of your accuracy per position: recent positions weigh more, failed ones count too. Reaches 100% only with perfect positions and no hints.",
-          "average_time": "Average time per position",
-          "best_time": "Your fastest completed position",
-          "hints": "Hints used in total",
-          "featured": "Featured positions completed",
-          "last": "The day you last finished a position of this type and task"
-        },
-        "sort_by": "Sort by",
-        "order_tip": "Reverse the order"
-      }
+      "run_tip": "Runs that were restarted stay here as previous runs"
     },
     "charts": {
       "no_data": "No data yet"
@@ -1085,7 +1089,9 @@
         "rating": "Rating",
         "trend": "Trend (best fit)",
         "trend_ci": "Trend 95% CI",
-        "peak": "Peak in this sample ({rating})"
+        "peak": "Peak in this sample ({rating})",
+        "peak_all_time": "All-time peak ({rating})",
+        "peak_all_time_above": "All-time peak: {rating} (above the chart)"
       },
       "view": {
         "back": "← Reports",
@@ -1143,7 +1149,9 @@
         "trend_down": "trending down",
         "trend_flat": "roughly flat",
         "trend_ci": " (95% CI: {low} to {high})",
-        "trend_caption": "{time_class} rating is {direction} over this {count}-game sample, at roughly {slope} rating points per week (line of best fit){ci}. Peak in this sample: {peak}.",
+        "trend_caption": "{time_class} rating is {direction} over this {count}-game sample, at roughly {slope} rating points per week (line of best fit){ci}. {peak}",
+        "peak_sample": "Peak in this sample: {rating}.",
+        "peak_all_time": "All-time peak: {rating}.",
         "utc_offset": "UTC{sign}{hours:02d}:{minutes:02d}",
         "title_results": "Win/draw/loss by colour",
         "title_terminations": "How games ended",

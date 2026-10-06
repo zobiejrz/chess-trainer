@@ -12,8 +12,13 @@ import chess
 import chess.engine
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.player_eval.adapters.base import FetchItem, MonthFetched
+from chess_puzzle_trainer.clock import Instant, ManualClock
+from chess_puzzle_trainer.player_eval.adapters.base import (
+    FetchItem,
+    MonthFetched,
+    ProfileStats,
+    TimeClassStats,
+)
 from chess_puzzle_trainer.player_eval.cache.analysis_store import AnalysisStore
 from chess_puzzle_trainer.player_eval.cache.game_store import GameStore, Month, MonthValidators
 from chess_puzzle_trainer.player_eval.engine_pass import EngineConfig
@@ -47,6 +52,7 @@ from chess_puzzle_trainer.player_eval.models import (
     Window,
     WindowKind,
 )
+from chess_puzzle_trainer.player_eval.profiles import CachedProfile, ProfileCache
 from chess_puzzle_trainer.player_eval.report_schema import games_shortfall, validate_report
 from chess_puzzle_trainer.player_eval.storage import list_reports, load_saved_report
 from chess_puzzle_trainer.settings import AppPaths
@@ -457,3 +463,25 @@ def test_cancel_at_every_phase(paths: AppPaths, phase: Phase) -> None:
         job.run()
     assert recorder.phases[-1] is phase
     assert list_reports(paths).reports == ()
+
+
+def test_all_time_best_comes_from_the_cached_profile(paths: AppPaths) -> None:
+    games = hourly(40, NOW_MS - DAY_MS)
+    seed(paths, games, until_ms=NOW_MS - HOUR_MS, probe=40)
+    profiles = ProfileCache.for_paths(paths)
+
+    def history() -> dict[str, Any]:
+        recorder = Recorder(answer=None)
+        adapter = FakeAdapter(games, probe=40)
+        job = make_job(paths, adapter, LAST_40, recorder, engine=False, profiles=profiles)
+        section = job.run().report["sections"]["rating_history"]
+        assert section["status"] == "ok"
+        return section
+
+    assert "all_time_best" not in history()  # no cached profile
+    stats = ProfileStats(LICHESS_ME, per_class={TimeClass.BLITZ: TimeClassStats(best=2100)})
+    profiles.save(CachedProfile(stats, Instant(NOW_MS, 0)))
+    assert history()["all_time_best"] == 2100
+    stats = ProfileStats(LICHESS_ME, per_class={TimeClass.RAPID: TimeClassStats(best=2100)})
+    profiles.save(CachedProfile(stats, Instant(NOW_MS, 0)))
+    assert "all_time_best" not in history()  # nothing for blitz

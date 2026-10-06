@@ -15,12 +15,20 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PySide6.QtWidgets import QTableWidget, QTableWidgetItem, QTreeWidget
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage, QPalette
+from PySide6.QtWidgets import QScrollArea, QTableWidget, QTableWidgetItem, QTreeWidget
 from pytestqt.qtbot import QtBot
 
 from chess_puzzle_trainer.player_eval.charts import CHARTS
 from chess_puzzle_trainer.player_eval.report_schema import ALGORITHM_VERSION, validate_report
-from chess_puzzle_trainer.ui.player_eval.report_view import ENGINE_SECTIONS, ReportView
+from chess_puzzle_trainer.ui.appearance import DARK, make_palette
+from chess_puzzle_trainer.ui.player_eval.report_view import (
+    ENGINE_SECTIONS,
+    ReportView,
+    breakable_path,
+    chart_style,
+)
 
 FIXTURE = Path(__file__).parents[1] / "player_eval" / "fixtures" / "report_fixture.json"
 GOLDEN = Path(__file__).parent / "golden"
@@ -136,3 +144,66 @@ def test_limited_report_states(qtbot: QtBot) -> None:
     assert banners[0] == "This report has 30 of 40 requested games."
     assert any("could not be downloaded" in b for b in banners)
     assert any("earlier version" in b for b in banners)
+
+
+def _corner(png: bytes) -> str:
+    image = QImage.fromData(png)
+    return image.pixelColor(0, 0).name()
+
+
+def test_charts_are_centred_and_on_the_window_colour(qtbot: QtBot) -> None:
+    view = ReportView()
+    qtbot.addWidget(view)
+    with qtbot.waitSignal(view.charts_ready, timeout=30_000):
+        view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
+    window = view.palette().color(QPalette.ColorRole.Window).name()
+    assert view.charts_style == chart_style(view.palette())
+    for block in view.blocks.values():
+        if block.chart is not None:
+            assert block.chart.alignment() & Qt.AlignmentFlag.AlignHCenter
+    assert all(_corner(png) == window for png in view.charts.values())
+
+
+def test_charts_follow_a_palette_change(qtbot: QtBot) -> None:
+    view = ReportView()
+    qtbot.addWidget(view)
+    with qtbot.waitSignal(view.charts_ready, timeout=30_000):
+        view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
+    dark = make_palette(DARK)
+    with qtbot.waitSignal(view.charts_ready, timeout=30_000):
+        view.setPalette(dark)
+    assert view.charts_style == chart_style(dark)
+    assert all(_corner(png) == DARK.window for png in view.charts.values())
+
+
+def test_a_narrow_view_never_scrolls_sideways(qtbot: QtBot) -> None:
+    """Charts scale down, table columns shrink and wrap, the PDF status wraps."""
+    view = ReportView()
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(view)
+    qtbot.addWidget(scroll)
+    scroll.resize(360, 800)
+    scroll.show()
+    with qtbot.waitSignal(view.charts_ready, timeout=30_000):
+        view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
+    long_path = "/home/someone/" + "/".join(["a-long-folder-name"] * 8) + "/report.pdf"
+    view.save_status.setText(breakable_path(long_path))
+    qtbot.wait(50)
+    assert scroll.horizontalScrollBar().maximum() == 0
+    assert view.width() <= scroll.viewport().width()
+    for block in view.blocks.values():
+        if block.chart is not None:
+            assert 0 < block.chart.pixmap().width() <= block.chart.width()
+        for table in block.tables:
+            header = table.header() if isinstance(table, QTreeWidget) else table.horizontalHeader()
+            columns = sum(header.sectionSize(c) for c in range(header.count()))
+            assert columns <= table.viewport().width() + 1
+    scroll.resize(1200, 800)  # wide again: charts back at full size
+    qtbot.waitUntil(
+        lambda: all(
+            b.chart.pixmap().width() == b.chart.sizeHint().width()
+            for b in view.blocks.values()
+            if b.chart is not None
+        )
+    )

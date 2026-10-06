@@ -4,7 +4,8 @@ Endgame training needs the Syzygy tablebases, which are not bundled. Until they 
 user's folder the page shows nothing but a prompt to download them once; then the download's
 progress, or why it stopped. With the tables in place it shows the page itself: one row of cards
 per rating band, each card an endgame type with a thumbnail of its representative position, its
-learned score as a ring, an Attack / Defend toggle when both roles are trainable, and "Play".
+learned score as a ring, an Attack / Defend toggle when both roles are trainable, and "Play";
+a "Statistics" button beside the title opens the endgame statistics page.
 
 The first time the page is opened in a run it checks its data: the bundled endgame files and the
 tables' manifest at once (a failure asks the user to reinstall), the tables' sizes at once (a
@@ -74,6 +75,7 @@ _STYLE = """
 #endgameCard { border: 1px solid palette(mid); border-radius: 8px; background: palette(base); }
 #endgameCard:hover { border-color: palette(dark); }
 #cardName { font-weight: 600; }
+#statsButton { padding: 8px 12px; }
 #roleButton { padding: 3px 8px; font-size: 12px; }
 #roleButton:checked { font-weight: 600; }
 """
@@ -434,6 +436,8 @@ class EndgameView(QWidget):
 
     play_requested = Signal(str, object)
     """(type id, `Role`): play that endgame type (§12.11)."""
+    stats_requested = Signal()
+    """The user asked for the endgame statistics (§12.12)."""
 
     def __init__(
         self,
@@ -534,6 +538,14 @@ class EndgameView(QWidget):
 
         # the page itself, once the tables are there
         self.title_label = self._label("title", tr_key("endgames.title"))
+        self.stats_button = self._button(tr_key("endgames.page.statistics"))
+        self.stats_button.setObjectName("statsButton")
+        self._texts.bind(self.stats_button.setToolTip, "endgames.page.statistics_tip")
+        self.stats_button.clicked.connect(lambda: self.stats_requested.emit())
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.addWidget(self.title_label, 1)
+        title_row.addWidget(self.stats_button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.intro_label = self._label("muted", tr_key("endgames.page.intro"))
         self.intro_label.setWordWrap(True)
         self.check_label = QLabel()
@@ -547,7 +559,7 @@ class EndgameView(QWidget):
         ready_layout = QVBoxLayout(ready_column)
         ready_layout.setContentsMargins(24, 24, 24, 24)
         ready_layout.setSpacing(8)
-        ready_layout.addWidget(self.title_label)
+        ready_layout.addLayout(title_row)
         ready_layout.addWidget(self.intro_label)
         ready_layout.addWidget(self.check_label)
         ready_layout.addSpacing(12)

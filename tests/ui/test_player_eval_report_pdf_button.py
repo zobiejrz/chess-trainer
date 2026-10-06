@@ -7,7 +7,7 @@ from pathlib import Path
 from pytestqt.qtbot import QtBot
 
 from chess_puzzle_trainer.i18n import tr
-from chess_puzzle_trainer.ui.player_eval.report_view import ReportView
+from chess_puzzle_trainer.ui.player_eval.report_view import ZERO_WIDTH_SPACE, ReportView
 
 FIXTURE = Path(__file__).parents[1] / "player_eval" / "fixtures" / "report_fixture.json"
 
@@ -47,7 +47,8 @@ def test_save_as_pdf(qtbot: QtBot, tmp_path: Path) -> None:
     assert path.read_bytes().startswith(b"%PDF")
     qtbot.waitUntil(lambda: not view.saving)
     assert view.save_button.isEnabled()
-    assert view.save_status.text() == tr("player_eval.pdf.saved", path=str(path))
+    shown = view.save_status.text().replace(ZERO_WIDTH_SPACE, "")  # break points in the path
+    assert shown == tr("player_eval.pdf.saved", path=str(path))
 
 
 def test_cancelled_dialog_writes_nothing(qtbot: QtBot, tmp_path: Path) -> None:

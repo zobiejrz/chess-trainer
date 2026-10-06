@@ -17,8 +17,8 @@ import logging
 import uuid
 from collections.abc import Iterable
 
-from PySide6.QtCore import Qt, Signal, Slot
-from PySide6.QtGui import QShowEvent
+from PySide6.QtCore import QSize, Qt, Signal, Slot
+from PySide6.QtGui import QAction, QShowEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QFrame,
@@ -59,6 +59,7 @@ from chess_puzzle_trainer.ui.player_eval.labels import (
     error_reason,
     format_instant_day,
     format_number,
+    format_rating,
     format_updated,
 )
 from chess_puzzle_trainer.ui.player_eval.new_report import Confirm, NewReportView
@@ -70,7 +71,12 @@ _log = logging.getLogger(__name__)
 _STYLE = (
     f"""
 #title {{ font-size: 22px; font-weight: 600; }}
-#playerButton {{ font-size: 16px; font-weight: 600; padding: 4px 8px; }}
+#playerButton {{ font-size: 16px; font-weight: 600; padding: 6px 14px 6px 10px; }}
+#playerMenu {{ padding: 6px 0; }}
+#playerMenu::item {{ padding: 8px 28px 8px 24px; }}
+#playerMenu::item:selected {{ background: palette(highlight); color: palette(highlighted-text); }}
+#playerMenu::item:checked {{ font-weight: 600; }}
+#playerMenu::icon {{ position: absolute; left: 12px; }}
 #segment {{ padding: 6px 16px; border-radius: 0; }}
 #segment[position="first"] {{ border-top-left-radius: 6px; border-bottom-left-radius: 6px; }}
 #segment[position="last"] {{ border-top-right-radius: 6px; border-bottom-right-radius: 6px; }}
@@ -99,7 +105,14 @@ COLUMNS = (
     ("draws", tr_key("player_eval.summary.draws")),
     ("losses", tr_key("player_eval.summary.losses")),
 )
+BADGE_SIZE = 20
+BADGE_GAP = 8
+"""Blank pixels between the player button's platform badge and the username."""
+MENU_GAP = 8
+"""Pixels of blank space between the players and "Manage players…" in the menu."""
 TOTALLED = ("games", "wins", "draws", "losses")
+RATINGS = ("rating", "best")
+"""Shown without thousands separators."""
 
 
 class Section:
@@ -129,8 +142,8 @@ def _label(name: str = "", *, wrap: bool = False) -> QLabel:
 
 
 class PlayerMenuButton(QToolButton):
-    """The selected player (badge + username); its menu lists every player, then a
-    "Manage players…" button."""
+    """The selected player (badge + username); its menu lists every player, then, after a
+    small gap, a "Manage players…" row."""
 
     player_chosen = Signal(object)
     """An `Account`."""
@@ -143,8 +156,9 @@ class PlayerMenuButton(QToolButton):
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self._menu = QMenu(self)
+        self._menu.setObjectName("playerMenu")
         self.setMenu(self._menu)
-        self.manage_button: QPushButton | None = None
+        self.manage_action: QAction | None = None
         """Rebuilt with the menu: clearing the menu deletes it."""
         self._players: tuple[Account, ...] = ()
         self._selected: Account | None = None
@@ -158,7 +172,8 @@ class PlayerMenuButton(QToolButton):
         selected = self._selected
         if selected is not None:
             self.setText(selected.username)
-            self.setIcon(platform_icon(selected.platform.value))
+            self.setIcon(platform_icon(selected.platform.value, BADGE_SIZE, BADGE_GAP))
+            self.setIconSize(QSize(BADGE_SIZE + BADGE_GAP, BADGE_SIZE))
             self.setToolTip(
                 tr(
                     "player_eval.players.row_tip",
@@ -173,25 +188,18 @@ class PlayerMenuButton(QToolButton):
             action.setCheckable(True)
             action.setChecked(selected is not None and player.key == selected.key)
             action.triggered.connect(lambda _checked=False, p=player: self.player_chosen.emit(p))
-        self._menu.addSeparator()
-        holder = QWidget()
-        layout = QHBoxLayout(holder)
-        layout.setContentsMargins(8, 4, 8, 4)
-        self.manage_button = QPushButton(tr("player_eval.page.manage"), holder)
-        self.manage_button.setAutoDefault(False)
-        self.manage_button.clicked.connect(self._on_manage)
-        layout.addWidget(self.manage_button)
-        action = QWidgetAction(self._menu)
-        action.setDefaultWidget(holder)
-        self._menu.addAction(action)
+        gap = QWidget()
+        gap.setFixedHeight(MENU_GAP)
+        gap_action = QWidgetAction(self._menu)
+        gap_action.setDefaultWidget(gap)
+        gap_action.setEnabled(False)
+        self._menu.addAction(gap_action)
+        self.manage_action = self._menu.addAction(tr("player_eval.page.manage"))
+        self.manage_action.triggered.connect(self.manage_requested)
 
     def menu_players(self) -> list[str]:
         """The usernames the menu lists (tests)."""
-        return [a.text() for a in self._menu.actions() if a.text()]
-
-    def _on_manage(self) -> None:
-        self._menu.close()
-        self.manage_requested.emit()
+        return [a.text() for a in self._menu.actions() if a.isCheckable()]
 
 
 # --- the summary ---------------------------------------------------------------------------
@@ -349,7 +357,8 @@ class SummaryView(QWidget):
             values = stats.per_class.get(tc) if stats is not None else None
             for field, _key in COLUMNS:
                 value = getattr(values, field) if values is not None else None
-                self.cells[(tc.value, field)].setText(format_number(value))
+                text = format_rating(value) if field in RATINGS else format_number(value)
+                self.cells[(tc.value, field)].setText(text)
         totals = _totals(stats.per_class.values() if stats is not None else ())
         for field, _key in COLUMNS:
             self.cells[("total", field)].setText(format_number(totals.get(field)))

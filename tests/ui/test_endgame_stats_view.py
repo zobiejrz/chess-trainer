@@ -1,10 +1,8 @@
-"""The Endgames tab of the statistics view (SPEC §8, §12.12)."""
+"""The endgame statistics page (SPEC §8, §12.12)."""
 
-import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import chess
 import pytest
 from PySide6.QtCore import Qt
 from pytestqt.qtbot import QtBot
@@ -12,17 +10,16 @@ from pytestqt.qtbot import QtBot
 from chess_puzzle_trainer.clock import ManualClock
 from chess_puzzle_trainer.endgames import Attempt, Role, load_index
 from chess_puzzle_trainer.i18n import set_language
-from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
 from chess_puzzle_trainer.settings import SettingsStore
 from chess_puzzle_trainer.stats import EndgameColumn
 from chess_puzzle_trainer.storage import EventStore
-from chess_puzzle_trainer.ui.formatting import format_score
-from chess_puzzle_trainer.ui.stats_view import ENDGAME_COLUMNS, EndgameCard, StatsView
-
-SET_ID = uuid.UUID("5e7c0de5-0000-4000-8000-0000000000e2")
-PUZZLE = Puzzle(
-    normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+from chess_puzzle_trainer.ui.endgame_stats_view import (
+    ENDGAME_COLUMNS,
+    EndgameStatsCard,
+    EndgameStatsView,
 )
+from chess_puzzle_trainer.ui.formatting import format_score
+
 LOCAL = timezone(timedelta(hours=2))
 
 
@@ -40,24 +37,17 @@ def attempt(
 
 
 @pytest.fixture
-def puzzle_set(store: EventStore) -> PuzzleSet:
-    puzzle_set = PuzzleSet(SET_ID, "One", ("All",), (Section("All", 0, 1),), (PUZZLE,))
-    store.register_set(SET_ID, bytes(32), puzzle_set.name, 1)
-    return puzzle_set
-
-
-@pytest.fixture
-def view(qtbot: QtBot, store: EventStore, tmp_path: Path) -> StatsView:
-    widget = StatsView(store, SettingsStore(tmp_path / "settings.json"))
+def view(qtbot: QtBot, store: EventStore, tmp_path: Path) -> EndgameStatsView:
+    widget = EndgameStatsView(store.endgame_stats, SettingsStore(tmp_path / "settings.json"))
     qtbot.addWidget(widget)
     widget.resize(1100, 700)
     widget.show()
     return widget
 
 
-def shown(view: StatsView) -> list[tuple[str, list[list[str]]]]:
+def shown(view: EndgameStatsView) -> list[tuple[str, list[list[str]]]]:
     """The list as text: each band heading with its cards' cells (name, task, figures)."""
-    return [(heading, [card.texts() for card in cards]) for heading, cards in view.endgame_cards]
+    return [(heading, [card.texts() for card in cards]) for heading, cards in view.cards]
 
 
 @pytest.fixture
@@ -72,11 +62,11 @@ def played(store: EventStore, clock: ManualClock) -> None:
     store.record_endgame_attempt("unrated_kqvk", Role.ATTACK, attempt())
 
 
-def test_the_tab_lists_every_type_and_task_grouped_by_band(
-    view: StatsView, puzzle_set: PuzzleSet, played: None
+def test_the_page_lists_every_type_and_task_grouped_by_band(
+    view: EndgameStatsView, played: None
 ) -> None:
-    view.show_set(puzzle_set)
-    assert view.tabs.tabText(2) == "Endgames"
+    view.refresh()
+    assert view.title_label.text() == "Endgame statistics"
     headings = [band for band, _ in shown(view)]
     assert headings == ["Unrated", "Class E · 1000\u20131199", "Class C · 1400\u20131599"]
     unrated, e_band, c_band = (rows for _, rows in shown(view))
@@ -86,10 +76,8 @@ def test_the_tab_lists_every_type_and_task_grouped_by_band(
     assert [r[0] for r in c_band] == ["Rook and pawn against rook: Lucena and Philidor"]
 
 
-def test_a_row_shows_the_aggregate_figures(
-    view: StatsView, puzzle_set: PuzzleSet, played: None
-) -> None:
-    view.show_set(puzzle_set)
+def test_a_row_shows_the_aggregate_figures(view: EndgameStatsView, played: None) -> None:
+    view.refresh()
     [_, (_, e_band), _] = shown(view)
     win = next(r for r in e_band if r[1] == "Win")
     # name, task, attempts, completed, failed, accuracy, learned, avg time, best time, hints,
@@ -111,11 +99,11 @@ def test_a_score_is_never_rounded_up_to_100_percent() -> None:
 
 
 def test_perfect_attempts_without_hints_show_100_and_a_hint_does_not(
-    view: StatsView, puzzle_set: PuzzleSet, store: EventStore
+    view: EndgameStatsView, store: EventStore
 ) -> None:
     for _ in range(3):
         store.record_endgame_attempt("unrated_kqvk", Role.ATTACK, attempt())
-    view.show_set(puzzle_set)
+    view.refresh()
     [(_, [row])] = shown(view)
     assert row[5] == "100%" and row[6] == "100%"
     store.record_endgame_attempt("unrated_kqvk", Role.ATTACK, attempt(h1=1))
@@ -124,27 +112,27 @@ def test_perfect_attempts_without_hints_show_100_and_a_hint_does_not(
     assert row[6] != "100%" and row[5] != "100%"
 
 
-def choose_sort(view: StatsView, column: EndgameColumn) -> None:
-    index = view.endgame_sort_combo.findData(column)
+def choose_sort(view: EndgameStatsView, column: EndgameColumn) -> None:
+    index = view.sort_combo.findData(column)
     assert index >= 0
-    view.endgame_sort_combo.activated.emit(index)
+    view.sort_combo.activated.emit(index)
 
 
 def test_choosing_a_sort_orders_each_band_and_the_button_reverses_it(
-    view: StatsView, puzzle_set: PuzzleSet, played: None
+    view: EndgameStatsView, played: None
 ) -> None:
-    view.show_set(puzzle_set)
-    assert view.endgame_sort == (EndgameColumn.LEARNED, False)  # weakest first by default
-    assert view.endgame_sort_combo.currentText() == "Learned"
-    assert view.endgame_order_button.text() == "\u25b2"
+    view.refresh()
+    assert view.sort == (EndgameColumn.LEARNED, False)  # weakest first by default
+    assert view.sort_combo.currentText() == "Learned"
+    assert view.order_button.text() == "\u25b2"
     [_, (_, e_band), _] = shown(view)
     assert [r[1] for r in e_band] == ["Hold the draw", "Win"]  # the failing task is weaker
     choose_sort(view, EndgameColumn.ATTEMPTS)
-    assert view.endgame_sort == (EndgameColumn.ATTEMPTS, True)  # most attempts first
-    assert view.endgame_order_button.text() == "\u25bc"
+    assert view.sort == (EndgameColumn.ATTEMPTS, True)  # most attempts first
+    assert view.order_button.text() == "\u25bc"
     assert [r[1] for r in shown(view)[1][1]] == ["Win", "Hold the draw"]
-    view.endgame_order_button.click()
-    assert view.endgame_sort == (EndgameColumn.ATTEMPTS, False)
+    view.order_button.click()
+    assert view.sort == (EndgameColumn.ATTEMPTS, False)
     assert [r[1] for r in shown(view)[1][1]] == ["Hold the draw", "Win"]
     # the band order never changes
     assert [b for b, _ in shown(view)] == [
@@ -164,40 +152,38 @@ def test_choosing_a_sort_orders_each_band_and_the_button_reverses_it(
     ],
 )
 def test_the_four_asked_for_sorts_work(
-    view: StatsView, puzzle_set: PuzzleSet, played: None, column: EndgameColumn
+    view: EndgameStatsView, played: None, column: EndgameColumn
 ) -> None:
-    view.show_set(puzzle_set)
+    view.refresh()
     choose_sort(view, column)
-    assert view.endgame_sort[0] is column
-    assert view.endgame_sort_combo.currentData() is column
-    view.sort_endgames(column, descending=True)
-    assert view.endgame_sort == (column, True)
-    assert view.endgame_order_button.text() == "\u25bc"
+    assert view.sort[0] is column
+    assert view.sort_combo.currentData() is column
+    view.sort_by(column, descending=True)
+    assert view.sort == (column, True)
+    assert view.order_button.text() == "\u25bc"
 
 
-def test_every_figure_can_be_sorted_by(
-    view: StatsView, puzzle_set: PuzzleSet, played: None
-) -> None:
-    view.show_set(puzzle_set)
-    assert [
-        view.endgame_sort_combo.itemData(i) for i in range(view.endgame_sort_combo.count())
-    ] == list(ENDGAME_COLUMNS)
+def test_every_figure_can_be_sorted_by(view: EndgameStatsView, played: None) -> None:
+    view.refresh()
+    assert [view.sort_combo.itemData(i) for i in range(view.sort_combo.count())] == list(
+        ENDGAME_COLUMNS
+    )
     for column in ENDGAME_COLUMNS:
         choose_sort(view, column)
-        assert view.endgame_sort[0] is column
+        assert view.sort[0] is column
 
 
 # --- rows wrap instead of scrolling sideways ---------------------------------------------------
 
 
-def card_of(view: StatsView) -> EndgameCard:
-    return view.endgame_cards[1][1][0]  # the first row of Class E
+def card_of(view: EndgameStatsView) -> EndgameStatsCard:
+    return view.cards[1][1][0]  # the first row of Class E
 
 
 def test_the_figures_of_a_row_wrap_onto_more_lines_when_the_window_is_narrow(
-    qtbot: QtBot, view: StatsView, puzzle_set: PuzzleSet, played: None
+    qtbot: QtBot, view: EndgameStatsView, played: None
 ) -> None:
-    view.show_set(puzzle_set)
+    view.refresh()
     view.resize(1500, 700)
     qtbot.wait(20)
     wide = card_of(view)
@@ -208,8 +194,8 @@ def test_the_figures_of_a_row_wrap_onto_more_lines_when_the_window_is_narrow(
     narrow = card_of(view)
     assert narrow.rows_of_figures() >= 3
     assert narrow.height() > wide_height  # the row grew taller instead of wider
-    assert not view.endgame_scroll.horizontalScrollBar().isVisible()
-    viewport = view.endgame_scroll.viewport()
+    assert not view.list_scroll.horizontalScrollBar().isVisible()
+    viewport = view.list_scroll.viewport()
     assert viewport is not None
     for cell in narrow.cells:  # nothing is cut off at the right
         right = cell.mapTo(viewport, cell.rect().topRight()).x()
@@ -217,22 +203,20 @@ def test_the_figures_of_a_row_wrap_onto_more_lines_when_the_window_is_narrow(
 
 
 def test_there_is_no_horizontal_scrollbar_at_any_width(
-    qtbot: QtBot, view: StatsView, puzzle_set: PuzzleSet, played: None
+    qtbot: QtBot, view: EndgameStatsView, played: None
 ) -> None:
-    view.show_set(puzzle_set)
+    view.refresh()
     for width in (1400, 1000, 760, 520, 420):
         view.resize(width, 700)
         qtbot.wait(20)
-        assert not view.endgame_scroll.horizontalScrollBar().isVisible(), width
-        assert (
-            view.endgame_scroll.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
+        assert not view.list_scroll.horizontalScrollBar().isVisible(), width
+        assert view.list_scroll.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
 
 
 def test_the_figures_keep_their_order_and_captions_when_they_wrap(
-    qtbot: QtBot, view: StatsView, puzzle_set: PuzzleSet, played: None
+    qtbot: QtBot, view: EndgameStatsView, played: None
 ) -> None:
-    view.show_set(puzzle_set)
+    view.refresh()
     view.resize(500, 700)
     qtbot.wait(20)
     card = card_of(view)
@@ -254,36 +238,34 @@ def test_the_figures_keep_their_order_and_captions_when_they_wrap(
     assert card.cells[0].toolTip().startswith("Positions finished")
 
 
-def test_the_tab_shows_a_message_while_nothing_was_played(
-    view: StatsView, puzzle_set: PuzzleSet, store: EventStore, clock: ManualClock
+def test_the_page_shows_a_message_while_nothing_was_played(
+    view: EndgameStatsView,
 ) -> None:
-    store.record_cycle_started(SET_ID, 1, {"kind": "halving"})
-    view.show_set(puzzle_set)
-    view.tabs.setCurrentIndex(2)
-    assert view.endgames_empty.isVisible() and not view.endgame_scroll.isVisible()
-    assert "No endgame positions finished yet" in view.endgames_empty.text()
+    view.refresh()
+    assert view.empty_label.isVisible() and not view.list_scroll.isVisible()
+    assert not view.sort_bar.isVisible()
+    assert "No endgame positions finished yet" in view.empty_label.text()
 
 
-def test_a_set_without_cycles_still_offers_the_endgame_figures(
-    view: StatsView, puzzle_set: PuzzleSet, played: None
+def test_the_page_rereads_the_figures_when_shown(
+    qtbot: QtBot, view: EndgameStatsView, store: EventStore
 ) -> None:
-    view.show_set(puzzle_set)  # no cycle was ever started
-    assert view.tabs.isVisible() and view.tabs.currentIndex() == 2
-    assert not view.tabs.isTabVisible(0) and not view.tabs.isTabVisible(1)
-    assert view.endgame_scroll.isVisible()
+    view.hide()
+    store.record_endgame_attempt("unrated_kqvk", Role.ATTACK, attempt())
+    view.show()
+    assert [row[0] for _, rows in shown(view) for row in rows] == ["King and queen against king"]
 
 
-def test_a_set_without_cycles_and_without_endgames_keeps_its_empty_message(
-    view: StatsView, puzzle_set: PuzzleSet
+def test_the_back_button_asks_for_endgame_training(qtbot: QtBot, view: EndgameStatsView) -> None:
+    assert view.back_button.text() == "\u2190 Endgame training"
+    with qtbot.waitSignal(view.back_requested):
+        view.back_button.click()
+
+
+def test_the_page_follows_new_attempts_and_the_language(
+    view: EndgameStatsView, store: EventStore, played: None, german: Path
 ) -> None:
-    view.show_set(puzzle_set)
-    assert view.empty_label.isVisible() and not view.tabs.isVisible()
-
-
-def test_the_tab_follows_new_attempts_and_the_language(
-    view: StatsView, puzzle_set: PuzzleSet, store: EventStore, played: None, german: Path
-) -> None:
-    view.show_set(puzzle_set)
+    view.refresh()
     before = sum(len(rows) for _, rows in shown(view))
     store.record_endgame_attempt("a_krvkb", Role.DEFEND, attempt())
     view.refresh()
@@ -291,27 +273,27 @@ def test_the_tab_follows_new_attempts_and_the_language(
     assert any(heading == "Class A · 1800\u20131999" for heading, _ in shown(view))
     set_language("de")  # the partial German has none of these texts: English is the fallback
     view.retranslate()
-    assert view.tabs.tabText(2) == "Endgames"
+    assert view.title_label.text() == "Endgame statistics"
     set_language("en")
 
 
 def test_a_type_no_longer_in_the_catalog_is_shown_under_other(
-    view: StatsView, puzzle_set: PuzzleSet, store: EventStore
+    view: EndgameStatsView, store: EventStore
 ) -> None:
     store.record_endgame_attempt("retired_type", Role.ATTACK, attempt())
-    view.show_set(puzzle_set)
+    view.refresh()
     [(heading, [row])] = shown(view)
     assert heading == "Other" and row[0] == "retired_type"
 
 
 def test_the_last_practiced_day_uses_the_local_day_of_the_attempt(
-    view: StatsView, puzzle_set: PuzzleSet, store: EventStore
+    view: EndgameStatsView, store: EventStore
 ) -> None:
     clock = store.clock
     assert isinstance(clock, ManualClock)
     clock.set(datetime(2026, 10, 3, 22, 30, tzinfo=LOCAL))
     store.record_endgame_attempt("unrated_kqvk", Role.ATTACK, attempt())
-    view.show_set(puzzle_set)
+    view.refresh()
     [(_, [row])] = shown(view)
     assert "3" in row[11] and "2026" in row[11]
 
@@ -319,7 +301,7 @@ def test_the_last_practiced_day_uses_the_local_day_of_the_attempt(
 def test_every_catalog_type_has_a_band_heading_text() -> None:
     set_language("en")
     from chess_puzzle_trainer.i18n import tr
-    from chess_puzzle_trainer.ui.stats_view import ENDGAME_BAND_KEYS
+    from chess_puzzle_trainer.ui.endgame_stats_view import ENDGAME_BAND_KEYS
 
     assert {e.band for e in load_index()} == set(ENDGAME_BAND_KEYS)
     assert all(tr(key) != key for key in ENDGAME_BAND_KEYS.values())

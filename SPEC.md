@@ -695,8 +695,8 @@ display only; nothing is recorded and the solver is not affected.
 
 - **Navigation**: one main window: a *sidebar* down the left edge and the
   current screen beside it. The screens are the *home screen*, the *solving
-  view*, the *statistics view*, the *endgame training* page and the *player
-  evaluation* page (§13.12). The app
+  view*, the *statistics view*, the *endgame training* page, the *endgame
+  statistics* page and the *player evaluation* page (§13.12). The app
   starts on the home screen; opening a set switches to the solving view, and
   a card's "Statistics" button to that set's statistics view. Both have a
   "← Puzzle sets" button (or the platform Back shortcut) that returns home. Leaving a puzzle unfinished is
@@ -711,8 +711,8 @@ display only; nothing is recorded and the solver is not affected.
   "Puzzle sets" (the home screen; also marked while the statistics or the
   solving view shows) and "Endgame training" (the endgame page, §12.13, or,
   until the tablebases are downloaded, only the prompt to download them, §12.10;
-  also marked while an endgame session shows) and "Player evaluation" (§13.12; a
-  bar chart with a rising line). The current page's item is marked with a
+  also marked while an endgame session or the endgame statistics show) and
+  "Player evaluation" (§13.12; a bar chart with a rising line). The current page's item is marked with a
   filled background, an accent bar on its left edge and a bold label.
   Activating an item shows that page from its start (the home screen, not
   the statistics), also when it is already marked; leaving the solving view
@@ -773,8 +773,8 @@ display only; nothing is recorded and the solver is not affected.
   shown greyed and read-only, rows are never removed below the current cycle,
   and the start date is fixed. "Save plan" / "Save changes" confirms;
   "Cancel" changes nothing. An unchanged plan records nothing.
-- **Statistics view**: the set's name and three tabs. Every figure of the
-  first two is derived from events (§5.5) with local days per §6.1; the view rereads the log
+- **Statistics view**: the set's name and two tabs. Every figure is derived
+  from events (§5.5) with local days per §6.1; the view rereads the log
   each time it is opened. It shows one *run* (§5.4), initially the latest;
   with several runs a picker lists them ("Run *n* · started *date*", archived
   ones marked). Cycles are numbered within the run, both tabs cover only the
@@ -807,25 +807,26 @@ display only; nothing is recorded and the solver is not affected.
     missed at least once / missed in its latest attempt / latest solve
     slower than the one before. Each row ends with a play button that
     replays the puzzle in review (§7.1).
-  - *Endgames*: the endgame statistics (§12.12), the same whichever set the
-    view shows. A "Sort by" selector (any of the figures, default the learned
-    score) with a button that reverses the order sits above a vertically
-    scrolling list with one heading per rating band (Unrated, then Class E to
-    A, then Expert; bands with nothing played are left out, and a type no
-    longer in the catalog goes last under "Other") and under each heading one
-    *card* per endgame type and task (Win / Hold the draw). A card shows the
-    type's name and the task, and below them the figures, each with a small
-    caption: attempts, completed, failed, accuracy, learned score, average and
-    best time, hints, featured positions completed and the day last
-    practiced. The figures flow left to right and wrap onto further lines when
-    the width runs out, so the list never scrolls sideways. Choosing a sort
-    orders the cards within each band (the bands keep their order); the
-    natural direction is weakest or quickest first, except attempts,
-    completed, failed, hints, featured and last practiced, which start with
-    the biggest. Percentages are whole numbers, but 100% only ever means
-    exactly 1.0. Before anything was played it says so. A set without cycles
-    still opens on this tab when there are endgame statistics (its other two
-    tabs are hidden).
+- **Endgame statistics**: the endgame statistics (§12.12) on a page of their
+  own, opened by the "Statistics" button beside the endgame training page's
+  title (§12.13); "← Endgame training" (or the platform Back shortcut)
+  returns to that page. The figures are read again each time the page is
+  shown and after "Erase data". A "Sort by" selector (any of the figures,
+  default the learned score) with a button that reverses the order sits above a vertically
+  scrolling list with one heading per rating band (Unrated, then Class E to
+  A, then Expert; bands with nothing played are left out, and a type no
+  longer in the catalog goes last under "Other") and under each heading one
+  *card* per endgame type and task (Win / Hold the draw). A card shows the
+  type's name and the task, and below them the figures, each with a small
+  caption: attempts, completed, failed, accuracy, learned score, average and
+  best time, hints, featured positions completed and the day last
+  practiced. The figures flow left to right and wrap onto further lines when
+  the width runs out, so the list never scrolls sideways. Choosing a sort
+  orders the cards within each band (the bands keep their order); the
+  natural direction is weakest or quickest first, except attempts,
+  completed, failed, hints, featured and last practiced, which start with
+  the biggest. Percentages are whole numbers, but 100% only ever means
+  exactly 1.0. Before anything was played it says so.
 - **Solving view**: the board on the left (square, resizes with the window,
   keeps aspect ratio, slightly rounded corners) and a side panel on the
   right, centred together in the window with the panel as tall as the board.
@@ -1726,7 +1727,7 @@ the row, applies it and writes it back in one transaction, at the clock's time.
   for the local day) and the learned score.
 - **Attempt accuracy** = `correct moves / (attempted moves + 0.5 per level-1 hint + 1 per level-2
   hint)`, in 0..1; 0 if the denominator is 0 (a resignation before any move or hint). Time plays no
-  part. The statistics tab's accuracy applies the same formula to the totals.
+  part. The endgame statistics page's accuracy applies the same formula to the totals.
 - **Learned score** = an exponentially weighted average of the attempt accuracies: the first
   attempt's accuracy initialises it, afterwards `score + alpha * (accuracy - score)` with `alpha =
   0.3` (`LEARNED_ALPHA`). That form leaves the score exactly unchanged by an attempt as good as it,
@@ -1766,6 +1767,8 @@ nothing scrolls sideways; the page scrolls vertically. A card shows:
   the thumbnail follow it, and the choice is kept per type for the run of the app. A type with
   one role names it instead;
 - "Play", which opens the session for the type and the selected role (§12.11).
+
+A "Statistics" button beside the page's title opens the endgame statistics page (§8, §12.12).
 
 The scores are read again whenever the page is shown and after "Erase data".
 
@@ -2125,7 +2128,7 @@ sections). A *record* is `{win, draw, loss, games, win_rate_ci}`.
 | `openings` | `families`: `{family, eco, …record, children: [{label, eco, …record}]}`, most played first; `eco` one code or `"MIN-MAX"` |
 | `terminations` | `rows`: `{color, reason, outcome, games}` |
 | `opponent_rating` | `rows`: `{outcome, games, mean, ci}` (games with a rated opponent) |
-| `rating_history` | `points`: `[end_ms, rating]`; `trend`: `{slope_per_day, slope_per_week, slope_per_week_ci, direction, fitted, fitted_lower, fitted_upper}` |
+| `rating_history` | `points`: `[end_ms, rating]`; `trend`: `{slope_per_day, slope_per_week, slope_per_week_ci, direction, fitted, fitted_lower, fitted_upper}`; optional `all_time_best` (added by the report job, §13.11) |
 | `day_of_week`, `time_of_day` | `utc_offset_s`; `rows`: records keyed 0–6 / 0–3 (all buckets) |
 | `time_by_phase` | `skipped`; `phases.{opening, middlegame, endgame, overall}.{user, opponent}`: `{mean_s, moves, ci}` |
 | `time_advantage` | `excluded`; `rows`: records keyed `ahead`, `behind`, `even` |
@@ -2218,7 +2221,9 @@ callbacks into signals: `phase`, `progress`, `consent_needed` (answered with
    most recent matching cached games; a window: those that ended in it), with `low_sample`
    warnings, and **saving** the report (§13.2) under a new id. `meta.excluded` counts this
    job's exclusions. When the report has fewer games than requested, the view shows "N of M
-   requested games" (`games_shortfall`).
+   requested games" (`games_shortfall`). An `ok` `rating_history` gets `all_time_best`: the
+   platform's best rating for the time control from the cached profile (§13.12; no request,
+   so also offline), left out when there is no cached profile or it does not say.
 
 Cancellation is checked before and after each phase announcement, and inside the download and
 the analysis; it raises `FetchCancelled`, and what was stored in the caches stays valid.
@@ -2241,8 +2246,8 @@ The sidebar's "Player evaluation" page (§8 Navigation).
 - **Onboarding**: with no players (§13.3), a title, one sentence and the add-player widget
   of the settings dialog (§8), nothing else. Adding the first player shows the summary.
 - **Header**: at the top left, the selected player (platform badge + username) opening a
-  menu of every player with its badge (the selected one checked), then a **Manage players…**
-  button that opens the settings dialog scrolled to the player list (focused; the username
+  menu of every player with its badge (the selected one checked and bold), then, after a
+  small blank gap, a plain **Manage players…** row that opens the settings dialog scrolled to the player list (focused; the username
   field without players). The selection starts at the default player, stays for the run
   of the app while the player is listed and falls back to the default when it is removed.
   At the top right, the page's navigation: **Summary**, **Reports**, **New report**
@@ -2252,7 +2257,7 @@ The sidebar's "Player evaluation" page (§8 Navigation).
   (or "Not loaded yet"); and a table: per time class (bullet, blitz, rapid, classical,
   daily) the rating, best rating, games, wins, draws and losses, then a total of games,
   wins, draws and losses over the known values. "—" stands for anything the platform does
-  not give. Numbers use thousands separators.
+  not give. Counts use thousands separators; ratings never do (1523, also in reports).
 - **The profile cache**: `player_eval_cache_dir/profiles/<platform>/<platform_id>.json`
   (`{"version": 1, "fetched_at_ms", "utc_offset_s", "account", "real_name",
   "avatar_url", "country", "joined_ms", "last_online_ms", "per_class": {time class:
@@ -2333,7 +2338,11 @@ note when it was made by another statistics version. Then one block per statisti
 order: results by colour (table with the Wilson interval on the win rate), how games ended
 (chart), results by opening (families with their names folded under them), opponent rating
 by result (table with the t interval), rating trend (chart and the notebook's caption: the
-direction, the slope per week with its interval and the peak of the sample), time per move
+direction, the slope per week with its interval and the peak: the all-time peak when the
+report records `all_time_best` — the larger of it and the sample's peak — else the peak of
+the sample; the chart draws the peak as a dotted line, but an all-time peak more than a
+quarter of the data's range above the ratings and band is only named in the legend, "above
+the chart", so the ratings are not flattened), time per move
 by phase (chart, games without clock data), results by time advantage (table, games
 excluded), results by day of week and time of day (chart in the report's UTC offset), opening
 quality (a table per colour: accuracy with its interval, games, moves, moves by class, main
@@ -2347,7 +2356,12 @@ sections shows one "Engine analysis" block saying it has none.
 **Charts** (`player_eval/charts.py`, ported from the notebook's `charts.py`): the same chart
 types, colours (wins green, losses red with hatching, draws grey dotted), whiskers and log
 scale, drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG,
-in a worker thread while the view shows "Drawing the chart…"; scaled to at most 860 px wide.
+in a worker thread while the view shows "Drawing the chart…"; scaled to at most 860 px wide
+(narrower to fit a narrow view, the height following) and centred. The view never scrolls
+sideways: tables shrink their columns and wrap their text and headers, and the PDF save
+status wraps on its own line. In the view a chart is drawn on the app's window colour, with its text colours
+for titles, labels, axes and whiskers (labels on coloured marks stay black), and drawn again
+when the palette changes (light/dark); the PDF's charts are drawn on white as in the notebook.
 Every label goes through `tr()`. Matplotlib (with NumPy, Pillow and its other dependencies)
 is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec).
 
@@ -2364,7 +2378,7 @@ ISO; ".pdf" is added when missing), then writes the PDF in a worker thread (atom
 says "Saved to …" or why it failed.
 
 The PDF (`player_eval/pdf.py`, fpdf2, ported from the notebook's `pdf_report.py`) is made
-from the report JSON and its charts only (those the view drew, else drawn again): the same
+from the report JSON and its charts only (drawn again on white, not the view's): the same
 document as the view (`player_eval/report_text.py`: title, meta lines, banners, blocks with
 their notes, insufficient states and method notes), on A4 portrait in DejaVu Sans (from
 Matplotlib; fpdf2's built-in fonts are Latin-1 only), with the notebook's layout: a section

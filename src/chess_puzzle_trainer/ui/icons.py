@@ -217,9 +217,10 @@ PLATFORM_COLOURS = {"chess.com": "#6f9a3c", "lichess": "#4f4b47"}
 """Badge colours per platform (`Platform` values): a plain badge, not the sites' logos."""
 
 
-def platform_icon(platform: str, size: int = 20) -> QIcon:
-    """A small rounded badge in the platform's colour with a white pawn."""
-    pixmap = QPixmap(size * 2, size * 2)  # drawn at 2x for high-DPI screens
+def platform_icon(platform: str, size: int = 20, gap: int = 0) -> QIcon:
+    """A small rounded badge in the platform's colour with a white pawn, followed by `gap`
+    pixels of blank space (room before the text beside it)."""
+    pixmap = QPixmap((size + gap) * 2, size * 2)  # drawn at 2x for high-DPI screens
     pixmap.setDevicePixelRatio(2.0)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)

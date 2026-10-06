@@ -471,6 +471,7 @@ class NewReportView(QWidget):
             criteria=criteria,
             adapter=services.adapter(criteria.player.platform),
             games=services.games,
+            profiles=services.profiles,
             paths=services.paths,
             clock=services.clock,
             rollover_hour=settings.rollover_hour,

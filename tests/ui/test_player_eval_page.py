@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from PySide6.QtWidgets import QWidgetAction
 from pytestqt.qtbot import QtBot
 
 from chess_puzzle_trainer.clock import Instant, ManualClock
@@ -145,7 +146,7 @@ def test_cached_profile_is_shown_without_fetching(
     assert summary.name_label.text() == "Me"
     assert "Test Person" in summary.details_label.text()
     assert summary.updated_label.text() == format_updated(fetched_at)
-    assert (summary.cell("blitz", "rating"), summary.cell("blitz", "best")) == ("1,500", "1,600")
+    assert (summary.cell("blitz", "rating"), summary.cell("blitz", "best")) == ("1500", "1600")
     assert summary.cell("blitz", "wins") == "60"
     assert summary.cell("rapid", "draws") == "—"  # not given by the platform
     assert summary.cell("bullet", "rating") == "—" and summary.cell("classical", "games") == "—"
@@ -255,8 +256,13 @@ def test_player_menu(qtbot: QtBot, store: SettingsStore, tmp_path: Path) -> None
     assert page.selected == YOU and button.text() == "You" and fetcher.calls[-1] == YOU
     assert page.summary.name_label.text() == "You"
     with qtbot.waitSignal(page.manage_players_requested, timeout=1000):
-        assert button.manage_button is not None
-        button.manage_button.click()
+        assert button.manage_action is not None
+        button.manage_action.trigger()
+    actions = button.menu().actions()
+    assert actions[-1] is button.manage_action and not button.manage_action.isCheckable()
+    gap = actions[-2]
+    assert isinstance(gap, QWidgetAction) and not gap.isEnabled() and not gap.text()
+    assert [a.isChecked() for a in actions[:2]] == [False, True]
 
 
 def test_selection_follows_the_player_list(

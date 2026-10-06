@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from chess_puzzle_trainer.i18n import format_day_month_year, tr, tr_key
-from chess_puzzle_trainer.player_eval.charts import CHARTS, peak_rating
+from chess_puzzle_trainer.player_eval.charts import CHARTS, all_time_peak, peak_rating
 from chess_puzzle_trainer.player_eval.models import LastGames, TimeClass, WindowKind
 from chess_puzzle_trainer.player_eval.report_schema import (
     MetaJson,
@@ -51,6 +51,11 @@ def format_number(value: int | None) -> str:
     return missing() if value is None else f"{value:,}"
 
 
+def format_rating(value: int | None) -> str:
+    """A rating, without thousands separators (1523, not 1,523)."""
+    return missing() if value is None else str(value)
+
+
 def local_time(ts_ms: int, utc_offset_s: int) -> datetime:
     return datetime.fromtimestamp(ts_ms / 1000, UTC) + timedelta(seconds=utc_offset_s)
 
@@ -83,14 +88,14 @@ def win_rate(row: Mapping[str, Any]) -> str:
 
 
 def mean_ci(mean: float, ci: Sequence[float] | None, digits: int = 0) -> str:
-    value = f"{mean:,.{digits}f}"
+    value = f"{mean:.{digits}f}"
     if ci is None:
         return value
     return tr(
         "player_eval.view.mean_ci",
         mean=value,
-        low=f"{ci[0]:,.{digits}f}",
-        high=f"{ci[1]:,.{digits}f}",
+        low=f"{ci[0]:.{digits}f}",
+        high=f"{ci[1]:.{digits}f}",
     )
 
 
@@ -275,8 +280,16 @@ def rating_caption(section: Mapping[str, Any], time_class: str) -> str:
         count=len(section["points"]),
         slope=f"{trend['slope_per_week']:+.1f}",
         ci=ci_text,
-        peak=peak_rating(section),
+        peak=peak_text(section),
     )
+
+
+def peak_text(section: Mapping[str, Any]) -> str:
+    """The all-time peak when the report records it, else the sample's."""
+    all_time = all_time_peak(section)
+    if all_time is None:
+        return tr("player_eval.view.peak_sample", rating=peak_rating(section))
+    return tr("player_eval.view.peak_all_time", rating=all_time)
 
 
 def record_headers(first: str = "") -> list[str]:

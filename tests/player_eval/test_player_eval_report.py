@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from chess_puzzle_trainer.player_eval import report_schema
+from chess_puzzle_trainer.player_eval import report_schema, report_text
 from chess_puzzle_trainer.player_eval.models import (
     Account,
     LastGames,
@@ -237,3 +237,10 @@ def test_list_reports_sorts_and_reports_problems(tmp_path: Path) -> None:
     listing = list_reports(paths)
     assert [e.report_id for e in listing.reports] == [newer]
     assert {p.report_id for p in listing.problems} == {corrupt, bad_utf8}
+
+
+def test_ratings_have_no_thousands_separator() -> None:
+    assert report_text.format_rating(1523) == "1523"
+    assert report_text.format_rating(None) == report_text.missing()
+    assert report_text.format_number(12345) == "12,345"  # counts keep theirs
+    assert report_text.mean_ci(1516.4, [1486.0, 1546.2]) == "1516 (1486\u20131546)"

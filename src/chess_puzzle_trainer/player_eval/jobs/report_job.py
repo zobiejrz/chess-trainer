@@ -13,7 +13,9 @@ wraps it in `ui/player_eval/report_job_worker.py`, which turns the callbacks int
    from what is cached, with a `download_incomplete` warning.
 4. *Analyse* with the engine (if any), at most `max_engine_games` games: above that a
    deterministic uniform sample seeded by the report id, whose ids the report records.
-5. *Build* the basic and engine sections (§13.9, §13.10), *save* the report (§13.2).
+5. *Build* the basic and engine sections (§13.9, §13.10), *save* the report (§13.2). The
+   rating trend also records the player's all-time best rating for the time control, from
+   the cached profile (no request; none without one).
 
 Cancellation (the `cancel` event, or Cancel at the consent) is honoured at every phase and
 raises `FetchCancelled`; what was already stored in the caches stays valid.
@@ -57,6 +59,7 @@ from chess_puzzle_trainer.player_eval.models import (
     Window,
     day_bounds_ms,
 )
+from chess_puzzle_trainer.player_eval.profiles import ProfileCache
 from chess_puzzle_trainer.player_eval.report_schema import (
     ALGORITHM_VERSION,
     SCHEMA_VERSION,
@@ -193,6 +196,8 @@ class ReportJob:
     clock: Clock
     rollover_hour: int
     analyses: AnalysisStore | None = None
+    profiles: ProfileCache | None = None
+    """Where the player's all-time best rating is read from; `None`: not recorded."""
     engine: EngineConfig | None = None
     """`None`: no engine sections."""
     engine_factory: EngineFactory = popen_engine
@@ -277,6 +282,7 @@ class ReportJob:
         sections = build_basic_sections(selected, self.criteria, utc_offset_s=now.utc_offset_s)
         if meta_engine is not None:
             sections |= build_engine_sections(selected, self.criteria, analyses)
+        self._add_all_time_best(sections)
         warnings = low_sample_warnings(sections) + warnings
         report = self._report(selected, sections, warnings, meta_engine, excluded, now)
         self._check_cancel()
@@ -284,6 +290,17 @@ class ReportJob:
         self._phase(Phase.SAVING)
         save_report(self.paths, report, report_id)
         return ReportJobResult(report_id, report, consent, downloaded)
+
+    def _add_all_time_best(self, sections: dict[str, SectionJson]) -> None:
+        """The platform's best rating for the time control, from the cached profile, into
+        `rating_history` (the chart's all-time peak)."""
+        history = sections.get("rating_history")
+        if self.profiles is None or history is None or history.get("status") != "ok":
+            return
+        profile = self.profiles.load(self.criteria.player)
+        stats = profile.stats.per_class.get(self.criteria.time_class) if profile else None
+        if stats is not None and stats.best is not None:
+            history["all_time_best"] = stats.best
 
     # --- phases ----------------------------------------------------------------------------
 

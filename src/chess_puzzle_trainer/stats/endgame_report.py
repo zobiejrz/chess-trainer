@@ -1,4 +1,4 @@
-"""The rows of the endgame statistics tab: grouped by band, sortable. See SPEC.md §12.12, §8.
+"""The rows of the endgame statistics page: grouped by band, sortable. See SPEC.md §12.12, §8.
 
 Qt-free. The aggregates come from the store (`EventStore.endgame_stats`), the endgame types'
 names and bands from the index; an aggregate whose type is not in the index any more (the

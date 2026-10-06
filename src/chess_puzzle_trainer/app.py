@@ -62,6 +62,7 @@ from chess_puzzle_trainer.ui.about_dialog import AboutDialog
 from chess_puzzle_trainer.ui.appearance import Appearance
 from chess_puzzle_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_puzzle_trainer.ui.endgame_session_view import EndgameSessionView
+from chess_puzzle_trainer.ui.endgame_stats_view import EndgameStatsView
 from chess_puzzle_trainer.ui.endgame_view import EndgameView
 from chess_puzzle_trainer.ui.goal_dialog import GoalPopup
 from chess_puzzle_trainer.ui.home_view import HomeView
@@ -100,6 +101,7 @@ class MainWindow(QMainWindow):
         endgames: EndgameView,
         endgame_session: EndgameSessionView,
         player_eval: PlayerEvalPage,
+        endgame_stats: EndgameStatsView,
         *,
         pieces_dir: Path | None = None,
         dialogs: Dialogs | None = None,
@@ -118,6 +120,7 @@ class MainWindow(QMainWindow):
         self.stats = stats
         self.endgames = endgames
         self.endgame_session = endgame_session
+        self.endgame_stats = endgame_stats
         self.player_eval = player_eval
         self.sidebar = Sidebar()
         self._store = store
@@ -140,6 +143,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(stats)
         self._stack.addWidget(self.endgames)
         self._stack.addWidget(endgame_session)
+        self._stack.addWidget(endgame_stats)
         self._stack.addWidget(player_eval)
         central = QWidget()
         central_layout = QHBoxLayout(central)
@@ -159,6 +163,8 @@ class MainWindow(QMainWindow):
         solving.stats_requested.connect(self.back_to_stats)
         endgame_session.back_requested.connect(self.show_endgames)
         endgames.play_requested.connect(self.open_endgame_session)
+        endgames.stats_requested.connect(self.open_endgame_stats)
+        endgame_stats.back_requested.connect(self.show_endgames)
         player_eval.manage_players_requested.connect(self.manage_players)
         self.settings_action = QAction(self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
@@ -251,6 +257,7 @@ class MainWindow(QMainWindow):
             self.solving.load_next()
         self.stats.refresh()
         self.endgames.update_scores()
+        self.endgame_stats.refresh()
 
     def open_about(self) -> AboutDialog:
         """Show the About dialog with the current credits (one per window, §8)."""
@@ -282,7 +289,7 @@ class MainWindow(QMainWindow):
         """Show `view`, mark its page in the sidebar and collapse the sidebar while a puzzle is
         on the board (§8 Navigation)."""
         self._stack.setCurrentWidget(view)
-        if view is self.endgames or view is self.endgame_session:
+        if view in (self.endgames, self.endgame_session, self.endgame_stats):
             self.sidebar.set_current(Page.ENDGAMES)
         elif view is self.player_eval:
             self.sidebar.set_current(Page.PLAYER_EVAL)
@@ -321,6 +328,11 @@ class MainWindow(QMainWindow):
     def show_endgames(self) -> None:
         self._leave_solving()
         self._show_view(self.endgames)
+        self._set_title(None)
+
+    def open_endgame_stats(self) -> None:
+        """Show the endgame statistics (§12.12), read afresh."""
+        self._show_view(self.endgame_stats)
         self._set_title(None)
 
     def open_endgame_session(self, type_id: str, role: Role) -> None:
@@ -470,6 +482,7 @@ def create_main_window(
         players = PlayerRegistry(settings)
         services = PlayerEvalServices.for_paths(paths, settings, store.clock)
         player_eval = PlayerEvalPage(players, services)
+        endgame_stats = EndgameStatsView(store.endgame_stats, settings)
         window = MainWindow(
             home,
             solving,
@@ -480,6 +493,7 @@ def create_main_window(
             endgames,
             endgame_session,
             player_eval,
+            endgame_stats,
             pieces_dir=paths.pieces_dir,
             dialogs=dialogs,
             players=players,

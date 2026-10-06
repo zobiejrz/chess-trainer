@@ -168,6 +168,24 @@ def test_erase_data_empties_the_rings_of_the_endgame_page(
     window.close()
 
 
+def test_the_endgame_page_opens_its_statistics_and_back_returns_to_it(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    fake_tables(paths, monkeypatch)
+    window = open_window(qtbot, paths, clock)
+    store = window.endgame_session._record.__self__  # type: ignore[attr-defined]
+    store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(True, 4, 4, 0, 0, 9_000))
+    window.sidebar.page_buttons[Page.ENDGAMES].click()
+    window.endgames.stats_button.click()
+    assert window.current_view() is window.endgame_stats
+    assert window.sidebar.current_page() is Page.ENDGAMES and not window.sidebar.collapsed
+    assert [len(cards) for _, cards in window.endgame_stats.cards] == [1]
+    window.endgame_stats.back_button.click()
+    assert window.current_view() is window.endgames
+    window.close()
+
+
 def test_damaged_tables_are_found_on_the_first_visit(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -401,20 +419,16 @@ def test_erase_data_clears_history_and_refreshes_views(
 def test_erase_data_also_erases_the_endgame_statistics(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
-    paths = AppPaths.under(tmp_path)
-    paths.create()
-    (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
-    window = open_window(qtbot, paths, clock)
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
     store = window.endgame_session._record.__self__  # type: ignore[attr-defined]
     store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(True, 4, 4, 0, 0, 9_000, "fen"))
     assert store.is_featured_done("e_kpvk", Role.ATTACK, "fen")
-    entry = next(c.entry for c in window.home.cards() if c.entry.set_id == USER_ID)
-    window.open_stats(entry)
-    assert window.stats.endgame_groups  # the Endgames tab has the row
+    window.open_endgame_stats()
+    assert window.endgame_stats.groups  # the endgame statistics have the row
     assert window.erase_data()
     assert store.endgame_stats() == []
     assert not store.is_featured_done("e_kpvk", Role.ATTACK, "fen")
-    assert window.stats.endgame_groups == []
+    assert window.endgame_stats.groups == []
     window.close()
 
 
