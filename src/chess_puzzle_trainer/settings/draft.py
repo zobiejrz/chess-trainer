@@ -30,8 +30,12 @@ DIALOG_FIELDS = (
     "auto_advance",
     "auto_advance_delay_ms",
     "sound_enabled",
+    "player_eval_download",
+    "engine_path",
+    "engine_threads",
+    "engine_depth",
 )
-"""The settings the dialog edits."""
+"""The settings the dialog edits (the player list acts at once, outside the draft, §13.3)."""
 RESET_FIELDS = tuple(f for f in DIALOG_FIELDS if f not in ("language", "custom_board_theme"))
 """What Reset restores: everything but the language and the remembered custom colours."""
 

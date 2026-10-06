@@ -1,0 +1,66 @@
+{
+ "id": "me",
+ "username": "Me",
+ "perfs": {
+  "ultraBullet": {
+   "games": 3,
+   "rating": 1200,
+   "rd": 150,
+   "prog": 0
+  },
+  "bullet": {
+   "games": 0,
+   "rating": 1300,
+   "rd": 300,
+   "prog": 0,
+   "prov": true
+  },
+  "blitz": {
+   "games": 120,
+   "rating": 1500,
+   "rd": 60,
+   "prog": 12
+  },
+  "correspondence": {
+   "games": 0,
+   "rating": 1500,
+   "rd": 500,
+   "prog": 0,
+   "prov": true
+  },
+  "chess960": {
+   "games": 5,
+   "rating": 1400,
+   "rd": 200,
+   "prog": 0
+  },
+  "puzzle": {
+   "games": 400,
+   "rating": 1900,
+   "rd": 70,
+   "prog": 3
+  }
+ },
+ "createdAt": 1600000000000,
+ "seenAt": 1714730000000,
+ "profile": {
+  "flag": "NZ",
+  "realName": "Test Person"
+ },
+ "playTime": {
+  "total": 1000,
+  "tv": 0
+ },
+ "url": "https://lichess.org/@/Me",
+ "count": {
+  "all": 140,
+  "rated": 120,
+  "draw": 10,
+  "loss": 60,
+  "win": 70,
+  "bookmark": 0,
+  "playing": 0,
+  "import": 0,
+  "me": 0
+ }
+}

@@ -22,6 +22,7 @@ def test_pages_on_top_with_labels_and_icon_buttons_below(qtbot: QtBot) -> None:
     assert [b.accessibleName() for b in sidebar.buttons()] == [
         "Puzzle sets",
         "Endgame training",
+        "Player evaluation",
         "Settings",
         "About",
     ]

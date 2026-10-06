@@ -592,3 +592,22 @@ def test_a_full_review_session_leaves_the_database_unchanged(
     assert stats.puzzle_proxy.puzzle_indices() == [0]
     assert database_dump(paths.database) == before
     window.close()
+
+
+def test_player_evaluation_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    window.sidebar.page_buttons[Page.PLAYER_EVAL].click()
+    assert window.current_view() is window.player_eval
+    assert window.sidebar.current_page() is Page.PLAYER_EVAL and not window.sidebar.collapsed
+    assert window.player_eval.onboarding  # no players yet: no network either
+
+    dialog = window.manage_players()
+    assert dialog.isVisible() and dialog.player_list is not None
+    title = dialog.player_eval_title
+    viewport = dialog._scroll.viewport()
+    top = title.mapTo(viewport, title.rect().topLeft()).y()
+    assert 0 <= top < viewport.height()  # scrolled to the section
+    assert dialog.player_list.players == ()
+    dialog.close()
+    window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
+    assert window.current_view() is window.home

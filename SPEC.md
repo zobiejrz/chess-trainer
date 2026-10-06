@@ -281,6 +281,8 @@ All paths come from `platformdirs` with `appname="chess-puzzle-trainer"`,
 | Endgame tablebases (downloaded, §12.10) | `user_data_dir/tablebases/*.rtbw`, `*.rtbz` |
 | User piece sets | `user_data_dir/pieces/<id>/` |
 | Logs | `user_log_dir/trainer.log` (rotated at 1 MiB, 3 old files kept) |
+| Player-evaluation reports (§13.1) | `user_data_dir/player_eval/reports/<uuid>.json` |
+| Player-evaluation cache (§13.1, disposable) | `user_cache_dir/player_eval/` |
 
 Directories are created on startup if missing. The log receives INFO and above
 from every module, plus any exception that escapes a UI event handler.
@@ -693,7 +695,8 @@ display only; nothing is recorded and the solver is not affected.
 
 - **Navigation**: one main window: a *sidebar* down the left edge and the
   current screen beside it. The screens are the *home screen*, the *solving
-  view*, the *statistics view* and the *endgame training* page. The app
+  view*, the *statistics view*, the *endgame training* page and the *player
+  evaluation* page (§13.12). The app
   starts on the home screen; opening a set switches to the solving view, and
   a card's "Statistics" button to that set's statistics view. Both have a
   "← Puzzle sets" button (or the platform Back shortcut) that returns home. Leaving a puzzle unfinished is
@@ -708,7 +711,8 @@ display only; nothing is recorded and the solver is not affected.
   "Puzzle sets" (the home screen; also marked while the statistics or the
   solving view shows) and "Endgame training" (the endgame page, §12.13, or,
   until the tablebases are downloaded, only the prompt to download them, §12.10;
-  also marked while an endgame session shows). The current page's item is marked with a
+  also marked while an endgame session shows) and "Player evaluation" (§13.12; a
+  bar chart with a rising line). The current page's item is marked with a
   filled background, an accent bar on its left edge and a bold label.
   Activating an item shows that page from its start (the home screen, not
   the statistics), also when it is already marked; leaving the solving view
@@ -961,14 +965,35 @@ display only; nothing is recorded and the solver is not affected.
     while dragging. A value outside a slider's range (hand-edited file) is
     shown as it is and kept until the slider is moved.
   - *Sound*: `sound_enabled`.
+  - *Player evaluation* (§13):
+    - *Players*: the user's accounts (§13.3), each with a platform badge (a
+      coloured square with a pawn, drawn in code; not the sites' logos), the
+      first marked "(default)". Reorder by dragging or with Move up / Move
+      down; **Remove…** asks "Remove {name} ({platform})?" with Remove (the
+      default: cached games and reports are kept), Remove and delete data
+      (the player's cached games, coverage and reports), and Cancel. Below,
+      the add row: a username field, Chess.com / Lichess radios and **Add
+      player**. Adding checks the account with the platform in the
+      background (controls disabled meanwhile) and says why it was refused:
+      no such account, closed, closed for breaking the rules, already listed
+      (checked before asking the platform, and again by the platform's id),
+      the platform unreachable or asking to slow down (try later), network
+      access not set up (the `UserAgentError` text), or another failure. The
+      add widget is the one the player page's onboarding uses too (§13.12). Player edits act at once,
+      outside Apply; a shared player list announces every change (also
+      changes saved elsewhere) so pages that show players follow.
+    - *Downloads*: Ask, Always or Never (`player_eval.download`).
+    - *Stockfish*: the engine's path (empty: `stockfish` on `PATH`) with
+      Browse…, and below it the engine that would be used or why there is
+      none; *Engines* (0 = Automatic) and *Search depth*.
   - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
     progress history, cycles and endgame statistics will be permanently
     deleted while settings and puzzle sets are kept; Cancel is the default.
     Confirming erases the whole event log and the endgame statistics at once
     (§5.1) and every view rereads them; it is an action, not a pending edit.
   - Not in the dialog: `active_set_id` (set by opening a set),
-    `rollover_hour`, `wrong_move_display_ms`, `language_picker_shown` and
-    `window`.
+    `rollover_hour`, `wrong_move_display_ms`, `language_picker_shown`,
+    `player_eval.engine_multipv` and `window`.
 - **About dialog**: the app icon, name, version and a one-line description;
   links to the user puzzle-set and piece-set folders (§4.1); and every bundled
   asset and library with its author, licence (SPDX) and source (§9.3). Asset
@@ -1075,6 +1100,14 @@ defaults.
   "app_theme": "system",
   "language": "en",
   "language_picker_shown": true,
+  "player_eval": {
+    "players": [{"platform": "lichess", "username": "Me", "platform_id": "me"}],
+    "download": "ask",
+    "engine_path": null,
+    "engine_threads": 0,
+    "engine_depth": 14,
+    "engine_multipv": 3
+  },
   "window": {"geometry": "<base64 QByteArray>", "state": "<base64>"}
 }
 ```
@@ -1091,7 +1124,13 @@ integer in `[0, 60000]` (`0` means "at once" for delays and "no animation" for
 `false`) records that the first-launch language picker has been shown;
 `piece_set` is a piece-set id (§9.2); `board_theme` has exactly the keys `light` and `dark`,
 each `#rrggbb`; `custom_board_theme` is `null` (default: no custom pair yet) or like
-`board_theme`, the user's custom colours kept while a preset is in use (§8). `window` belongs to the UI and is kept as-is. An unknown or
+`board_theme`, the user's custom colours kept while a preset is in use (§8).
+`player_eval` is an object: `players` (§13.3), `download` one of `"ask"` (default),
+`"always"`, `"never"` (§13.11), and the engine settings of §13.10 (`engine_path` a non-empty
+string of at most 4096 characters or `null`; `engine_threads` 0–64; `engine_depth` 1–30;
+`engine_multipv` 1–10). An invalid value inside it falls back to its default like any other
+setting; its unknown keys are kept; a `player_eval` that is not an object is replaced on the
+next save. `window` belongs to the UI and is kept as-is. An unknown or
 unavailable `active_set_id`, `piece_set` or `language` falls back to the default at
 load time without rewriting the setting.
 
@@ -1751,3 +1790,589 @@ The hash check runs once per run of the app; when the page is shown again only t
 is repeated. A completed download counts as checked if a hash check completed earlier in the run
 (downloaded files are verified as they arrive); otherwise the check runs. A cancelled check
 (closing the window) runs again the next time the page is shown.
+
+## 13. Player evaluation
+
+Statistical reports on the user's **own** chess.com / lichess accounts, standard chess only.
+The architecture is in `docs/player_eval/DESIGN.md`; this section fixes the behaviour as each
+part lands. Core code lives in `chess_puzzle_trainer/player_eval/` (Qt-free).
+
+### 13.1 Locations
+
+| Purpose | Location |
+|---|---|
+| Reports | `user_data_dir/player_eval/reports/<uuid>.json` (`AppPaths.player_eval_reports_dir`) |
+| Downloaded games, analysis, profiles | `user_cache_dir/player_eval/` (`AppPaths.player_eval_cache_dir`) |
+| Games of one account (§13.4) | `…/player_eval/games/<platform>/<platform_id>/YYYY-MM.wpgames` |
+| Coverage of one account (§13.5) | `…/player_eval/games/<platform>/<platform_id>/coverage.json` |
+| Engine analysis (§13.6) | `…/player_eval/analysis.sqlite3` |
+| Developer User-Agent (§13.7, never written by the app) | `user_data_dir/developer_constants.json` |
+
+`user_cache_dir` comes from `platformdirs` like the other directories (§4.1); with an injected
+base directory it is `base/cache`. Everything below it is disposable: deleting it loses no
+report or setting. The reports folder is created when the first report is saved.
+
+### 13.2 Report file
+
+A report is one UTF-8 JSON file named by its report id (canonical lowercase UUID), written
+atomically (temp file in the same directory + `os.replace`) with sorted keys, so saving the same
+report again writes the same bytes. Files whose name is not `<uuid>.json` are ignored. A report
+holds numbers only: no translated text and no user agent; the view and the PDF render it per
+language.
+
+```json
+{
+  "schema_version": 1,
+  "algorithm_version": 1,
+  "meta": {
+    "player": {"platform": "chess.com", "id": "123456", "name": "Somebody"},
+    "time_class": "blitz",
+    "rated_only": true,
+    "criteria": {"kind": "last_games", "n": 100},
+    "requested_games": 100,
+    "actual_games": 2,
+    "date_range": {"first_ms": 1699000000000, "last_ms": 1699500000000},
+    "generated_at_ms": 1700000000000,
+    "utc_offset_s": -18000,
+    "engine": {"id": "Stockfish 17", "depth": 14, "multipv": 3, "sampled_ids": []},
+    "cache_age_ms": 60000,
+    "excluded": {"variant": 3}
+  },
+  "games": [
+    {"id": "g1", "end_time": 1699000000000, "color": "white", "outcome": "win",
+     "opp_rating": 1510, "opening_family": "Sicilian Defence"}
+  ],
+  "sections": {
+    "results": {"status": "ok", "wins": 1, "draws": 0, "losses": 0},
+    "time_trouble": {"status": "insufficient", "n": 2, "min": 20}
+  },
+  "warnings": [{"code": "low_sample", "section": "results", "n": 2}]
+}
+```
+
+Rules (a file breaking any of them is *invalid*):
+
+- every key shown is required (except `warnings[].n`) and no other key is allowed, except
+  inside an `ok` section;
+- `schema_version` is the document layout. A reader migrates an older version step by step
+  when it has a migration for every step; a newer version, a version it cannot migrate, or a
+  non-integer is *unsupported*;
+- `algorithm_version` is the statistics code (thresholds, engine depth, …). A report with
+  another version still opens; the difference is shown;
+- `player.platform` is `"chess.com"` or `"lichess"`; `player.id` is the account's platform
+  id and `player.name` its username (§13.3 rules); `time_class` is one of `bullet`, `blitz`,
+  `rapid`, `classical`, `daily`. One report covers one time class;
+- `criteria` is `{"kind": "last_games", "n": N}` with `10 ≤ N ≤ 1000`, or
+  `{"kind": "window", "window": W, "start": S, "end": E}` with `W` one of `day`, `week`,
+  `month`, `quarter`, `year`, `custom`. `S`/`E` are ISO dates for `custom` only (else `null`):
+  `S ≤ E` and `E` before `S` + 5 years (calendar). The other windows are rolling and end on
+  today's local day (§6.1 rollover hour): `day` = today, `week` = the last 7 days, `month`,
+  `quarter`, `year` = from the day after the same date 1, 3, 12 months ago (clamped to the
+  month's end). Windows cover whole local days in the report's UTC offset;
+- integers are JSON integers ≥ 0 (`utc_offset_s` ≥ −86400; `engine.depth`, `engine.multipv`
+  ≥ 1); `requested_games`, `date_range`, `engine`, `cache_age_ms`, `opp_rating` and
+  `opening_family` may be `null`; `date_range.last_ms ≥ first_ms`;
+  `actual_games` equals the number of `games`; `excluded` maps a reason to a count;
+- `games[].color` is `white`/`black`, `outcome` is `win`/`draw`/`loss` from the player's side;
+- `sections` maps a name (`[a-z][a-z0-9_]{0,63}`) to `{"status": "ok", …}` (contents per
+  statistic) or exactly `{"status": "insufficient", "n": k, "min": m}`.
+
+The report list loads every file; an invalid or unsupported file is listed as a problem (it
+opens nothing and can be deleted), never raised.
+
+### 13.3 Players
+
+`settings.json` (§9.1) holds the user's accounts under the `player_eval` object:
+
+```json
+"player_eval": {"players": [{"platform": "lichess", "username": "Bob", "platform_id": "bob"}]}
+```
+
+The first entry is the default player. `platform` is `"chess.com"` or `"lichess"`;
+`username` and `platform_id` (chess.com `player_id`, lichess `id`) are 1–64 characters of
+`A–Z a–z 0–9 _ -`. Identity is `(platform, platform_id)`. At load, an invalid entry or a
+duplicate of an earlier one is dropped with a logged warning; a `player_eval` value that is
+not an object, or a `players` value that is not a list, means no players. Other keys of
+`player_eval` are kept. Writing a list with duplicates is refused.
+
+### 13.4 Game file (`.wpgames`)
+
+One file per account and UTC month (the month the game *ended*), holding every cached game of
+that account in that month, all time classes. It reuses the `.wpset` container (§3.1: one
+checksummed zstd frame, level 19, 64 MiB payload cap), the primitives (§3.2) and the move
+encoding (§3.6); every game starts from the standard initial position, so no position is
+stored (§3.4's 255-ply cap does not apply).
+
+```
+payload := magic version_major version_minor platform player_id year month count records
+records := (varint length, then `length` bytes of record) × count
+record  := id end_time_s white black outcome termination time_class rated
+           time_control eco opening book_ply ply_count moves has_clocks clocks extension
+side    := name rating result_code
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `magic` | 4 bytes | ASCII `WPGM`. |
+| `version_major` / `version_minor` | `u8` / `u8` | `1` / `0`. As §3.8: another major is rejected; any minor is read, its record `extension` bytes ignored. v1.0 writers emit no extension. |
+| `platform` | `u8` | `0` chess.com, `1` lichess. |
+| `player_id` | `str` | The account's `platform_id` (§13.3). |
+| `year`, `month` | `varint`, `u8` | The UTC month; every record's end time lies in it. |
+| `count` | `varint` | ≤ 1,000,000. |
+| `id` | `str` | Platform game id, non-empty, unique in the file. |
+| `end_time_s` | `varint` | UTC epoch **seconds** (the in-memory `end_time` is ms and must be whole seconds). |
+| `name`, `result_code` | `str`, `str` | Username and the platform's raw result code for that side. |
+| `rating` | `varint` | Rating + 1; `0` = unknown. |
+| `outcome` | `u8` | From White's side: `0` win, `1` draw, `2` loss. |
+| `termination` | `u8` | `0` checkmate, `1` resignation, `2` timeout, `3` timeout vs insufficient material, `4` abandoned, `5` stalemate, `6` insufficient material, `7` repetition, `8` fifty moves, `9` agreement, `10` other. |
+| `time_class` | `u8` | `0` bullet, `1` blitz, `2` rapid, `3` classical, `4` daily. |
+| `rated`, `has_clocks` | `u8` | `0` or `1`. |
+| `time_control`, `eco`, `opening` | `str` | As the platform gives them (may be empty). |
+| `book_ply` | `varint` | |
+| `ply_count`, `moves` | `varint` ≤ 10,000, then `ply_count × u8` | Move indices (§3.6) from the initial position. |
+| `clocks` | `ply_count × varint` if `has_clocks` | Remaining time after each ply in **centiseconds + 1**; `0` = missing. |
+
+Records are sorted by `(end_time_s, id)` ascending, which makes the payload canonical (same
+games → same bytes). Code tables are append-only. A reader rejects a file that breaks any rule,
+whose header does not match its folder and name, or with trailing bytes after the last record.
+
+### 13.5 Coverage
+
+`coverage.json` beside an account's game files (UTF-8, written atomically):
+
+```json
+{"version": 1, "covered_from": 1714521600000, "covered_to": 1718452800000,
+ "high_water_ms": 1718406000000, "account_start_reached": false,
+ "month_etags": {"2024-06": {"etag": "\"abc\"", "last_modified": null}},
+ "cached_counts": {"blitz": 41, "rapid": 3}, "probe_count": 44}
+```
+
+- `[covered_from, covered_to]` (UTC ms, inclusive) is the one contiguous range for which
+  *every* game of the account, all time classes, is cached. A fetch stores all games that
+  ended in its range and extends the coverage; it must touch or overlap the current range.
+  `covered_to` is when the newest fetch ended; `account_start_reached` extends the range
+  back to the account's first game; `high_water_ms` is the newest cached game's end time.
+- `month_etags` keeps chess.com's `ETag` / `Last-Modified` per archive month;
+  `cached_counts` the number of cached games per time class.
+  `probe_count` (optional, `null` when unknown) is the platform's game count
+  (`probe_game_count`, §13.8) when the cache last became current.
+- **Satisfied**: a report's criteria can be built from the cache alone when the coverage is
+  not empty and, for `last_games` N, at least N cached games match (time class, rated-only)
+  or `account_start_reached`; for a window `[start, end)` (local days in the current UTC
+  offset, §13.2), `covered_to ≥ start` and the coverage reaches back to `start`. Games after
+  `covered_to` are a matter of staleness, not satisfaction.
+- **Staleness** is `now − covered_to` (none when nothing is cached). The cache is *fresh* when
+  the platform's game count still equals `probe_count` (and, for a report that includes casual
+  games, which the platforms' counts leave out, `covered_to` is under an hour old).
+- Game files are written before `coverage.json`, so an interrupted write never claims games
+  it lacks. An unreadable game file is deleted, the coverage reset to empty and
+  `cached_counts` recounted from the remaining files; an invalid `coverage.json` means empty
+  coverage.
+
+### 13.6 Analysis cache
+
+`analysis.sqlite3` (WAL, `user_version` 1; another version is dropped and rebuilt, a damaged
+file replaced), table `analysis` keyed `(platform, game_id, engine_id, depth, multipv)` where
+`engine_id` is the engine's UCI `id name`. `data` is a zstd frame (§3.1) of compact JSON with
+sorted keys:
+
+```json
+{"evals": [20, 35, -100000],
+ "plies": [{"class": "best", "top_uci": ["e2e4", "d2d4"], "win_loss": 0.0}]}
+```
+
+`evals` are integer centipawns, mate as ±100000; `class` is `[a-z][a-z_]{0,31}`; `win_loss`
+is in `[0, 1]`; `top_uci` are UCI strings (`[a-h][1-8][a-h][1-8][qrbn]?`). A row that does
+not decode is treated as missing. "Clear" deletes every row.
+
+### 13.7 Network access and the User-Agent
+
+`player_eval/http.py` is the only player-evaluation module that performs HTTP (enforced by
+`tests/test_package.py`); the adapters (§13.8) reach the network only through its
+`HttpClient` (stdlib `urllib`, injectable transport for tests).
+
+**User-Agent.** Every request carries the value of `"useragent"` in
+`user_data_dir/developer_constants.json`. The file is read on the first request and again
+whenever its `st_mtime_ns` changes, so fixing it needs no restart; the app never creates or
+writes it. It is valid when it exists, is UTF-8 JSON, is an object, its `"useragent"` is a
+string, and after stripping surrounding whitespace that string is 1–256 characters of
+printable ASCII (0x20–0x7E: no CR, LF or other control characters). The stripped value is sent
+verbatim. Anything else raises `UserAgentError` **before any request is sent**; its message
+names the file path and the rule broken, never the value. `UserAgentError` is not a network
+error (retrying cannot fix it) and the UI reports it separately. The value is never logged,
+stored in a report, or put in an error message.
+
+**Requests.**
+- One request at a time app-wide (a single lock; an ND-JSON stream holds it until it ends or
+  is closed). Both platforms ask for this.
+- 429: wait `Retry-After` (seconds or HTTP date); without one, 60 s (lichess: "waiting one
+  minute before retrying will be sufficient"). A `Retry-After` above 300 s fails the request
+  at once. 5xx and no answer (offline, DNS, timeout; 30 s per request): back off 1, 2, 4 s.
+  At most 3 retries, then the request fails. 404/410 and other statuses are not retried.
+- Every wait and every step of a stream checks the fetch's cancel event.
+- A fetch may set a request budget (DESIGN §4, default 60 requests); a request beyond it
+  fails with kind `budget` without being sent. Every request, retries included, counts.
+- Conditional GET: `If-None-Match` / `If-Modified-Since` from stored validators; a 304 is
+  "not modified".
+- Failures are `NetworkError(kind)`, kind one of `connection`, `not_found`, `rate_limited`,
+  `server`, `http`, `bad_response` (unparsable or above 32 MiB, or 4 MiB per ND-JSON line),
+  `budget`; cancellation is `FetchCancelled`.
+- Progress reports the number of requests sent and of games parsed and excluded.
+
+In the UI, a job (a function of the fetch context) runs in a `QThread` worker
+(`ui/player_eval/fetch_worker.py`) that ends with exactly one of `finished(result)`,
+`cancelled()`, `error(exception)` or `user_agent_error(message)`.
+
+### 13.8 Platform adapters
+
+Each adapter provides `validate_account(username)`, `get_profile_stats(account)`,
+`probe_game_count(account)` and `fetch_games(account, since_ms, until_ms)`, which yields every
+finished game of the account that **ended** in `[since_ms, until_ms]`, newest first, each as a
+`Game` or an `Excluded(reason)`; closing it early stops the download. Usernames that cannot
+exist (outside `A–Z a–z 0–9 _ -`, 1–64 characters) are refused without a request.
+
+**Exclusions** (counted per reason, never raised): `variant` (not standard chess),
+`start_position` (not the standard initial position), `not_played` (aborted, never started,
+in progress), `computer_opponent` (lichess AI), `bad_moves` (illegal or unparsable move list),
+`unknown_result`, `malformed` (a required field missing or of the wrong type, or the account
+not a player of the game).
+
+**Account checks.** Not found (404) → `not_found`; chess.com `status` `closed` → `closed`,
+`closed:fair_play_violations` → `tos_violation`; lichess `disabled` → `closed`,
+`tosViolation` → `tos_violation`.
+
+**chess.com** (`https://api.chess.com/pub`, Published-Data API).
+- Account: `/player/{username}`; `platform_id` is `player_id`, the username is taken with its
+  capitalization from the profile `url`.
+- Profile: `/player/{u}` and `/player/{u}/stats` (`chess_bullet`, `chess_blitz`,
+  `chess_rapid`, `chess_daily` → `last.rating`, `best.rating`, `record` win/draw/loss); the
+  probe is the sum of those records.
+- Games: `/player/{u}/games/archives`, then each monthly archive `/games/YYYY/MM` that
+  overlaps the range, newest month first, as a conditional GET with the stored validators.
+  After a month's games comes a "month fetched" item with the new `ETag` / `Last-Modified`, or
+  "not modified" (the cached month is still complete).
+- Mapping: `rules` other than `chess`, or an `initial_setup` / PGN `FEN` that is not the
+  start position, are excluded. Id = `live/<n>` or `daily/<n>` from the game URL. Outcome from
+  the two result codes: `win` against a loss code (`checkmated`, `resigned`, `timeout`,
+  `abandoned`, `lose`) is decisive, two draw codes (`agreed`, `repetition`, `stalemate`,
+  `insufficient`, `50move`, `timevsinsufficient`) a draw, anything else `unknown_result`;
+  variant codes (`kingofthehill`, `threecheck`, `bughousepartnerlose`) are `variant`.
+  Termination from the non-`win` code (`lose` → other). Time class `bullet`, `blitz`,
+  `rapid`, `daily`. Moves and `[%clk]` clocks (to centiseconds) from the PGN; ECO from its
+  `ECO` tag. Opening name and book depth from the `eco` URL slug: the name is the part before
+  the first digit (dangling connectors such as "with" dropped, known possessives such as
+  "Kings" → "King's" restored), the book depth the last ply named by its move list ("5.Nc3"
+  = ply 9, "5...Be7" = ply 10, each further token +1); no URL → empty name, depth 0.
+
+**lichess** (`https://lichess.org`, API spec at github.com/lichess-org/api).
+- Account: `/api/user/{username}`; `platform_id` is `id`, the username `username`.
+- Profile: `/api/user/{id}` (`perfs` rating and games, `createdAt`, `seenAt`,
+  `profile.flag`, `profile.realName`; no avatars) plus `/api/user/{id}/perf/{perf}` for each
+  of `bullet`, `blitz`, `rapid`, `classical`, `correspondence` with games
+  (`stat.count` win/draw/loss/all, `stat.highest.int`). The probe is the sum of the games of
+  the standard perfs (`count.all` would include variants).
+- Games: `/api/games/user/{id}` as ND-JSON with `moves`, `clocks`, `opening`, `finished=true`,
+  `ongoing=false`, `sort=dateDesc`. `since` / `until` filter by **creation** time, so the
+  request asks from `since_ms − 2 days` (and at least the documented minimum
+  1356998400070) and games are then filtered by end time (`lastMoveAt`, floored to whole
+  seconds). A game created more than 2 days before the range start (a long correspondence
+  game) can be missed by a forward fetch.
+- Mapping: `variant` `fromPosition` or an `initialFen` other than the start position →
+  `start_position`, other variants → `variant`; status `created`, `started`, `aborted`,
+  `noStart` → `not_played`, `variantEnd` → `variant`, `unknownFinish` → `unknown_result`; an
+  `aiLevel` side → `computer_opponent`. Outcome from `winner` (none = draw). Termination:
+  `mate` checkmate, `resign` resignation, `stalemate` stalemate, `outoftime` timeout (a draw:
+  timeout vs insufficient material), `timeout` abandoned (the opponent left), `cheat` other,
+  `insufficientMaterialClaim` insufficient material, `draw` from the final position
+  (insufficient material, threefold repetition, fifty moves, else agreement); a decisive
+  status without a winner is `unknown_result`. Speed `ultraBullet`/`bullet` → bullet,
+  `blitz`, `rapid`, `classical`, `correspondence` → daily. Time control `initial+increment`
+  (seconds) or `1/<daysPerTurn × 86400>`. Clocks are the `clocks` centiseconds when there is
+  one per ply. ECO, name and book depth from `opening` (`ply`).
+
+### 13.9 Basic statistics and their sections
+
+`player_eval/stats/` holds the statistics that need no engine, ported from the report notebook
+(`chess_report/stats.py`, `confidence.py`, `rating_trend.py`, `schedule.py`,
+`time_management.py`) without numpy or scipy; they read only `Game` (clocks from
+`Game.clocks`). A golden test runs the notebook's own functions on its cached games and checks
+equal results (floats to 1e-9).
+
+- **Intervals** (95% everywhere): Wilson for win rates; t interval for means (Student-t
+  quantile by bisection on the incomplete beta function, `stats/tdist.py`); OLS trend with a
+  t interval on the slope and a mean-response band.
+- **Phases**: the opening ends at `min(max(book_ply + 6, 10), 30)`; the endgame starts after
+  that ply + 40. Seconds per move use real-time controls (`base[+inc]`) only: the time
+  between a colour's consecutive readings plus the increment (from the base for its first
+  move), skipping a ply after a missing reading. "Time advantage" compares the two players'
+  last readings at or before the endgame start; games without them are excluded and counted.
+- **Opening family**: the part of the name before a colon (lichess), else up to the first of
+  Defense, Opening, Game, Gambit, Attack, System (chess.com). An empty name is "unknown".
+- **Termination categories**: checkmate, resignation, timeout, abandonment, draw (every draw
+  termination, timeout vs insufficient material included), other.
+- **Rating trend**: needs 2 rated games; "up" / "down" beyond ±1 point per week, else flat.
+- **Schedule**: weekday (0 = Monday) and 6-hour bucket (0 = 00–06) of the end time in the
+  report's UTC offset.
+
+`build_basic_sections(games, criteria, utc_offset_s=…)` returns these sections; each `ok`
+section has `n` (the games it used), and becomes `insufficient` under its minimum (1 game;
+2 rated games for `rating_history`; 1 game with clocks and a real-time control for the time
+sections). A *record* is `{win, draw, loss, games, win_rate_ci}`.
+
+| Section | Content besides `status`, `n` |
+|---|---|
+| `results_by_color` | `rows`: records keyed `white`, `black`, `all` |
+| `openings` | `families`: `{family, eco, …record, children: [{label, eco, …record}]}`, most played first; `eco` one code or `"MIN-MAX"` |
+| `terminations` | `rows`: `{color, reason, outcome, games}` |
+| `opponent_rating` | `rows`: `{outcome, games, mean, ci}` (games with a rated opponent) |
+| `rating_history` | `points`: `[end_ms, rating]`; `trend`: `{slope_per_day, slope_per_week, slope_per_week_ci, direction, fitted, fitted_lower, fitted_upper}` |
+| `day_of_week`, `time_of_day` | `utc_offset_s`; `rows`: records keyed 0–6 / 0–3 (all buckets) |
+| `time_by_phase` | `skipped`; `phases.{opening, middlegame, endgame, overall}.{user, opponent}`: `{mean_s, moves, ci}` |
+| `time_advantage` | `excluded`; `rows`: records keyed `ahead`, `behind`, `even` |
+
+Intervals are `[lower, upper]` or `null` (also when infinite). `low_sample_warnings` adds
+`{"code": "low_sample", "section", "n"}` for each `ok` section with `n` < 20.
+
+### 13.10 Engine pass and engine statistics
+
+**Settings** (in the `player_eval` object of settings.json, §9.1 rules: an invalid value falls
+back to its default with a warning): `engine_path` (string or `null` = `stockfish` on `PATH`;
+Stockfish is not bundled), `engine_threads` (0–64; 0 = min(5, CPU count), the notebook's 5),
+`engine_depth` (1–30, default 14) and `engine_multipv` (1–10, default 3).
+
+**The pass** (`engine_pass.py`, ported from the notebook's `engine.py`). `engine_threads`
+single-threaded engines (`Threads` = 1) each take one game at a time. Each game is searched to
+`engine_depth` once per position: positions whose next move lies after the opening phase
+(§13.9) at `engine_multipv` lines, the others at 1. Per position the White-relative eval is
+stored (centipawns, mate = ±(100000 − moves)); per ply the class of the move played, its win%
+lost / 100, and the engine's top moves in the position before it as UCI strings (§13.6, keyed
+by engine name, depth, multipv). Win% = 50 + 50·(2/(1 + e^(−0.00368208·cp)) − 1) for the
+mover; accuracy = clamp(103.1668·e^(−0.04354·loss) − 3.1669, 0, 100) (lichess's formulas);
+classes by win% lost: ≤ 0.5 `best`, ≤ 2 `excellent`, ≤ 5 `good`, ≤ 10 `inaccuracy`, ≤ 20
+`mistake`, else `blunder`. A game already cached for the same engine, depth and multipv (with
+one entry per ply) is not searched again; new analyses are stored as each game finishes.
+Progress is reported per ply (sized by the games' total plies, cached ones counted as done);
+cancellation is checked between plies and games, and every engine is closed on every exit. No
+engine, one that cannot start, or one that fails raises `EngineError`.
+
+The notebook ran two passes (opening at multipv 1, the rest at multipv N); with a real engine
+the single pass can differ from it only where the search's result depends on its multipv or
+hash history. A golden test runs both on the notebook's cached games with the same
+deterministic stub engine and requires equal results.
+
+**Statistics** (only games with an analysis count; `n` = analysed games; minimum 1):
+- *Opening quality* per (colour, family): the player's and the opponent's moves of the
+  opening window (plies ≤ the opening-phase end), plies ≤ the book depth as `book` with
+  accuracy 100. Families are ranked by mean accuracy shrunk toward the overall mean by 4
+  games' weight; the mean's t interval is reported.
+- *Forks* (the moved piece then attacks ≥ 2 enemy pieces) and *skewers* (a bishop, rook or
+  queen attacks an enemy piece with a no-more-valuable non-king enemy piece directly behind;
+  values P1 N3 B3 R5 Q9 K1000), over the player's moves after the opening phase: *found* if the
+  move makes the pattern and is `best`/`excellent`/`good`; *missed* if it does not, is worse
+  than `good`, and one of the engine's top moves makes it (credited to the first such).
+- *Advantage*: the player's peak lead / deficit in pawns over the evals after plies 1 …
+  capitalization-window end; per threshold (+1.5, +2, +3, +4 / −1.5, −2, −3, −4; cumulative)
+  the games reaching it, those won (lead) or not lost (deficit), and a Wilson interval.
+- *Mistakes by phase*: inaccuracies, mistakes, blunders per analysed game for the player and
+  the opponents in the opening window, the middlegame (to the capitalization-window end) and
+  the endgame, and overall (their sum); intervals: Wilson on the per-move rate × moves per game.
+
+| Section | Content besides `status`, `n` |
+|---|---|
+| `opening_quality` | `colors.{white, black}`: ranked `{family, avg_accuracy, ci, games, moves, classes: {book, best, …, blunder}, main_issue (blunder/mistake/inaccuracy/null), win, draw, loss}` |
+| `forks`, `skewers` | `rows`: `{piece, found, missed}` for pawn … king |
+| `advantage` | `capitalization`, `resourcefulness`: `{threshold, games, converted, rate_ci}` |
+| `mistakes_by_phase` | `phases.{opening, middlegame, endgame, overall}`: `{user, opponent: {inaccuracy, mistake, blunder}, user_ci, opponent_ci: {…}, user_total_ci, opponent_total_ci}` |
+
+### 13.11 The report job
+
+`player_eval/jobs/report_job.py` builds one report for a `ReportCriteria`; it blocks, for a
+worker thread. `ui/player_eval/report_job_worker.py` runs it in a `QThread` and turns its
+callbacks into signals: `phase`, `progress`, `consent_needed` (answered with
+`answer_consent`), and exactly one of `finished`, `cancelled`, `error`, `user_agent_error`.
+
+1. **Checking.** One request: the platform's game count. A fresh cache (§13.5) is extended to
+   now without downloading. Otherwise the missing parts are planned: *forward*
+   `[covered_to + 1, now]`; *backward* `[window start, covered_from − 1]` for a window that the
+   coverage does not reach, or for `last_games` N with fewer than N matching cached games
+   (and the account's start not reached) `[0, covered_from − 1]`, stopping once enough
+   matching games were found. An empty cache plans one backward step from now.
+2. **Consent** (DESIGN §8), only when something is planned. `player_eval.download`: `always`
+   allows, `never` denies, `ask` (default) asks with an estimate (DESIGN §4): requests
+   (chess.com: archives + one per month, or N ÷ cached games per month for `last_games`;
+   lichess: one per step; at most the budget), games to download (the count difference
+   forward, the missing N backward, else unknown), games and plies to analyse, and seconds
+   (1 s per request, 20 games/s, 0.05 s per ply per engine). Cancel ends the job.
+3. **Downloading** (Allow), within the request budget (default 60). Complete parts go to the
+   cache as they finish: chess.com month by month (backward), a lichess stream once it ends
+   or once enough games were found (covering from the oldest game seen), a forward step when
+   it ends. A backward step from 0 that runs out marks the account's start. After all steps,
+   the probe's count is stored. A failed download (network, budget) adds the warning
+   `{"code": "download_incomplete", "section": "games"}` and the report is built from the
+   cache; a `UserAgentError` ends the job.
+4. **Analysing** (when an engine is configured): the selected games, at most
+   `max_engine_games` (default 100), above that a uniform sample seeded by the report id
+   (`meta.engine.sampled_ids`). An engine error adds `{"code": "engine_unavailable",
+   "section": "engine"}` and the report has no engine sections.
+5. **Building** the sections (§13.9, §13.10) from the selected games (`last_games` N: the N
+   most recent matching cached games; a window: those that ended in it), with `low_sample`
+   warnings, and **saving** the report (§13.2) under a new id. `meta.excluded` counts this
+   job's exclusions. When the report has fewer games than requested, the view shows "N of M
+   requested games" (`games_shortfall`).
+
+Cancellation is checked before and after each phase announcement, and inside the download and
+the analysis; it raises `FetchCancelled`, and what was stored in the caches stays valid.
+
+- **Offline**: a job with `offline` sends no request at all — no probe, no plan, no consent,
+  no download — and builds from the cache (used while the developer constants are unusable).
+- **Preview** (no request): the cache's coverage, the matching cached games, the planned
+  steps and the estimate, assuming a cache updated within the last 10 minutes is current;
+  with downloads off (offline, or `never`) nothing is planned and only cached games count.
+  The expected game count is N for `last_games` when something is planned, else the
+  cached count (a window with a plan: unknown).
+- **Update cache**: the check and the download for the criteria, without consent (the user
+  asked) and without a report; returns the new games stored.
+- Progress during the download carries the requests sent so far.
+
+### 13.12 The player evaluation page
+
+The sidebar's "Player evaluation" page (§8 Navigation).
+
+- **Onboarding**: with no players (§13.3), a title, one sentence and the add-player widget
+  of the settings dialog (§8), nothing else. Adding the first player shows the summary.
+- **Header**: at the top left, the selected player (platform badge + username) opening a
+  menu of every player with its badge (the selected one checked), then a **Manage players…**
+  button that opens the settings dialog scrolled to the player list (focused; the username
+  field without players). The selection starts at the default player, stays for the run
+  of the app while the player is listed and falls back to the default when it is removed.
+  At the top right, the page's navigation: **Summary**, **Reports**, **New report**
+  (§13.13).
+- **Summary** (DESIGN §10): the username; platform, real name, country, joined and last
+  online dates (where the platform gives them); **Refresh** with "Updated {date}, {time}"
+  (or "Not loaded yet"); and a table: per time class (bullet, blitz, rapid, classical,
+  daily) the rating, best rating, games, wins, draws and losses, then a total of games,
+  wins, draws and losses over the known values. "—" stands for anything the platform does
+  not give. Numbers use thousands separators.
+- **The profile cache**: `player_eval_cache_dir/profiles/<platform>/<platform_id>.json`
+  (`{"version": 1, "fetched_at_ms", "utc_offset_s", "account", "real_name",
+  "avatar_url", "country", "joined_ms", "last_online_ms", "per_class": {time class:
+  {"rating", "best", "games", "wins", "draws", "losses"}}}`, unknowns `null`). The page shows
+  the cached profile at once; it fetches (`get_profile_stats`, §13.8, through the HTTP
+  client, §13.7) in a worker thread when there is none and the page is shown, or on
+  Refresh. Meanwhile a small busy bar shows and Refresh is disabled; a profile arriving for
+  a player no longer selected is cached but not shown. A failure leaves the cached profile
+  and says "Could not refresh: {reason} Showing the saved profile." (or "Could not load the
+  profile: {reason}" without one); the reason names the kind of failure (no connection, not
+  found, slow down, the site's problem, an unexpected answer). Removing a player with its
+  data deletes its cached profile too. A damaged cache file counts as no profile.
+- **Developer constants**: before fetching, the page reads `developer_constants.json`
+  (§13.7, a local read). If it is missing or invalid — also when the worker reports it —
+  the page shows, instead of a busy bar, an error or the table, a red panel "Developer
+  constants missing or invalid" with the expected file path and the rule it breaks (never
+  the value) and **Check again**; Refresh is disabled. Check again, and showing the page
+  again, read the file again and lift the block when it is fixed.
+
+### 13.13 New report and Reports
+
+**New report** (the player page's third section):
+
+- *Time control*: one of bullet, blitz, rapid, classical, daily (classical is hidden for a
+  chess.com player, which has none); *Rated games only* (on by default).
+- *Games*: **The last games** — 40 (default), 60, 100 or Custom (10–1,000; the field enforces
+  the bounds) — or **A period** — Day, Week, Month (default), Quarter, Year (rolling, §13.2)
+  or Custom: from / to dates (ISO format, not after today). A custom period that ends before
+  it starts or spans five years or more says so and Generate is disabled.
+- *Downloaded games*: the games cached (all, and of the chosen time control), the newest
+  game's date and time, when the cache was last updated and how long ago ("Never updated"
+  without a cache). **Update cache** runs the job's Update cache (§13.11) in a worker thread,
+  with its count of games and requests and a Cancel button, and reports the new games.
+  **Clear cache** asks first, then deletes the player's cached games and coverage (reports
+  are kept).
+- *Estimate* beside **Generate report**: "~N requests, ~D games to download, ~M games to
+  analyze, about T minutes" (the parts the preview knows), or "No downloads; ~M games to
+  analyze" when nothing would be downloaded.
+- *Insufficient sample*: when the expected games (§13.11 preview) are fewer than 20, an
+  amber warning says so (it does not block).
+- *Generating* runs the report job in a worker thread (§13.11). The form gives way to two
+  stages, each with a detail line and a bar: **1. Downloading games** (checking, waiting for
+  the answer, "n of ~m games downloaded (r requests)", then "Done: …", "Not needed", "Skipped:
+  using the cached games" or "Skipped: the developer constants are missing or invalid") and
+  **2. Generating the report** (analysing moves n of m, building, saving), and **Cancel**.
+- *Consent* (DESIGN §8): when the job asks, a popup says how many of the requested games
+  are cached and shows the estimate, with **Download** (default), **Use cached games** and
+  Cancel, and *Don't ask again*: with Download it sets `player_eval.download` to `always`,
+  with Use cached games to `never`; with Cancel (also Escape) it is ignored.
+- *Finished*: the page switches to Reports with the new report selected. Cancelled or
+  failed reports say so in the form, which comes back.
+- *Developer constants* (§13.7): the view reads `developer_constants.json` when shown, when
+  the player changes and before every action. While it is missing or invalid the same red
+  panel as the summary shows (the expected path and the rule, never the value, Check again),
+  Update cache is disabled, and Generate becomes **Generate from cached games**: an offline
+  job (§13.11), enabled only when the cache has matching games. The consent popup is never
+  shown then.
+
+### 13.14 Reports and the report view
+
+**The list** (DESIGN §14, the page's Reports section): the selected player's reports in a
+table sortable by every column — time control, the games chosen ("last 40 games", "last
+month", "1 May 2024 to 31 May 2024"), the games ("n of m requested games" when short), the
+period of the games, when it was created (the default order: newest first) and "Since then":
+the cached games of the report's player, time control and rated filter that ended after its
+last game (no network; "—" for none). Files the app cannot read are listed for every player
+as "⚠ Damaged file" or "⚠ Made by a newer version" with the file name; they open nothing.
+**Open** (also double-click / Enter), **Delete…** (asks; deleting the open report returns to
+the list) and **Open folder** (`player_eval/reports`). A newly generated report is listed and
+opened.
+
+**The report view** (with **Save as PDF…**, §13.15) renders a report from its JSON alone (DESIGN §6: no recomputation, the
+current language): **← Reports**; the title (time control · criteria · games); the player and
+when it was made, the games' period, the engine (name, depth, lines, the sample size when
+sampled) and how many downloaded games could not be used; banners: "This report has n of m
+requested games." when short, `download_incomplete` and `engine_unavailable` warnings, and a
+note when it was made by another statistics version. Then one block per statistic, in this
+order: results by colour (table with the Wilson interval on the win rate), how games ended
+(chart), results by opening (families with their names folded under them), opponent rating
+by result (table with the t interval), rating trend (chart and the notebook's caption: the
+direction, the slope per week with its interval and the peak of the sample), time per move
+by phase (chart, games without clock data), results by time advantage (table, games
+excluded), results by day of week and time of day (chart in the report's UTC offset), opening
+quality (a table per colour: accuracy with its interval, games, moves, moves by class, main
+issue, record), forks and skewers (charts), advantage capitalization and resourcefulness
+(chart), inaccuracies/mistakes/blunders by phase (chart). Each block has its title, "Small
+sample (n games): read this with care." when the report warns about it, the report
+notebook's method note where it has one, and its content; a section without enough games
+says "Not enough data: n games here, at least m needed." instead. A report without engine
+sections shows one "Engine analysis" block saying it has none.
+
+**Charts** (`player_eval/charts.py`, ported from the notebook's `charts.py`): the same chart
+types, colours (wins green, losses red with hatching, draws grey dotted), whiskers and log
+scale, drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG,
+in a worker thread while the view shows "Drawing the chart…"; scaled to at most 860 px wide.
+Every label goes through `tr()`. Matplotlib (with NumPy, Pillow and its other dependencies)
+is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec).
+
+A golden test renders the fixture report (`tests/player_eval/fixtures/report_fixture.json`,
+made by the real pipeline on generated games) and a variant without engine analysis offscreen
+and compares the view's structure — titles, notes, banners, table shapes and headers, charts
+drawn — with `tests/ui/golden/`; pixels are not compared.
+
+### 13.15 Report PDF
+
+**Save as PDF…** at the top of the report view asks where to save, suggesting
+`<date> <username> report.pdf` in the user's documents folder (the report's creation date,
+ISO; ".pdf" is added when missing), then writes the PDF in a worker thread (atomically), and
+says "Saved to …" or why it failed.
+
+The PDF (`player_eval/pdf.py`, fpdf2, ported from the notebook's `pdf_report.py`) is made
+from the report JSON and its charts only (those the view drew, else drawn again): the same
+document as the view (`player_eval/report_text.py`: title, meta lines, banners, blocks with
+their notes, insufficient states and method notes), on A4 portrait in DejaVu Sans (from
+Matplotlib; fpdf2's built-in fonts are Latin-1 only), with the notebook's layout: a section
+title is never left at the bottom of a page without its notes and content (a chart with its
+caption), grey-headed tables, an opening's variations indented under its family, opening
+families with at most 2 games folded into one "Other" row, per colour the 3 best-played and
+the 3 to-study opening families, the notebook's table footnotes (Wilson and t intervals) and
+chart captions (advantage, mistakes, time, schedule), and "Page n" at the foot. The notebook's
+profile, rating-table and key-insight pages are not reproduced: they read the chess.com
+profile, which a report does not hold. fpdf2 (with defusedxml) is a runtime dependency;
+`pypdf` reads the PDFs back in the tests.

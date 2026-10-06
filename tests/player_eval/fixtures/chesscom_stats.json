@@ -1,0 +1,69 @@
+{
+ "chess_daily": {
+  "last": {
+   "rating": 1210,
+   "date": 1715302800,
+   "rd": 120
+  },
+  "best": {
+   "rating": 1250,
+   "date": 1700000000,
+   "game": "https://www.chess.com/game/daily/1"
+  },
+  "record": {
+   "win": 1,
+   "loss": 0,
+   "draw": 1,
+   "time_per_move": 3000,
+   "timeout_percent": 0
+  }
+ },
+ "chess_rapid": {
+  "last": {
+   "rating": 1400,
+   "date": 1714730700,
+   "rd": 50
+  },
+  "best": {
+   "rating": 1500,
+   "date": 1700000000,
+   "game": "https://www.chess.com/game/live/2"
+  },
+  "record": {
+   "win": 10,
+   "loss": 5,
+   "draw": 2
+  }
+ },
+ "chess_blitz": {
+  "last": {
+   "rating": 1510,
+   "date": 1714730700,
+   "rd": 40
+  },
+  "record": {
+   "win": 30,
+   "loss": 20,
+   "draw": 3
+  }
+ },
+ "chess960_daily": {
+  "last": {
+   "rating": 1000,
+   "date": 1,
+   "rd": 300
+  },
+  "record": {
+   "win": 5,
+   "loss": 5,
+   "draw": 0
+  }
+ },
+ "fide": 0,
+ "tactics": {
+  "highest": {
+   "rating": 1800,
+   "date": 1
+  }
+ }
+}

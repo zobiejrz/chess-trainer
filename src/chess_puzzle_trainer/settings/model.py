@@ -26,6 +26,10 @@ from chess_puzzle_trainer.pieceset import DEFAULT_PIECE_SET, is_valid_id
 SCHEMA_VERSION = 1
 MAX_DELAY_MS = 60_000
 """Upper bound for every `*_ms` setting."""
+MAX_ENGINE_THREADS = 64
+MAX_ENGINE_DEPTH = 30
+MAX_ENGINE_MULTIPV = 10
+MAX_PATH_CHARS = 4096
 
 _log = logging.getLogger(__name__)
 _COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -35,6 +39,14 @@ _COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 class BoardColours:
     light: str = "#f0d9b5"
     dark: str = "#b58863"
+
+
+class DownloadPolicy(StrEnum):
+    """Whether a player-evaluation report may download missing games (§13.11)."""
+
+    ASK = "ask"
+    ALWAYS = "always"
+    NEVER = "never"
 
 
 class AppTheme(StrEnum):
@@ -73,6 +85,14 @@ class Settings:
     """Language code of the UI (§8.1)."""
     language_picker_shown: bool = False
     """Whether the first-launch language picker has been shown (§8.1)."""
+    player_eval_download: DownloadPolicy = DownloadPolicy.ASK
+    """`player_eval.download` (§13.11)."""
+    engine_path: str | None = None
+    """`player_eval.engine_path`: the Stockfish executable; `None`: `stockfish` on `PATH`."""
+    engine_threads: int = 0
+    """`player_eval.engine_threads`: engines run side by side; 0 = automatic (§13.10)."""
+    engine_depth: int = 14
+    engine_multipv: int = 3
     extra: Mapping[str, object] = field(default_factory=dict, compare=False)
     """Keys this version does not model, preserved on save."""
 
@@ -138,6 +158,30 @@ def _language(value: object) -> object:
     return value if is_valid_code(value) else _INVALID
 
 
+def _download(value: object) -> object:
+    if not isinstance(value, str):
+        return _INVALID
+    try:
+        return DownloadPolicy(value)
+    except ValueError:
+        return _INVALID
+
+
+def _engine_path(value: object) -> object:
+    if value is None:
+        return None
+    ok = isinstance(value, str) and 0 < len(value) <= MAX_PATH_CHARS and "\x00" not in value
+    return value if ok else _INVALID
+
+
+def _int_in(low: int, high: int) -> Callable[[object], object]:
+    def parse(value: object) -> object:
+        ok = isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+        return value if ok else _INVALID
+
+    return parse
+
+
 def _rollover(value: object) -> object:
     ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 23
     return value if ok else _INVALID
@@ -163,7 +207,23 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "app_theme": _app_theme,
     "language": _language,
     "language_picker_shown": _bool,
+    "player_eval_download": _download,
+    "engine_path": _engine_path,
+    "engine_threads": _int_in(0, MAX_ENGINE_THREADS),
+    "engine_depth": _int_in(1, MAX_ENGINE_DEPTH),
+    "engine_multipv": _int_in(1, MAX_ENGINE_MULTIPV),
 }
+
+PLAYER_EVAL = "player_eval"
+_NESTED: dict[str, tuple[str, str]] = {
+    "player_eval_download": (PLAYER_EVAL, "download"),
+    "engine_path": (PLAYER_EVAL, "engine_path"),
+    "engine_threads": (PLAYER_EVAL, "engine_threads"),
+    "engine_depth": (PLAYER_EVAL, "engine_depth"),
+    "engine_multipv": (PLAYER_EVAL, "engine_multipv"),
+}
+"""Settings stored inside an object of the file (`{"player_eval": {"download": …}}`); the
+object's other keys (the players list, §13.3) stay in `extra`."""
 
 
 def _parse(name: str, value: object) -> object:
@@ -178,7 +238,7 @@ def _to_json(settings: Settings) -> dict[str, object]:
             value = str(value)
         elif isinstance(value, BoardColours):
             value = {"light": value.light, "dark": value.dark}
-        elif isinstance(value, AppTheme):
+        elif isinstance(value, AppTheme | DownloadPolicy):
             value = value.value
         out[name] = value
     return out
@@ -191,19 +251,39 @@ def settings_from_json(data: object) -> Settings:
         return Settings()
     values: dict[str, Any] = {}
     for name in _PARSERS:
-        if name not in data:
+        container, key = data, name
+        if name in _NESTED:
+            parent, key = _NESTED[name]
+            nested = data.get(parent)
+            if not isinstance(nested, Mapping):
+                continue
+            container = nested
+        if key not in container:
             continue
-        parsed = _parse(name, data[name])
+        parsed = _parse(name, container[key])
         if parsed is _INVALID:
-            _log.warning("invalid setting %s=%r; using the default", name, data[name])
+            label = ".".join(_NESTED.get(name, (name,)))
+            _log.warning("invalid setting %s=%r; using the default", label, container[key])
         else:
             values[name] = parsed
     extra = {k: v for k, v in data.items() if k not in _PARSERS and k != "schema_version"}
+    for parent in {parent for parent, _ in _NESTED.values()}:
+        if isinstance(extra.get(parent), Mapping):
+            modeled = {key for p, key in _NESTED.values() if p == parent}
+            extra[parent] = {k: v for k, v in extra[parent].items() if k not in modeled}
     return Settings(**values, extra=extra)
 
 
 def settings_to_json(settings: Settings) -> dict[str, object]:
-    return {"schema_version": SCHEMA_VERSION, **settings.extra, **_to_json(settings)}
+    out: dict[str, object] = {"schema_version": SCHEMA_VERSION, **settings.extra}
+    for name, value in _to_json(settings).items():
+        if name not in _NESTED:
+            out[name] = value
+            continue
+        parent, key = _NESTED[name]
+        container = out.get(parent)
+        out[parent] = {**(container if isinstance(container, Mapping) else {}), key: value}
+    return out
 
 
 def load_settings(path: Path) -> Settings:

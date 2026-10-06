@@ -1,0 +1,1543 @@
+{
+ "algorithm_version": 1,
+ "games": [
+  {
+   "color": "white",
+   "end_time": 1717696800000,
+   "id": "fx000",
+   "opening_family": "Sicilian Defense",
+   "opp_rating": 1523,
+   "outcome": "draw"
+  },
+  {
+   "color": "black",
+   "end_time": 1717722000000,
+   "id": "fx001",
+   "opening_family": null,
+   "opp_rating": 1497,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1717747200000,
+   "id": "fx002",
+   "opening_family": null,
+   "opp_rating": 1547,
+   "outcome": "draw"
+  },
+  {
+   "color": "black",
+   "end_time": 1717772400000,
+   "id": "fx003",
+   "opening_family": "Queen's Gambit",
+   "opp_rating": 1467,
+   "outcome": "loss"
+  },
+  {
+   "color": "white",
+   "end_time": 1717797600000,
+   "id": "fx004",
+   "opening_family": null,
+   "opp_rating": 1501,
+   "outcome": "win"
+  },
+  {
+   "color": "black",
+   "end_time": 1717822800000,
+   "id": "fx005",
+   "opening_family": "Sicilian Defense",
+   "opp_rating": 1489,
+   "outcome": "win"
+  },
+  {
+   "color": "white",
+   "end_time": 1717848000000,
+   "id": "fx006",
+   "opening_family": "Sicilian Defense",
+   "opp_rating": 1453,
+   "outcome": "win"
+  },
+  {
+   "color": "black",
+   "end_time": 1717873200000,
+   "id": "fx007",
+   "opening_family": "Italian Game",
+   "opp_rating": 1566,
+   "outcome": "win"
+  },
+  {
+   "color": "white",
+   "end_time": 1717898400000,
+   "id": "fx008",
+   "opening_family": "Italian Game",
+   "opp_rating": 1549,
+   "outcome": "win"
+  },
+  {
+   "color": "black",
+   "end_time": 1717923600000,
+   "id": "fx009",
+   "opening_family": "Queen's Gambit",
+   "opp_rating": 1475,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1717948800000,
+   "id": "fx010",
+   "opening_family": "Italian Game",
+   "opp_rating": 1469,
+   "outcome": "draw"
+  },
+  {
+   "color": "black",
+   "end_time": 1717974000000,
+   "id": "fx011",
+   "opening_family": "Italian Game",
+   "opp_rating": 1523,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1717999200000,
+   "id": "fx012",
+   "opening_family": "Queen's Gambit",
+   "opp_rating": 1549,
+   "outcome": "draw"
+  },
+  {
+   "color": "black",
+   "end_time": 1718024400000,
+   "id": "fx013",
+   "opening_family": "Sicilian Defense",
+   "opp_rating": 1523,
+   "outcome": "win"
+  },
+  {
+   "color": "white",
+   "end_time": 1718049600000,
+   "id": "fx014",
+   "opening_family": "Italian Game",
+   "opp_rating": 1453,
+   "outcome": "loss"
+  },
+  {
+   "color": "black",
+   "end_time": 1718074800000,
+   "id": "fx015",
+   "opening_family": "Italian Game",
+   "opp_rating": 1475,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1718100000000,
+   "id": "fx016",
+   "opening_family": "Sicilian Defense",
+   "opp_rating": 1514,
+   "outcome": "win"
+  },
+  {
+   "color": "black",
+   "end_time": 1718125200000,
+   "id": "fx017",
+   "opening_family": "Queen's Gambit",
+   "opp_rating": 1564,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1718150400000,
+   "id": "fx018",
+   "opening_family": "Sicilian Defense",
+   "opp_rating": 1532,
+   "outcome": "win"
+  },
+  {
+   "color": "black",
+   "end_time": 1718175600000,
+   "id": "fx019",
+   "opening_family": null,
+   "opp_rating": 1470,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1718200800000,
+   "id": "fx020",
+   "opening_family": "Italian Game",
+   "opp_rating": 1481,
+   "outcome": "loss"
+  },
+  {
+   "color": "black",
+   "end_time": 1718226000000,
+   "id": "fx021",
+   "opening_family": "Italian Game",
+   "opp_rating": 1469,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1718251200000,
+   "id": "fx022",
+   "opening_family": "Sicilian Defense",
+   "opp_rating": 1464,
+   "outcome": "draw"
+  },
+  {
+   "color": "black",
+   "end_time": 1718276400000,
+   "id": "fx023",
+   "opening_family": "Italian Game",
+   "opp_rating": 1543,
+   "outcome": "loss"
+  },
+  {
+   "color": "white",
+   "end_time": 1718301600000,
+   "id": "fx024",
+   "opening_family": "Italian Game",
+   "opp_rating": 1554,
+   "outcome": "loss"
+  },
+  {
+   "color": "black",
+   "end_time": 1718326800000,
+   "id": "fx025",
+   "opening_family": null,
+   "opp_rating": 1520,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1718352000000,
+   "id": "fx026",
+   "opening_family": "Queen's Gambit",
+   "opp_rating": 1456,
+   "outcome": "draw"
+  },
+  {
+   "color": "black",
+   "end_time": 1718377200000,
+   "id": "fx027",
+   "opening_family": "Italian Game",
+   "opp_rating": 1527,
+   "outcome": "draw"
+  },
+  {
+   "color": "white",
+   "end_time": 1718402400000,
+   "id": "fx028",
+   "opening_family": "Italian Game",
+   "opp_rating": 1536,
+   "outcome": "draw"
+  },
+  {
+   "color": "black",
+   "end_time": 1718427600000,
+   "id": "fx029",
+   "opening_family": "Queen's Gambit",
+   "opp_rating": 1463,
+   "outcome": "loss"
+  }
+ ],
+ "meta": {
+  "actual_games": 30,
+  "cache_age_ms": 3600000,
+  "criteria": {
+   "kind": "last_games",
+   "n": 40
+  },
+  "date_range": {
+   "first_ms": 1717696800000,
+   "last_ms": 1718427600000
+  },
+  "engine": {
+   "depth": 14,
+   "id": "HashEngine 1",
+   "multipv": 3,
+   "sampled_ids": []
+  },
+  "excluded": {},
+  "generated_at_ms": 1718452800000,
+  "player": {
+   "id": "me",
+   "name": "Me",
+   "platform": "lichess"
+  },
+  "rated_only": true,
+  "requested_games": 40,
+  "time_class": "blitz",
+  "utc_offset_s": 0
+ },
+ "schema_version": 1,
+ "sections": {
+  "advantage": {
+   "capitalization": [
+    {
+     "converted": 8,
+     "games": 30,
+     "rate_ci": [
+      0.14182663319596325,
+      0.44447961695188887
+     ],
+     "threshold": 1.5
+    },
+    {
+     "converted": 8,
+     "games": 30,
+     "rate_ci": [
+      0.14182663319596325,
+      0.44447961695188887
+     ],
+     "threshold": 2.0
+    },
+    {
+     "converted": 8,
+     "games": 30,
+     "rate_ci": [
+      0.14182663319596325,
+      0.44447961695188887
+     ],
+     "threshold": 3.0
+    },
+    {
+     "converted": 8,
+     "games": 30,
+     "rate_ci": [
+      0.14182663319596325,
+      0.44447961695188887
+     ],
+     "threshold": 4.0
+    }
+   ],
+   "n": 30,
+   "resourcefulness": [
+    {
+     "converted": 24,
+     "games": 30,
+     "rate_ci": [
+      0.6269430358685175,
+      0.9049489282271013
+     ],
+     "threshold": -1.5
+    },
+    {
+     "converted": 24,
+     "games": 30,
+     "rate_ci": [
+      0.6269430358685175,
+      0.9049489282271013
+     ],
+     "threshold": -2.0
+    },
+    {
+     "converted": 24,
+     "games": 30,
+     "rate_ci": [
+      0.6269430358685175,
+      0.9049489282271013
+     ],
+     "threshold": -3.0
+    },
+    {
+     "converted": 24,
+     "games": 30,
+     "rate_ci": [
+      0.6269430358685175,
+      0.9049489282271013
+     ],
+     "threshold": -4.0
+    }
+   ],
+   "status": "ok"
+  },
+  "day_of_week": {
+   "n": 30,
+   "rows": [
+    {
+     "draw": 1,
+     "games": 3,
+     "key": 0,
+     "loss": 1,
+     "win": 1,
+     "win_rate_ci": [
+      0.06149194472039632,
+      0.7923403991979523
+     ]
+    },
+    {
+     "draw": 2,
+     "games": 3,
+     "key": 1,
+     "loss": 0,
+     "win": 1,
+     "win_rate_ci": [
+      0.06149194472039632,
+      0.7923403991979523
+     ]
+    },
+    {
+     "draw": 2,
+     "games": 4,
+     "key": 2,
+     "loss": 1,
+     "win": 1,
+     "win_rate_ci": [
+      0.0455872608097006,
+      0.699358157417598
+     ]
+    },
+    {
+     "draw": 2,
+     "games": 4,
+     "key": 3,
+     "loss": 2,
+     "win": 0,
+     "win_rate_ci": [
+      0.0,
+      0.4898908364545972
+     ]
+    },
+    {
+     "draw": 6,
+     "games": 8,
+     "key": 4,
+     "loss": 1,
+     "win": 1,
+     "win_rate_ci": [
+      0.022417491450056726,
+      0.4708881822128534
+     ]
+    },
+    {
+     "draw": 0,
+     "games": 4,
+     "key": 5,
+     "loss": 1,
+     "win": 3,
+     "win_rate_ci": [
+      0.300641842582402,
+      0.9544127391902995
+     ]
+    },
+    {
+     "draw": 3,
+     "games": 4,
+     "key": 6,
+     "loss": 0,
+     "win": 1,
+     "win_rate_ci": [
+      0.0455872608097006,
+      0.699358157417598
+     ]
+    }
+   ],
+   "status": "ok",
+   "utc_offset_s": 0
+  },
+  "forks": {
+   "n": 30,
+   "rows": [
+    {
+     "found": 8,
+     "missed": 12,
+     "piece": "pawn"
+    },
+    {
+     "found": 15,
+     "missed": 20,
+     "piece": "knight"
+    },
+    {
+     "found": 6,
+     "missed": 24,
+     "piece": "bishop"
+    },
+    {
+     "found": 3,
+     "missed": 7,
+     "piece": "rook"
+    },
+    {
+     "found": 41,
+     "missed": 43,
+     "piece": "queen"
+    },
+    {
+     "found": 0,
+     "missed": 1,
+     "piece": "king"
+    }
+   ],
+   "status": "ok"
+  },
+  "mistakes_by_phase": {
+   "n": 30,
+   "phases": {
+    "endgame": {
+     "opponent": {
+      "blunder": 1.4666666666666666,
+      "inaccuracy": 0.36666666666666664,
+      "mistake": 0.36666666666666664
+     },
+     "opponent_ci": {
+      "blunder": [
+       1.1293304719430095,
+       1.859832946727008
+      ],
+      "inaccuracy": [
+       0.20705171304010497,
+       0.6340100948161251
+      ],
+      "mistake": [
+       0.20705171304010497,
+       0.6340100948161251
+      ]
+     },
+     "opponent_total_ci": [
+      1.8093703964480956,
+      2.6118607627644463
+     ],
+     "user": {
+      "blunder": 1.5,
+      "inaccuracy": 0.23333333333333334,
+      "mistake": 0.4666666666666667
+     },
+     "user_ci": {
+      "blunder": [
+       1.1586366056086421,
+       1.8969556524143283
+      ],
+      "inaccuracy": [
+       0.11386463116244296,
+       0.467075010329219
+      ],
+      "mistake": [
+       0.2817476477772762,
+       0.7550490546543637
+      ]
+     },
+     "user_total_ci": [
+      1.8075956318218964,
+      2.6155678090210075
+     ]
+    },
+    "middlegame": {
+     "opponent": {
+      "blunder": 5.8,
+      "inaccuracy": 0.7666666666666667,
+      "mistake": 1.6666666666666667
+     },
+     "opponent_ci": {
+      "blunder": [
+       5.119791812658878,
+       6.522579249543014
+      ],
+      "inaccuracy": [
+       0.5139483903476735,
+       1.1352965844115281
+      ],
+      "mistake": [
+       1.2773633541461695,
+       2.1587319806193412
+      ]
+     },
+     "opponent_total_ci": [
+      7.49420425778517,
+      8.979280740730077
+     ],
+     "user": {
+      "blunder": 5.466666666666667,
+      "inaccuracy": 1.0,
+      "mistake": 1.8333333333333333
+     },
+     "user_ci": {
+      "blunder": [
+       4.8004852667888445,
+       6.1794699644149835
+      ],
+      "inaccuracy": [
+       0.7056176034890564,
+       1.406765708219825
+      ],
+      "mistake": [
+       1.4242706138990862,
+       2.3425104439842253
+      ]
+     },
+     "user_total_ci": [
+      7.562276510253384,
+      9.042631057943508
+     ]
+    },
+    "opening": {
+     "opponent": {
+      "blunder": 1.3,
+      "inaccuracy": 0.23333333333333334,
+      "mistake": 0.5333333333333333
+     },
+     "opponent_ci": {
+      "blunder": [
+       0.9779169742587803,
+       1.6901934294433787
+      ],
+      "inaccuracy": [
+       0.11381992188904988,
+       0.46782882414577664
+      ],
+      "mistake": [
+       0.33296951349058757,
+       0.835496573763176
+      ]
+     },
+     "opponent_total_ci": [
+      1.6773373972432077,
+      2.4904173229073456
+     ],
+     "user": {
+      "blunder": 1.3666666666666667,
+      "inaccuracy": 0.23333333333333334,
+      "mistake": 0.36666666666666664
+     },
+     "user_ci": {
+      "blunder": [
+       1.0374560687627015,
+       1.7603307276229767
+      ],
+      "inaccuracy": [
+       0.1138294389255341,
+       0.46766811019071225
+      ],
+      "mistake": [
+       0.2069117906791394,
+       0.6353256698805695
+      ]
+     },
+     "user_total_ci": [
+      1.5847761769480397,
+      2.3863402209332207
+     ]
+    },
+    "overall": {
+     "opponent": {
+      "blunder": 8.566666666666666,
+      "inaccuracy": 1.3666666666666667,
+      "mistake": 2.566666666666667
+     },
+     "opponent_ci": {
+      "blunder": [
+       7.718302564461459,
+       9.465601392204526
+      ],
+      "inaccuracy": [
+       1.0129922489783045,
+       1.8355463505270424
+      ],
+      "mistake": [
+       2.0708500895888475,
+       3.1669160694432725
+      ]
+     },
+     "opponent_total_ci": [
+      11.563093051726733,
+      13.452167905610342
+     ],
+     "user": {
+      "blunder": 8.333333333333334,
+      "inaccuracy": 1.4666666666666668,
+      "mistake": 2.6666666666666665
+     },
+     "user_ci": {
+      "blunder": [
+       7.493419704665045,
+       9.225647054052972
+      ],
+      "inaccuracy": [
+       1.0989042300154699,
+       1.9486883298252393
+      ],
+      "mistake": [
+       2.1611032599267106,
+       3.2756789657372174
+      ]
+     },
+     "user_total_ci": [
+      11.531297469382306,
+      13.417200360504575
+     ]
+    }
+   },
+   "status": "ok"
+  },
+  "opening_quality": {
+   "colors": {
+    "black": [
+     {
+      "avg_accuracy": 78.28793086198122,
+      "ci": [
+       64.47173315986994,
+       92.1041285640925
+      ],
+      "classes": {
+       "best": 5,
+       "blunder": 4,
+       "book": 8,
+       "excellent": 0,
+       "good": 1,
+       "inaccuracy": 2,
+       "mistake": 2
+      },
+      "draw": 2,
+      "family": "Queen's Gambit",
+      "games": 4,
+      "loss": 2,
+      "main_issue": "blunder",
+      "moves": 22,
+      "win": 0
+     },
+     {
+      "avg_accuracy": 78.42617354190152,
+      "ci": [
+       59.91789045109945,
+       96.93445663270359
+      ],
+      "classes": {
+       "best": 4,
+       "blunder": 4,
+       "book": 8,
+       "excellent": 0,
+       "good": 0,
+       "inaccuracy": 0,
+       "mistake": 1
+      },
+      "draw": 3,
+      "family": "",
+      "games": 3,
+      "loss": 0,
+      "main_issue": "blunder",
+      "moves": 17,
+      "win": 0
+     },
+     {
+      "avg_accuracy": 75.4845720850089,
+      "ci": [
+       50.64258557944638,
+       100.32655859057144
+      ],
+      "classes": {
+       "best": 3,
+       "blunder": 3,
+       "book": 4,
+       "excellent": 0,
+       "good": 0,
+       "inaccuracy": 1,
+       "mistake": 0
+      },
+      "draw": 0,
+      "family": "Sicilian Defense",
+      "games": 2,
+      "loss": 0,
+      "main_issue": "blunder",
+      "moves": 11,
+      "win": 2
+     },
+     {
+      "avg_accuracy": 74.76748379568436,
+      "ci": [
+       61.67038688846858,
+       87.86458070290013
+      ],
+      "classes": {
+       "best": 9,
+       "blunder": 8,
+       "book": 12,
+       "excellent": 0,
+       "good": 1,
+       "inaccuracy": 0,
+       "mistake": 3
+      },
+      "draw": 4,
+      "family": "Italian Game",
+      "games": 6,
+      "loss": 1,
+      "main_issue": "blunder",
+      "moves": 33,
+      "win": 1
+     }
+    ],
+    "white": [
+     {
+      "avg_accuracy": 93.35344531482342,
+      "ci": [
+       83.13111042145819,
+       103.57578020818865
+      ],
+      "classes": {
+       "best": 5,
+       "blunder": 0,
+       "book": 4,
+       "excellent": 0,
+       "good": 0,
+       "inaccuracy": 1,
+       "mistake": 1
+      },
+      "draw": 1,
+      "family": "",
+      "games": 2,
+      "loss": 0,
+      "main_issue": "mistake",
+      "moves": 11,
+      "win": 1
+     },
+     {
+      "avg_accuracy": 71.59937782858724,
+      "ci": [
+       46.93531424493557,
+       96.2634414122389
+      ],
+      "classes": {
+       "best": 1,
+       "blunder": 3,
+       "book": 6,
+       "excellent": 0,
+       "good": 0,
+       "inaccuracy": 1,
+       "mistake": 1
+      },
+      "draw": 2,
+      "family": "Queen's Gambit",
+      "games": 2,
+      "loss": 0,
+      "main_issue": "blunder",
+      "moves": 12,
+      "win": 0
+     },
+     {
+      "avg_accuracy": 71.5789808290816,
+      "ci": [
+       56.90744805211645,
+       86.25051360604675
+      ],
+      "classes": {
+       "best": 6,
+       "blunder": 9,
+       "book": 12,
+       "excellent": 0,
+       "good": 1,
+       "inaccuracy": 1,
+       "mistake": 1
+      },
+      "draw": 2,
+      "family": "Sicilian Defense",
+      "games": 5,
+      "loss": 0,
+      "main_issue": "blunder",
+      "moves": 30,
+      "win": 3
+     },
+     {
+      "avg_accuracy": 68.1815922177717,
+      "ci": [
+       53.80898511100955,
+       82.55419932453384
+      ],
+      "classes": {
+       "best": 8,
+       "blunder": 10,
+       "book": 10,
+       "excellent": 0,
+       "good": 2,
+       "inaccuracy": 1,
+       "mistake": 2
+      },
+      "draw": 2,
+      "family": "Italian Game",
+      "games": 6,
+      "loss": 3,
+      "main_issue": "blunder",
+      "moves": 33,
+      "win": 1
+     }
+    ]
+   },
+   "n": 30,
+   "status": "ok"
+  },
+  "openings": {
+   "families": [
+    {
+     "children": [
+      {
+       "draw": 4,
+       "eco": "B90-D30",
+       "games": 6,
+       "label": "Giuoco Piano",
+       "loss": 1,
+       "win": 1,
+       "win_rate_ci": [
+        0.030053369748306635,
+        0.5635028221864702
+       ]
+      },
+      {
+       "draw": 2,
+       "eco": "B90-D30",
+       "games": 6,
+       "label": "Two Knights",
+       "loss": 3,
+       "win": 1,
+       "win_rate_ci": [
+        0.030053369748306635,
+        0.5635028221864702
+       ]
+      }
+     ],
+     "draw": 6,
+     "eco": "B90-D30",
+     "family": "Italian Game",
+     "games": 12,
+     "loss": 4,
+     "win": 2,
+     "win_rate_ci": [
+      0.046965142183853836,
+      0.44803086225297334
+     ]
+    },
+    {
+     "children": [],
+     "draw": 2,
+     "eco": "B90-C50",
+     "family": "Sicilian Defense",
+     "games": 7,
+     "loss": 0,
+     "win": 5,
+     "win_rate_ci": [
+      0.3589344518326194,
+      0.9177810759959433
+     ]
+    },
+    {
+     "children": [],
+     "draw": 4,
+     "eco": "B90-D30",
+     "family": "Queen's Gambit",
+     "games": 6,
+     "loss": 2,
+     "win": 0,
+     "win_rate_ci": [
+      0.0,
+      0.3903342879021653
+     ]
+    },
+    {
+     "children": [],
+     "draw": 4,
+     "eco": "C50-D30",
+     "family": "",
+     "games": 5,
+     "loss": 0,
+     "win": 1,
+     "win_rate_ci": [
+      0.036224108632430085,
+      0.6244653702374746
+     ]
+    }
+   ],
+   "n": 30,
+   "status": "ok"
+  },
+  "opponent_rating": {
+   "n": 30,
+   "rows": [
+    {
+     "ci": [
+      1486.1977291864641,
+      1545.5522708135359
+     ],
+     "games": 8,
+     "mean": 1515.875,
+     "outcome": "win"
+    },
+    {
+     "ci": [
+      1484.9129119644185,
+      1523.0870880355815
+     ],
+     "games": 16,
+     "mean": 1504.0,
+     "outcome": "draw"
+    },
+    {
+     "ci": [
+      1447.6611605936469,
+      1539.3388394063531
+     ],
+     "games": 6,
+     "mean": 1493.5,
+     "outcome": "loss"
+    }
+   ],
+   "status": "ok"
+  },
+  "rating_history": {
+   "n": 30,
+   "points": [
+    [
+     1717696800000,
+     1531
+    ],
+    [
+     1717722000000,
+     1529
+    ],
+    [
+     1717747200000,
+     1492
+    ],
+    [
+     1717772400000,
+     1520
+    ],
+    [
+     1717797600000,
+     1497
+    ],
+    [
+     1717822800000,
+     1529
+    ],
+    [
+     1717848000000,
+     1476
+    ],
+    [
+     1717873200000,
+     1518
+    ],
+    [
+     1717898400000,
+     1538
+    ],
+    [
+     1717923600000,
+     1529
+    ],
+    [
+     1717948800000,
+     1500
+    ],
+    [
+     1717974000000,
+     1522
+    ],
+    [
+     1717999200000,
+     1552
+    ],
+    [
+     1718024400000,
+     1520
+    ],
+    [
+     1718049600000,
+     1542
+    ],
+    [
+     1718074800000,
+     1542
+    ],
+    [
+     1718100000000,
+     1506
+    ],
+    [
+     1718125200000,
+     1500
+    ],
+    [
+     1718150400000,
+     1538
+    ],
+    [
+     1718175600000,
+     1479
+    ],
+    [
+     1718200800000,
+     1552
+    ],
+    [
+     1718226000000,
+     1491
+    ],
+    [
+     1718251200000,
+     1543
+    ],
+    [
+     1718276400000,
+     1560
+    ],
+    [
+     1718301600000,
+     1525
+    ],
+    [
+     1718326800000,
+     1510
+    ],
+    [
+     1718352000000,
+     1489
+    ],
+    [
+     1718377200000,
+     1540
+    ],
+    [
+     1718402400000,
+     1534
+    ],
+    [
+     1718427600000,
+     1522
+    ]
+   ],
+   "status": "ok",
+   "trend": {
+    "direction": "up",
+    "fitted": [
+     1515.6279569892472,
+     1515.9892473118277,
+     1516.3505376344085,
+     1516.711827956989,
+     1517.0731182795698,
+     1517.4344086021504,
+     1517.7956989247311,
+     1518.1569892473117,
+     1518.5182795698925,
+     1518.879569892473,
+     1519.2408602150535,
+     1519.6021505376343,
+     1519.9634408602149,
+     1520.3247311827956,
+     1520.6860215053762,
+     1521.047311827957,
+     1521.4086021505375,
+     1521.7698924731183,
+     1522.1311827956988,
+     1522.4924731182793,
+     1522.8537634408601,
+     1523.2150537634407,
+     1523.5763440860214,
+     1523.937634408602,
+     1524.2989247311828,
+     1524.6602150537633,
+     1525.021505376344,
+     1525.3827956989246,
+     1525.7440860215052,
+     1526.105376344086
+    ],
+    "fitted_lower": [
+     1499.1373483924833,
+     1500.3291433042841,
+     1501.503154703305,
+     1502.6562974078101,
+     1503.7848401791048,
+     1504.8842704566148,
+     1505.9491451301003,
+     1506.9729406562842,
+     1507.947930204608,
+     1508.8651370447174,
+     1509.7144400290354,
+     1510.484928669145,
+     1511.1655988305872,
+     1511.7464125306572,
+     1512.2195987568182,
+     1512.580889079399,
+     1512.830283498399,
+     1512.9720504434906,
+     1513.0139609272094,
+     1512.9660529322614,
+     1512.8393305931045,
+     1512.6447043981561,
+     1512.392295494994,
+     1512.0910806139711,
+     1511.7487865856472,
+     1511.3719369532982,
+     1510.9659748271652,
+     1510.535412767821,
+     1510.0839820139615,
+     1509.614767747322
+    ],
+    "fitted_upper": [
+     1532.118565586011,
+     1531.6493513193714,
+     1531.197920565512,
+     1530.767358506168,
+     1530.3613963800349,
+     1529.984546747686,
+     1529.642252719362,
+     1529.3410378383392,
+     1529.088628935177,
+     1528.8940027402286,
+     1528.7672804010717,
+     1528.7193724061237,
+     1528.7612828898425,
+     1528.903049834934,
+     1529.1524442539342,
+     1529.513734576515,
+     1529.986920802676,
+     1530.567734502746,
+     1531.2484046641882,
+     1532.0188933042973,
+     1532.8681962886158,
+     1533.7854031287252,
+     1534.760392677049,
+     1535.7841882032328,
+     1536.8490628767183,
+     1537.9484931542283,
+     1539.077035925523,
+     1540.2301786300281,
+     1541.4041900290488,
+     1542.5959849408498
+    ],
+    "slope_per_day": 1.2387096774193547,
+    "slope_per_week": 8.670967741935483,
+    "slope_per_week_ci": [
+     -14.76584478055259,
+     32.10778026442356
+    ]
+   }
+  },
+  "results_by_color": {
+   "n": 30,
+   "rows": [
+    {
+     "draw": 7,
+     "games": 15,
+     "key": "white",
+     "loss": 3,
+     "win": 5,
+     "win_rate_ci": [
+      0.1517632443971473,
+      0.5828645226148021
+     ]
+    },
+    {
+     "draw": 9,
+     "games": 15,
+     "key": "black",
+     "loss": 3,
+     "win": 3,
+     "win_rate_ci": [
+      0.07047549346981555,
+      0.4518544871516935
+     ]
+    },
+    {
+     "draw": 16,
+     "games": 30,
+     "key": "all",
+     "loss": 6,
+     "win": 8,
+     "win_rate_ci": [
+      0.14182663319596325,
+      0.44447961695188887
+     ]
+    }
+   ],
+   "status": "ok"
+  },
+  "skewers": {
+   "n": 30,
+   "rows": [
+    {
+     "found": 0,
+     "missed": 0,
+     "piece": "pawn"
+    },
+    {
+     "found": 0,
+     "missed": 0,
+     "piece": "knight"
+    },
+    {
+     "found": 6,
+     "missed": 21,
+     "piece": "bishop"
+    },
+    {
+     "found": 5,
+     "missed": 9,
+     "piece": "rook"
+    },
+    {
+     "found": 24,
+     "missed": 40,
+     "piece": "queen"
+    },
+    {
+     "found": 0,
+     "missed": 0,
+     "piece": "king"
+    }
+   ],
+   "status": "ok"
+  },
+  "terminations": {
+   "n": 30,
+   "rows": [
+    {
+     "color": "white",
+     "games": 1,
+     "outcome": "win",
+     "reason": "checkmate"
+    },
+    {
+     "color": "white",
+     "games": 3,
+     "outcome": "win",
+     "reason": "resignation"
+    },
+    {
+     "color": "white",
+     "games": 1,
+     "outcome": "loss",
+     "reason": "resignation"
+    },
+    {
+     "color": "white",
+     "games": 1,
+     "outcome": "win",
+     "reason": "timeout"
+    },
+    {
+     "color": "white",
+     "games": 2,
+     "outcome": "loss",
+     "reason": "timeout"
+    },
+    {
+     "color": "white",
+     "games": 7,
+     "outcome": "draw",
+     "reason": "draw"
+    },
+    {
+     "color": "black",
+     "games": 1,
+     "outcome": "win",
+     "reason": "checkmate"
+    },
+    {
+     "color": "black",
+     "games": 2,
+     "outcome": "loss",
+     "reason": "checkmate"
+    },
+    {
+     "color": "black",
+     "games": 1,
+     "outcome": "win",
+     "reason": "resignation"
+    },
+    {
+     "color": "black",
+     "games": 1,
+     "outcome": "loss",
+     "reason": "resignation"
+    },
+    {
+     "color": "black",
+     "games": 1,
+     "outcome": "win",
+     "reason": "timeout"
+    },
+    {
+     "color": "black",
+     "games": 9,
+     "outcome": "draw",
+     "reason": "draw"
+    }
+   ],
+   "status": "ok"
+  },
+  "time_advantage": {
+   "excluded": 13,
+   "n": 17,
+   "rows": [
+    {
+     "draw": 6,
+     "games": 8,
+     "key": "ahead",
+     "loss": 2,
+     "win": 0,
+     "win_rate_ci": [
+      0.0,
+      0.3244075648838801
+     ]
+    },
+    {
+     "draw": 4,
+     "games": 9,
+     "key": "behind",
+     "loss": 1,
+     "win": 4,
+     "win_rate_ci": [
+      0.18877852109766463,
+      0.7333487065045068
+     ]
+    },
+    {
+     "draw": 0,
+     "games": 0,
+     "key": "even",
+     "loss": 0,
+     "win": 0,
+     "win_rate_ci": null
+    }
+   ],
+   "status": "ok"
+  },
+  "time_by_phase": {
+   "n": 30,
+   "phases": {
+    "endgame": {
+     "opponent": {
+      "ci": [
+       4.118690837707772,
+       4.897409791223045
+      ],
+      "mean_s": 4.508050314465408,
+      "moves": 159
+     },
+     "user": {
+      "ci": [
+       4.07141786818755,
+       4.870927810824797
+      ],
+      "mean_s": 4.471172839506173,
+      "moves": 162
+     }
+    },
+    "middlegame": {
+     "opponent": {
+      "ci": [
+       4.535576325377135,
+       4.952929421749302
+      ],
+      "mean_s": 4.744252873563219,
+      "moves": 522
+     },
+     "user": {
+      "ci": [
+       4.5329636439226855,
+       4.960472649513609
+      ],
+      "mean_s": 4.746718146718147,
+      "moves": 518
+     }
+    },
+    "opening": {
+     "opponent": {
+      "ci": [
+       4.48322981977359,
+       5.244021642214714
+      ],
+      "mean_s": 4.863625730994152,
+      "moves": 171
+     },
+     "user": {
+      "ci": [
+       4.250815169458021,
+       4.970841635275707
+      ],
+      "mean_s": 4.610828402366864,
+      "moves": 169
+     }
+    },
+    "overall": {
+     "opponent": {
+      "ci": [
+       4.558948264296308,
+       4.8893146465018145
+      ],
+      "mean_s": 4.724131455399061,
+      "moves": 852
+     },
+     "user": {
+      "ci": [
+       4.500387809619062,
+       4.833793580251373
+      ],
+      "mean_s": 4.667090694935218,
+      "moves": 849
+     }
+    }
+   },
+   "skipped": 0,
+   "status": "ok"
+  },
+  "time_of_day": {
+   "n": 30,
+   "rows": [
+    {
+     "draw": 4,
+     "games": 8,
+     "key": 0,
+     "loss": 1,
+     "win": 3,
+     "win_rate_ci": [
+      0.13684428582359742,
+      0.6942576053973726
+     ]
+    },
+    {
+     "draw": 5,
+     "games": 7,
+     "key": 1,
+     "loss": 1,
+     "win": 1,
+     "win_rate_ci": [
+      0.02567962434474358,
+      0.5131278292743188
+     ]
+    },
+    {
+     "draw": 3,
+     "games": 7,
+     "key": 2,
+     "loss": 2,
+     "win": 2,
+     "win_rate_ci": [
+      0.08221892400405678,
+      0.6410655481673806
+     ]
+    },
+    {
+     "draw": 4,
+     "games": 8,
+     "key": 3,
+     "loss": 2,
+     "win": 2,
+     "win_rate_ci": [
+      0.07147921275210906,
+      0.5907245696898311
+     ]
+    }
+   ],
+   "status": "ok",
+   "utc_offset_s": 0
+  }
+ },
+ "warnings": [
+  {
+   "code": "low_sample",
+   "n": 17,
+   "section": "time_advantage"
+  }
+ ]
+}

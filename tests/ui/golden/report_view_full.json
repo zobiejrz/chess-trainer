@@ -1,0 +1,258 @@
+{
+ "title": "Blitz · last 40 games · 30 of 40 requested games",
+ "meta": [
+  "Me · created 15 Jun 2024, 12:00",
+  "Games from 6 Jun 2024, 18:00 to 15 Jun 2024, 05:00",
+  "Engine analysis: HashEngine 1, depth 14, 3 lines"
+ ],
+ "banners": [
+  "This report has 30 of 40 requested games."
+ ],
+ "blocks": [
+  {
+   "key": "results_by_color",
+   "state": "ok",
+   "title": "Win/draw/loss by colour",
+   "notes": [],
+   "chart": null,
+   "tables": [
+    {
+     "rows": 3,
+     "headers": [
+      "",
+      "Wins",
+      "Draws",
+      "Losses",
+      "Games",
+      "Win rate (95% CI)"
+     ],
+     "first_row": [
+      "As White",
+      "5",
+      "7",
+      "3",
+      "15",
+      "33% (15%–58%)"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "terminations",
+   "state": "ok",
+   "title": "How games ended",
+   "notes": [],
+   "chart": "drawn",
+   "tables": []
+  },
+  {
+   "key": "openings",
+   "state": "ok",
+   "title": "Win/draw/loss by opening",
+   "notes": [],
+   "chart": null,
+   "tables": [
+    {
+     "rows": 4,
+     "headers": [
+      "Opening",
+      "ECO",
+      "Wins",
+      "Draws",
+      "Losses",
+      "Games",
+      "Win rate (95% CI)"
+     ],
+     "first_row": [
+      "Italian Game",
+      "B90-D30",
+      "2",
+      "6",
+      "4",
+      "12",
+      "17% (5%–45%)"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "opponent_rating",
+   "state": "ok",
+   "title": "Opponent rating by result",
+   "notes": [],
+   "chart": null,
+   "tables": [
+    {
+     "rows": 3,
+     "headers": [
+      "",
+      "Games",
+      "Avg. opponent rating (95% CI)"
+     ],
+     "first_row": [
+      "In wins",
+      "8",
+      "1,516 (1,486–1,546)"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "rating_history",
+   "state": "ok",
+   "title": "Rating trend",
+   "notes": [
+    "Blitz rating is trending up over this 30-game sample, at roughly +8.7 rating points per week (line of best fit) (95% CI: -14.8 to +32.1). Peak in this sample: 1560."
+   ],
+   "chart": "drawn",
+   "tables": []
+  },
+  {
+   "key": "time_by_phase",
+   "state": "ok",
+   "title": "Time management: average seconds per move by phase",
+   "notes": [
+    "Method: uses each game's clock times after every move plus its time control to compute how many seconds the player and the opponent spent on each move, then averages them per phase. The opening, middlegame and endgame windows are the same as for the engine statistics. Games without a real-time base+increment time control, or without clock times, are skipped."
+   ],
+   "chart": "drawn",
+   "tables": []
+  },
+  {
+   "key": "time_advantage",
+   "state": "ok",
+   "title": "Results by time advantage at the start of the endgame",
+   "notes": [
+    "Small sample (17 games): read this with care.",
+    "Method: for each game, compares the player's remaining clock time with the opponent's at the start of the endgame (the end of the opening plus the middlegame window) and buckets the game as ahead, behind or equal (to the second). Games that ended before that point, or lack usable clock data, are excluded.",
+    "13 games excluded (ended before the endgame or no clock data)."
+   ],
+   "chart": null,
+   "tables": [
+    {
+     "rows": 3,
+     "headers": [
+      "",
+      "Wins",
+      "Draws",
+      "Losses",
+      "Games",
+      "Win rate (95% CI)"
+     ],
+     "first_row": [
+      "Ahead on time",
+      "0",
+      "6",
+      "2",
+      "8",
+      "0% (0%–32%)"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "schedule",
+   "state": "ok",
+   "title": "Results by day of week and time of day",
+   "notes": [
+    "Method: groups games by the day of week and the time of day they ended, in the time zone of the report (UTC+00:00), then tallies the win/draw/loss record of each group. The day is split into four 6-hour quarters rather than by the hour, so each bucket keeps a sample large enough to be worth reading."
+   ],
+   "chart": "drawn",
+   "tables": []
+  },
+  {
+   "key": "opening_quality",
+   "state": "ok",
+   "title": "Opening quality",
+   "notes": [
+    "Method: for each game, the analyzed window is the platform's own book depth (from its opening classification) plus a few moves past it, between 10 and 30 plies. Moves still in book count as book moves with full accuracy; every move after that is scored by how much estimated win% it costs compared to the engine's top choice, then classed Best/Excellent/Good/Inaccuracy/Mistake/Blunder. Scores are averaged per opening family, separately per colour since some families are played on both sides. The ranking is weighted toward openings played more often, so a single lucky or unlucky game doesn't crowd out openings played frequently.",
+    "As White",
+    "As Black"
+   ],
+   "chart": null,
+   "tables": [
+    {
+     "rows": 4,
+     "headers": [
+      "Opening family",
+      "Accuracy (95% CI)",
+      "Games",
+      "Moves",
+      "Moves by class",
+      "Main issue",
+      "Record"
+     ],
+     "first_row": [
+      "Unknown opening",
+      "93 (83–104)",
+      "2",
+      "11",
+      "4 Book, 5 Best, 1 Inaccuracy, 1 Mistake",
+      "Mistake",
+      "1W/1D/0L"
+     ]
+    },
+    {
+     "rows": 4,
+     "headers": [
+      "Opening family",
+      "Accuracy (95% CI)",
+      "Games",
+      "Moves",
+      "Moves by class",
+      "Main issue",
+      "Record"
+     ],
+     "first_row": [
+      "Queen's Gambit",
+      "78 (64–92)",
+      "4",
+      "22",
+      "8 Book, 5 Best, 1 Good, 2 Inaccuracy, 2 Mistake, 4 Blunder",
+      "Blunder",
+      "0W/2D/2L"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "forks",
+   "state": "ok",
+   "title": "Forks found and missed",
+   "notes": [
+    "Method: every ply from the end of the opening window to the end of the game is analyzed. A move counts as a found fork if the player's own move attacks 2 or more enemy pieces at once and is itself classed Best/Excellent/Good. A position counts as a missed fork if one of the engine's own top 3 candidate moves there was a fork (so it was genuinely a strong idea, not just tactically shaped) and the player's actual move was rated worse than Good. A fork that wasn't actually a good move, or a position where the player found an equally good alternative, is never counted against them."
+   ],
+   "chart": "drawn",
+   "tables": []
+  },
+  {
+   "key": "skewers",
+   "state": "ok",
+   "title": "Skewers found and missed",
+   "notes": [
+    "Method: a skewer is a bishop, rook or queen directly attacking an enemy piece with a second, no-more-valuable enemy piece directly behind it on the same line; the front piece (which may be the king) must move or be captured, exposing the piece behind. Found and missed are decided as for forks: found if the move creates a skewer and is classed Best/Excellent/Good, missed only if one of the engine's own top candidate moves there was a skewer and the player's move was rated worse than Good."
+   ],
+   "chart": "drawn",
+   "tables": []
+  },
+  {
+   "key": "advantage",
+   "state": "ok",
+   "title": "Advantage capitalization and resourcefulness",
+   "notes": [
+    "Method: uses the evaluation after every move, from the player's side (in pawns), but only through the end of the opening plus about 20 more moves, not the whole game: late-game evaluations drift to extremes as a decided game is converted, so without this cutoff almost every clean win would show a big peak advantage. Advantage capitalization pools games by each threshold the biggest lead reached in that window clears (1.5+, 2+, 3+, 4+ pawns) and reports how often a lead of at least that size was converted into a win. Resourcefulness mirrors this for the worst deficit, reporting how often the player still drew or won. Thresholds are cumulative, so the game counts (n=) do not add up to the games analyzed."
+   ],
+   "chart": "drawn",
+   "tables": []
+  },
+  {
+   "key": "mistakes_by_phase",
+   "state": "ok",
+   "title": "Inaccuracies, mistakes and blunders per game",
+   "notes": [
+    "Method: a move counts here if it is classed Inaccuracy, Mistake or Blunder (book moves and anything Good or better don't). The opening window is the one of Opening quality; the middlegame/endgame split is the window of Advantage capitalization and resourcefulness, with everything after it counted as the endgame."
+   ],
+   "chart": "drawn",
+   "tables": []
+  }
+ ]
+}

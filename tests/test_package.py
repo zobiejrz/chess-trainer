@@ -19,6 +19,18 @@ CORE_PACKAGES = [
     "chess_puzzle_trainer.solving",
     "chess_puzzle_trainer.settings",
     "chess_puzzle_trainer.pieceset",
+    "chess_puzzle_trainer.player_eval",
+    "chess_puzzle_trainer.player_eval.models",
+    "chess_puzzle_trainer.player_eval.report_schema",
+    "chess_puzzle_trainer.player_eval.storage",
+    "chess_puzzle_trainer.player_eval.cache.game_store",
+    "chess_puzzle_trainer.player_eval.cache.analysis_store",
+    "chess_puzzle_trainer.player_eval.http",
+    "chess_puzzle_trainer.player_eval.adapters",
+    "chess_puzzle_trainer.player_eval.stats",
+    "chess_puzzle_trainer.player_eval.engine_pass",
+    "chess_puzzle_trainer.player_eval.jobs.report_job",
+    "chess_puzzle_trainer.player_eval.charts",
     "chess_puzzle_trainer.stats",
     "chess_puzzle_trainer.tablebase",
     "chess_puzzle_trainer.setbuild",
@@ -42,12 +54,13 @@ def test_core_does_not_import_qt(module: str) -> None:
 NETWORK_MODULES = {"urllib.request", "http.client", "socket", "ssl", "requests", "httpx"}
 
 
-NETWORK_MODULE_OWNERS = {"tablebase/store.py"}
-"""The one app module that may touch the network: the user-started tablebase download (§12.10)."""
+NETWORK_MODULE_OWNERS = {"tablebase/store.py", "player_eval/http.py"}
+"""The app modules that may touch the network: the user-started tablebase download (§12.10)
+and the player-evaluation HTTP client (§13.7), which every adapter goes through."""
 
 
-def test_only_the_tablebase_download_imports_network_code() -> None:
-    """Besides scripts/fetch_tablebases.py, only `tablebase/store.py` may touch the network."""
+def test_only_the_network_owners_import_network_code() -> None:
+    """Besides scripts/fetch_tablebases.py, only `NETWORK_MODULE_OWNERS` may touch the network."""
     root = Path(chess_puzzle_trainer.__file__).parent
     offenders = []
     owners_seen = set()
@@ -67,6 +80,32 @@ def test_only_the_tablebase_download_imports_network_code() -> None:
                     offenders.append(f"{relative}: {sorted(names & NETWORK_MODULES)}")
     assert not offenders
     assert owners_seen == NETWORK_MODULE_OWNERS  # the exception is still needed
+
+
+def test_player_eval_reaches_the_network_only_through_its_client() -> None:
+    """No player-evaluation module but `player_eval/http.py` imports anything HTTP-capable,
+    not even `urllib.parse` (DESIGN §15, SPEC §13.7)."""
+    root = Path(chess_puzzle_trainer.__file__).parent
+    offenders = []
+    for path in [
+        *(root / "player_eval").rglob("*.py"),
+        *(root / "ui" / "player_eval").rglob("*.py"),
+    ]:
+        if path.relative_to(root).as_posix() == "player_eval/http.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            else:
+                continue
+            offenders += [
+                f"{path.relative_to(root).as_posix()}: {name}"
+                for name in names
+                if name.split(".")[0] in {"urllib", "http", "requests", "httpx", "socket", "ssl"}
+            ]
+    assert not offenders
 
 
 def test_the_ui_reaches_the_network_only_through_the_store() -> None:

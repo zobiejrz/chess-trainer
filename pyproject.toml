@@ -11,6 +11,8 @@ requires-python = ">=3.12"
 dependencies = [
     "PySide6-Essentials>=6.7",
     "chess>=1.11",
+    "fpdf2>=2.8",
+    "matplotlib>=3.9",
     "miniaudio>=1.71",
     "platformdirs>=4.2",
     "zstandard>=0.23",
@@ -20,6 +22,7 @@ dependencies = [
 dev = [
     "mypy>=1.11",
     "pytest>=8.0",
+    "pypdf>=4",          # reads the generated report PDFs back in tests
     "pytest-qt>=4.4",
     "ruff>=0.6",
 ]

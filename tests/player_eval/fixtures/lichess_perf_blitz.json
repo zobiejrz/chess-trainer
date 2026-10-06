@@ -1,0 +1,77 @@
+{
+ "user": {
+  "name": "Me"
+ },
+ "perf": {
+  "glicko": {
+   "rating": 1500.2,
+   "deviation": 60.1,
+   "provisional": false
+  },
+  "nb": 120,
+  "progress": 12
+ },
+ "rank": null,
+ "percentile": 48.5,
+ "stat": {
+  "highest": {
+   "int": 1600,
+   "at": "2024-04-01T10:00:00.000Z",
+   "gameId": "abcd1234"
+  },
+  "bestWins": {
+   "results": []
+  },
+  "worstLosses": {
+   "results": []
+  },
+  "count": {
+   "all": 120,
+   "rated": 110,
+   "win": 60,
+   "loss": 50,
+   "draw": 10,
+   "tour": 0,
+   "berserk": 0,
+   "opAvg": 1490.5,
+   "seconds": 36000,
+   "disconnects": 0
+  },
+  "resultStreak": {
+   "win": {
+    "cur": {
+     "v": 0
+    },
+    "max": {
+     "v": 5
+    }
+   },
+   "loss": {
+    "cur": {
+     "v": 1
+    },
+    "max": {
+     "v": 4
+    }
+   }
+  },
+  "playStreak": {
+   "nb": {
+    "cur": {
+     "v": 0
+    },
+    "max": {
+     "v": 20
+    }
+   },
+   "time": {
+    "cur": {
+     "v": 0
+    },
+    "max": {
+     "v": 3600
+    }
+   }
+  }
+ }
+}

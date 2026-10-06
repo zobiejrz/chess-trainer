@@ -1,0 +1,16 @@
+{
+ "avatar": "https://images.chesscomfiles.com/uploads/v1/user/41.png",
+ "player_id": 41,
+ "@id": "https://api.chess.com/pub/player/metoo",
+ "url": "https://www.chess.com/member/MeToo",
+ "name": "Test Person",
+ "username": "metoo",
+ "followers": 3,
+ "country": "https://api.chess.com/pub/country/NZ",
+ "last_online": 1714730000,
+ "joined": 1600000000,
+ "status": "basic",
+ "is_streamer": false,
+ "verified": false,
+ "league": "Wood"
+}

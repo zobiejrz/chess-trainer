@@ -19,7 +19,7 @@ from chess_puzzle_trainer.endgames import load_endgame, load_index
 from chess_puzzle_trainer.i18n import DEFAULT_LANGUAGE, Translator
 
 PACKAGE = Path(chess_puzzle_trainer.__file__).parent
-UI_MODULES = [*sorted((PACKAGE / "ui").glob("*.py")), PACKAGE / "app.py"]
+UI_MODULES = [*sorted((PACKAGE / "ui").rglob("*.py")), PACKAGE / "app.py"]
 ALL_MODULES = sorted(PACKAGE.rglob("*.py"))
 
 TECHNICAL_CALLS = {

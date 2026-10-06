@@ -33,12 +33,18 @@ class Page(Enum):
 
     PUZZLE_SETS = "puzzle_sets"
     ENDGAMES = "endgames"
+    PLAYER_EVAL = "player_eval"
 
 
-PAGE_ICONS = {Page.PUZZLE_SETS: SidebarIcon.PUZZLE_SETS, Page.ENDGAMES: SidebarIcon.ENDGAMES}
+PAGE_ICONS = {
+    Page.PUZZLE_SETS: SidebarIcon.PUZZLE_SETS,
+    Page.ENDGAMES: SidebarIcon.ENDGAMES,
+    Page.PLAYER_EVAL: SidebarIcon.PLAYER_EVAL,
+}
 PAGE_LABELS = {
     Page.PUZZLE_SETS: tr_key("sidebar.puzzle_sets"),
     Page.ENDGAMES: tr_key("sidebar.endgames"),
+    Page.PLAYER_EVAL: tr_key("sidebar.player_eval"),
 }
 
 

@@ -6,7 +6,9 @@ with pending edits asks whether to apply or discard them. A small preview board 
 pending colours, piece set and animation speed. Settings saved elsewhere show up in every
 control the user has not edited. The dialog is not modal, so the board stays usable behind it.
 Installed piece sets are rescanned whenever the dialog is shown and whenever the user
-piece-set folder changes. The danger zone erases all training history after a confirmation.
+piece-set folder changes. Player evaluation lists the user's accounts (edited at once, outside
+Apply), the download policy and the Stockfish engine (§13.3, §13.10, §13.11). The danger zone
+erases all training history after a confirmation.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from enum import Enum
 from pathlib import Path
+from typing import Any
 
 import chess
 from PySide6.QtCore import QFileSystemWatcher, QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
@@ -30,14 +33,17 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QColorDialog,
     QDialog,
+    QFileDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QScrollArea,
     QSlider,
+    QSpinBox,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -51,21 +57,28 @@ from chess_puzzle_trainer.i18n import (
     translator,
 )
 from chess_puzzle_trainer.pieceset import PieceSetScan
+from chess_puzzle_trainer.player_eval.engine_pass import EngineConfig
+from chess_puzzle_trainer.player_eval.models import Account
+from chess_puzzle_trainer.player_eval.players import Validator
 from chess_puzzle_trainer.settings import (
     BOARD_PRESETS,
     AppTheme,
     BoardColours,
     BoardPreset,
+    DownloadPolicy,
     Settings,
     SettingsDraft,
     SettingsStore,
     preset_for,
 )
+from chess_puzzle_trainer.settings.model import MAX_ENGINE_DEPTH, MAX_ENGINE_THREADS
 from chess_puzzle_trainer.ui.appearance import ACCENT, BAD
 from chess_puzzle_trainer.ui.board import ChessBoardWidget
 from chess_puzzle_trainer.ui.dialogs import QtDialogs
 from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
 from chess_puzzle_trainer.ui.icons import draw_eyedropper
+from chess_puzzle_trainer.ui.player_eval.player_list import AskRemove, PlayerListWidget
+from chess_puzzle_trainer.ui.player_eval.players import PlayerRegistry
 from chess_puzzle_trainer.ui.theme import board_theme
 from chess_puzzle_trainer.ui.widgets import ComboBox, Toggle
 
@@ -83,6 +96,22 @@ THEME_KEYS = {
     AppTheme.LIGHT: tr_key("settings.theme_light"),
     AppTheme.DARK: tr_key("settings.theme_dark"),
 }
+DOWNLOAD_KEYS = {
+    DownloadPolicy.ASK: (
+        tr_key("player_eval.settings.download_ask"),
+        tr_key("player_eval.settings.download_ask_tip"),
+    ),
+    DownloadPolicy.ALWAYS: (
+        tr_key("player_eval.settings.download_always"),
+        tr_key("player_eval.settings.download_always_tip"),
+    ),
+    DownloadPolicy.NEVER: (
+        tr_key("player_eval.settings.download_never"),
+        tr_key("player_eval.settings.download_never_tip"),
+    ),
+}
+EngineChooser = Callable[[str], str | None]
+"""`(title)` → the chosen engine executable, or `None` if cancelled."""
 
 _STYLE = f"""
 #sectionTitle {{ font-size: 15px; font-weight: 600; }}
@@ -111,6 +140,14 @@ def qt_colour_chooser(parent: QWidget) -> ColourChooser:
     def choose(title: str, initial: str) -> str | None:
         colour = QColorDialog.getColor(QColor(initial), parent, title)
         return colour.name() if colour.isValid() else None
+
+    return choose
+
+
+def qt_engine_chooser(parent: QWidget) -> EngineChooser:
+    def choose(title: str) -> str | None:
+        name, _ = QFileDialog.getOpenFileName(parent, title)
+        return name or None
 
     return choose
 
@@ -364,10 +401,17 @@ class SettingsDialog(QDialog):
         erase_data: Callable[[], object] | None = None,
         confirm: Confirm | None = None,
         ask_close: Callable[[], CloseChoice] | None = None,
+        players: PlayerRegistry | None = None,
+        validate_player: Validator | None = None,
+        delete_player_data: Callable[[Account], object] | None = None,
+        ask_remove_player: AskRemove | None = None,
+        choose_engine: EngineChooser | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`piece_sets` rescans the installed piece sets; `pieces_dir` is the user folder;
-        `erase_data` deletes the training history (no Erase button without it)."""
+        `erase_data` deletes the training history (no Erase button without it). `players`
+        and `validate_player` enable the player list; `delete_player_data` removes a
+        player's cached games and reports when the user asks for it."""
         super().__init__(parent)
         self._texts = Texts()
         self._texts.bind(self.setWindowTitle, "common.settings")
@@ -382,6 +426,11 @@ class SettingsDialog(QDialog):
         self._erase_data = erase_data
         self._confirm = confirm or QtDialogs(self).confirm
         self._ask_close = ask_close or qt_ask_close(self)
+        self._players = players
+        self._validate_player = validate_player
+        self._delete_player_data = delete_player_data
+        self._ask_remove_player = ask_remove_player
+        self._choose_engine = choose_engine or qt_engine_chooser(self)
         self._syncing = False
 
         self.preview = ChessBoardWidget(board_theme(settings.current, self._scan))
@@ -402,6 +451,8 @@ class SettingsDialog(QDialog):
         form_layout.addWidget(self._rule())
         form_layout.addLayout(self._build_sound())
         form_layout.addWidget(self._rule())
+        form_layout.addLayout(self._build_player_eval())
+        form_layout.addWidget(self._rule())
         form_layout.addLayout(self._build_danger_zone())
         form_layout.addStretch(1)
         scroll = QScrollArea()
@@ -409,6 +460,7 @@ class SettingsDialog(QDialog):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setWidget(form)
+        self._scroll = scroll
         scrollbar = scroll.verticalScrollBar().sizeHint().width()
         scroll.setMinimumWidth(form.minimumSizeHint().width() + scrollbar)  # scroll down only
 
@@ -648,6 +700,136 @@ class SettingsDialog(QDialog):
         column.addLayout(form)
         return column
 
+    def _segments(
+        self, choices: dict[Any, tuple[str, str]], edit: Callable[[Any], None]
+    ) -> tuple[QButtonGroup, dict[Any, QPushButton], QHBoxLayout]:
+        """A segmented control: one checkable button per choice (label key, tooltip key)."""
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        buttons: dict[Any, QPushButton] = {}
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        for index, (choice, (label, tip)) in enumerate(choices.items()):
+            button = QPushButton()
+            self._texts.bind(button.setText, label)
+            if tip:
+                self._texts.bind(button.setToolTip, tip)
+            button.setObjectName("segment")
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            if index == 0:
+                button.setProperty("position", "first")
+            elif index == len(choices) - 1:
+                button.setProperty("position", "last")
+            group.addButton(button)
+            buttons[choice] = button
+            row.addWidget(button)
+            button.clicked.connect(lambda _checked, c=choice: edit(c))
+        row.addStretch(1)
+        return group, buttons, row
+
+    def _build_player_eval(self) -> QVBoxLayout:
+        form = self._form()
+        self.player_list: PlayerListWidget | None = None
+        if self._players is not None and self._validate_player is not None:
+            self.player_list = PlayerListWidget(
+                self._players,
+                self._validate_player,
+                ask_remove=self._ask_remove_player,
+                delete_data=self._delete_player_data,
+            )
+            self._row(form, tr_key("player_eval.settings.players"), self.player_list)
+
+        self.download_group, self.download_buttons, download_row = self._segments(
+            DOWNLOAD_KEYS, lambda policy: self._edit(player_eval_download=policy)
+        )
+        self._row(form, tr_key("player_eval.settings.downloads"), download_row)
+
+        self.engine_path_edit = QLineEdit()
+        self._texts.bind(
+            self.engine_path_edit.setPlaceholderText, "player_eval.settings.engine_auto"
+        )
+        self._texts.bind(self.engine_path_edit.setAccessibleName, "player_eval.settings.engine")
+        self.engine_path_edit.setClearButtonEnabled(True)
+        self.engine_path_edit.editingFinished.connect(self._on_engine_path_edited)
+        self.engine_browse_button = QPushButton()
+        self._texts.bind(self.engine_browse_button.setText, "player_eval.settings.engine_browse")
+        self.engine_browse_button.setAutoDefault(False)
+        self.engine_browse_button.clicked.connect(self._browse_engine)
+        path_row = QHBoxLayout()
+        path_row.addWidget(self.engine_path_edit, 1)
+        path_row.addWidget(self.engine_browse_button)
+        self.engine_status = _muted()
+        engine = QVBoxLayout()
+        engine.setSpacing(4)
+        engine.addLayout(path_row)
+        engine.addWidget(self.engine_status)
+        self._row(form, tr_key("player_eval.settings.engine"), engine)
+
+        self.engine_threads_spin = QSpinBox()
+        self.engine_threads_spin.setRange(0, MAX_ENGINE_THREADS)
+        self._texts.bind(
+            self.engine_threads_spin.setSpecialValueText, "player_eval.settings.threads_auto"
+        )
+        self._texts.bind(self.engine_threads_spin.setToolTip, "player_eval.settings.threads_tip")
+        self.engine_threads_spin.valueChanged.connect(lambda n: self._edit(engine_threads=n))
+        self.engine_depth_spin = QSpinBox()
+        self.engine_depth_spin.setRange(1, MAX_ENGINE_DEPTH)
+        self._texts.bind(self.engine_depth_spin.setToolTip, "player_eval.settings.depth_tip")
+        self.engine_depth_spin.valueChanged.connect(lambda n: self._edit(engine_depth=n))
+        for key, spin in (
+            (tr_key("player_eval.settings.threads"), self.engine_threads_spin),
+            (tr_key("player_eval.settings.depth"), self.engine_depth_spin),
+        ):
+            row = QHBoxLayout()
+            row.addWidget(spin)
+            row.addStretch(1)
+            self._row(form, key, row)
+
+        note = _muted()
+        self._texts.bind(note.setText, "player_eval.settings.note")
+        column = QVBoxLayout()
+        self.player_eval_title = _section(self._texts, tr_key("player_eval.settings.title"))
+        column.addWidget(self.player_eval_title)
+        column.addWidget(note)
+        column.addLayout(form)
+        return column
+
+    def show_player_eval_section(self) -> None:
+        """Scroll to the player-evaluation section and focus the player list (or, without
+        players, the username field)."""
+        form = self._scroll.widget()
+        assert form is not None
+        form.adjustSize()
+        bar = self._scroll.verticalScrollBar()
+        top = self.player_eval_title.mapTo(form, self.player_eval_title.rect().topLeft())
+        bar.setValue(min(bar.maximum(), max(0, top.y() - 8)))
+        players = self.player_list
+        if players is not None:
+            target = players.list if players.players else players.add_widget.username
+            target.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def _on_engine_path_edited(self) -> None:
+        self.engine_path_edit.setModified(False)
+        text = self.engine_path_edit.text().strip()
+        self._edit(engine_path=text or None)
+
+    def _browse_engine(self) -> None:
+        chosen = self._choose_engine(tr("player_eval.settings.engine_choose_title"))
+        if chosen:
+            self.engine_path_edit.setModified(False)
+            self._edit(engine_path=chosen)
+
+    def _show_engine_status(self, values: Settings) -> None:
+        config = EngineConfig(path=values.engine_path)
+        found = config.engine_path()
+        if found is not None:
+            self.engine_status.setText(tr("player_eval.settings.engine_found", path=found))
+        elif values.engine_path:
+            self.engine_status.setText(tr("player_eval.settings.engine_missing_file"))
+        else:
+            self.engine_status.setText(tr("player_eval.settings.engine_missing"))
+
     def _build_danger_zone(self) -> QVBoxLayout:
         title = QLabel()
         title.setObjectName("dangerTitle")
@@ -752,6 +934,14 @@ class SettingsDialog(QDialog):
             self.advance_slider.set_value_ms(values.auto_advance_delay_ms)
             self.advance_slider.setEnabled(values.auto_advance)
             self.sound_box.setChecked(values.sound_enabled)
+            self.download_buttons[values.player_eval_download].setChecked(True)
+            # a path being typed is kept until editing finishes
+            typing = self.engine_path_edit.isModified()
+            if not typing and self.engine_path_edit.text() != (values.engine_path or ""):
+                self.engine_path_edit.setText(values.engine_path or "")
+            self.engine_threads_spin.setValue(values.engine_threads)
+            self.engine_depth_spin.setValue(values.engine_depth)
+            self._show_engine_status(values)
         finally:
             self._syncing = False
         self.apply_button.setEnabled(self._draft.pending)

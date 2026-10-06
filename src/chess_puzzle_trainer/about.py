@@ -76,6 +76,30 @@ LIBRARIES: tuple[_Library, ...] = (
         "BSD-3-Clause",
         "https://github.com/indygreg/python-zstandard",
     ),
+    _Library(
+        "Matplotlib", "matplotlib", "Matplotlib License (PSF-based)", "https://matplotlib.org"
+    ),
+    _Library(
+        "NumPy", "numpy", "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0", "https://numpy.org"
+    ),
+    _Library("Pillow", "pillow", "MIT-CMU", "https://python-pillow.org"),
+    _Library("contourpy", "contourpy", "BSD-3-Clause", "https://github.com/contourpy/contourpy"),
+    _Library("Cycler", "cycler", "BSD-3-Clause", "https://matplotlib.org/cycler/"),
+    _Library("fontTools", "fonttools", "MIT", "https://github.com/fonttools/fonttools"),
+    _Library("kiwisolver", "kiwisolver", "BSD-3-Clause", "https://github.com/nucleic/kiwi"),
+    _Library(
+        "packaging", "packaging", "Apache-2.0 OR BSD-2-Clause", "https://github.com/pypa/packaging"
+    ),
+    _Library("pyparsing", "pyparsing", "MIT", "https://github.com/pyparsing/pyparsing"),
+    _Library(
+        "python-dateutil",
+        "python-dateutil",
+        "Apache-2.0 AND BSD-3-Clause",
+        "https://github.com/dateutil/dateutil",
+    ),
+    _Library("six", "six", "MIT", "https://github.com/benjaminp/six"),
+    _Library("fpdf2", "fpdf2", "LGPL-3.0-only", "https://github.com/py-pdf/fpdf2"),
+    _Library("defusedxml", "defusedxml", "PSF-2.0", "https://github.com/tiran/defusedxml"),
 )
 
 

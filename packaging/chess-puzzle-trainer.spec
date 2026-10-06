@@ -32,7 +32,28 @@ VERSION = re.search(
 # Bundled sets, piece sets, sounds and the icon, read at run time with importlib.resources
 # (SPEC §4.1); distribution metadata so the About dialog can show library versions.
 datas = collect_data_files("chess_puzzle_trainer", excludes=["**/__pycache__"])
-for distribution in ("chess", "miniaudio", "cffi", "platformdirs", "zstandard"):
+for distribution in (
+    "chess",
+    "miniaudio",
+    "cffi",
+    "platformdirs",
+    "zstandard",
+    # charts of the player-evaluation reports (SPEC §13.14) and their dependencies
+    "matplotlib",
+    "numpy",
+    "pillow",
+    "contourpy",
+    "cycler",
+    "fonttools",
+    "kiwisolver",
+    "packaging",
+    "pyparsing",
+    "python-dateutil",
+    "six",
+    # report PDFs (SPEC §13.15)
+    "fpdf2",
+    "defusedxml",
+):
     datas += copy_metadata(distribution)
 datas += copy_metadata("PySide6-Essentials")
 

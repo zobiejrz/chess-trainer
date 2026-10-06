@@ -61,6 +61,7 @@ class SidebarIcon(Enum):
 
     PUZZLE_SETS = "puzzle_sets"
     ENDGAMES = "endgames"
+    PLAYER_EVAL = "player_eval"
     SETTINGS = "settings"
     HELP = "help"
 
@@ -99,6 +100,10 @@ SIDEBAR_SVG: dict[SidebarIcon, bytes] = {
     b'<path d="M7.2 18C5.8 15.6 3.6 13.4 5 10.8C6.5 8.2 9.8 9 12 12'
     b'C14.2 9 17.5 8.2 19 10.8C20.4 13.4 18.2 15.6 16.8 18Z"/>'
     b'<path d="M6.5 21.2H17.5"/></svg>',
+    # A bar chart with a rising trend line: statistics on the player's games.
+    SidebarIcon.PLAYER_EVAL: _SVG_HEAD + b'<path d="M3.5 20.5H20.5"/>'
+    b'<path d="M6.5 20.5V14.5M11 20.5V11M15.5 20.5V13M20 20.5V8.5"/>'
+    b'<path d="M4.5 10.5L9.5 6L13.5 8.5L19.5 3.5M16.2 3.5H19.5V6.8"/></svg>',
     SidebarIcon.SETTINGS: _SVG_HEAD
     + b'<path d="'
     + _gear_outline()
@@ -206,3 +211,32 @@ class NavButton(QToolButton):
 def draw_eyedropper(painter: QPainter, rect: QRectF) -> None:
     """Paint the eyedropper icon into `rect`."""
     QSvgRenderer(QByteArray(EYEDROPPER_SVG)).render(painter, rect)
+
+
+PLATFORM_COLOURS = {"chess.com": "#6f9a3c", "lichess": "#4f4b47"}
+"""Badge colours per platform (`Platform` values): a plain badge, not the sites' logos."""
+
+
+def platform_icon(platform: str, size: int = 20) -> QIcon:
+    """A small rounded badge in the platform's colour with a white pawn."""
+    pixmap = QPixmap(size * 2, size * 2)  # drawn at 2x for high-DPI screens
+    pixmap.setDevicePixelRatio(2.0)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(PLATFORM_COLOURS.get(platform, "#808080")))
+    painter.drawRoundedRect(QRectF(0, 0, size, size), size * 0.22, size * 0.22)
+    scale = size / 24
+    pawn = QPainterPath()
+    pawn.addEllipse(QRectF(9 * scale, 4.2 * scale, 6 * scale, 6 * scale))
+    pawn.moveTo(9.6 * scale, 11.2 * scale)
+    pawn.lineTo(14.4 * scale, 11.2 * scale)
+    pawn.lineTo(16.2 * scale, 17.4 * scale)
+    pawn.lineTo(7.8 * scale, 17.4 * scale)
+    pawn.closeSubpath()
+    pawn.addRoundedRect(QRectF(6.2 * scale, 17.8 * scale, 11.6 * scale, 2.6 * scale), scale, scale)
+    painter.setBrush(QColor("#ffffff"))
+    painter.drawPath(pawn)
+    painter.end()
+    return QIcon(pixmap)

@@ -41,6 +41,9 @@ from chess_puzzle_trainer.clock import Clock, SystemClock
 from chess_puzzle_trainer.endgames import PositionSelector, Role
 from chess_puzzle_trainer.i18n import set_language, tr, tr_key
 from chess_puzzle_trainer.pieceset import PieceSetScan
+from chess_puzzle_trainer.player_eval.models import Account
+from chess_puzzle_trainer.player_eval.players import Validator, delete_player_data
+from chess_puzzle_trainer.player_eval.services import PlayerEvalServices
 from chess_puzzle_trainer.scheduling import CycleManager
 from chess_puzzle_trainer.setfile import PuzzleSet, SetFileError
 from chess_puzzle_trainer.settings import AppPaths, Settings, SettingsStore
@@ -67,6 +70,8 @@ from chess_puzzle_trainer.ui.icons import app_icon
 from chess_puzzle_trainer.ui.language_dialog import pick_language_on_first_launch
 from chess_puzzle_trainer.ui.pieces import scan_renderable
 from chess_puzzle_trainer.ui.plan_dialog import PlanChooser
+from chess_puzzle_trainer.ui.player_eval.page import PlayerEvalPage
+from chess_puzzle_trainer.ui.player_eval.players import PlayerRegistry
 from chess_puzzle_trainer.ui.settings_dialog import SettingsDialog
 from chess_puzzle_trainer.ui.sidebar import Page, Sidebar
 from chess_puzzle_trainer.ui.solving_view import SolvingView
@@ -94,12 +99,18 @@ class MainWindow(QMainWindow):
         trainer_for: Callable[[PuzzleSet], Trainer],
         endgames: EndgameView,
         endgame_session: EndgameSessionView,
+        player_eval: PlayerEvalPage,
         *,
         pieces_dir: Path | None = None,
         dialogs: Dialogs | None = None,
+        players: PlayerRegistry | None = None,
+        validate_player: Validator | None = None,
+        delete_player_data: Callable[[Account], object] | None = None,
         parent: QWidget | None = None,
     ) -> None:
-        """`pieces_dir` is the user piece-set folder (§9.2); `None` lists bundled sets only."""
+        """`pieces_dir` is the user piece-set folder (§9.2); `None` lists bundled sets only.
+        `players` is the shared player list (§13.3): pages that show players connect to its
+        `changed` signal."""
         super().__init__(parent)
         self._dialogs: Dialogs = dialogs or QtDialogs(self)
         self.home = home
@@ -107,11 +118,16 @@ class MainWindow(QMainWindow):
         self.stats = stats
         self.endgames = endgames
         self.endgame_session = endgame_session
+        self.player_eval = player_eval
         self.sidebar = Sidebar()
         self._store = store
         self._settings = settings
         self._trainer_for = trainer_for
         self._pieces_dir = pieces_dir
+        self.players = players or PlayerRegistry(settings)
+        self.players.setParent(self)
+        self._validate_player = validate_player
+        self._delete_player_data = delete_player_data
         self._settings_dialog: SettingsDialog | None = None
         self._about_dialog: AboutDialog | None = None
         self._stats_name = ""
@@ -124,6 +140,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(stats)
         self._stack.addWidget(self.endgames)
         self._stack.addWidget(endgame_session)
+        self._stack.addWidget(player_eval)
         central = QWidget()
         central_layout = QHBoxLayout(central)
         central_layout.setContentsMargins(0, 0, 0, 0)
@@ -142,6 +159,7 @@ class MainWindow(QMainWindow):
         solving.stats_requested.connect(self.back_to_stats)
         endgame_session.back_requested.connect(self.show_endgames)
         endgames.play_requested.connect(self.open_endgame_session)
+        player_eval.manage_players_requested.connect(self.manage_players)
         self.settings_action = QAction(self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
         self.settings_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
@@ -195,6 +213,9 @@ class MainWindow(QMainWindow):
                 self.rescan_piece_sets,
                 pieces_dir=self._pieces_dir,
                 erase_data=self.erase_data,
+                players=self.players,
+                validate_player=self._validate_player,
+                delete_player_data=self._delete_player_data,
                 parent=self,
             )
         dialog = self._settings_dialog
@@ -261,8 +282,12 @@ class MainWindow(QMainWindow):
         """Show `view`, mark its page in the sidebar and collapse the sidebar while a puzzle is
         on the board (§8 Navigation)."""
         self._stack.setCurrentWidget(view)
-        endgame_page = view is self.endgames or view is self.endgame_session
-        self.sidebar.set_current(Page.ENDGAMES if endgame_page else Page.PUZZLE_SETS)
+        if view is self.endgames or view is self.endgame_session:
+            self.sidebar.set_current(Page.ENDGAMES)
+        elif view is self.player_eval:
+            self.sidebar.set_current(Page.PLAYER_EVAL)
+        else:
+            self.sidebar.set_current(Page.PUZZLE_SETS)
         self.sidebar.set_collapsed(view is self.solving or view is self.endgame_session)
 
     def _leave_solving(self) -> None:
@@ -273,11 +298,25 @@ class MainWindow(QMainWindow):
         self.endgame_session.shutdown()  # a position on the board is left unfinished
 
     def show_page(self, page: Page) -> None:
-        """Show a sidebar page from its start: the home screen or endgame training."""
+        """Show a sidebar page from its start: the home screen, endgame training or player
+        evaluation."""
         if page is Page.ENDGAMES:
             self.show_endgames()
+        elif page is Page.PLAYER_EVAL:
+            self.show_player_eval()
         else:
             self.show_home()
+
+    def show_player_eval(self) -> None:
+        self._leave_solving()
+        self._show_view(self.player_eval)
+        self._set_title(None)
+
+    def manage_players(self) -> SettingsDialog:
+        """Open the settings at the player list (the player page's "Manage players…")."""
+        dialog = self.open_settings()
+        dialog.show_player_eval_section()
+        return dialog
 
     def show_endgames(self) -> None:
         self._leave_solving()
@@ -341,6 +380,7 @@ class MainWindow(QMainWindow):
         self.solving.shutdown()
         self.endgames.shutdown()
         self.endgame_session.shutdown()
+        self.player_eval.shutdown()
         self._store.close()
         super().closeEvent(event)
 
@@ -427,6 +467,9 @@ def create_main_window(
             piece_sets,
             clock=store.clock,
         )
+        players = PlayerRegistry(settings)
+        services = PlayerEvalServices.for_paths(paths, settings, store.clock)
+        player_eval = PlayerEvalPage(players, services)
         window = MainWindow(
             home,
             solving,
@@ -436,8 +479,12 @@ def create_main_window(
             trainer_for,
             endgames,
             endgame_session,
+            player_eval,
             pieces_dir=paths.pieces_dir,
             dialogs=dialogs,
+            players=players,
+            validate_player=services.validate,
+            delete_player_data=lambda account: delete_player_data(paths, account),
         )
     except BaseException:
         store.close()

@@ -1,0 +1,170 @@
+{
+ "games": [
+  {
+   "url": "https://www.chess.com/game/live/111",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2024.05.03\"]\n[Round \"-\"]\n[White \"MeToo\"]\n[Black \"Rival\"]\n[Result \"1-0\"]\n[ECO \"C55\"]\n[ECOUrl \"https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-Modern-Bishops-Opening-4...Bc5-5.O-O\"]\n[TimeControl \"180+2\"]\n[Link \"https://www.chess.com/game/live/111\"]\n\n1. e4 {[%clk 0:03:01.9]} 1... e5 {[%clk 0:03:01.5]} 2. Nf3 {[%clk 0:03:02.8]} 2... Nc6 {[%clk 0:03:00.1]} 3. Bc4 {[%clk 0:03:01.2]} 3... Nf6 {[%clk 0:02:58.7]} 4. d3 {[%clk 0:02:59.03]} 4... Bc5 {[%clk 0:02:55]} 5. O-O {[%clk 0:02:57.6]} 5... O-O {[%clk 0:02:50.4]} 1-0\n",
+   "time_control": "180+2",
+   "end_time": 1714730700,
+   "rated": true,
+   "uuid": "a1",
+   "initial_setup": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "irrelevant",
+   "time_class": "blitz",
+   "rules": "chess",
+   "eco": "https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-Modern-Bishops-Opening-4...Bc5-5.O-O",
+   "white": {
+    "rating": 1510,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/metoo",
+    "username": "MeToo",
+    "uuid": "00000000-0000-0000-0000-6d65746f6f00"
+   },
+   "black": {
+    "rating": 1490,
+    "result": "resigned",
+    "@id": "https://api.chess.com/pub/player/rival",
+    "username": "Rival",
+    "uuid": "00000000-0000-0000-0000-726976616c00"
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/daily/222",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2024.05.03\"]\n[Round \"-\"]\n[White \"Rival\"]\n[Black \"MeToo\"]\n[Result \"1/2-1/2\"]\n[ECO \"A04\"]\n[ECOUrl \"https://www.chess.com/openings/Reti-Opening\"]\n[TimeControl \"1/86400\"]\n[Link \"https://www.chess.com/game/live/222\"]\n\n1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8 1/2-1/2\n",
+   "time_control": "1/86400",
+   "end_time": 1715302800,
+   "rated": false,
+   "time_class": "daily",
+   "rules": "chess",
+   "eco": "https://www.chess.com/openings/Reti-Opening",
+   "white": {
+    "rating": 1200,
+    "result": "repetition",
+    "@id": "https://api.chess.com/pub/player/rival",
+    "username": "Rival",
+    "uuid": "00000000-0000-0000-0000-726976616c00"
+   },
+   "black": {
+    "rating": 1210,
+    "result": "repetition",
+    "@id": "https://api.chess.com/pub/player/metoo",
+    "username": "MeToo",
+    "uuid": "00000000-0000-0000-0000-6d65746f6f00"
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/live/333",
+   "pgn": "[Variant \"Chess960\"]\n\n1. e4 1-0\n",
+   "time_control": "600",
+   "end_time": 1714730760,
+   "rated": true,
+   "time_class": "rapid",
+   "rules": "chess960",
+   "white": {
+    "rating": 1400,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/metoo",
+    "username": "MeToo",
+    "uuid": "00000000-0000-0000-0000-6d65746f6f00"
+   },
+   "black": {
+    "rating": 1400,
+    "result": "resigned",
+    "@id": "https://api.chess.com/pub/player/rival",
+    "username": "Rival",
+    "uuid": "00000000-0000-0000-0000-726976616c00"
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/live/444",
+   "pgn": "[SetUp \"1\"]\n[FEN \"4k3/8/8/8/8/8/8/4K2R w K - 0 1\"]\n\n1. O-O 1-0\n",
+   "time_control": "600",
+   "end_time": 1714730820,
+   "rated": true,
+   "time_class": "rapid",
+   "rules": "chess",
+   "initial_setup": "4k3/8/8/8/8/8/8/4K2R w K - 0 1",
+   "white": {
+    "rating": 1400,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/metoo",
+    "username": "MeToo",
+    "uuid": "00000000-0000-0000-0000-6d65746f6f00"
+   },
+   "black": {
+    "rating": 1400,
+    "result": "resigned",
+    "@id": "https://api.chess.com/pub/player/rival",
+    "username": "Rival",
+    "uuid": "00000000-0000-0000-0000-726976616c00"
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/live/555",
+   "pgn": "1. e4 e5 1-0\n",
+   "time_control": "600",
+   "end_time": 1714730880,
+   "rated": true,
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 1400,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/metoo",
+    "username": "MeToo",
+    "uuid": "00000000-0000-0000-0000-6d65746f6f00"
+   },
+   "black": {
+    "rating": 1400,
+    "result": "somethingnew",
+    "@id": "https://api.chess.com/pub/player/rival",
+    "username": "Rival",
+    "uuid": "00000000-0000-0000-0000-726976616c00"
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/live/666",
+   "pgn": "1. e4 e5 2. Ke3 1-0\n",
+   "time_control": "600",
+   "end_time": 1714730940,
+   "rated": true,
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 1400,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/metoo",
+    "username": "MeToo",
+    "uuid": "00000000-0000-0000-0000-6d65746f6f00"
+   },
+   "black": {
+    "rating": 1400,
+    "result": "resigned",
+    "@id": "https://api.chess.com/pub/player/rival",
+    "username": "Rival",
+    "uuid": "00000000-0000-0000-0000-726976616c00"
+   }
+  },
+  {
+   "url": "https://www.chess.com/game/live/777",
+   "time_control": "600",
+   "end_time": 1714731000,
+   "rated": true,
+   "time_class": "rapid",
+   "rules": "chess",
+   "white": {
+    "rating": 1400,
+    "result": "win",
+    "@id": "https://api.chess.com/pub/player/metoo",
+    "username": "MeToo",
+    "uuid": "00000000-0000-0000-0000-6d65746f6f00"
+   },
+   "black": {
+    "rating": 1400,
+    "result": "resigned",
+    "@id": "https://api.chess.com/pub/player/rival",
+    "username": "Rival",
+    "uuid": "00000000-0000-0000-0000-726976616c00"
+   }
+  }
+ ]
+}
