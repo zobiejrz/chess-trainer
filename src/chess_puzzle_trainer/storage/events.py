@@ -22,6 +22,13 @@ from typing import Any, Self
 import chess
 
 from chess_puzzle_trainer.clock import Clock, Instant
+from chess_puzzle_trainer.endgames.codec import Role
+from chess_puzzle_trainer.endgames.scoring import (
+    Attempt,
+    EndgameAggregate,
+    apply_attempt,
+)
+from chess_puzzle_trainer.storage import endgame_stats
 from chess_puzzle_trainer.storage.db import EVENTS_NO_DELETE, connect, transaction
 
 
@@ -164,18 +171,44 @@ class EventStore:
         self.close()
 
     def erase_history(self) -> None:
-        """Permanently delete every event: the user's explicit "Erase data" (§5.1, §8).
+        """Permanently delete every event and the endgame statistics: the user's explicit "Erase
+        data" (§5.1, §8, §12.12).
 
         The only way events are ever removed: the whole log at once, never single rows. The
-        append-only trigger is lifted and restored inside one transaction; `known_sets` (set
-        identity, not progress) is kept. The file is then vacuumed so no deleted row lingers.
+        append-only trigger is lifted and restored inside one transaction, which also empties
+        `endgame_stats`; `known_sets` (set identity, not progress) is kept. The file is then
+        vacuumed so no deleted row lingers.
         """
         with transaction(self._conn) as conn:
             conn.execute("DROP TRIGGER events_no_delete")
             conn.execute("DELETE FROM events")
             conn.execute("DELETE FROM sqlite_sequence WHERE name = 'events'")
             conn.execute(EVENTS_NO_DELETE)
+            conn.execute("DELETE FROM endgame_stats")  # not derived from events: erased with them
         self._conn.execute("VACUUM")
+
+    # --- endgame statistics (§12.12) ------------------------------------------------------
+
+    def record_endgame_attempt(
+        self, type_id: str, role: Role, attempt: Attempt
+    ) -> EndgameAggregate:
+        """Fold one finished endgame position into the aggregate of (`type_id`, `role`), at the
+        clock's time, atomically. Nothing of the attempt itself is kept."""
+        now = self.clock.now()
+        with transaction(self._conn) as conn:
+            current = endgame_stats.read_one(conn, type_id, role) or EndgameAggregate(type_id, role)
+            updated = apply_attempt(current, attempt, now.ts_ms, now.utc_offset_s)
+            endgame_stats.write(conn, updated)
+        return updated
+
+    def endgame_stats(self) -> list[EndgameAggregate]:
+        """Every aggregate, ordered by type and role (only those with an attempt exist)."""
+        return endgame_stats.read_all(self._conn)
+
+    def is_featured_done(self, type_id: str, role: Role, fingerprint: str) -> bool:
+        """Has the user completed this featured position (§12.11)?"""
+        found = endgame_stats.read_one(self._conn, type_id, role)
+        return found is not None and fingerprint in found.featured_done
 
     # --- known sets (§3.7) ---------------------------------------------------------------
 

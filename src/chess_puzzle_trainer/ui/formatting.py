@@ -23,3 +23,9 @@ def cycle_name(cycle: CycleState) -> str:
     if planned is not None and number <= planned:
         return tr("cycle.number_of", cycle=number, planned=planned)
     return tr("cycle.number", cycle=number)
+
+
+def format_score(ratio: float) -> str:
+    """A whole percent, but 100% only for exactly 1.0: a score that is not perfect is never
+    rounded up to it (§12.12)."""
+    return "100%" if ratio >= 1.0 else f"{min(99, round(ratio * 100))}%"

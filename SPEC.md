@@ -33,7 +33,8 @@ method**: solve the same fixed, ordered set of tactics puzzles repeatedly in
 - Engine analysis, hints, "show solution", skipping puzzles.
 - Accepting alternative solutions (including alternative mates).
 - Chess960 / variants.
-- Online accounts, sync, or network access of any kind.
+- Online accounts, sync, or network access of any kind, except the one-time,
+  user-started download of the endgame tablebases (§12.10).
 - Editing puzzle sets inside the app (sets are built by a separate tool).
 
 ---
@@ -277,6 +278,7 @@ All paths come from `platformdirs` with `appname="chess-puzzle-trainer"`,
 | Settings | `user_config_dir/settings.json` |
 | Event database | `user_data_dir/trainer.sqlite3` |
 | User puzzle sets | `user_data_dir/sets/*.wpset` |
+| Endgame tablebases (downloaded, §12.10) | `user_data_dir/tablebases/*.rtbw`, `*.rtbz` |
 | User piece sets | `user_data_dir/pieces/<id>/` |
 | Logs | `user_log_dir/trainer.log` (rotated at 1 MiB, 3 old files kept) |
 
@@ -344,11 +346,13 @@ all it takes to change the icon.
 - The `events` table is **append-only**. Rows are never updated or deleted;
   triggers enforce this. The one exception is the user's explicit **Erase
   data** (§8): every event is deleted at once, in one transaction that lifts
-  and restores the delete trigger, and the file is vacuumed; `known_sets` is
-  kept. Single events are never removed.
+  and restores the delete trigger and also empties `endgame_stats`, and the
+  file is vacuumed; `known_sets` is kept. Single events are never removed.
 - **All metrics are derived from events** (§5.5). Any other table is either
   metadata (`known_sets`) or a disposable cache that can be rebuilt from
-  events at any time.
+  events at any time, with one exception: `endgame_stats` (§12.12), the
+  aggregates of the endgame trainer, which has no events. It holds sums per
+  endgame type and role, never individual attempts, and cannot be rebuilt.
 - Every attempt is recorded, including every retry of a wrong move.
 - Events that belong together (e.g. the final correct move and
   `puzzle_solved`) are written in one transaction.
@@ -365,10 +369,11 @@ all it takes to change the icon.
   event, so local days can be derived later regardless of travel or DST.
   Durations are differences of `ts_ms`, clamped at 0.
 
-### 5.3 Schema (version 3)
+### 5.3 Schema (version 4)
 
 Version 1 had the same tables with only the first five event types; migration
-2 added `goal_reached`, migration 3 `run_archived`. Each rebuilds `events` to
+2 added `goal_reached`, migration 3 `run_archived`, migration 4 the
+`endgame_stats` table (§12.12), which touches nothing else. Each rebuilds `events` to
 widen its `CHECK` (SQLite cannot alter one): it creates the new table
 referencing itself under a temporary name, copies every row with its id, drops
 the old table (and so its triggers), renames the new one, and recreates the
@@ -407,6 +412,26 @@ CREATE TRIGGER events_no_update BEFORE UPDATE ON events
     BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 CREATE TRIGGER events_no_delete BEFORE DELETE ON events
     BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+
+CREATE TABLE endgame_stats (                       -- migration 4, §12.12
+    type_id           TEXT    NOT NULL,            -- endgame type id (the index's)
+    role              TEXT    NOT NULL CHECK (role IN ('attack', 'defend')),
+    attempts          INTEGER NOT NULL CHECK (attempts >= 1),
+    completed         INTEGER NOT NULL CHECK (completed >= 0),
+    failed            INTEGER NOT NULL CHECK (failed >= 0),
+    total_ms          INTEGER NOT NULL CHECK (total_ms >= 0),
+    best_ms           INTEGER CHECK (best_ms >= 0), -- fastest completed attempt
+    correct_moves     INTEGER NOT NULL CHECK (correct_moves >= 0),
+    attempted_moves   INTEGER NOT NULL CHECK (attempted_moves >= correct_moves),
+    hints_level1      INTEGER NOT NULL CHECK (hints_level1 >= 0),
+    hints_level2      INTEGER NOT NULL CHECK (hints_level2 >= 0),
+    featured_done     TEXT    NOT NULL,            -- JSON array: FENs of completed featured positions
+    last_practiced_ms INTEGER NOT NULL,
+    last_utc_offset_s INTEGER NOT NULL,
+    learned_score     REAL    NOT NULL CHECK (learned_score BETWEEN 0 AND 1),
+    PRIMARY KEY (type_id, role),
+    CHECK (completed + failed = attempts)
+) WITHOUT ROWID;
 ```
 
 ### 5.4 Event types
@@ -666,19 +691,36 @@ display only; nothing is recorded and the solver is not affected.
 
 ## 8. User interface
 
-- **Navigation**: one main window with three screens, the *home screen*,
-  the *solving view* and the *statistics view*. The app starts on the home
-  screen; opening a set switches to the solving view, and a card's
-  "Statistics" button to that set's statistics view. Both have a
+- **Navigation**: one main window: a *sidebar* down the left edge and the
+  current screen beside it. The screens are the *home screen*, the *solving
+  view*, the *statistics view* and the *endgame training* page. The app
+  starts on the home screen; opening a set switches to the solving view, and
+  a card's "Statistics" button to that set's statistics view. Both have a
   "← Puzzle sets" button (or the platform Back shortcut) that returns home. Leaving a puzzle unfinished is
   allowed; it is presented afresh next time (§7 rule 8). Opening a set makes
-  it the `active_set_id` (§9.1). The *settings dialog* opens from a gear
-  button on the home screen and in the solving panel, and from Ctrl+,
-  (Cmd+, on macOS) on any screen. The *About dialog* opens from the home
-  screen's "About" button. A puzzle's play button in the statistics opens it
+  it the `active_set_id` (§9.1). The *settings dialog* opens from the
+  sidebar's gear and from Ctrl+, (Cmd+, on macOS) on any screen; the *About
+  dialog* from the sidebar's question mark. A puzzle's play button in the statistics opens it
   in the solving view in *review* (§7.1); its back button (and the platform
   Back shortcut) returns to the statistics with the tab, scroll position,
   sort and filter as they were left.
+- **Sidebar**: at the top, one item per page, each an icon and a label:
+  "Puzzle sets" (the home screen; also marked while the statistics or the
+  solving view shows) and "Endgame training" (the endgame page, §12.13, or,
+  until the tablebases are downloaded, only the prompt to download them, §12.10;
+  also marked while an endgame session shows). The current page's item is marked with a
+  filled background, an accent bar on its left edge and a bold label.
+  Activating an item shows that page from its start (the home screen, not
+  the statistics), also when it is already marked; leaving the solving view
+  this way leaves the puzzle unfinished and ends a review. At the bottom,
+  two icon buttons with tooltips: the settings gear ("Settings") and a
+  question mark ("About"). The sidebar is always shown; while the solving
+  view and the endgame session view show (training, review, or an endgame session) it collapses
+  to its icons, animated, with the page labels moved to tooltips and the
+  bottom buttons stacked. Keyboard: Tab reaches the items after the current
+  screen's controls, ↑ / ↓ move between them (wrapping), Space, Return or
+  Enter activate one; a focus ring is shown only for keyboard focus. Every
+  item has its label as its accessible name.
 - **Home screen** (also the set manager, §4.2): one card per loadable set,
   the default set first, then user sets in file-name order. Each card shows
   the set name, puzzle count and source (built-in or file name); the current
@@ -727,8 +769,8 @@ display only; nothing is recorded and the solver is not affected.
   shown greyed and read-only, rows are never removed below the current cycle,
   and the start date is fixed. "Save plan" / "Save changes" confirms;
   "Cancel" changes nothing. An unchanged plan records nothing.
-- **Statistics view**: the set's name and two tabs. Every figure is derived
-  from events (§5.5) with local days per §6.1; the view rereads the log
+- **Statistics view**: the set's name and three tabs. Every figure of the
+  first two is derived from events (§5.5) with local days per §6.1; the view rereads the log
   each time it is opened. It shows one *run* (§5.4), initially the latest;
   with several runs a picker lists them ("Run *n* · started *date*", archived
   ones marked). Cycles are numbered within the run, both tabs cover only the
@@ -761,11 +803,30 @@ display only; nothing is recorded and the solver is not affected.
     missed at least once / missed in its latest attempt / latest solve
     slower than the one before. Each row ends with a play button that
     replays the puzzle in review (§7.1).
+  - *Endgames*: the endgame statistics (§12.12), the same whichever set the
+    view shows. A "Sort by" selector (any of the figures, default the learned
+    score) with a button that reverses the order sits above a vertically
+    scrolling list with one heading per rating band (Unrated, then Class E to
+    A, then Expert; bands with nothing played are left out, and a type no
+    longer in the catalog goes last under "Other") and under each heading one
+    *card* per endgame type and task (Win / Hold the draw). A card shows the
+    type's name and the task, and below them the figures, each with a small
+    caption: attempts, completed, failed, accuracy, learned score, average and
+    best time, hints, featured positions completed and the day last
+    practiced. The figures flow left to right and wrap onto further lines when
+    the width runs out, so the list never scrolls sideways. Choosing a sort
+    orders the cards within each band (the bands keep their order); the
+    natural direction is weakest or quickest first, except attempts,
+    completed, failed, hints, featured and last practiced, which start with
+    the biggest. Percentages are whole numbers, but 100% only ever means
+    exactly 1.0. Before anything was played it says so. A set without cycles
+    still opens on this tab when there are endgame statistics (its other two
+    tabs are hidden).
 - **Solving view**: the board on the left (square, resizes with the window,
   keeps aspect ratio, slightly rounded corners) and a side panel on the
   right, centred together in the window with the panel as tall as the board.
   Narrow windows MAY stack the panel below the board.
-- **Panel**: a card; back to the home screen and the settings gear; set name; cycle ("Cycle *n* of
+- **Panel**: a card; back to the home screen; set name; cycle ("Cycle *n* of
   *planned*") with its due date (or planned start); today's quota and progress; puzzle number (overall and "section
   label #n"); status line ("Your move", "Wrong — try again", "Solved");
   elapsed-time display; a centred row of four arrow buttons painted in code
@@ -856,8 +917,11 @@ display only; nothing is recorded and the solver is not affected.
   app's own light and dark palettes and one green accent, so the app looks
   alike everywhere. `app_theme` (§9.1) picks the palette; `system` follows the
   operating system's colour scheme, including when it changes while the app
-  runs. Controls that would otherwise need image files (gear icon, move
-  navigation arrows, toggle switches, combo-box arrows) are painted in code.
+  runs. Controls that would otherwise need image files (move navigation
+  arrows, toggle switches, combo-box arrows) are painted in code; the
+  sidebar's icons (puzzle piece, king, gear, question mark) are line-art SVGs
+  written in code and drawn in the palette's button-text colour, so they
+  follow the light and dark looks.
 - **Settings dialog**: a non-modal window with a preview board.
   - *Pending changes*: edits are pending — shown in the controls and the
     preview board, but neither saved nor applied — until **Apply** saves
@@ -898,10 +962,10 @@ display only; nothing is recorded and the solver is not affected.
     shown as it is and kept until the slider is moved.
   - *Sound*: `sound_enabled`.
   - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
-    progress history and cycles will be permanently deleted while settings
-    and puzzle sets are kept; Cancel is the default. Confirming erases the
-    whole event log at once (§5.1) and every view rereads it; it is an
-    action, not a pending edit.
+    progress history, cycles and endgame statistics will be permanently
+    deleted while settings and puzzle sets are kept; Cancel is the default.
+    Confirming erases the whole event log and the endgame statistics at once
+    (§5.1) and every view rereads them; it is an action, not a pending edit.
   - Not in the dialog: `active_set_id` (set by opening a set),
     `rollover_hour`, `wrong_move_display_ms`, `language_picker_shown` and
     `window`.
@@ -1202,3 +1266,488 @@ cross-compile, so each OS builds its own.
 - `wpset.spec`: the `wpset` CLI (§10) as a single console executable, without
   Qt.
 - Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`).
+
+---
+
+## 12. Endgame training
+
+Endgame training drills theoretical endgames (KPvK opposition, KRvK, Lucena,
+…) against a perfect opponent backed by Syzygy tablebases. This section fixes
+the design: the tablebase service (§12.3-§12.8), the dev fetch script
+(§12.2), the position pipeline (§12.9), the table pruning and download (§12.10), the session
+(§12.11), its statistics (§12.12) and the page that picks an endgame type and role (§12.13).
+
+### 12.1 Decisions
+
+1. **One download, then offline.** The tablebases are Syzygy WDL+DTZ tables of
+   at most 5 pieces, exactly those reachable from the bundled endgame positions
+   through captures and promotions (§12.10, about 950 MB). They are *not*
+   bundled: the app bundles only their manifest, and the user downloads the
+   files once, from the page that needs them, into `user_data_dir/tablebases/`
+   (§4.1). That download is the app's only network access, it happens only when
+   the user asks for it, and it is verified against the manifest. There is no
+   chess engine.
+2. **Content is pregenerated.** Scripts in `scripts/` write one compressed
+   position file per endgame *type* into `resources/endgames/` (20-100
+   positions each), plus an index (§12.9). A type is one rating band plus one
+   material (e.g. Class A `KPvKP`) and holds several *themes*; each stored
+   position carries the id of the theme that produced it, its role and its
+   goal, and the app does not tell the user which theme a position belongs
+   to. The app never generates positions.
+3. **Difficulty is the rating band, nothing else.** Each band has its own
+   groups and themes (e.g. KPvK simple opposition in Class E; distant and
+   diagonal opposition in Class D). There is no per-position or adaptive
+   difficulty.
+4. **Variety at load time.** The app randomly applies a horizontal file flip
+   and/or a colour swap to each stored position; with a colour swap the board
+   orientation follows the user's side. Stored positions are canonical: the
+   stronger / task side is White, and positions are deduplicated under these
+   symmetries.
+5. **Judging.** A user move is correct iff it preserves the game-theoretic
+   result of the user's side under the 50-move rule (§12.5). Every such move
+   is accepted.
+6. **Progress.** Winning goals have a move budget, stored per position and
+   derived from the tablebase-optimal length against best defence. Exceeding
+   it fails the attempt, with an explanation.
+7. **Opponent.** When the user is winning, the opponent plays the *longest
+   resistance* (best result, then maximal DTZ, random tie-break). When the
+   user is defending, the opponent plays its *trickiest try* (§12.7). Both
+   take a seedable `random.Random`.
+8. **Out of scope for v1:** anything needing 6 or more pieces. Statistics
+   store aggregates only, never individual runs.
+
+### 12.2 Dev-only table fetching
+
+`scripts/fetch_tablebases.py` downloads the full 3-4-5 piece WDL+DTZ set (290
+files, about 1 GB), or the named tables / files, into `data/syzygy/`
+(gitignored), the *dev cache*. It resumes interrupted downloads (`*.part`) and
+verifies every file against the committed manifest `scripts/tablebases.sha256`
+(`sha256sum` format). The first full fetch creates the manifest; later full
+fetches add entries only for files it does not list, and a mismatch deletes
+the file and fails. It is dev-only; the app's own download (§12.10) is separate
+code in `tablebase/store.py`.
+
+Source: `https://tablebase.lichess.ovh/tables/standard/`, directories
+`3-4-5-wdl/` (`*.rtbw`) and `3-4-5-dtz/` (`*.rtbz`). (There is no combined
+`3-4-5/` directory.) The server's `3-4-5-dtz-nr/` set is not used.
+
+### 12.3 Tablebase service
+
+`chess_puzzle_trainer.tablebase.TablebaseService(directory)` (Qt-free) reads
+the tables in `directory`: the app passes the user's downloaded folder
+(§12.10), scripts and tests pass the dev cache. A table counts as available when both
+its `.rtbw` and `.rtbz` file exist. Files are opened lazily.
+
+- `supports(board)` is true iff the board is valid, has no castling rights and
+  every table it may need is available. "Needed" is the position's own table
+  plus every table reachable by captures and promotions
+  (`chess.syzygy.all_dependencies`). Positions with insufficient material need
+  no table.
+- `result(board)`: `Result.WIN` / `DRAW` / `LOSS` for the side to move, §12.5.
+- `probe_wdl(board)`, `probe_dtz(board)`: the raw Syzygy values (clock-blind,
+  python-chess conventions); checkmate is WDL -2 / DTZ 0, stalemate and
+  insufficient material are 0 / 0.
+- `classify_moves(board)`: `MoveEval(move, result, dtz)` for every legal move,
+  in `board.legal_moves` order. `result` is for the mover, judged on the
+  position the move leads to with its updated halfmove clock. `dtz` is signed,
+  mover's point of view: the DTZ the position would have if that move were
+  best. A zeroing move counts 1 ply (101 when it leads to a cursed win or blessed
+  loss, so that it stays above 100), other moves 1 + the DTZ of the child; the
+  sign follows the tablebase, so a cursed win keeps a positive `dtz` above 100
+  while `result` is `DRAW`. Smaller is always preferable (faster win, longer
+  resistance).
+- `result_preserving_moves(board)`: the moves achieving the best result among
+  the legal moves. It equals `result(board)` except where DTZ rounding puts a
+  win exactly on the 50-move boundary (python-chess documents DTZ as possibly
+  off by one ply).
+- `best_defense(board, rng)`, `trickiest_try(board, rng)`: §12.7; they return
+  a `MoveEval`, or `None` when there is no legal move.
+- Checkmate (loss for the mated side, a mating move is a win with `dtz` 1),
+  stalemate, insufficient material and en passant (probed by python-chess,
+  including its effect on DTZ) are handled exactly.
+- A position the service cannot judge yields a typed `Unsupported(reason,
+  detail)` (`INVALID_POSITION`, `CASTLING_RIGHTS`, `MISSING_TABLES`) from every
+  method; `MissingTableError` never reaches callers.
+
+Thread safety: python-chess probes are thread-safe on distinct board objects
+but `probe_dtz` pushes and pops moves on its argument, so the service probes a
+private copy of every board it is given. It has no other mutable state, so one
+instance may be shared between threads.
+
+### 12.4 Table files
+
+Standard Syzygy files, named as in python-chess (`KRPvKR.rtbw`, `.rtbz`). Pawnless
+and pawnful tables are both used. The bundled subset is chosen by §12.10. Its licence is
+not verified (the Syzygy generator is GPL-2.0 and the probing code unrestricted, but
+no licence for the table data was found). The app does not redistribute the files: the user
+downloads them from the Lichess tablebase server, which `THIRD_PARTY_NOTICES.md` credits.
+
+### 12.5 Judging and the 50-move rule
+
+Syzygy values assume the halfmove clock is 0. The service turns a raw DTZ `d`
+at halfmove clock `c` into a result for the side to move:
+
+- `0 < d <= 100` and `c + d <= 100`: **WIN**;
+- `-100 <= d < 0` and `c - d <= 100`: **LOSS**;
+- anything else (`d = 0`, cursed wins and blessed losses with `|d| > 100`, and
+  wins or losses that the clock pushes past 100 plies): **DRAW**.
+
+Checkmate is a loss for the mated side whatever the clock, stalemate and
+dead positions are draws.
+
+A user move is *correct* iff its `result` (for the user) equals the user's
+result before the move, i.e. it is in `result_preserving_moves`. Because the
+clock is part of the judgement, the same move can be correct at clock 0 and
+wrong at clock 90.
+
+### 12.6 Move budgets
+
+A winning goal's budget is the number of the user's moves in the
+tablebase-optimal line against best defence (§12.7), computed when the
+position file is generated and stored with the position. A user who has made
+more moves than the budget without finishing fails the attempt; the UI
+explains that the win was still available but too slow. Drawing goals have no
+budget.
+
+### 12.7 Opponent policy
+
+- **`best_defense`**: among the opponent's moves with the best result, those
+  with the smallest signed `dtz` (for a losing side: the longest resistance,
+  i.e. maximal |DTZ|; for a draw all moves tie), then `rng.choice`.
+- **`trickiest_try`**: among the opponent's result-preserving moves, the one
+  after which the user has the most replies that *worsen* their result (a reply
+  is worse than the best reply the user has), ties by smallest signed `dtz`
+  (none when drawing), then `rng.choice`.
+
+Candidates are considered in `board.legal_moves` order, so a seeded
+`random.Random` reproduces the choice.
+
+### 12.8 Performance
+
+Measured on an AMD Ryzen 5 5600, Python 3.12, python-chess 1.11.2, full 3-4-5
+set on a warm disk cache, one thread, 150 random legal positions per material
+(`classify_moves`) or 60 drawn positions with the stronger side to move
+(`trickiest_try`, the case it is used for: the user defends a draw). Times in
+ms, median / 90th percentile (95th for `classify_moves`) / maximum:
+
+| Call | Material | Median | p90 / p95 | Max |
+|---|---|---|---|---|
+| `classify_moves` | KPvK | 0.8 | 7 | 11 |
+| | KRBvKR | 1.9 | 5 | 9 |
+| | KRPvKR | 2.0 | 42 | 74 |
+| | KQPvKQ | 2.8 | 17 | 44 |
+| | KQvKR | 8.9 | 87 | 120 |
+| | KBNvK | 9.2 | 38 | 58 |
+| `trickiest_try` (drawn) | KPvK | 4 | 8 | 11 |
+| | KNPvKB | 12 | 19 | 35 |
+| | KBPvKB | 14 | 19 | 45 |
+| | KRPvKR | 24 | 39 | 104 |
+| | KQPvKQ | 45 | 196 | 326 |
+| | KRBvKR | 48 | 118 | 182 |
+
+`best_defense` is one `classify_moves` call. `trickiest_try` costs one call per
+candidate move, so with a decisive position where every move is a candidate
+(not a use case: the opponent then plays `best_defense`) it is far slower:
+KBNvK 0.4 s median, 1.0 s maximum; KQvKR 0.12 s median.
+
+Typical `trickiest_try` calls stay well under the 150 ms budget, so no cache was
+added: a cache of `classify_moves` results cannot help, because every turn
+probes positions the previous turn did not. The service therefore has no
+mutable state of its own. If a future endgame theme pushes `trickiest_try` over
+budget, run it off the UI thread (the service is thread-safe) before
+considering a cache. The cost is dominated by python-chess's `probe_dtz`
+falling back to a search over the moves when a DTZ table stores only one side
+to move.
+
+### 12.9 Position pipeline and files
+
+**Build time only** (`scripts/endgames/`, `scripts/generate_endgames.py`); the only
+shipped code is the reader, `chess_puzzle_trainer.endgames` (Qt-free).
+`docs/endgame_catalog.md` is the human-readable catalog; `templates.json` is its
+encoding.
+
+*Templates* (`scripts/endgames/templates.json`; adding an endgame type or theme needs
+no code). A template is an endgame type: `id`, `band` (`unrated`, `E`, `D`, `C`, `B`,
+`A`, `expert`), `material` (Syzygy notation, at most 5 pieces; the first side is the
+stronger side and White in stored positions), `representative_fen` and `themes`. A
+theme has an `id` (unique in the catalog), `constraints`, `roles`, optional
+`min_optimal_moves` (default 1) and `max_optimal_moves`, and optional `featured`
+(`fen`, optional `hint_key`, optional `role`). A role is `attack` (user plays White,
+`target_result` win) or `defend` (user plays Black, `target_result` draw), with
+`task_side`, a `goal` and, for winning goals, `budget_factor` (>= 1) and
+`budget_slack`. Goals: `mate`; `promote` (optional `piece`, default Q); `convert` (the
+`material` to reach, written task side first, so a defender who catches a pawn
+converts to `KvK`); `hold` (`moves` of the user's moves). `tr()` keys are by convention
+`endgames.<id>.name` and `endgames.<id>.description`.
+
+*Constraints* are objects `{"name": ..., params}` from a fixed vocabulary
+(`scripts/endgames/predicates.py`), composable with `any_of` and `none_of`. Ranks are
+counted from the owner's side except in `rank_diff`; `a`, `b` name pieces
+(`wK`, `bP`, `wB1`/`wB2` for twins). Placement predicates (they also narrow the squares
+sampled): `side_to_move` (default: the user moves first), `pawn_on_rank`,
+`piece_on_rank`, `pawn_file`, `piece_on_file`, `on_edge`, `near_corner`, `rook_on_rank`;
+relations: `king_distance`, `file_distance`, `rank_distance`, `rank_diff`, `closer`,
+`promotion_distance`, `kings_facing` (axis and the empty squares between), `kings_in_opposition`,
+`king_in_square_of_pawn`, `defending_king_cut_off`, `bishop_colors`, `square_colors`,
+`bishop_color_vs_promotion`, `pawns_same_file`, `pawns_blocked`, `piece_in_front_of_pawn`.
+*Signatures* use the tablebases on a legal position with the target result:
+`result_flips_with_side_to_move` (mutual zugzwang), `preserving_moves` and `result_moves`
+(how many of the user's moves keep the best result, or have a given result),
+`opposition_is_a_mistake` (every move taking direct, distant or diagonal opposition loses
+the result).
+
+*Generator*: per theme and role, sample placements satisfying the constraints; require
+legality (kings apart, side not to move not in check, no pawns on ranks 1/8, the side to
+move has a move); require the target result for the user (§12.5) and the signatures; find
+the optimal line to get `optimal_length`, the user's moves up to the one completing the
+goal. A winning user plays the result-preserving move with the smallest signed DTZ (a
+goal-completing one first) against `best_defense` (ties to the first move); a defender's
+`convert` goal is searched breadth-first (at most 150 nodes) against `best_defense`. A
+position is rejected if the line is shorter than `min_optimal_moves` or longer than
+`max_optimal_moves`, if its first move completes the goal by a capture or promotion, or if no
+line completes the goal (a `convert` goal the fastest win skips, or out of reach of the
+search). `budget = ceil(optimal_length * factor) + slack` for winning goals, none otherwise;
+a `hold` position has `optimal_length` = its N and must offer a losing move when the user is
+to move. Positions are canonicalised (the smaller encoding of the position and its
+horizontal flip) and deduplicated across the whole type. Featured positions are verified the
+same way and a failure fails the type.
+
+*Selection*: at most 100 positions per type, split evenly between the roles, then between
+the themes of a role (a short share goes to the others), at least 10 per role and 20 in all,
+and every theme present, else the script exits non-zero naming the type and the acceptance of
+each theme and role (accepted of judged: the share of constraint-satisfying placements the
+tablebases accepted). Beyond the quota, positions are chosen greedily for diversity over pawn
+file, king placements and `optimal_length`. Order: featured first, then role, theme (catalog
+order), `optimal_length`, encoding. Seeds derive from the constant `SEED` in
+`generate_endgames.py` (`seed/type/theme/role`); `--only <id>` limits the run, `--jobs N` uses N
+processes (the output does not depend on it), `--check` compares decompressed payloads and
+the index text with the committed files without writing. A markdown report (positions per
+role, acceptance, optimal-length range, time) goes to stdout.
+
+*Position file* `<id>.wpend`: the §3.1 container (one checksummed zstd frame, level 19)
+around this payload, read with the §3.2 primitives:
+
+```
+payload  := "WPEG" version_major u8 (1) version_minor u8 (0) type_id str
+            generator_version varint variant_count varint (1..64) variant × variant_count
+            count varint (1..1000) record × count
+variant  := theme str  role u8 (0 attack, 1 defend)  goal u8
+            (0 mate | 1 promote, piece u8 | 2 convert, material str | 3 hold, moves varint 1..100)
+record   := varint length, then: position (§3.5)  variant varint  flags u8
+            (bit 0 featured, bit 1 hint; others 0)  optimal_length varint (>= 1)
+            budget varint (0 none, else >= optimal_length)  hint_key str (with the hint flag)
+            extension (ignored)
+```
+
+A variant is one (theme, role) pair in use; a `convert` material is in canonical colours
+(White first). No moves are stored; positions have no castling rights and must be valid.
+Readers reject files above 1 MiB, any failed check, trailing bytes.
+
+*Index* `index.json`: `{"schema_version": 1, "endgames": [...]}`, one object per
+type ordered by band then catalog order: `id`, `band`, `name_key`, `description_key`,
+`representative_fen`, `file`.
+
+*Run time* (`endgames.pick`): choose a position (of a role, if asked), then flip the
+files with probability 1/2 and swap the colours (python-chess `mirror`; a `convert`
+material is written Black side first) with probability 1/2. Both preserve the user's
+result; the user's side, and so the board orientation, is White for attack and Black for
+defend, inverted by a swap.
+
+### 12.10 Tablebase selection and download
+
+**Selection** (`scripts/select_tablebases.py`, dev time) writes
+`resources/tablebases/manifest.json`, the only thing bundled:
+
+1. **Materials**: the files in `resources/endgames/` are read and the material of every
+   stored position collected (`chess.syzygy.calc_key`, normalised with
+   `normalize_tablename`: stronger side first, pieces in the order K Q R B N P, so a colour
+   swap is the same table).
+2. **Closure**: structurally, every material reachable from those by a capture (any non-king
+   piece of either side), a promotion (a pawn becomes Q, R, B or N) or a capture-promotion,
+   recursively. `KvK` has no table. This equals python-chess's `all_dependencies` (a test
+   compares them for every table), which is also what `TablebaseService.supports` demands
+   (§12.3). At the time of writing: 125 tables, 250 files, 949 MB; pruning removes only 20 of
+   the 145 3-4-5 tables, because the 5-piece pawn endings (the three `KPPvKP` types above all)
+   reach almost every 5-piece table by promotion.
+3. **Manifest**: `{"schema_version": 1, "tables": [{"file", "size", "sha256"}, ...]}`, sorted by
+   file name, with sizes and hashes of the dev cache's files (checked against
+   `scripts/tablebases.sha256`). Any table file left in `resources/tablebases/` is removed.
+4. **Verification**, with the service on a staging directory (`data/syzygy-pruned/`, hard links)
+   holding only the selected files: every stored position is supported and `classify_moves`
+   works on it and on every child; 50 seeded playouts per position (each ply best play or a
+   random legal move, to the end of the game, at most 300 plies) raise no missing-table error.
+   A gap exits non-zero; the fix is to the closure, never a table added by hand. The full run
+   (4105 positions, 205,250 playouts) found no gap and probed all 125 tables.
+5. `--check` needs no dev cache: it recomputes the selection from the endgame files and compares
+   the manifest's names and hashes (and sizes, given a dev cache) with it and with the dev hashes.
+
+**Download** (`tablebase/manifest.py`, `tablebase/store.py`; Qt-free). `TablebaseStore(directory)`
+knows the manifest; a file counts as present when it exists with the manifest's size, and the
+tables are *accessible* when every file is present. `download()` fetches the missing files one
+at a time from `https://tablebase.lichess.ovh/tables/standard/` (`3-4-5-wdl/` for `.rtbw`,
+`3-4-5-dtz/` for `.rtbz`), into `name.part`, resuming a `.part` file with a `Range` request
+(restarting if the server ignores it), hashing as it goes. A file is renamed to its final name
+only when its size and SHA-256 match the manifest; otherwise the partial file is deleted. It
+reports `Progress` (bytes in place, total, current file) and stops at the next chunk when its
+cancel event is set, keeping the `.part` file. Free disk space is checked first (the missing
+bytes plus 64 MiB): `NotEnoughSpace`. Any network or HTTP failure is a `DownloadError` naming
+the file; calling `download()` again resumes. Only `tablebase/store.py` imports network
+modules (a test enforces it, and that only `ui/endgame_view.py` reaches it).
+
+**The endgame page** (`ui/endgame_view.py`) shows, until the tables are accessible, nothing
+but a prompt: a heading, a sentence saying that this is a one-time download of N MB from
+`tablebase.lichess.ovh` into the folder (the missing size if some files are present, with a
+note of how many files already are) and a "Download" button. The download runs in a worker
+thread: the prompt gives way to a progress bar, "N MB of M MB", "File i of n: name" and a
+"Cancel" button (back to the prompt, keeping what was fetched). A failure shows "The download
+stopped", the reason (or the free-space shortfall) and "Try again". When the tables are
+accessible, also when the page is shown again, it shows the page itself, after the checks of
+§12.13. Closing the window cancels a running download without waiting out a timeout. `tablebases_dir` is a sibling of `sets_dir` (`AppPaths`).
+
+`tests/test_content_sync.py` runs `select_tablebases --check` always and `generate_endgames
+--check` as the `slow` test (`pytest -m slow`), so the content and the manifest cannot drift apart.
+
+### 12.11 The endgame session
+
+The session view (`ui/endgame_session_view.py`) plays the positions of one endgame type as one
+role (`attack`: the user wins, as White; `defend`: the user draws, as Black), one after another.
+There is no difficulty or position choice of any kind; `MainWindow.open_endgame_session(type_id,
+role)` opens it, and its back button returns to the endgame page. The game logic is Qt-free
+(`endgames/selection.py`, `session.py`, `scoring.py`); the view only forwards input and shows
+verdicts. The board is the puzzle view's `ChessBoardWidget`: orientation is the user's side
+(inverted by a colour swap), and the appearance settings, premoves, and the user's arrows and
+highlights apply as there. The sidebar collapses as in the solving view.
+
+**Position selection** (`PositionSelector`): featured positions of the role that the user has not
+completed come first, in file order, each once per run of the app (a featured position that is
+failed or skipped comes first again next run). The rest come from a shuffle bag per (type, role),
+held in memory: every position once in random order, then a reshuffle (the position shown last is
+not the first of the next bag). A pending featured position is kept out of the bag; once
+completed it is an ordinary position. The reader's random flip and colour swap (§12.9) are
+applied to each. Whether a featured position is completed is asked of the statistics (§12.12),
+which remember the FEN of its stored board per type and role when a success completes it.
+
+**Moves** (`EndgameSession`). The user's move is classified with `classify_moves` on the position
+before it (§12.3, §12.5): it is *correct* iff its result equals the best result of the legal moves.
+A correct move is kept and counted; then the opponent replies per §12.7 (`best_defense` when the
+user attacks, `trickiest_try` when defending), computed on a worker thread (`choose_reply`, a pure
+function of a board copy, the role and a seed), shown after at least 300 ms (more if the settings'
+opponent reply delay is larger). Meanwhile the board takes no input (premoves are queued) and the
+UI stays responsive. A *wrong* move is shown in red, the status says "That move draws" or "That
+move loses" (what the move is worth), the move is taken back and the user must retry; the position,
+move count and clock are unaffected, but the attempt counts against accuracy. "Show why" draws the
+opponent's best reply to the mistake (`best_defense` on the post-mistake position) as a red arrow
+for a few seconds, or until the user acts. A position that starts with the opponent to move lets
+it reply first.
+
+**Hints**, two levels per move, counted once per level revealed (asking again repeats level 2;
+a new move starts again at level 1): (1) a piece that has a result-preserving move is highlighted
+(for a featured position with a `hint_key` whose text exists, that text is shown instead); (2) one
+such move is drawn as an arrow, from the piece of level 1: one that completes the goal at once if
+there is one, else the smallest DTZ (the rule the optimal lengths were computed with, §12.9; DTZ counts
+plies to the next capture or pawn move, so by itself it can prefer a sacrifice to mate). Hints are not
+given while the opponent moves or after the end.
+
+**Ending.** The goal is met by: checkmate (`mate`); any promotion by a correct move (`promote`);
+reaching the material (`convert`, compared with the goal's material, which a colour swap writes
+Black side first); the Nth correct move (`hold N`). A game that ends by the rules after a correct
+move or a reply (mate, or stalemate or a dead position, which for a defender is the draw they were
+after) also succeeds. Only these three endings stop a position: repetitions and the 50/75-move
+rules do not (the tablebases ignore them, and the 50-move rule is already part of judging,
+§12.5), so an attacker cannot end a won position as a success by repeating it. A winning goal with a budget (§12.6) fails when the budget's last move is
+made without the goal being met ("Out of moves: optimal was 18, budget was 27. The win was still
+there, but too slow."); resigning fails. The summary shows the outcome, accuracy (correct moves of
+the attempts), hints used, the time (from the start of the position to its end) and the moves made
+against the optimal length (against N for a hold goal), with "Next position" (the selector again),
+"Retry this position" (the same position, flip and colours as shown, fresh counters) and "Back".
+
+**Robustness.** A position the service reports as unsupported (a tablebase gap, which
+`select_tablebases` should make impossible), a failing worker, or unreadable endgame data ends the
+session in an error page with the reason and "Back", logs it, and never raises into the UI.
+Closing the window or leaving the session cancels a pending reply, which is discarded.
+
+`scripts/endgame_demo.py` plays a session on the dev tablebases without the download.
+
+### 12.12 Endgame statistics
+
+Only aggregates per (endgame type, role) are kept, never individual attempts (§12.1, item 8): the
+`endgame_stats` table (§5.3) holds one row per pair that has been played, with the sums below.
+The arithmetic is `endgames/scoring.py` (Qt-free, pure); `EventStore.record_endgame_attempt` reads
+the row, applies it and writes it back in one transaction, at the clock's time.
+
+- **What an attempt is**: a position that ended in the session (§12.11): a success, running out of
+  moves, or resigning. A position left unfinished (back, another page, closing the window) is not
+  recorded at all. The view records it when the summary appears; a storage error is logged and the
+  summary still shown.
+- **Aggregates**: attempts, completed, failed (`completed + failed = attempts`), total time and
+  *best* time (the fastest completed attempt; none until one completes), total correct moves,
+  total attempted moves (wrong moves and retries included), hints used (level 1 and level 2
+  apart), the FENs of the featured positions completed (§12.11 asks the store, which is how a
+  completed featured position stops coming first), when it was last practiced (with its UTC offset,
+  for the local day) and the learned score.
+- **Attempt accuracy** = `correct moves / (attempted moves + 0.5 per level-1 hint + 1 per level-2
+  hint)`, in 0..1; 0 if the denominator is 0 (a resignation before any move or hint). Time plays no
+  part. The statistics tab's accuracy applies the same formula to the totals.
+- **Learned score** = an exponentially weighted average of the attempt accuracies: the first
+  attempt's accuracy initialises it, afterwards `score + alpha * (accuracy - score)` with `alpha =
+  0.3` (`LEARNED_ALPHA`). That form leaves the score exactly unchanged by an attempt as good as it,
+  so attempts that are all perfect and hint-free give exactly 1.0 (shown as 100%); a hint or a
+  retry can only lower it. Failed attempts count with their accuracy.
+- **No adaptation**: nothing in the trainer reads these figures to choose what is offered; positions
+  come only from §12.11's selection.
+- **Erase data** (§5.1, §8) deletes the table's rows with the events, in the same transaction; the
+  completed featured positions are among them, so they are pending again.
+
+### 12.13 The endgame page
+
+The page (`ui/endgame_view.py`) lists every endgame type of `resources/endgames/index.json`. Its
+data is Qt-free (`endgames/overview.py`): `load_catalog()` reads the index and every position
+file (checksummed, §12.9) and gives each type its *trainable roles*, the roles its file holds
+positions for.
+
+**Layout.** One row per rating band that has types, in band order (Unrated, Class E to A,
+Expert), the types in index order. A row's header shows the band name, its rating range
+(Unrated: below 1000; Class E 1000–1199 … Expert 2000–2199) and the band's *average learned
+score*: the mean, over the band's practiced types, of each type's score, a type's score being
+the mean of the learned scores (§12.12) of its practiced roles. Unpracticed types are left out;
+a band with none says "Not practiced yet". Under the header, the band's cards run left to right
+and wrap onto further lines when the page is too narrow for them, so a band grows downwards and
+nothing scrolls sideways; the page scrolls vertically. A card shows:
+
+- a static thumbnail of the type's representative FEN in the user's board colours and piece set
+  (no coordinates, interaction or animation), from the side the user plays in the selected role:
+  White for attack, Black for defend. Thumbnails are cached pixmaps (per position, size, device
+  pixel ratio and side), all painted again when the board colours or the piece set change, or
+  the piece sets are rescanned;
+- the type's name, with its description as the tooltip;
+- the learned score of the selected role as a progress ring with the percentage inside (whole
+  numbers, 100% only for exactly 1.0, as in the statistics); empty, with a dash, before the role
+  has been practiced;
+- when both roles are trainable, an Attack / Defend toggle (Attack selected first); the ring and
+  the thumbnail follow it, and the choice is kept per type for the run of the app. A type with
+  one role names it instead;
+- "Play", which opens the session for the type and the selected role (§12.11).
+
+The scores are read again whenever the page is shown and after "Erase data".
+
+**Checks on first open.** The tables are downloaded, not bundled (§12.1): what is bundled is the
+manifest and the endgame files. The first time the page is shown in a run of the app it checks:
+
+1. *at once*, the bundled data: the manifest (read when the app starts; if it cannot be read, the
+   rest of the app still works) and `load_catalog()` (every file present and passing its checks,
+   each type with a position and a valid representative FEN). A failure shows "Endgame training
+   is unavailable" with the reason and asks the user to reinstall the app; nothing else of the
+   page is offered, and the failure is logged;
+2. *at once*, the tables' sizes against the manifest (§12.10): a missing file, or one of the wrong
+   size, brings back the download prompt;
+3. *in a worker thread*, the tables' SHA-256 against the manifest
+   (`TablebaseStore.damaged_files`), with its progress ("Checking the tablebases… 40%") above the
+   cards. The cards show meanwhile, but "Play" stays disabled until the check passes, so that a
+   session never fails half-way on a corrupt table. Damaged files show "Some tablebase files are
+   damaged", naming them, with "Download again", which deletes them and downloads them again
+   (§12.10). A bug in the check is logged and does not lock the page.
+
+The hash check runs once per run of the app; when the page is shown again only the size check
+is repeated. A completed download counts as checked if a hash check completed earlier in the run
+(downloaded files are verified as they arrive); otherwise the check runs. A cancelled check
+(closing the window) runs again the next time the page is shown.

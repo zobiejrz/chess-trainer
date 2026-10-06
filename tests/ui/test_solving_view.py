@@ -342,11 +342,6 @@ def test_board_and_panel_are_one_centred_group(view: SolvingView) -> None:
     assert view.minimumSizeHint().width() > panel.width() + view.board.minimumWidth()
 
 
-def test_gear_button_requests_settings(qtbot: QtBot, view: SolvingView) -> None:
-    with qtbot.waitSignal(view.settings_requested, timeout=1000):
-        view.settings_button.click()
-
-
 def test_new_piece_sets_apply_to_the_board(
     view: SolvingView, settings: SettingsStore, tmp_path: Path
 ) -> None:

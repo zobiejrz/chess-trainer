@@ -1,25 +1,36 @@
-from PySide6.QtCore import QPointF, QRectF
+import pytest
+from PySide6.QtCore import QByteArray, QRectF, Qt
+from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtSvg import QSvgRenderer
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.ui.icons import GearButton, gear_path
+from chess_puzzle_trainer.ui.icons import SidebarIcon, draw_sidebar_icon, sidebar_svg
 from chess_puzzle_trainer.ui.widgets import ComboBox, Toggle
 
 
-def test_gear_path_fills_its_rect_and_has_a_hole() -> None:
-    rect = QRectF(10, 10, 20, 20)
-    path = gear_path(rect)
-    bounds = path.boundingRect()
-    assert rect.adjusted(-0.5, -0.5, 0.5, 0.5).contains(bounds)
-    assert bounds.width() > 18
-    assert not path.contains(rect.center())  # the hole
-    assert path.contains(rect.center() + QPointF(0, 5.5))  # the body, between hole and teeth
+@pytest.mark.parametrize("icon", list(SidebarIcon))
+def test_sidebar_icons_are_valid_svg_in_the_given_colour(qtbot: QtBot, icon: SidebarIcon) -> None:
+    svg = sidebar_svg(icon, QColor("#123456"))
+    assert b"currentColor" not in svg and b"#123456" in svg
+    assert QSvgRenderer(QByteArray(svg)).isValid()
 
 
-def test_gear_button_paints(qtbot: QtBot) -> None:
-    button = GearButton()
-    qtbot.addWidget(button)
-    assert button.accessibleName() == "Settings"
-    assert not button.grab().isNull()
+def test_sidebar_icons_follow_the_colour(qtbot: QtBot) -> None:
+    def drawn(colour: str) -> set[int]:
+        image = QImage(24, 24, QImage.Format.Format_ARGB32)
+        image.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(image)
+        draw_sidebar_icon(painter, SidebarIcon.SETTINGS, QRectF(0, 0, 24, 24), QColor(colour))
+        painter.end()
+        return {
+            image.pixelColor(x, y).rgb()
+            for x in range(24)
+            for y in range(24)
+            if image.pixelColor(x, y).alpha() == 255
+        }
+
+    assert drawn("#ff0000") == {QColor("#ff0000").rgb()}
+    assert drawn("#ebe9e6") == {QColor("#ebe9e6").rgb()}
 
 
 def test_toggle_is_a_checkbox(qtbot: QtBot) -> None:

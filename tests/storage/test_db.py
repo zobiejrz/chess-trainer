@@ -29,7 +29,7 @@ def insert_cycle_started(conn: sqlite3.Connection) -> int:
 
 def test_new_database(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
-    assert schema_version(conn) == SCHEMA_VERSION == 3
+    assert schema_version(conn) == SCHEMA_VERSION == 4
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
@@ -190,7 +190,7 @@ def test_migration_3_adds_run_archived(tmp_path: Path) -> None:
         )
     conn.close()
     conn = connect(path)
-    assert schema_version(conn) == 3
+    assert schema_version(conn) == SCHEMA_VERSION
     conn.execute(
         "INSERT INTO events (type, ts_ms, utc_offset_s, set_id, cycle) "
         "VALUES ('run_archived', 1, 0, ?, 1)",

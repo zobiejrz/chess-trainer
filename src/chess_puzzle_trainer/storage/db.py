@@ -91,7 +91,30 @@ SCHEMA_V2 = rebuild_events((*V1_EVENT_TYPES, "goal_reached"))
 SCHEMA_V3 = rebuild_events((*V1_EVENT_TYPES, "goal_reached", "run_archived"))
 """Adds the `run_archived` event type (§5.4)."""
 
-MIGRATIONS: tuple[str, ...] = (SCHEMA_V1, SCHEMA_V2, SCHEMA_V3)
+SCHEMA_V4 = """
+CREATE TABLE endgame_stats (
+    type_id           TEXT    NOT NULL,
+    role              TEXT    NOT NULL CHECK (role IN ('attack', 'defend')),
+    attempts          INTEGER NOT NULL CHECK (attempts >= 1),
+    completed         INTEGER NOT NULL CHECK (completed >= 0),
+    failed            INTEGER NOT NULL CHECK (failed >= 0),
+    total_ms          INTEGER NOT NULL CHECK (total_ms >= 0),
+    best_ms           INTEGER CHECK (best_ms >= 0),
+    correct_moves     INTEGER NOT NULL CHECK (correct_moves >= 0),
+    attempted_moves   INTEGER NOT NULL CHECK (attempted_moves >= correct_moves),
+    hints_level1      INTEGER NOT NULL CHECK (hints_level1 >= 0),
+    hints_level2      INTEGER NOT NULL CHECK (hints_level2 >= 0),
+    featured_done     TEXT    NOT NULL,
+    last_practiced_ms INTEGER NOT NULL,
+    last_utc_offset_s INTEGER NOT NULL,
+    learned_score     REAL    NOT NULL CHECK (learned_score BETWEEN 0 AND 1),
+    PRIMARY KEY (type_id, role),
+    CHECK (completed + failed = attempts)
+) WITHOUT ROWID;
+"""
+"""Adds `endgame_stats`: aggregates per endgame type and role, no individual attempts (§12.12)."""
+
+MIGRATIONS: tuple[str, ...] = (SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4)
 """Migration *n* (1-based) brings the schema from version n - 1 to n. Append only."""
 
 SCHEMA_VERSION = len(MIGRATIONS)

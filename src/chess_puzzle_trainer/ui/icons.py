@@ -1,15 +1,17 @@
-"""Icons painted in code, so they follow the palette and need no asset files, plus the app icon.
-
-See SPEC.md §4.1 (bundled resources) and §8.
+"""Icons drawn in code (painter paths and inline SVG), so they follow the palette and need no
+asset files, plus the app icon. See SPEC.md §4.1 (bundled resources) and §8.
 """
 
 from __future__ import annotations
 
+import functools
+import math
 from enum import Enum
 from importlib import resources
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt
+from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import (
+    QColor,
     QIcon,
     QPainter,
     QPainterPath,
@@ -25,7 +27,6 @@ from PySide6.QtWidgets import QStyle, QStyleOptionToolButton, QToolButton, QWidg
 from chess_puzzle_trainer.i18n import tr_key
 from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
 
-GEAR_TEETH = 8
 EYEDROPPER_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
 <g stroke-linecap="round" stroke-linejoin="round">
 <g stroke="#262421" stroke-opacity="0.55" fill="#262421" fill-opacity="0.55" stroke-width="4.5">
@@ -55,66 +56,74 @@ def app_icon() -> QIcon:
     return QIcon(pixmap)
 
 
-def gear_path(rect: QRectF) -> QPainterPath:
-    """A cog with `GEAR_TEETH` teeth and a hole, filling `rect` (centred, square)."""
-    side = min(rect.width(), rect.height())
-    outer = side / 2
-    body = outer * 0.74
-    hole = outer * 0.3
-    tooth_width = outer * 0.36
-    path = QPainterPath()
-    path.setFillRule(Qt.FillRule.WindingFill)
-    path.addEllipse(QPointF(0, 0), body, body)
-    tooth = QPainterPath()
-    tooth.addRoundedRect(
-        QRectF(-tooth_width / 2, -outer, tooth_width, outer - body * 0.5),
-        tooth_width * 0.2,
-        tooth_width * 0.2,
-    )
-    for index in range(GEAR_TEETH):
-        turn = QTransform().rotate(index * 360 / GEAR_TEETH)
-        path = path.united(turn.map(tooth))
-    centre = QPainterPath()
-    centre.addEllipse(QPointF(0, 0), hole, hole)
-    path = path.subtracted(centre)
-    return QTransform().translate(rect.center().x(), rect.center().y()).map(path)
+class SidebarIcon(Enum):
+    """The sidebar's icons (§8 Navigation)."""
+
+    PUZZLE_SETS = "puzzle_sets"
+    ENDGAMES = "endgames"
+    SETTINGS = "settings"
+    HELP = "help"
 
 
-class GearButton(QToolButton):
-    """A flat gear button in the palette's button-text colour (`#iconButton` style)."""
+def _gear_outline(teeth: int = 8) -> bytes:
+    """SVG path data of a cog outline in a 24 x 24 box: flat-topped teeth joined by arcs."""
+    outer, inner, half_top, half_base = 10.0, 7.4, 9.0, 15.0
+    step = 360 / teeth
 
-    ICON_SIZE = 18
+    def point(radius: float, degrees: float) -> bytes:
+        angle = math.radians(degrees - 90)
+        return b"%.2f %.2f" % (12 + radius * math.cos(angle), 12 + radius * math.sin(angle))
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("iconButton")
-        self._texts = Texts()
-        self._texts.bind(self.setToolTip, "common.settings")
-        self._texts.bind(self.setAccessibleName, "common.settings")
-        on_language_changed(self, self._texts.apply)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAutoRaise(True)
+    parts = [b"M" + point(inner, -half_base)]
+    for index in range(teeth):
+        centre = index * step
+        parts.append(b"L" + point(outer, centre - half_top))
+        parts.append(b"L" + point(outer, centre + half_top))
+        parts.append(b"L" + point(inner, centre + half_base))
+        arc = b"A%g %g 0 0 1 " % (inner, inner)
+        parts.append(arc + point(inner, centre + step - half_base))
+    return b" ".join(parts) + b"Z"
 
-    def sizeHint(self) -> QSize:
-        side = self.ICON_SIZE + 12
-        return QSize(side, side)
 
-    def paintEvent(self, event: QPaintEvent) -> None:
-        option = QStyleOptionToolButton()
-        self.initStyleOption(option)
-        painter = QPainter(self)
-        self.style().drawPrimitive(
-            QStyle.PrimitiveElement.PE_PanelButtonTool, option, painter, self
-        )
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(self.palette().color(QPalette.ColorRole.ButtonText))
-        side = float(self.ICON_SIZE)
-        centre = QRectF(self.rect()).center()
-        painter.drawPath(
-            gear_path(QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side))
-        )
-        painter.end()
+_SVG_HEAD = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+    b'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+)
+SIDEBAR_SVG: dict[SidebarIcon, bytes] = {
+    # A jigsaw piece: knobs on the top and right edges.
+    SidebarIcon.PUZZLE_SETS: _SVG_HEAD
+    + b'<path d="M4.5 8.5H8.8A2.6 2.6 0 1 1 13.2 8.5H17V12.3A2.6 2.6 0 1 1 17 16.7V20.5H4.5Z"/>'
+    b"</svg>",
+    # A king: cross, crown and base.
+    SidebarIcon.ENDGAMES: _SVG_HEAD + b'<path d="M12 2.5V7M9.8 4.7H14.2"/>'
+    b'<path d="M7.2 18C5.8 15.6 3.6 13.4 5 10.8C6.5 8.2 9.8 9 12 12'
+    b'C14.2 9 17.5 8.2 19 10.8C20.4 13.4 18.2 15.6 16.8 18Z"/>'
+    b'<path d="M6.5 21.2H17.5"/></svg>',
+    SidebarIcon.SETTINGS: _SVG_HEAD
+    + b'<path d="'
+    + _gear_outline()
+    + b'"/><circle cx="12" cy="12" r="3"/></svg>',
+    # A question mark in a circle.
+    SidebarIcon.HELP: _SVG_HEAD + b'<circle cx="12" cy="12" r="9.5"/>'
+    b'<path d="M9.3 9.4A2.8 2.8 0 1 1 13.3 11.9C12.5 12.4 12 13 12 13.9V14.3"/>'
+    b'<circle cx="12" cy="17.4" r="1.1" fill="currentColor" stroke="none"/></svg>',
+}
+"""Line icons on a 24 x 24 grid; `currentColor` is replaced by the colour they are drawn in."""
+
+
+def sidebar_svg(icon: SidebarIcon, colour: QColor) -> bytes:
+    """`icon`'s SVG drawn in `colour` (opaque `#rrggbb`)."""
+    return SIDEBAR_SVG[icon].replace(b"currentColor", colour.name().encode())
+
+
+@functools.lru_cache(maxsize=64)
+def _renderer(icon: SidebarIcon, colour: str) -> QSvgRenderer:
+    return QSvgRenderer(QByteArray(sidebar_svg(icon, QColor(colour))))
+
+
+def draw_sidebar_icon(painter: QPainter, icon: SidebarIcon, rect: QRectF, colour: QColor) -> None:
+    """Paint `icon` into `rect` in `colour`, so it follows the light or dark palette."""
+    _renderer(icon, colour.name()).render(painter, rect)
 
 
 class NavIcon(Enum):

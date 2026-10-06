@@ -1,11 +1,13 @@
 """Application bootstrap: data, event log, set library, main window. See SPEC.md §4, §8.
 
-The window starts on the home screen (every set with its progress); opening a set switches to
-the solving view and a set's statistics to the statistics view; both have a back button home.
-A puzzle's play button in the statistics replays it in the solving view's review mode, which
-records nothing and returns to the statistics as they were left (§7.1).
-The settings dialog opens from the gear buttons or Ctrl+, (Cmd+, on macOS) and applies every
-change at once; the About dialog from the home screen. `main` installs the light/dark
+A sidebar on the left lists the pages (puzzle sets, endgame training) and holds the settings
+and help buttons; it collapses to its icons while a puzzle is on the board. The window starts
+on the home screen (every set with its progress); opening a set switches to the solving view
+and a set's statistics to the statistics view; both have a back button home. A puzzle's play
+button in the statistics replays it in the solving view's review mode, which records nothing
+and returns to the statistics as they were left (§7.1). The settings dialog opens from the
+sidebar's gear or Ctrl+, (Cmd+, on macOS) and applies every change at once; the About dialog
+from the sidebar's question mark. `main` installs the light/dark
 appearance (§8, §9.1), the app icon and the rotating log file (§4.1), applies the configured
 language and offers the language picker on first launch (§8.1), and reports a failed start (a
 damaged install or database) in a message box instead of a traceback.
@@ -23,12 +25,20 @@ from types import TracebackType
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
-from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QMainWindow,
+    QMessageBox,
+    QStackedWidget,
+    QWidget,
+)
 
 from chess_puzzle_trainer import APP_ID, APP_NAME, __version__
 from chess_puzzle_trainer.about import asset_credits, library_credits
 from chess_puzzle_trainer.audio import AudioPlayer
 from chess_puzzle_trainer.clock import Clock, SystemClock
+from chess_puzzle_trainer.endgames import PositionSelector, Role
 from chess_puzzle_trainer.i18n import set_language, tr, tr_key
 from chess_puzzle_trainer.pieceset import PieceSetScan
 from chess_puzzle_trainer.scheduling import CycleManager
@@ -44,9 +54,12 @@ from chess_puzzle_trainer.storage import (
     SetLibrary,
     StorageError,
 )
+from chess_puzzle_trainer.tablebase import ManifestError, TablebaseService, TablebaseStore
 from chess_puzzle_trainer.ui.about_dialog import AboutDialog
 from chess_puzzle_trainer.ui.appearance import Appearance
 from chess_puzzle_trainer.ui.dialogs import Dialogs, QtDialogs
+from chess_puzzle_trainer.ui.endgame_session_view import EndgameSessionView
+from chess_puzzle_trainer.ui.endgame_view import EndgameView
 from chess_puzzle_trainer.ui.goal_dialog import GoalPopup
 from chess_puzzle_trainer.ui.home_view import HomeView
 from chess_puzzle_trainer.ui.i18n import on_language_changed
@@ -55,6 +68,7 @@ from chess_puzzle_trainer.ui.language_dialog import pick_language_on_first_launc
 from chess_puzzle_trainer.ui.pieces import scan_renderable
 from chess_puzzle_trainer.ui.plan_dialog import PlanChooser
 from chess_puzzle_trainer.ui.settings_dialog import SettingsDialog
+from chess_puzzle_trainer.ui.sidebar import Page, Sidebar
 from chess_puzzle_trainer.ui.solving_view import SolvingView
 from chess_puzzle_trainer.ui.sound import SoundBackend, SoundService
 from chess_puzzle_trainer.ui.stats_view import StatsView
@@ -67,7 +81,8 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 
 
 class MainWindow(QMainWindow):
-    """The home screen, solving and statistics views in one window; owns the event store."""
+    """The sidebar beside the home screen, solving, statistics and endgame views in one window;
+    owns the event store."""
 
     def __init__(
         self,
@@ -77,6 +92,8 @@ class MainWindow(QMainWindow):
         store: EventStore,
         settings: SettingsStore,
         trainer_for: Callable[[PuzzleSet], Trainer],
+        endgames: EndgameView,
+        endgame_session: EndgameSessionView,
         *,
         pieces_dir: Path | None = None,
         dialogs: Dialogs | None = None,
@@ -88,6 +105,9 @@ class MainWindow(QMainWindow):
         self.home = home
         self.solving = solving
         self.stats = stats
+        self.endgames = endgames
+        self.endgame_session = endgame_session
+        self.sidebar = Sidebar()
         self._store = store
         self._settings = settings
         self._trainer_for = trainer_for
@@ -102,16 +122,26 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(home)
         self._stack.addWidget(solving)
         self._stack.addWidget(stats)
-        self.setCentralWidget(self._stack)
+        self._stack.addWidget(self.endgames)
+        self._stack.addWidget(endgame_session)
+        central = QWidget()
+        central_layout = QHBoxLayout(central)
+        central_layout.setContentsMargins(0, 0, 0, 0)
+        central_layout.setSpacing(0)
+        central_layout.addWidget(self._stack, 1)
+        central_layout.insertWidget(0, self.sidebar)  # after the page in the focus chain
+        self.setCentralWidget(central)
+        self.sidebar.page_requested.connect(self.show_page)
+        self.sidebar.settings_requested.connect(self.open_settings)
+        self.sidebar.about_requested.connect(self.open_about)
         home.open_requested.connect(self.open_set)
         home.stats_requested.connect(self.open_stats)
         solving.home_requested.connect(self.show_home)
         stats.home_requested.connect(self.show_home)
         stats.review_requested.connect(self.open_review)
         solving.stats_requested.connect(self.back_to_stats)
-        home.settings_requested.connect(self.open_settings)
-        home.about_requested.connect(self.open_about)
-        solving.settings_requested.connect(self.open_settings)
+        endgame_session.back_requested.connect(self.show_endgames)
+        endgames.play_requested.connect(self.open_endgame_session)
         self.settings_action = QAction(self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
         self.settings_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
@@ -153,6 +183,8 @@ class MainWindow(QMainWindow):
         for problem in scan.problems:
             _log.warning("piece set %s not loaded: %s", problem.name, problem.message)
         self.solving.set_piece_sets(scan)
+        self.endgame_session.set_piece_sets(scan)
+        self.endgames.set_piece_sets(scan)
         return scan
 
     def open_settings(self) -> SettingsDialog:
@@ -197,6 +229,7 @@ class MainWindow(QMainWindow):
         elif self.current_view() is self.solving:
             self.solving.load_next()
         self.stats.refresh()
+        self.endgames.update_scores()
 
     def open_about(self) -> AboutDialog:
         """Show the About dialog with the current credits (one per window, §8)."""
@@ -224,13 +257,48 @@ class MainWindow(QMainWindow):
         assert view is not None
         return view
 
+    def _show_view(self, view: QWidget) -> None:
+        """Show `view`, mark its page in the sidebar and collapse the sidebar while a puzzle is
+        on the board (§8 Navigation)."""
+        self._stack.setCurrentWidget(view)
+        endgame_page = view is self.endgames or view is self.endgame_session
+        self.sidebar.set_current(Page.ENDGAMES if endgame_page else Page.PUZZLE_SETS)
+        self.sidebar.set_collapsed(view is self.solving or view is self.endgame_session)
+
+    def _leave_solving(self) -> None:
+        """Stop the puzzle on the board; a review ends, a puzzle is left unfinished (§7 rule 8)."""
+        if self.solving.review is not None:
+            self.solving.end_review()
+        self.solving.shutdown()
+        self.endgame_session.shutdown()  # a position on the board is left unfinished
+
+    def show_page(self, page: Page) -> None:
+        """Show a sidebar page from its start: the home screen or endgame training."""
+        if page is Page.ENDGAMES:
+            self.show_endgames()
+        else:
+            self.show_home()
+
+    def show_endgames(self) -> None:
+        self._leave_solving()
+        self._show_view(self.endgames)
+        self._set_title(None)
+
+    def open_endgame_session(self, type_id: str, role: Role) -> None:
+        """Play the positions of endgame type `type_id` as `role` (§12.11)."""
+        self._leave_solving()
+        self._show_view(self.endgame_session)
+        self.endgame_session.start(type_id, role)
+        entry = self.endgame_session.entry
+        self._set_title(tr_key("app.title_set"), tr(entry.name_key) if entry else "")
+
     def open_set(self, entry: SetEntry) -> None:
         """Solve `entry`'s puzzles; it becomes the active set (§9.1)."""
         self.solving.set_trainer(self._trainer_for(entry.puzzle_set))
         active_id = None if entry.bundled else entry.set_id
         if self._settings.current.active_set_id != active_id:
             self._settings.update(active_set_id=active_id)
-        self._stack.setCurrentWidget(self.solving)
+        self._show_view(self.solving)
         self._set_title(tr_key("app.title_set"), entry.name)
         self.solving.load_next()
 
@@ -238,7 +306,7 @@ class MainWindow(QMainWindow):
         """Show `entry`'s cycle and puzzle statistics (§8)."""
         self.stats.show_set(entry.puzzle_set)
         self._stats_name = entry.name
-        self._stack.setCurrentWidget(self.stats)
+        self._show_view(self.stats)
         self._set_title(tr_key("app.title_stats"), entry.name)
 
     def open_review(self, puzzle_index: int) -> None:
@@ -246,20 +314,20 @@ class MainWindow(QMainWindow):
         puzzle_set = self.stats.puzzle_set
         assert puzzle_set is not None
         self.solving.start_review(ReviewSession(puzzle_set, puzzle_index, self._store.clock))
-        self._stack.setCurrentWidget(self.solving)
+        self._show_view(self.solving)
         self._set_title(tr_key("app.title_review"), self._stats_name)
 
     def back_to_stats(self) -> None:
         """End the review and show the statistics as they were left (tab, scroll, sort)."""
         self.solving.end_review()
-        self._stack.setCurrentWidget(self.stats)
+        self._show_view(self.stats)
         self._set_title(tr_key("app.title_stats"), self._stats_name)
 
     def show_home(self) -> None:
         """Leave any puzzle unfinished (it is presented afresh next time, §7 rule 8)."""
-        self.solving.shutdown()
+        self._leave_solving()
         self.home.refresh()
-        self._stack.setCurrentWidget(self.home)
+        self._show_view(self.home)
         self._set_title(None)
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -271,6 +339,8 @@ class MainWindow(QMainWindow):
             if dialog is not None:
                 dialog.close()
         self.solving.shutdown()
+        self.endgames.shutdown()
+        self.endgame_session.shutdown()
         self._store.close()
         super().closeEvent(event)
 
@@ -325,15 +395,38 @@ def create_main_window(
             return Trainer(store, cycles, puzzle_set)
 
         sounds = SoundService(lambda: settings.current, sound_backend)
+        piece_sets = scan_renderable(paths.pieces_dir)
         solving = SolvingView(
             trainer_for(active_set(scan, settings).puzzle_set),
             settings,
             sounds,
-            scan_renderable(paths.pieces_dir),
+            piece_sets,
             goal_popup=goal_popup,
         )
         home = HomeView(library, trainer_for, settings, dialogs=dialogs, plan=plan)
         stats = StatsView(store, settings)
+        tablebases: TablebaseStore | None
+        try:
+            tablebases = TablebaseStore(paths.tablebases_dir)
+        except (ManifestError, OSError) as exc:  # a packaging bug: the endgame page says so
+            _log.error("the bundled tablebase manifest is unusable: %s", exc)
+            tablebases = None
+
+        def open_service() -> TablebaseService:
+            if tablebases is None:
+                raise FileNotFoundError("the bundled tablebase manifest is unusable")
+            return tablebases.open_service()
+
+        endgames = EndgameView(tablebases, settings, piece_sets, store.endgame_stats)
+        endgame_session = EndgameSessionView(
+            open_service,
+            PositionSelector(store.is_featured_done),
+            store.record_endgame_attempt,
+            settings,
+            sounds,
+            piece_sets,
+            clock=store.clock,
+        )
         window = MainWindow(
             home,
             solving,
@@ -341,6 +434,8 @@ def create_main_window(
             store,
             settings,
             trainer_for,
+            endgames,
+            endgame_session,
             pieces_dir=paths.pieces_dir,
             dialogs=dialogs,
         )

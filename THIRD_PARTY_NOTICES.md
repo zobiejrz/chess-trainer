@@ -67,3 +67,12 @@ About dialog lists them with their versions.
 | cffi | MIT-0 | https://github.com/python-cffi/cffi |
 | platformdirs | MIT | https://github.com/tox-dev/platformdirs |
 | python-zstandard | BSD-3-Clause | https://github.com/indygreg/python-zstandard |
+
+## Downloaded at run time
+
+Endgame training downloads Syzygy endgame tablebases once, at the user's request (SPEC §12.10);
+they are not part of the app or its packages.
+
+| Data | Source | Licence |
+|---|---|---|
+| Syzygy WDL and DTZ tablebases (3-4-5 pieces), created by Ronald de Man | https://tablebase.lichess.ovh | not stated for the table data (the Syzygy generator is GPL-2.0, the probing code unrestricted); fetched from the server, never redistributed with the app |

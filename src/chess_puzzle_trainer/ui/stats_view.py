@@ -43,6 +43,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_puzzle_trainer.clock import Instant
+from chess_puzzle_trainer.endgames import BANDS, EndgameAggregate, Role, load_index
 from chess_puzzle_trainer.i18n import (
     format_day_month,
     format_day_month_year,
@@ -53,14 +55,19 @@ from chess_puzzle_trainer.i18n import (
 from chess_puzzle_trainer.setfile import PuzzleSet
 from chess_puzzle_trainer.settings import SettingsStore
 from chess_puzzle_trainer.stats import (
+    BandGroup,
     CycleDetail,
     CycleRow,
     CycleStatus,
+    EndgameColumn,
+    EndgameRow,
     PuzzleFilter,
     PuzzleRow,
     StatsReport,
     build_report,
+    build_rows,
     cycle_detail,
+    group_by_band,
 )
 from chess_puzzle_trainer.storage import EventStore
 from chess_puzzle_trainer.ui.appearance import ACCENT
@@ -71,7 +78,8 @@ from chess_puzzle_trainer.ui.charts import (
     BarChart,
     SparklineDelegate,
 )
-from chess_puzzle_trainer.ui.formatting import format_elapsed
+from chess_puzzle_trainer.ui.flow_layout import FlowLayout
+from chess_puzzle_trainer.ui.formatting import format_elapsed, format_score
 from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
 from chess_puzzle_trainer.ui.widgets import ComboBox
 
@@ -80,6 +88,10 @@ _STYLE = """
 #tile { border: 1px solid palette(mid); border-radius: 8px; background: palette(base); }
 #tileValue { font-size: 22px; font-weight: 600; }
 #empty { font-size: 15px; color: palette(placeholder-text); }
+#endgameRow { border: 1px solid palette(mid); border-radius: 6px; background: palette(base); }
+#endgameName { font-weight: 600; }
+#bandHeading { font-size: 15px; font-weight: 600; padding-top: 6px; }
+#cellValue { font-size: 15px; }
 """
 
 FILTER_KEYS = {
@@ -141,6 +153,152 @@ def _label(text: str = "", name: str | None = None) -> QLabel:
         label.setObjectName(name)
     label.setWordWrap(True)
     return label
+
+
+# --- endgame table ----------------------------------------------------------------------------
+
+ENDGAME_COLUMNS = (
+    EndgameColumn.NAME,
+    EndgameColumn.ROLE,
+    EndgameColumn.ATTEMPTS,
+    EndgameColumn.COMPLETED,
+    EndgameColumn.FAILED,
+    EndgameColumn.ACCURACY,
+    EndgameColumn.LEARNED,
+    EndgameColumn.AVERAGE_TIME,
+    EndgameColumn.BEST_TIME,
+    EndgameColumn.HINTS,
+    EndgameColumn.FEATURED,
+    EndgameColumn.LAST,
+)
+ENDGAME_HEADERS = (
+    tr_key("stats.endgames.column.name"),
+    tr_key("stats.endgames.column.role"),
+    tr_key("stats.endgames.column.attempts"),
+    tr_key("stats.endgames.column.completed"),
+    tr_key("stats.endgames.column.failed"),
+    tr_key("stats.endgames.column.accuracy"),
+    tr_key("stats.endgames.column.learned"),
+    tr_key("stats.endgames.column.average_time"),
+    tr_key("stats.endgames.column.best_time"),
+    tr_key("stats.endgames.column.hints"),
+    tr_key("stats.endgames.column.featured"),
+    tr_key("stats.endgames.column.last"),
+)
+ENDGAME_HEADER_TIPS = (
+    tr_key("stats.endgames.column_tip.name"),
+    tr_key("stats.endgames.column_tip.role"),
+    tr_key("stats.endgames.column_tip.attempts"),
+    tr_key("stats.endgames.column_tip.completed"),
+    tr_key("stats.endgames.column_tip.failed"),
+    tr_key("stats.endgames.column_tip.accuracy"),
+    tr_key("stats.endgames.column_tip.learned"),
+    tr_key("stats.endgames.column_tip.average_time"),
+    tr_key("stats.endgames.column_tip.best_time"),
+    tr_key("stats.endgames.column_tip.hints"),
+    tr_key("stats.endgames.column_tip.featured"),
+    tr_key("stats.endgames.column_tip.last"),
+)
+ENDGAME_BAND_KEYS = dict(
+    zip(
+        BANDS,
+        (
+            tr_key("stats.endgames.band.unrated"),
+            tr_key("stats.endgames.band.E"),
+            tr_key("stats.endgames.band.D"),
+            tr_key("stats.endgames.band.C"),
+            tr_key("stats.endgames.band.B"),
+            tr_key("stats.endgames.band.A"),
+            tr_key("stats.endgames.band.expert"),
+        ),
+        strict=True,
+    )
+)
+DESCENDING_FIRST = frozenset(
+    {
+        EndgameColumn.ATTEMPTS,
+        EndgameColumn.COMPLETED,
+        EndgameColumn.FAILED,
+        EndgameColumn.HINTS,
+        EndgameColumn.FEATURED,
+        EndgameColumn.LAST,
+    }
+)
+"""Columns whose first click puts the biggest first; the others start with the weakest or
+quickest (learned score, accuracy and times ascending, names alphabetically)."""
+
+
+ENDGAME_ROLE_KEYS = {
+    Role.ATTACK: tr_key("stats.endgames.role_attack"),
+    Role.DEFEND: tr_key("stats.endgames.role_defend"),
+}
+
+
+def endgame_role_text(role: Role) -> str:
+    return tr(ENDGAME_ROLE_KEYS[role])
+
+
+CELL_WIDTH = 104
+"""Every figure of a card has this width, so the figures of different cards line up."""
+
+
+class EndgameCell(QWidget):
+    """One figure with its small caption above it."""
+
+    def __init__(self, caption: str, value: str, tip: str) -> None:
+        super().__init__()
+        self.caption = _label(caption, "caption")
+        self.caption.setWordWrap(False)
+        self.value = _label(value, "cellValue")
+        self.value.setWordWrap(False)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self.caption)
+        layout.addWidget(self.value)
+        self.setFixedWidth(CELL_WIDTH)
+        self.setToolTip(tip)
+
+
+class EndgameCard(QFrame):
+    """One endgame type and task: its name, the task, and the figures wrapping onto as many
+    lines as the width needs."""
+
+    def __init__(self, name: str, task: str, figures: Sequence[str]) -> None:
+        super().__init__()
+        self.setObjectName("endgameRow")
+        self.name = name
+        self.task = task
+        self.figures = list(figures)
+        self.name_label = _label(name, "endgameName")
+        self.task_label = _label(task, "muted")
+        self.name_label.setToolTip(tr(ENDGAME_HEADER_TIPS[0]))
+        self.task_label.setToolTip(tr(ENDGAME_HEADER_TIPS[1]))
+        title = QHBoxLayout()
+        title.setContentsMargins(0, 0, 0, 0)
+        title.setSpacing(12)
+        title.addWidget(self.name_label, 1)
+        title.addWidget(self.task_label, 0, Qt.AlignmentFlag.AlignRight)
+        self.cells = [
+            EndgameCell(tr(ENDGAME_HEADERS[2 + i]), value, tr(ENDGAME_HEADER_TIPS[2 + i]))
+            for i, value in enumerate(figures)
+        ]
+        flow = FlowLayout(h_spacing=8, v_spacing=6)
+        for cell in self.cells:
+            flow.addWidget(cell)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 8, 12, 8)
+        layout.setSpacing(6)
+        layout.addLayout(title)
+        layout.addLayout(flow)
+
+    def texts(self) -> list[str]:
+        """Name, task, then the figures: what `ENDGAME_COLUMNS` names."""
+        return [self.name, self.task, *self.figures]
+
+    def rows_of_figures(self) -> int:
+        """How many lines the figures are on now."""
+        return len({cell.y() for cell in self.cells})
 
 
 # --- puzzle table ---------------------------------------------------------------------------
@@ -495,6 +653,11 @@ class StatsView(QWidget):
         self._report: StatsReport | None = None
         self._selected: int | None = None
         self._detail: CycleDetail | None = None
+        self._endgame_sort = (EndgameColumn.LEARNED, False)
+        """The endgame table's sort column and whether it is descending."""
+        self._endgame_groups: list[BandGroup] = []
+        self._endgame_cards: list[tuple[str, list[EndgameCard]]] = []
+        self._endgame_rows: list[EndgameRow] = []
         self._texts = Texts()
         self._stale = False
         """The language changed while the view was hidden."""
@@ -519,8 +682,10 @@ class StatsView(QWidget):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_cycles_tab(), "")
         self.tabs.addTab(self._build_puzzles_tab(), "")
+        self.tabs.addTab(self._build_endgames_tab(), "")
         self._texts.bind(lambda text: self.tabs.setTabText(0, text), "stats.tab_cycles")
         self._texts.bind(lambda text: self.tabs.setTabText(1, text), "stats.tab_puzzles")
+        self._texts.bind(lambda text: self.tabs.setTabText(2, text), "stats.tab_endgames")
         self._body = QStackedWidget()
         self._body.addWidget(self.empty_label)
         self._body.addWidget(self.tabs)
@@ -662,6 +827,54 @@ class StatsView(QWidget):
         self.sort_weakest_first()
         return tab
 
+    def _build_endgames_tab(self) -> QWidget:
+        self.endgames_caption = _label(name="muted")
+        self._texts.bind(self.endgames_caption.setText, "stats.endgames.caption")
+        self.endgames_empty = _label("", "empty")
+        self.endgames_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._texts.bind(self.endgames_empty.setText, "stats.endgames.empty")
+
+        self.endgame_sort_combo = ComboBox()
+        for column in ENDGAME_COLUMNS:
+            self.endgame_sort_combo.addItem("", column)
+        self.endgame_sort_combo.activated.connect(self._on_endgame_sort_chosen)
+        self.endgame_order_button = QPushButton()
+        self.endgame_order_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.endgame_order_button.clicked.connect(self._reverse_endgame_sort)
+        self._texts.bind(self.endgame_order_button.setToolTip, "stats.endgames.order_tip")
+        sort_label = QLabel()
+        self._texts.bind(sort_label.setText, "stats.endgames.sort_by")
+        self.endgame_sort_bar = QWidget()
+        bar = QHBoxLayout(self.endgame_sort_bar)
+        bar.setContentsMargins(0, 0, 0, 0)
+        bar.setSpacing(8)
+        bar.addWidget(sort_label)
+        bar.addWidget(self.endgame_sort_combo)
+        bar.addWidget(self.endgame_order_button)
+        bar.addStretch(1)
+
+        # The rows are cards whose figures wrap onto further lines: no sideways scrolling.
+        self.endgame_list = QWidget()
+        self.endgame_list_layout = QVBoxLayout(self.endgame_list)
+        self.endgame_list_layout.setContentsMargins(0, 0, 12, 12)
+        self.endgame_list_layout.setSpacing(8)
+        self.endgame_scroll = QScrollArea()
+        self.endgame_scroll.setWidgetResizable(True)
+        self.endgame_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.endgame_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.endgame_scroll.setWidget(self.endgame_list)
+        self._sync_endgame_sort_controls()
+
+        tab = self.endgames_tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(0, 12, 0, 0)
+        layout.setSpacing(8)
+        layout.addWidget(self.endgames_caption)
+        layout.addWidget(self.endgame_sort_bar)
+        layout.addWidget(self.endgames_empty, 1)
+        layout.addWidget(self.endgame_scroll, 1)
+        return tab
+
     # -- public -----------------------------------------------------------------------------
 
     @property
@@ -685,6 +898,8 @@ class StatsView(QWidget):
         """Show every text in the current language (§8.1)."""
         self._texts.apply()
         self._set_cycle_headers()
+        self._sync_endgame_sort_controls()
+        self._fill_endgames()
         for index, key in enumerate(FILTER_KEYS.values()):
             self.filter_combo.setItemText(index, tr(key))
         if self.tier_combo.count():
@@ -730,6 +945,7 @@ class StatsView(QWidget):
         rollover = self._settings.current.rollover_hour
         report = build_report(self._store, self._puzzle_set, rollover_hour=rollover, run=self._run)
         self._report = report
+        has_endgames = self.refresh_endgames()
         self._fill_runs(report)
         self.title_label.setText(self._puzzle_set.name)
         self.subtitle_label.setText(
@@ -740,11 +956,19 @@ class StatsView(QWidget):
             )
         )
         if not report.cycles:
-            self.empty_label.setText(tr("stats.empty"))
-            self._body.setCurrentWidget(self.empty_label)
             self._selected = self._detail = None
             self.puzzle_model.set_rows([])
+            if has_endgames:  # nothing to show of the set, but the endgame figures are not its
+                self.tabs.setTabVisible(0, False)
+                self.tabs.setTabVisible(1, False)
+                self.tabs.setCurrentWidget(self.endgames_tab)
+                self._body.setCurrentWidget(self.tabs)
+            else:
+                self.empty_label.setText(tr("stats.empty"))
+                self._body.setCurrentWidget(self.empty_label)
             return
+        self.tabs.setTabVisible(0, True)
+        self.tabs.setTabVisible(1, True)
         self._body.setCurrentWidget(self.tabs)
         self._fill_cycle_table(report.cycles)
         self._fill_cycle_charts(report.cycles)
@@ -755,6 +979,115 @@ class StatsView(QWidget):
             selected = report.cycles[-1].cycle
         self._selected = None
         self.select_cycle(selected)
+
+    # -- endgames (§12.12) --------------------------------------------------------------------
+
+    @property
+    def endgame_groups(self) -> list[BandGroup]:
+        """The endgame rows as shown: bands in order, each sorted by the chosen column."""
+        return self._endgame_groups
+
+    @property
+    def endgame_sort(self) -> tuple[EndgameColumn, bool]:
+        """The sort column and whether it is descending."""
+        return self._endgame_sort
+
+    def refresh_endgames(self) -> bool:
+        """Re-read the endgame aggregates into the Endgames tab; whether there are any."""
+        aggregates = self._store.endgame_stats()
+        self._endgame_rows = build_rows(aggregates, load_index())
+        self._fill_endgames()
+        return bool(aggregates)
+
+    @property
+    def endgame_cards(self) -> list[tuple[str, list[EndgameCard]]]:
+        """The band headings as shown, each with its row cards in order."""
+        return self._endgame_cards
+
+    def sort_endgames(self, column: EndgameColumn, descending: bool | None = None) -> None:
+        """Sort each band by `column` (its natural direction unless `descending` is given)."""
+        if descending is None:
+            descending = column in DESCENDING_FIRST
+        self._endgame_sort = (column, descending)
+        self._sync_endgame_sort_controls()
+        self._fill_endgames()
+
+    def _on_endgame_sort_chosen(self, index: int) -> None:
+        self.sort_endgames(self.endgame_sort_combo.itemData(index))
+
+    def _reverse_endgame_sort(self) -> None:
+        column, descending = self._endgame_sort
+        self.sort_endgames(column, not descending)
+
+    def _sync_endgame_sort_controls(self) -> None:
+        column, descending = self._endgame_sort
+        for index, key in enumerate(ENDGAME_HEADERS):
+            self.endgame_sort_combo.setItemText(index, tr(key))
+        self.endgame_sort_combo.blockSignals(True)
+        self.endgame_sort_combo.setCurrentIndex(ENDGAME_COLUMNS.index(column))
+        self.endgame_sort_combo.blockSignals(False)
+        self.endgame_order_button.setText("\u25bc" if descending else "\u25b2")
+
+    def _endgame_name(self, row_name_key: str | None, type_id: str) -> str:
+        return tr(row_name_key) if row_name_key is not None else type_id
+
+    def _endgame_figures(self, aggregate: EndgameAggregate) -> list[str]:
+        """The cells after the name and task, in `ENDGAME_COLUMNS[2:]` order."""
+        rollover = self._settings.current.rollover_hour
+        day = Instant(aggregate.last_practiced_ms, aggregate.last_utc_offset_s).local_day(rollover)
+        return [
+            f"{aggregate.attempts:,}",
+            f"{aggregate.completed:,}",
+            f"{aggregate.failed:,}",
+            format_score(aggregate.accuracy),
+            format_score(aggregate.learned),
+            format_time(aggregate.average_ms),
+            format_time(aggregate.best_ms),
+            f"{aggregate.hints_used:,}",
+            f"{len(aggregate.featured_done):,}",
+            format_day_month_year(day),
+        ]
+
+    def _clear_endgame_list(self) -> None:
+        layout = self.endgame_list_layout
+        while (item := layout.takeAt(0)) is not None:
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
+    def _fill_endgames(self) -> None:
+        column, descending = self._endgame_sort
+        rows = self._endgame_rows
+        self._endgame_groups = group_by_band(
+            rows,
+            column,
+            descending=descending,
+            name=lambda row: self._endgame_name(row.name_key, row.type_id),
+        )
+        self._clear_endgame_list()
+        self._endgame_cards = []
+        self.endgames_empty.setVisible(not rows)
+        self.endgame_scroll.setVisible(bool(rows))
+        self.endgame_sort_bar.setVisible(bool(rows))
+        self.endgames_caption.setVisible(bool(rows))
+        for group in self._endgame_groups:
+            heading = (
+                tr(ENDGAME_BAND_KEYS[group.band]) if group.band else tr("stats.endgames.other")
+            )
+            heading_label = _label(heading, "bandHeading")
+            self.endgame_list_layout.addWidget(heading_label)
+            cards = []
+            for row in group.rows:
+                card = EndgameCard(
+                    self._endgame_name(row.name_key, row.type_id),
+                    endgame_role_text(row.role),
+                    self._endgame_figures(row.aggregate),
+                )
+                self.endgame_list_layout.addWidget(card)
+                cards.append(card)
+            self._endgame_cards.append((heading, cards))
+        self.endgame_list_layout.addStretch(1)
 
     def select_cycle(self, cycle: int) -> None:
         """Show `cycle` in the tiles, the daily chart and the comparison."""

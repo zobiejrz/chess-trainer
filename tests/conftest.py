@@ -14,6 +14,7 @@ from chess_puzzle_trainer.scheduling import CycleManager
 from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section
 from chess_puzzle_trainer.solving import Trainer
 from chess_puzzle_trainer.storage import EventStore  # core packages never import Qt
+from chess_puzzle_trainer.tablebase import TablebaseService
 
 # Run Qt headless in tests and CI; must be set before any Qt import.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -35,6 +36,14 @@ GERMAN = {
         "app": {"title_set": "{set} · {app}"},
         "date": {"month": {"oct": "Okt."}},
         "stats": {"tab_cycles": "Zyklen"},
+        "endgames": {
+            "session": {"your_move": "Du bist am Zug", "resign": "Aufgeben"},
+            "download": {
+                "title": "Endspieltraining braucht die Tablebases",
+                "start": "Herunterladen",
+                "size": "{value} MB",
+            },
+        },
     },
 }
 """A partial German catalog for the tests: every key it lacks falls back to English."""
@@ -120,3 +129,16 @@ def trainer(store: EventStore, puzzle_set: PuzzleSet) -> Trainer:
     """A trainer on `puzzle_set` (registered, no cycle started)."""
     store.register_set(puzzle_set.set_id, bytes(32), puzzle_set.name, len(puzzle_set.puzzles))
     return Trainer(store, CycleManager(store), puzzle_set)
+
+
+DEV_TABLEBASES = Path(__file__).resolve().parent.parent / "data" / "syzygy"
+"""Where `scripts/fetch_tablebases.py` puts the 3-4-5 piece set (SPEC §12.2)."""
+
+
+@pytest.fixture(scope="session")
+def tb() -> Iterator[TablebaseService]:
+    """The dev tablebase cache; tests using it are skipped when it has not been fetched."""
+    if not DEV_TABLEBASES.is_dir() or not any(DEV_TABLEBASES.glob("*.rtbz")):
+        pytest.skip(f"no dev tablebase cache at {DEV_TABLEBASES}: run scripts/fetch_tablebases.py")
+    with TablebaseService(DEV_TABLEBASES) as service:
+        yield service

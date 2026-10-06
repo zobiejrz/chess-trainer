@@ -76,7 +76,7 @@ from chess_puzzle_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_puzzle_trainer.ui.formatting import cycle_name, format_elapsed
 from chess_puzzle_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
-from chess_puzzle_trainer.ui.icons import GearButton, NavButton, NavIcon
+from chess_puzzle_trainer.ui.icons import NavButton, NavIcon
 from chess_puzzle_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_puzzle_trainer.ui.theme import board_theme
 
@@ -124,8 +124,6 @@ class SolvingView(QWidget):
 
     home_requested = Signal()
     """The user asked to go back to the home screen."""
-    settings_requested = Signal()
-    """The user asked for the settings dialog."""
     stats_requested = Signal()
     """In review: the user asked to go back to the statistics."""
 
@@ -206,8 +204,6 @@ class SolvingView(QWidget):
         self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.back_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
         self.back_button.clicked.connect(self._go_back)
-        self.settings_button = GearButton()
-        self.settings_button.clicked.connect(lambda: self.settings_requested.emit())
         self.review_label = _label(name="review")
         self.review_note = _label(name="muted")
         self._texts.bind(self.review_note.setText, "review.note")
@@ -274,7 +270,6 @@ class SolvingView(QWidget):
         header.setContentsMargins(0, 0, 0, 0)
         header.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignLeft)
         header.addStretch(1)
-        header.addWidget(self.settings_button)
 
         layout = QVBoxLayout(self.panel)
         layout.setContentsMargins(20, 14, 14, 20)

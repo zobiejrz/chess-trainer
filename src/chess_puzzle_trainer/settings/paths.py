@@ -40,6 +40,11 @@ class AppPaths:
         return self.data_dir / "sets"
 
     @property
+    def tablebases_dir(self) -> Path:
+        """The downloaded endgame tablebases (SPEC §12.10), next to the puzzle sets."""
+        return self.data_dir / "tablebases"
+
+    @property
     def pieces_dir(self) -> Path:
         return self.data_dir / "pieces"
 
@@ -54,6 +59,7 @@ class AppPaths:
             self.data_dir,
             self.log_dir,
             self.sets_dir,
+            self.tablebases_dir,
             self.pieces_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)

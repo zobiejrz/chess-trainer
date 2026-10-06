@@ -46,7 +46,6 @@ from chess_puzzle_trainer.ui.appearance import ACCENT
 from chess_puzzle_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_puzzle_trainer.ui.formatting import cycle_name
 from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
-from chess_puzzle_trainer.ui.icons import GearButton
 from chess_puzzle_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
 
 CONTENT_WIDTH = 720
@@ -252,13 +251,10 @@ class ProblemRow(QFrame):
 
 class HomeView(QWidget):
     """Every set with its progress; opening a set emits `open_requested(SetEntry)`, its
-    statistics `stats_requested(SetEntry)`, the gear button `settings_requested()` and the
-    About button `about_requested()`. The cards are rebuilt after a language switch."""
+    statistics `stats_requested(SetEntry)`. The cards are rebuilt after a language switch."""
 
     open_requested = Signal(object)
     stats_requested = Signal(object)
-    settings_requested = Signal()
-    about_requested = Signal()
 
     def __init__(
         self,
@@ -292,17 +288,9 @@ class HomeView(QWidget):
         self.import_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Open))
         self._texts.bind(self.import_button.setToolTip, "home.import_tip")
         self.import_button.clicked.connect(self.import_set)
-        self.about_button = QPushButton()
-        self._texts.bind(self.about_button.setText, "home.about")
-        self._texts.bind(self.about_button.setToolTip, "home.about_tip")
-        self.about_button.clicked.connect(lambda: self.about_requested.emit())
-        self.settings_button = GearButton()
-        self.settings_button.clicked.connect(lambda: self.settings_requested.emit())
         header = QHBoxLayout()
         header.addWidget(self.title_label, 1)
         header.addWidget(self.import_button)
-        header.addWidget(self.about_button)
-        header.addWidget(self.settings_button)
 
         self._list = QVBoxLayout()
         self._list.setSpacing(12)

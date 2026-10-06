@@ -1,5 +1,7 @@
+import ast
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -9,6 +11,7 @@ CORE_PACKAGES = [
     "chess_puzzle_trainer.about",
     "chess_puzzle_trainer.audio",
     "chess_puzzle_trainer.clock",
+    "chess_puzzle_trainer.endgames",
     "chess_puzzle_trainer.i18n",
     "chess_puzzle_trainer.setfile",
     "chess_puzzle_trainer.storage",
@@ -17,6 +20,7 @@ CORE_PACKAGES = [
     "chess_puzzle_trainer.settings",
     "chess_puzzle_trainer.pieceset",
     "chess_puzzle_trainer.stats",
+    "chess_puzzle_trainer.tablebase",
     "chess_puzzle_trainer.setbuild",
     "chess_puzzle_trainer.setbuild.cli",
     "chess_puzzle_trainer.setbuild.curate",
@@ -33,3 +37,78 @@ def test_core_does_not_import_qt(module: str) -> None:
     code = f"import sys, {module}; sys.exit('PySide6' in sys.modules)"
     result = subprocess.run([sys.executable, "-c", code], check=False)
     assert result.returncode == 0, f"{module} imports PySide6 (core must stay Qt-free)"
+
+
+NETWORK_MODULES = {"urllib.request", "http.client", "socket", "ssl", "requests", "httpx"}
+
+
+NETWORK_MODULE_OWNERS = {"tablebase/store.py"}
+"""The one app module that may touch the network: the user-started tablebase download (§12.10)."""
+
+
+def test_only_the_tablebase_download_imports_network_code() -> None:
+    """Besides scripts/fetch_tablebases.py, only `tablebase/store.py` may touch the network."""
+    root = Path(chess_puzzle_trainer.__file__).parent
+    offenders = []
+    owners_seen = set()
+    for path in root.rglob("*.py"):
+        relative = path.relative_to(root).as_posix()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = {alias.name for alias in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = {node.module, *(f"{node.module}.{alias.name}" for alias in node.names)}
+            else:
+                continue
+            if names & NETWORK_MODULES:
+                if relative in NETWORK_MODULE_OWNERS:
+                    owners_seen.add(relative)
+                else:
+                    offenders.append(f"{relative}: {sorted(names & NETWORK_MODULES)}")
+    assert not offenders
+    assert owners_seen == NETWORK_MODULE_OWNERS  # the exception is still needed
+
+
+def test_the_ui_reaches_the_network_only_through_the_store() -> None:
+    root = Path(chess_puzzle_trainer.__file__).parent
+    users = [
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*.py")
+        if "tablebase.store" in p.read_text(encoding="utf-8") and "tablebase/" not in p.as_posix()
+    ]
+    assert users == ["ui/endgame_view.py"]
+
+
+BUILD_TIME_MODULES = (
+    "scripts",
+    "endgames.generator",
+    "endgames.predicates",
+    "endgames.template",
+)
+"""The endgame position pipeline (§12.9): generator, predicates and templates are build-time."""
+
+
+def test_the_app_never_imports_the_endgame_pipeline() -> None:
+    root = Path(chess_puzzle_trainer.__file__).parent
+    offenders = []
+    for path in root.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            else:
+                continue
+            offenders += [
+                f"{path.relative_to(root).as_posix()}: {name}"
+                for name in names
+                if name.split(".")[0] == "scripts" or name.endswith(BUILD_TIME_MODULES[1:])
+            ]
+    assert not offenders
+    assert not list(root.rglob("templates.json"))  # the catalog's encoding is not shipped
+    # and at run time: the whole app, endgame page included, loads none of it
+    code = (
+        "import sys, chess_puzzle_trainer.app, chess_puzzle_trainer.ui.endgame_view; "
+        "sys.exit(any(m == 'scripts' or m.startswith('scripts.') for m in sys.modules))"
+    )
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0

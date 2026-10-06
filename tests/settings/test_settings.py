@@ -117,6 +117,8 @@ def test_paths_under_base(tmp_path: Path) -> None:
     assert paths.database == tmp_path / "data" / "trainer.sqlite3"
     assert paths.log_file == tmp_path / "log" / "trainer.log"
     assert paths.sets_dir.is_dir() and paths.pieces_dir.is_dir()
+    assert paths.tablebases_dir == paths.sets_dir.parent / "tablebases"  # next to the sets
+    assert paths.tablebases_dir.is_dir()
 
 
 def test_default_paths_use_app_id() -> None:

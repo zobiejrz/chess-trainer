@@ -14,6 +14,299 @@
       "ok": "OK",
       "puzzle_number": "#{number}"
     },
+    "sidebar": {
+      "puzzle_sets": "Puzzle sets",
+      "endgames": "Endgame training",
+      "about": "About"
+    },
+    "endgames": {
+      "title": "Endgame training",
+      "page": {
+        "intro": "Theoretical endgames against perfect play, grouped by rating band. Pick an endgame and play its positions one after another.",
+        "average": "Average learned score: {score}",
+        "not_practiced": "Not practiced yet",
+        "attack": "Attack",
+        "defend": "Defend",
+        "attack_tip": "Win the position",
+        "defend_tip": "Hold the draw",
+        "play": "Play",
+        "score_tip": "Learned score for this task: {score}",
+        "no_score_tip": "Not practiced yet in this task",
+        "checking": "Checking the tablebases… {percent}%",
+        "checking_tip": "Available once the tablebases have been checked"
+      },
+      "band": {
+        "unrated": "Unrated",
+        "E": "Class E",
+        "D": "Class D",
+        "C": "Class C",
+        "B": "Class B",
+        "A": "Class A",
+        "expert": "Expert"
+      },
+      "range": {
+        "unrated": "below 1000",
+        "E": "1000–1199",
+        "D": "1200–1399",
+        "C": "1400–1599",
+        "B": "1600–1799",
+        "A": "1800–1999",
+        "expert": "2000–2199"
+      },
+      "damaged": {
+        "title": "Some tablebase files are damaged",
+        "explain": {
+          "one": "{count} downloaded tablebase file no longer matches its checksum ({names}), so endgames cannot be judged reliably. Download it again to repair the tables; the other files are kept.",
+          "other": "{count} downloaded tablebase files no longer match their checksums ({names}), so endgames cannot be judged reliably. Download them again to repair the tables; the other files are kept."
+        },
+        "redownload": "Download again"
+      },
+      "broken": {
+        "title": "Endgame training is unavailable",
+        "explain": "The app's own endgame files are missing or damaged ({detail}). Please reinstall the app to repair them; your puzzle sets, progress and downloaded tablebases are kept.",
+        "manifest": "the list of tablebase files cannot be read"
+      },
+      "download": {
+        "title": "Endgame training needs the tablebases",
+        "explain": "Endgames are played against perfect-play tablebases. They are not part of the app: this is a one-time download of {size} from {host}, saved in {folder}. Nothing else is ever downloaded.",
+        "partial": "{present} of {total} files are already there.",
+        "start": "Download",
+        "running": "Downloading the tablebases…",
+        "progress": "{done} of {total}",
+        "file": "File {number} of {count}: {name}",
+        "size": "{value} MB",
+        "cancel": "Cancel",
+        "stopped": "The download stopped",
+        "failed": "It did not finish: {error}. Files that are complete are kept, and trying again resumes where it stopped.",
+        "no_space": "There is not enough free disk space: {needed} are needed and {free} are free.",
+        "retry": "Try again"
+      },
+      "unrated_kqvk": {
+        "name": "King and queen against king",
+        "description": "Checkmate with the queen, and do not stalemate the lone king."
+      },
+      "unrated_krvk": {
+        "name": "King and rook against king",
+        "description": "Checkmate with the rook, and do not stalemate the lone king."
+      },
+      "unrated_kqqvk": {
+        "name": "Two queens against king",
+        "description": "Checkmate quickly with two queens, avoiding stalemate."
+      },
+      "unrated_kqrvk": {
+        "name": "Queen and rook against king",
+        "description": "Checkmate with the queen and the rook."
+      },
+      "unrated_krrvk": {
+        "name": "Two rooks against king",
+        "description": "Checkmate with two rooks, the ladder mate."
+      },
+      "e_kpvk": {
+        "name": "King and pawn against king: the basics",
+        "description": "Direct opposition, the rook-pawn corner, the rule of the square and escorting the pawn."
+      },
+      "d_kpvk": {
+        "name": "King and pawn against king: opposition",
+        "description": "Distant and diagonal opposition, and both kings in front of the pawn."
+      },
+      "d_krvkp": {
+        "name": "Rook against pawn",
+        "description": "Stop the pawn, whether the defending king is far away or close."
+      },
+      "c_kpvk": {
+        "name": "King and pawn against king: the exception",
+        "description": "Positions where taking the opposition is the wrong idea."
+      },
+      "c_kpvkp": {
+        "name": "King and pawn each: races and the trebuchet",
+        "description": "Pawn races, and the mutual zugzwang of the trebuchet."
+      },
+      "c_kppvk": {
+        "name": "Two pawns against king",
+        "description": "Doubled and connected pawns against the lone king."
+      },
+      "c_kppvkp": {
+        "name": "Two pawns against one",
+        "description": "The outside passed pawn, and a king raiding a pawn."
+      },
+      "c_krpvkb": {
+        "name": "Rook and pawn against bishop",
+        "description": "The bishop that cannot control the queening square."
+      },
+      "c_krpvkr": {
+        "name": "Rook and pawn against rook: Lucena and Philidor",
+        "description": "Win with the bridge, or hold the draw behind the sixth rank."
+      },
+      "c_kqvkp": {
+        "name": "Queen against pawn on the seventh",
+        "description": "When the queen wins, and the drawing tricks with a bishop or rook pawn."
+      },
+      "c_kpvkb": {
+        "name": "Pawn against bishop",
+        "description": "Promote the pawn, or stop it with the bishop."
+      },
+      "c_kpvkn": {
+        "name": "Pawn against knight",
+        "description": "Promote the pawn, or stop it with the knight."
+      },
+      "b_kpvk": {
+        "name": "King and pawn against king: triangulation",
+        "description": "Lose a tempo with a king triangle to win."
+      },
+      "b_kppvk": {
+        "name": "Two pawns against king: triangulation",
+        "description": "Triangulate to reach the winning zugzwang."
+      },
+      "b_kbbvk": {
+        "name": "Two bishops against king",
+        "description": "Checkmate with the bishop pair."
+      },
+      "b_kbnvk": {
+        "name": "Bishop and knight against king",
+        "description": "Checkmate in the right corner, in at most 33 moves."
+      },
+      "b_kqvkr": {
+        "name": "Queen against rook",
+        "description": "Win the rook with checks, forks and skewers."
+      },
+      "b_kppvkp": {
+        "name": "Two pawns against one: a passed pawn",
+        "description": "Use the majority to create a passed pawn."
+      },
+      "b_kbpvkb": {
+        "name": "Bishop and pawn against bishop: opposite colours",
+        "description": "Opposite-coloured bishops: when the draw is not certain."
+      },
+      "b_knpvk": {
+        "name": "Knight and rook pawn against king",
+        "description": "Win, or hold, when the king sits in the corner."
+      },
+      "a_kpvkp": {
+        "name": "King and pawn each: zugzwang",
+        "description": "Blocked pawns, reciprocal zugzwang and corresponding squares."
+      },
+      "a_krpvkr": {
+        "name": "Rook and pawn against rook: rook pawns and the fourth rank",
+        "description": "Lucena with a rook pawn, a rook blocking the seventh-rank pawn, and the border cases."
+      },
+      "a_krpvk": {
+        "name": "Rook and pawn against king: the rook in front",
+        "description": "Free the pawn with tempo when your own rook blocks it."
+      },
+      "a_kbpvkp": {
+        "name": "Bishop and pawn against pawn: fortresses",
+        "description": "Break the fortress, or build it."
+      },
+      "a_kqvkp": {
+        "name": "Queen against pawn: how to win",
+        "description": "Win against a bishop or rook pawn on the seventh, with the king close."
+      },
+      "a_kqvkr": {
+        "name": "Queen against rook: the fortress",
+        "description": "Hold the draw with the rook next to its king."
+      },
+      "a_krvkb": {
+        "name": "Rook against bishop",
+        "description": "Defend against the rook, or catch the bishop."
+      },
+      "a_krvkn": {
+        "name": "Rook against knight",
+        "description": "Defend against the rook, or catch the knight."
+      },
+      "a_kbpvkb": {
+        "name": "Bishop and pawn against bishop: same colour",
+        "description": "Same-coloured bishops: deflect the defender, or build a blockade."
+      },
+      "a_knpvkn": {
+        "name": "Knight and pawn against knight",
+        "description": "Knight endings with a pawn."
+      },
+      "a_kbpvkn": {
+        "name": "Bishop and pawn against knight",
+        "description": "The bad bishop and the blockading knight."
+      },
+      "expert_krpvkr": {
+        "name": "Rook and pawn against rook: Philidor, Lucena, Vancura",
+        "description": "Tell the standard positions apart, and the exceptions."
+      },
+      "expert_kbppvk": {
+        "name": "Bishop and two pawns against king",
+        "description": "Pawns on the bishop's wrong colour."
+      },
+      "expert_kqvkrp": {
+        "name": "Queen against rook and pawn",
+        "description": "Break the blockade, or keep the pawn alive."
+      },
+      "expert_kqpvkq": {
+        "name": "Queen and pawn against queen",
+        "description": "Escape the checks and promote, or find the perpetual."
+      },
+      "expert_kpvkp": {
+        "name": "King and pawn each: the Réti manoeuvre",
+        "description": "The king step that serves two purposes."
+      },
+      "expert_kppvkp": {
+        "name": "Two pawns against one: triangulation and outflanking",
+        "description": "Triangulate or outflank with an extra pawn."
+      },
+      "expert_krbvkr": {
+        "name": "Rook and bishop against rook",
+        "description": "Win, or hold the long defence."
+      },
+      "expert_krnvkr": {
+        "name": "Rook and knight against rook",
+        "description": "Win, or hold the long defence."
+      },
+      "krpkr_lucena": {
+        "hint_bridge": "Build the bridge: bring your rook to the fourth rank, then step your king out of the pawn's way so the rook can shield it from the checks."
+      },
+      "session": {
+        "back_to_endgames": "← Endgames",
+        "task_win": "Your task: win",
+        "task_draw": "Your task: hold the draw",
+        "goal_mate": "Goal: checkmate",
+        "goal_promote": "Goal: promote the pawn",
+        "goal_convert": "Goal: reach {material}",
+        "goal_hold": {
+          "one": "Goal: keep the result for {count} move",
+          "other": "Goal: keep the result for {count} moves"
+        },
+        "material": "{white} vs {black}",
+        "moves": {
+          "one": "{count} move",
+          "other": "{count} moves"
+        },
+        "moves_of": "{moves} of {total} moves",
+        "your_move": "Your move",
+        "thinking": "Your opponent is thinking…",
+        "correct": "Correct",
+        "draws": "That move draws",
+        "loses": "That move loses",
+        "hint": "Hint",
+        "show_why": "Show why",
+        "resign": "Resign",
+        "solved": "Position solved",
+        "out_of_moves": "Out of moves",
+        "out_of_moves_why": "Out of moves: optimal was {optimal}, budget was {budget}. The win was still there, but too slow.",
+        "resigned": "You resigned",
+        "resigned_why": "You gave up this position.",
+        "accuracy": "Accuracy: {percent}%",
+        "accuracy_none": "Accuracy: no moves played",
+        "hints_used": {
+          "one": "Hints used: {count}",
+          "other": "Hints used: {count}"
+        },
+        "time": "Time: {time}",
+        "moves_vs_optimal": "Moves: {moves} (optimal: {optimal})",
+        "moves_held": "Moves: {moves} of {total}",
+        "next": "Next position",
+        "retry": "Retry this position",
+        "back": "Back",
+        "error_title": "This position cannot be played",
+        "error_unsupported": "The tablebases cannot judge this position ({detail}). This is a bug in the app; it was written to the log.",
+        "error_load": "The endgame positions could not be loaded: {detail}"
+      }
+    },
     "app": {
       "title_set": "{set} — {app}",
       "title_stats": "{set} statistics — {app}",
@@ -41,8 +334,6 @@
       "title": "Puzzle sets",
       "import": "Import set…",
       "import_tip": "Add a .wpset file to your library",
-      "about": "About",
-      "about_tip": "Version, data folders and licences",
       "not_loaded": "NOT LOADED",
       "puzzle_count": {
         "one": "{count:,} puzzle",
@@ -198,9 +489,9 @@
       "discard_text": "Closing will discard your changes.",
       "discard": "Discard",
       "danger_zone": "Danger zone",
-      "erase_note": "Permanently delete all progress history and cycles. Your settings and puzzle sets are kept.",
+      "erase_note": "Permanently delete all progress history, cycles and endgame statistics. Your settings and puzzle sets are kept.",
       "erase": "Erase data",
-      "erase_text": "Are you sure?\n\nAll your progress history and cycles will be permanently deleted. Your settings and puzzle sets are kept. This cannot be undone.",
+      "erase_text": "Are you sure?\n\nAll your progress history, cycles and endgame statistics will be permanently deleted. Your settings and puzzle sets are kept. This cannot be undone.",
       "erase_failed_title": "Data not erased",
       "erase_failed": "Your data could not be erased:\n\n{error}"
     },
@@ -303,7 +594,54 @@
       },
       "run_current": "Run {number} · started {date}",
       "run_archived": "Run {number} · started {date} · archived",
-      "run_tip": "Runs that were restarted stay here as previous runs"
+      "run_tip": "Runs that were restarted stay here as previous runs",
+      "tab_endgames": "Endgames",
+      "endgames": {
+        "empty": "No endgame positions finished yet. Play some from Endgame training and your progress appears here.",
+        "caption": "Your progress by endgame type and task, grouped by rating band. Only totals are kept, not individual attempts.",
+        "role_attack": "Win",
+        "role_defend": "Hold the draw",
+        "other": "Other",
+        "band": {
+          "unrated": "Unrated",
+          "E": "Class E · 1000–1199",
+          "D": "Class D · 1200–1399",
+          "C": "Class C · 1400–1599",
+          "B": "Class B · 1600–1799",
+          "A": "Class A · 1800–1999",
+          "expert": "Expert · 2000–2199"
+        },
+        "column": {
+          "name": "Endgame",
+          "role": "Task",
+          "attempts": "Attempts",
+          "completed": "Completed",
+          "failed": "Failed",
+          "accuracy": "Accuracy",
+          "learned": "Learned",
+          "average_time": "Avg time",
+          "best_time": "Best time",
+          "hints": "Hints",
+          "featured": "Featured",
+          "last": "Last practiced"
+        },
+        "column_tip": {
+          "name": "The endgame type",
+          "role": "Win: you play the stronger side. Hold the draw: you defend.",
+          "attempts": "Positions finished, completed or failed",
+          "completed": "Positions whose goal you reached",
+          "failed": "Positions you gave up on or ran out of moves in",
+          "accuracy": "Correct moves over all moves tried, retries included, plus half a move per level-1 hint and a whole move per level-2 hint. Time is ignored.",
+          "learned": "A moving average of your accuracy per position: recent positions weigh more, failed ones count too. Reaches 100% only with perfect positions and no hints.",
+          "average_time": "Average time per position",
+          "best_time": "Your fastest completed position",
+          "hints": "Hints used in total",
+          "featured": "Featured positions completed",
+          "last": "The day you last finished a position of this type and task"
+        },
+        "sort_by": "Sort by",
+        "order_tip": "Reverse the order"
+      }
     },
     "charts": {
       "no_data": "No data yet"

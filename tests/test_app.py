@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import logging
 import shutil
@@ -20,6 +21,7 @@ from chess_puzzle_trainer.app import (
     startup_error_message,
 )
 from chess_puzzle_trainer.clock import ManualClock
+from chess_puzzle_trainer.endgames import Attempt, Role
 from chess_puzzle_trainer.pieceset.folder import bundled_pieces_root
 from chess_puzzle_trainer.scheduling import HalvingStrategy, Plan
 from chess_puzzle_trainer.setfile import (
@@ -34,11 +36,14 @@ from chess_puzzle_trainer.settings import AppPaths, SettingsStore
 from chess_puzzle_trainer.solving import SolvePhase
 from chess_puzzle_trainer.stats import PuzzleFilter
 from chess_puzzle_trainer.storage import DigestMismatchError, SchemaVersionError
+from chess_puzzle_trainer.tablebase import ManifestError, TableFile
+from chess_puzzle_trainer.tablebase import store as store_module
 from chess_puzzle_trainer.ui import settings_dialog
 from chess_puzzle_trainer.ui.board import ChessBoardWidget
 from chess_puzzle_trainer.ui.dialogs import QtDialogs
 from chess_puzzle_trainer.ui.goal_dialog import GoalChoice
 from chess_puzzle_trainer.ui.settings_dialog import CloseChoice
+from chess_puzzle_trainer.ui.sidebar import Page
 from chess_puzzle_trainer.ui.stats_view import PuzzleColumn
 
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
@@ -87,6 +92,124 @@ def test_main_window_opens_on_the_home_screen(
     window.close()  # closes the event store
 
 
+def test_the_endgame_page_asks_for_the_download_next_to_the_sets(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    window.sidebar.page_buttons[Page.ENDGAMES].click()
+    assert window.current_view() is window.endgames
+    assert window.endgames.stack.currentIndex() == window.endgames.PROMPT
+    assert paths.tablebases_dir.parent == paths.sets_dir.parent
+    assert str(paths.tablebases_dir) in window.endgames.explain_label.text()
+    assert not window.endgames.title_label.isVisible()  # nothing but the prompt
+    window.close()
+
+
+def test_an_endgame_session_opens_collapses_the_sidebar_and_back_returns_to_the_page(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    window.show()
+    window.open_endgame_session("e_kpvk", Role.ATTACK)
+    assert window.current_view() is window.endgame_session
+    assert window.sidebar.collapsed and window.sidebar.current_page() is Page.ENDGAMES
+    # the tablebases are not downloaded in this fresh data folder: a clear error, no crash
+    assert window.endgame_session.pages.currentIndex() == 2
+    window.endgame_session.error_back_button.click()
+    assert window.current_view() is window.endgames and not window.sidebar.collapsed
+    window.close()
+
+
+def fake_tables(paths: AppPaths, monkeypatch: pytest.MonkeyPatch, *, damage: bool = False) -> None:
+    """A two-file manifest whose files are in the user's tablebase folder (damaged: with the
+    right size but the wrong bytes)."""
+    blobs = {"KQvK.rtbw": b"w" * 1000, "KQvK.rtbz": b"z" * 2000}
+    files = [TableFile(n, len(b), hashlib.sha256(b).hexdigest()) for n, b in blobs.items()]
+    monkeypatch.setattr(store_module, "load_bundled_manifest", lambda: tuple(files))
+    paths.tablebases_dir.mkdir(parents=True)
+    for name, data in blobs.items():
+        (paths.tablebases_dir / name).write_bytes(data.upper() if damage else data)
+
+
+def test_play_on_an_endgame_card_opens_its_session(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    fake_tables(paths, monkeypatch)
+    window = open_window(qtbot, paths, clock)
+    window.sidebar.page_buttons[Page.ENDGAMES].click()
+    page = window.endgames
+    assert page.stack.currentIndex() == page.READY
+    qtbot.waitUntil(lambda: page.verified, timeout=3000)
+    card = page.cards["c_krpvkr"]
+    card.role_buttons[Role.DEFEND].click()
+    card.play_button.click()
+    assert window.current_view() is window.endgame_session
+    assert window.endgame_session.entry is not None
+    assert window.endgame_session.entry.id == "c_krpvkr"
+    window.close()
+
+
+def test_erase_data_empties_the_rings_of_the_endgame_page(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    fake_tables(paths, monkeypatch)
+    window = open_window(qtbot, paths, clock)
+    store = window.endgame_session._record.__self__  # type: ignore[attr-defined]
+    store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(True, 4, 4, 0, 0, 9_000))
+    window.show_endgames()
+    ring = window.endgames.cards["e_kpvk"].ring
+    assert ring.text() == "100%"
+    assert window.erase_data()
+    assert ring.value is None
+    window.close()
+
+
+def test_damaged_tables_are_found_on_the_first_visit(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    fake_tables(paths, monkeypatch, damage=True)
+    window = open_window(qtbot, paths, clock)
+    window.show_endgames()
+    page = window.endgames
+    qtbot.waitUntil(lambda: page.stack.currentIndex() == page.DAMAGED, timeout=3000)
+    assert "KQvK.rtbw, KQvK.rtbz" in page.damaged_label.text()
+    window.close()
+
+
+def test_an_unreadable_manifest_leaves_the_rest_of_the_app_working(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> tuple[TableFile, ...]:
+        raise ManifestError("malformed tablebase manifest")
+
+    monkeypatch.setattr(store_module, "load_bundled_manifest", broken)
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    assert window.current_view() is window.home
+    window.show_endgames()
+    assert window.endgames.stack.currentIndex() == window.endgames.BROKEN
+    assert "reinstall" in window.endgames.broken_label.text()
+    window.open_endgame_session("e_kpvk", Role.ATTACK)  # an error page, not a crash
+    assert window.endgame_session.pages.currentIndex() == 2
+    window.close()
+
+
+def test_leaving_an_endgame_session_through_the_sidebar_drops_the_position(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    window.open_endgame_session("e_kpvk", Role.ATTACK)
+    window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
+    assert window.current_view() is window.home
+    assert window.endgame_session.session is None
+    window.close()
+
+
 def test_start_opens_the_solving_view_and_back_returns_home(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
@@ -103,6 +226,38 @@ def test_start_opens_the_solving_view_and_back_returns_home(
     [default] = window.home.cards()
     assert default.primary_button.text() == "Start"  # nothing solved yet
     assert default.cycle_label.text().startswith("Cycle 1 of 6")
+    window.close()
+
+
+def test_sidebar_switches_pages_and_collapses_during_a_puzzle(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    sidebar = window.sidebar
+    assert sidebar.isVisible() and not sidebar.collapsed
+    assert sidebar.current_page() is Page.PUZZLE_SETS
+    sidebar.page_buttons[Page.ENDGAMES].click()
+    assert window.current_view() is window.endgames
+    assert sidebar.current_page() is Page.ENDGAMES and not sidebar.collapsed
+    assert window.windowTitle() == APP_NAME
+    sidebar.page_buttons[Page.PUZZLE_SETS].click()
+    assert window.current_view() is window.home
+
+    [default] = window.home.cards()
+    plan_and_start(window, default.entry.set_id)
+    assert window.current_view() is window.solving
+    assert sidebar.isVisible() and sidebar.collapsed  # icons only during a puzzle
+    assert sidebar.current_page() is Page.PUZZLE_SETS
+    sidebar.page_buttons[Page.ENDGAMES].click()  # leaves the puzzle unfinished
+    assert window.current_view() is window.endgames and not sidebar.collapsed
+    assert not window.solving.board.is_interactive()
+
+    window.show_home()
+    window.home.cards()[0].stats_button.click()
+    assert window.current_view() is window.stats
+    assert sidebar.current_page() is Page.PUZZLE_SETS and not sidebar.collapsed
+    sidebar.page_buttons[Page.PUZZLE_SETS].click()
+    assert window.current_view() is window.home
     window.close()
 
 
@@ -159,7 +314,7 @@ def test_settings_dialog_opens_once_and_applies_on_apply(
     window = open_window(qtbot, paths, clock)
     dialog = window.open_settings()
     assert dialog.isVisible()
-    window.home.settings_button.click()
+    window.sidebar.settings_button.click()
     assert window.open_settings() is dialog
     before = window.solving.board.theme().light
     dialog.swatches[1].click()
@@ -174,7 +329,7 @@ def test_settings_dialog_opens_once_and_applies_on_apply(
     assert not dialog.isVisible()
 
 
-def test_settings_shortcut_and_solving_gear(
+def test_settings_shortcut_and_sidebar_gear(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
     window = open_window(qtbot, AppPaths.under(tmp_path), clock)
@@ -182,7 +337,7 @@ def test_settings_shortcut_and_solving_gear(
     window.settings_action.trigger()
     dialog = window.open_settings()
     dialog.close()
-    window.solving.settings_button.click()
+    window.sidebar.settings_button.click()
     assert dialog.isVisible()
     window.close()
 
@@ -243,6 +398,26 @@ def test_erase_data_clears_history_and_refreshes_views(
     window.close()
 
 
+def test_erase_data_also_erases_the_endgame_statistics(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
+    window = open_window(qtbot, paths, clock)
+    store = window.endgame_session._record.__self__  # type: ignore[attr-defined]
+    store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(True, 4, 4, 0, 0, 9_000, "fen"))
+    assert store.is_featured_done("e_kpvk", Role.ATTACK, "fen")
+    entry = next(c.entry for c in window.home.cards() if c.entry.set_id == USER_ID)
+    window.open_stats(entry)
+    assert window.stats.endgame_groups  # the Endgames tab has the row
+    assert window.erase_data()
+    assert store.endgame_stats() == []
+    assert not store.is_featured_done("e_kpvk", Role.ATTACK, "fen")
+    assert window.stats.endgame_groups == []
+    window.close()
+
+
 def test_settings_erase_button_erases_through_the_window(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -262,7 +437,7 @@ def test_about_dialog_lists_assets_libraries_and_folders(
 ) -> None:
     paths = AppPaths.under(tmp_path)
     window = open_window(qtbot, paths, clock)
-    window.home.about_button.click()
+    window.sidebar.help_button.click()
     dialog = window.open_about()  # reopening replaces the first one
     text = dialog.credits.toPlainText()
     for expected in ("Lichess Woodpecker Set", "CC0-1.0", "Cburnett", "Kenney", "python-chess"):

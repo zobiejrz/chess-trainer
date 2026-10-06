@@ -189,11 +189,12 @@ pieces/
 - SVGs must render with Qt's SVG Tiny 1.2 renderer. Most piece sets do, but
   SVGs that rely on CSS or filters may not.
 
-Open **Settings** (the gear button) → *Board*. **Open folder** goes to the
-`pieces` folder, and new sets appear in the piece-set list as soon as they
-are saved. A folder with a problem (a missing image, a bad manifest, an SVG
-Qt can't draw) is listed with its error. Only use pieces whose licence allows
-the use you have in mind. The full rules are in SPEC §9.2.
+Open **Settings** (the gear button at the bottom of the sidebar) → *Board*.
+**Open folder** goes to the `pieces` folder, and new sets appear in the
+piece-set list as soon as they are saved. A folder with a problem (a missing
+image, a bad manifest, an SVG Qt can't draw) is listed with its error. Only
+use pieces whose licence allows the use you have in mind. The full rules are
+in SPEC §9.2.
 
 ## Building
 
