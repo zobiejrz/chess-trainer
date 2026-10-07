@@ -1,0 +1,184 @@
+# CLAUDE.md
+
+Desktop chess trainer (Woodpecker-method puzzles, endgames, openings, player
+evaluation): Python 3.12, PySide6 (Qt Widgets), python-chess. Runs on macOS, Windows and Linux. UI should feel like
+chess.com / lichess (board left, panel right, smooth animation).
+
+**[SPEC.md](SPEC.md) is the source of truth** for the `.wpset` format, data
+locations, event log, scheduling, solving rules, settings, language files and
+piece-set folders. Read the relevant section before touching any of those areas. If a
+change alters specified behaviour, update SPEC.md in the same change; never
+let code and spec drift.
+
+## Commands
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
+.venv/bin/python -m chess_trainer                         # run the app
+.venv/bin/pytest                                                 # tests (Qt runs offscreen)
+.venv/bin/ruff check . && .venv/bin/ruff format .                # lint + format
+.venv/bin/mypy                                                   # strict type check
+.venv/bin/wpset --help                                           # set builder CLI (SPEC §10)
+.venv/bin/python scripts/build_default_set.py                    # rebuild bundled default set (SPEC §10.4)
+.venv/bin/python scripts/fetch_tablebases.py                   # dev-only: Syzygy 3-4-5 into data/syzygy (SPEC §12.2)
+.venv/bin/python scripts/generate_endgames.py [--only ID|--check]   # endgame position files (SPEC §12.9)
+.venv/bin/python scripts/select_tablebases.py [--check|--verify --jobs N]  # tablebase manifest (SPEC §12.10)
+.venv/bin/python scripts/endgame_demo.py [type_id [attack|defend]]  # endgame session on the dev tables (SPEC §12.11)
+.venv/bin/python scripts/board_demo.py                           # board widget demo (SPEC §7, §8)
+.venv/bin/python scripts/build_app_icon.py                       # rewrite placeholder app icon
+.venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
+.venv/bin/pip install -e ".[build]"                              # PyInstaller + Pillow
+.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec  # app (SPEC §11)
+.venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec  # wpset CLI executable
+```
+
+All four checks (pytest, ruff check, ruff format --check, mypy) must pass
+before a change is done. `pytest` skips `slow` tests; run `pytest -m slow` (minutes) after
+changing templates, the generator or the tablebase selection. On Windows the venv binaries are in `.venv\Scripts\`.
+
+## Layout
+
+```
+src/chess_trainer/
+  setfile/     .wpset encode/decode            (SPEC §3)
+  setbuild/    wpset CLI: Lichess CSV/PGN → set (SPEC §10)
+  storage/     SQLite event log, set library, derived metrics (SPEC §4.2, §5)
+  scheduling/  cycles, runs, plans, strategies, quota (SPEC §6)
+  audio/       sound effects: bundled files, mixer, miniaudio player (SPEC §8)
+  clock.py     injectable Clock, Instant, local days (SPEC §5.2, §6.1)
+  i18n/        tr(), language files, translator (SPEC §8.1)
+  solving/     puzzle state machine            (SPEC §7)
+  stats/       statistics report for the stats view (SPEC §5.5, §8)
+  tablebase/   Syzygy tablebase service + one-time download of the tables (SPEC §12, §12.10)
+  endgames/    endgame position files: reader, flip/swap, position selection, session logic,
+               scoring, the endgame page's catalog (SPEC §12.9, §12.11-§12.13)
+  openings/    opening files (.wpset + opening.* metadata), progress, stats (SPEC §14)
+  player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
+  about.py     asset/library credits for the About dialog (SPEC §8, §9.3)
+  settings/    settings.json + platformdirs    (SPEC §4.1, §9.1)
+  pieceset/    piece-set folders + manifests   (SPEC §9.2)
+  ui/          PySide6 widgets — the only Qt code (SPEC §8)
+  resources/   bundled default set, piece sets, sounds, app icon, i18n/<code>.json
+               language files (read via importlib.resources)
+  app.py       QApplication bootstrap, logging, startup error dialog
+packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)
+scripts/       default-set builder, icon and goal-chime writers, board demo,
+               endgames/ + generate_endgames.py (build-time position pipeline)
+tests/         pytest; mirrors the package layout
+```
+
+## Player evaluation
+
+Reports on the user's own chess.com / lichess games. Architecture and decisions:
+[docs/player_eval/DESIGN.md](docs/player_eval/DESIGN.md) (cite "DESIGN §n"); the behaviour
+it fixes is in SPEC §13 (§13.1–§13.15), which wins when they differ.
+
+```
+player_eval/            core, Qt-free
+  models.py             Game, Account, ReportCriteria (+ bounds)        §13.2–13.3
+  report_schema.py      report JSON: types, versions, validate/migrate  §13.2
+  storage.py            reports on disk, players in settings.json       §13.1–13.3
+  http.py               the ONLY network code: User-Agent, lock, retry  §13.7
+  adapters/             chess.com + lichess → Game / profile            §13.8
+  cache/                .wpgames month files + coverage, analysis DB    §13.4–13.6
+  stats/                notebook stats ported (no numpy/scipy) + section builders §13.9–13.10
+  engine_pass.py        Stockfish pool over games, results cached       §13.10
+  jobs/report_job.py    check → consent → download → analyse → build → save §13.11
+  charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF, from report JSON §13.14–13.15
+  report_text.py        the report as text: shared by the view and the PDF
+  players.py, profiles.py, services.py   player helpers, profile cache, wiring
+ui/player_eval/         Qt: page (summary, reports, new report), settings widgets,
+                        workers (FetchTask, ReportJobTask)
+```
+
+- Network: only through `HttpClient`, which reads the User-Agent from
+  `<user_data_dir>/developer_constants.json` (never logged or shown; a missing/invalid
+  file is a `UserAgentError`, shown as its own message). Tests use fake transports/adapters,
+  never the network.
+- Worker results reach widgets only through slots of QObjects (bound methods): a lambda
+  connected to a worker signal runs in the worker thread.
+- Tests: `.venv/bin/pytest tests/player_eval tests/ui/test_player_eval_*.py`. Golden tests
+  against the report notebook run when `../chess-report-generator` (or `$CHESS_REPORT_NB`)
+  and its `.venv` exist, and skip otherwise. The report view's golden structure is in
+  `tests/ui/golden/`; rewrite it after an intended change with
+  `UPDATE_GOLDEN=1 .venv/bin/pytest tests/ui/test_player_eval_report_view_golden.py`.
+
+## Architecture rules
+
+- **Core is Qt-free.** Only `ui/` and `app.py` may import PySide6.
+  `tests/test_package.py` enforces this for every core package; add new core
+  packages to its list. Core logic must be testable without a display.
+- **The event log is append-only.** Never UPDATE/DELETE `events` (triggers
+  forbid it). The sole exception is `EventStore.erase_history()` (the user's
+  "Erase data", SPEC §5.1), which wipes the whole log at once. Never store a derived metric as a source of truth; compute it
+  from events. Cache tables must be rebuildable from events.
+- **Puzzle identity is `(set_id, puzzle_index)`.** Never key anything by file
+  path or name. Puzzle order within a set is meaningful; never reorder.
+- **The `.wpset` format is canonical and versioned.** Encoding must be
+  deterministic (same board → same bytes). Any format change needs a version
+  bump per SPEC §3.8, updated test vectors, and round-trip tests.
+- **Time**: store UTC epoch ms + local UTC offset; derive local days via the
+  rollover hour. Inject a clock into core code — never call `time.time()` /
+  `datetime.now()` deep inside logic, so tests can control time.
+- **Strict solving**: only the encoded line is accepted. Don't add
+  "alternative mate" acceptance or hints without a spec change.
+- UI widgets stay thin: they render state and forward input to core objects.
+- **All UI text goes through `tr()`** (SPEC §8.1). Never write a user-facing
+  string literal in `ui/` or `app.py`: add a namespaced key to
+  `resources/i18n/en.json` and call `tr("ns.key", **params)` (`{placeholder}`
+  fields, `count` for plural forms). A key kept in a table or passed along
+  before lookup is wrapped in `tr_key("ns.key")`; static widget texts are
+  bound with `Texts.bind(setter, key)` and re-applied in the widget's
+  `retranslate()`, connected with `on_language_changed(self, ...)`. Dates go
+  through `i18n.format_day_month*`, never `strftime`.
+  `tests/ui/test_i18n_strings.py` fails on prose literals in UI modules and on
+  keys missing from (or unused in) `en.json`. A new language is a new
+  `resources/i18n/<code>.json`; no code change.
+
+## Cross-platform rules
+
+- Use `pathlib` and `platformdirs` (appname `chess-trainer`,
+  `appauthor=False`); never hard-code paths or separators.
+- Read bundled files with `importlib.resources`, not `__file__`.
+- Open text files with explicit `encoding="utf-8"`; write settings atomically
+  (temp file + `os.replace`).
+- Don't rely on case-sensitive file names or shell features in code or tests.
+- Keep Qt usage to what PySide6-Essentials ships (QtCore/Gui/Widgets/Svg).
+  Audio goes through `miniaudio` (wheels for every platform, no system
+  packages), not QtMultimedia. Tests never open a real audio device: they
+  use the silent backend, a fake device, or miniaudio's NULL backend.
+
+## Assets and licensing
+
+- Only commit assets (pieces, sounds, fonts, puzzle data) with a verified open
+  licence that allows redistribution. Record it in the asset's manifest /
+  set metadata **and** in `THIRD_PARTY_NOTICES.md`.
+- Never include puzzles from copyrighted books (including *The Woodpecker
+  Method* itself). The default set comes from the Lichess puzzle DB (CC0).
+- Bundled `.wpset` files are built by a deterministic script that is checked
+  in alongside them; don't hand-edit or commit unexplained binaries.
+- A new bundled asset also gets a credit in the About dialog (`about.py`,
+  from its metadata where it has some). A new runtime dependency gets a row
+  in `about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, and a `copy_metadata` line
+  in `packaging/chess-trainer.spec`.
+- User-supplied files (sets, piece sets) are untrusted: any failure to read
+  or decode one must become a reported problem, never an exception that
+  reaches the UI (SPEC §4.2, §9.2).
+
+## Code style
+
+- Full type hints; `mypy --strict` clean. Prefer frozen dataclasses and
+  `enum`s for domain types.
+- Follow ruff (line length 100). Short docstrings that cite the SPEC section
+  a module implements.
+- python-chess conventions everywhere: square numbering a1 = 0 … h8 = 63,
+  `chess.Move` / `chess.Board` as the in-memory types.
+
+## Testing
+
+- Every core feature lands with unit tests; format code also with the SPEC
+  §3.9 test vectors and round-trip/rejection tests for malformed input.
+- UI tests use `pytest-qt` (`qtbot`); `tests/conftest.py` sets
+  `QT_QPA_PLATFORM=offscreen`.
+- Database tests use a temporary file or `:memory:`; never touch the real
+  user data dir. Settings/paths code must accept an injected base directory.
