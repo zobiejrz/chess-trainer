@@ -100,7 +100,9 @@ class OpeningLibrary:
     """Every opening file in `openings_dir` (§14.2)."""
 
     def __init__(self, openings_dir: Path, store: EventStore) -> None:
-        self._library = SetLibrary(openings_dir, store, bundled=None, accept=check_opening)
+        self._library = SetLibrary(
+            openings_dir, store, bundled=None, accept=check_opening, allow_append=True
+        )
 
     @property
     def directory(self) -> Path:

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from chess_puzzle_trainer.storage.db import (
+    MIGRATIONS,
     SCHEMA_V1,
     SCHEMA_V2,
     SCHEMA_VERSION,
@@ -29,7 +30,7 @@ def insert_cycle_started(conn: sqlite3.Connection) -> int:
 
 def test_new_database(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
-    assert schema_version(conn) == SCHEMA_VERSION == 4
+    assert schema_version(conn) == SCHEMA_VERSION == 5
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
@@ -199,3 +200,21 @@ def test_migration_3_adds_run_archived(tmp_path: Path) -> None:
     assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 2
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         conn.execute("UPDATE events SET cycle = 2")
+
+
+def test_migration_5_adds_an_empty_lines_digest(tmp_path: Path) -> None:
+    path = tmp_path / "db.sqlite3"
+    old = sqlite3.connect(path, isolation_level=None)
+    migrate(old, MIGRATIONS[:4])
+    old.execute(
+        "INSERT INTO known_sets (set_id, digest, name, puzzle_count, first_seen_ms) "
+        "VALUES (?, ?, 'Old', 3, 7)",
+        (SET_ID, bytes(32)),
+    )
+    old.close()
+    conn = connect(path)
+    assert conn.execute("SELECT name, puzzle_count, lines_digest FROM known_sets").fetchall() == [
+        ("Old", 3, None)
+    ]
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE known_sets SET lines_digest = x'00'")

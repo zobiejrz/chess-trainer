@@ -7,6 +7,7 @@ import chess
 import pytest
 
 from chess_puzzle_trainer.clock import Instant, ManualClock
+from chess_puzzle_trainer.setfile import Puzzle, lines_digest
 from chess_puzzle_trainer.storage import (
     DigestMismatchError,
     Event,
@@ -42,11 +43,57 @@ def test_register_set(store: EventStore, clock: ManualClock) -> None:
 def test_register_set_refuses_changed_content(store: EventStore) -> None:
     set_id = uuid.uuid4()
     store.register_set(set_id, b"\x01" * 32, "Original", 7)
-    with pytest.raises(DigestMismatchError, match="different content"):
+    with pytest.raises(DigestMismatchError, match="different lines"):
         store.register_set(set_id, b"\x02" * 32, "Edited", 8)
     known = store.known_set(set_id)
     assert known is not None
     assert (known.digest, known.name) == (b"\x01" * 32, "Original")
+
+
+LINE = Puzzle(chess.Board(), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),))
+OTHER_LINE = Puzzle(chess.Board(), chess.Move.from_uci("d2d4"), (chess.Move.from_uci("d7d5"),))
+
+
+def test_register_set_accepts_a_new_header_over_the_same_lines(
+    store: EventStore, clock: ManualClock
+) -> None:
+    set_id = uuid.uuid4()
+    first = store.register_set(set_id, b"\x01" * 32, "Original", 2, lines=(LINE, OTHER_LINE))
+    assert first.lines_digest == lines_digest((LINE, OTHER_LINE))
+    clock.advance(days=1)
+    renamed = store.register_set(set_id, b"\x02" * 32, "Renamed", 2, lines=(LINE, OTHER_LINE))
+    assert (renamed.digest, renamed.name, renamed.first_seen_ms) == (
+        b"\x02" * 32,
+        "Renamed",
+        first.first_seen_ms,
+    )
+    with pytest.raises(DigestMismatchError, match="different lines"):
+        store.register_set(set_id, b"\x03" * 32, "Swapped", 2, lines=(OTHER_LINE, LINE))
+    with pytest.raises(DigestMismatchError):  # without its lines a change cannot be checked
+        store.register_set(set_id, b"\x03" * 32, "Renamed", 2)
+    assert store.known_set(set_id) == renamed
+
+
+def test_register_set_appends_only_when_allowed(store: EventStore) -> None:
+    set_id = uuid.uuid4()
+    store.register_set(set_id, b"\x01" * 32, "Opening", 1, lines=(LINE,))
+    with pytest.raises(DigestMismatchError):
+        store.register_set(set_id, b"\x02" * 32, "Opening", 2, lines=(LINE, OTHER_LINE))
+    grown = store.register_set(
+        set_id, b"\x02" * 32, "Opening", 2, lines=(LINE, OTHER_LINE), allow_append=True
+    )
+    assert grown.puzzle_count == 2 and grown.lines_digest == lines_digest((LINE, OTHER_LINE))
+    with pytest.raises(DigestMismatchError):  # dropping lines is never allowed
+        store.register_set(set_id, b"\x01" * 32, "Opening", 1, lines=(LINE,), allow_append=True)
+
+
+def test_register_set_fills_in_the_lines_digest_of_an_older_row(store: EventStore) -> None:
+    set_id = uuid.uuid4()
+    store.register_set(set_id, b"\x01" * 32, "Old", 1)  # as registered before schema 5
+    known = store.register_set(set_id, b"\x01" * 32, "Old", 1, lines=(LINE,))
+    assert known.lines_digest == lines_digest((LINE,))
+    with pytest.raises(ValueError):
+        store.register_set(set_id, b"\x01" * 32, "Old", 2, lines=(LINE,))
 
 
 @pytest.mark.parametrize(("digest", "count"), [(b"\x01" * 31, 1), (b"\x01" * 32, 0)])

@@ -1,5 +1,6 @@
 """The opening page and the opening statistics pages (SPEC §14.4, §14.6)."""
 
+import os
 import uuid
 from pathlib import Path
 
@@ -38,14 +39,32 @@ BLACK = (
 )
 
 
-def write_opening(folder: Path, name: str, side: str) -> uuid.UUID:
+def write_opening(
+    folder: Path,
+    name: str,
+    side: str,
+    *,
+    set_id: uuid.UUID | None = None,
+    title: str | None = None,
+) -> uuid.UUID:
+    """Write `<name>.wpset`; `title` is the set's name (default: `name`)."""
     lines = WHITE if side == "white" else BLACK
-    set_id = uuid.uuid4()
+    set_id = set_id or uuid.uuid4()
     pset = PuzzleSet(
-        set_id, name, ("Lines",), (Section("Lines", 0, len(lines)),), lines, {SIDE_KEY: side}
+        set_id,
+        title or name,
+        ("Lines",),
+        (Section("Lines", 0, len(lines)),),
+        lines,
+        {SIDE_KEY: side},
     )
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{name}.wpset").write_bytes(dumps(pset))
+    path = folder / f"{name}.wpset"
+    existed = path.exists()
+    path.write_bytes(dumps(pset))
+    if existed:  # a rewrite within the mtime granularity must not look unchanged to the cache
+        stat = path.stat()
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
     return set_id
 
 
@@ -185,6 +204,53 @@ def test_train_button_and_card_click_ask_for_the_opening(
             ),
         )
     assert [o.name for o in seen] == ["Ruy", "Ruy"]
+
+
+def test_train_does_not_train_a_file_that_was_replaced(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """§14.4: a card whose file was rebuilt with another set id refreshes the page instead of
+    training (and recording progress for) the version that is gone."""
+    old_id = write_opening(folder, "Grand Prix", "white")
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    [card] = view.cards
+    view._rescan.blockSignals(True)  # only the train-time rescan may notice the change
+    new_id = write_opening(folder, "Grand Prix", "white")
+    seen: list[Opening] = []
+    view.train_requested.connect(seen.append)
+    card.train_button.click()
+    assert seen == []
+    assert [c.opening.set_id for c in view.cards] == [new_id] != [old_id]
+    view.cards[0].train_button.click()
+    assert [o.set_id for o in seen] == [new_id]
+
+
+def test_train_uses_the_file_as_it_is_now(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    set_id = write_opening(folder, "Grand Prix", "white", title="Grand Prix attack")
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    [card] = view.cards
+    view._rescan.blockSignals(True)
+    write_opening(folder, "Grand Prix", "white", set_id=set_id, title="Grand Prix Attack")
+    seen: list[Opening] = []
+    view.train_requested.connect(seen.append)
+    card.train_button.click()
+    assert [(o.set_id, o.name) for o in seen] == [(set_id, "Grand Prix Attack")]
+
+
+def test_a_visible_page_follows_the_folder(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """§14.2: the folder is watched; a file added, rebuilt or removed shows up at once."""
+    write_opening(folder, "Ruy", "white")
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    write_opening(folder, "Sicilian", "black")
+    qtbot.waitUntil(lambda: [c.opening.name for c in view.cards] == ["Ruy", "Sicilian"])
+    new_id = write_opening(folder, "Ruy", "white")  # rebuilt in place with a new id
+    qtbot.waitUntil(lambda: new_id in [c.opening.set_id for c in view.cards])
+    (folder / "Sicilian.wpset").unlink()
+    qtbot.waitUntil(lambda: [c.opening.name for c in view.cards] == ["Ruy"])
 
 
 # --- the statistics pages --------------------------------------------------------------------

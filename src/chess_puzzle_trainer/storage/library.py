@@ -47,7 +47,7 @@ class ProblemKind(StrEnum):
     INVALID = "invalid"
     """Unreadable, or fails a §3 check."""
     CHANGED = "changed"
-    """Same set id as a set seen before, different content (§3.7)."""
+    """Same set id as a set seen before, different lines (§3.7)."""
     DUPLICATE = "duplicate"
     """Same set id as a set that won the collision (§4.2)."""
 
@@ -142,13 +142,16 @@ class SetLibrary:
         *,
         bundled: Callable[[], bytes] | None = read_bundled_default,
         accept: Callable[[PuzzleSet], None] | None = None,
+        allow_append: bool = False,
     ) -> None:
         """`bundled` reads the default set's bytes; `None`: no default set (openings, §14.2).
-        `accept` may refuse a decoded user file by raising `SetFileError` (a listed problem)."""
+        `accept` may refuse a decoded user file by raising `SetFileError` (a listed problem).
+        `allow_append` accepts a file whose lines extend a known version's (openings, §3.7)."""
         self.sets_dir = sets_dir
         self._store = store
         self._read_bundled = bundled
         self._accept = accept
+        self._allow_append = allow_append
         self._bundled: SetEntry | None = None
         self._cache: dict[Path, _Loaded] = {}
 
@@ -241,7 +244,14 @@ class SetLibrary:
         return self._bundled
 
     def _register(self, pset: PuzzleSet, digest: bytes) -> None:
-        self._store.register_set(pset.set_id, digest, pset.name, len(pset.puzzles))
+        self._store.register_set(
+            pset.set_id,
+            digest,
+            pset.name,
+            len(pset.puzzles),
+            lines=pset.puzzles,
+            allow_append=self._allow_append,
+        )
 
     def _user_files(self) -> list[Path]:
         try:

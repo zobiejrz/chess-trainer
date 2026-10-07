@@ -137,6 +137,41 @@ def test_id_collisions_follow_the_set_rules(tmp_path: Path, store: EventStore) -
 # --- grouping ------------------------------------------------------------------------------
 
 
+def test_a_rebuilt_opening_keeps_its_id_and_progress(tmp_path: Path, store: EventStore) -> None:
+    """§3.7, §14.2: a rebuild that renames the opening and appends a line is the same opening."""
+    folder = tmp_path / "openings"
+    set_id = uuid.uuid4()
+    write(
+        folder,
+        "gp.wpset",
+        opening_set("Grand Prix attack", WHITE_LINES[:1], {SIDE_KEY: "white"}, set_id),
+    )
+    library = OpeningLibrary(folder, store)
+    library.scan()
+    store.record_cycle_started(set_id, 1, {"kind": "halving"})
+    shown = store.record_puzzle_shown(set_id, 0)
+    store.record_move(shown.id, 0, "g1f3", True)
+    write(
+        folder,
+        "gp.wpset",
+        opening_set("Grand Prix Attack", WHITE_LINES, {SIDE_KEY: "white"}, set_id),
+    )
+    scan = library.scan()
+    assert scan.problems == ()
+    [opening] = scan.openings
+    assert (opening.set_id, opening.name, opening.line_count) == (set_id, "Grand Prix Attack", 2)
+    assert store.record_puzzle_shown(set_id, 1).puzzle_index == 1  # the new line is known
+    assert len(store.events(set_id)) == 4
+
+    write(
+        folder,
+        "gp.wpset",
+        opening_set("Grand Prix", WHITE_LINES[::-1], {SIDE_KEY: "white"}, set_id),
+    )
+    [problem] = library.scan().problems
+    assert problem.kind is ProblemKind.CHANGED
+
+
 def test_by_side_white_first_sorted_alphabetically() -> None:
     openings = [
         opening("sicilian", "black"),

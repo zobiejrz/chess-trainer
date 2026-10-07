@@ -21,6 +21,7 @@ from chess_puzzle_trainer.setfile import (
     dumps,
     encode_payload,
     encode_position,
+    lines_digest,
     loads,
     normalize_board,
     read_set,
@@ -149,6 +150,29 @@ def test_metadata_sorted_by_utf8_bytes() -> None:
 def test_content_digest() -> None:
     payload = encode_payload(make_set())
     assert content_digest(payload) == hashlib.sha256(payload).digest()
+
+
+def test_lines_digest_covers_the_records_only() -> None:
+    pset = make_set()
+    payload = encode_payload(pset)
+    body = records(pset.puzzles)
+    assert payload.endswith(body)
+    assert lines_digest(pset.puzzles) == hashlib.sha256(body).digest()
+    renamed = PuzzleSet(
+        uuid.uuid4(), "Other", ("T",), (Section("S", 0, len(pset.puzzles)),), pset.puzzles, {}
+    )
+    assert lines_digest(renamed.puzzles) == lines_digest(pset.puzzles)
+    assert lines_digest(pset.puzzles[:2]) != lines_digest(pset.puzzles)
+    assert lines_digest(list(reversed(pset.puzzles))) != lines_digest(pset.puzzles)
+
+
+def records(puzzles: Sequence[Puzzle]) -> bytes:
+    out = bytearray()
+    for puzzle in puzzles:
+        record = encode_record(puzzle)
+        write_varint(out, len(record))
+        out += record
+    return bytes(out)
 
 
 def test_container_parameters() -> None:

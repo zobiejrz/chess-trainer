@@ -28,15 +28,22 @@ from chess_puzzle_trainer.setbuild.source import (
     open_text,
 )
 from chess_puzzle_trainer.setfile import (
+    PuzzleSet,
     SetFileError,
     content_digest,
     decode_payload,
     decompress,
+    lines_digest,
     read_file,
+    read_set,
     write_set,
 )
 
 type Reader = Callable[[TextIO, str, str], Iterator[ImportResult]]
+
+OPENING_SIDE_KEY = "opening.side"
+"""Metadata that marks a set as an opening (§14.1; `openings.library.SIDE_KEY`), whose lines
+may grow under its set id (§3.7)."""
 
 
 def _stem(path: Path) -> str:
@@ -98,7 +105,8 @@ def _build(args: argparse.Namespace, results: Iterable[ImportResult], default_na
     if rating_tiers is not None:
         tiers = [tier.label for tier in rating_tiers]
         tier_of = functools.partial(rating_tier_index, rating_tiers)
-    set_id = args.set_id or uuid.uuid4()
+    previous = None if args.set_id or args.new_id else _previous_set(args.output)
+    set_id = args.set_id or (previous.set_id if previous else uuid.uuid4())
     try:
         pset = assemble_set(
             items,
@@ -109,6 +117,9 @@ def _build(args: argparse.Namespace, results: Iterable[ImportResult], default_na
             section_size=args.section_size,
             metadata=metadata,
         )
+        if previous is not None and (problem := _changed_lines(args.output, previous, pset)):
+            print(f"error: {problem}", file=sys.stderr)
+            return 1
         payload = write_set(args.output, pset)
     except (SetFileError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -116,7 +127,11 @@ def _build(args: argparse.Namespace, results: Iterable[ImportResult], default_na
 
     count = len(pset.puzzles)
     print(f"wrote {args.output}: {count:,} puzzles, {len(pset.sections)} sections")
-    print(f"  set id    {set_id}")
+    kept = ""
+    if previous is not None:
+        added = count - len(previous.puzzles)
+        kept = f" (kept from the existing file{f'; {added:,} lines appended' if added else ''})"
+    print(f"  set id    {set_id}{kept}")
     print(f"  file      {_per_puzzle(args.output.stat().st_size, count)}")
     print(f"  payload   {_per_puzzle(len(payload), count)}")
     if synthetic:
@@ -124,6 +139,47 @@ def _build(args: argparse.Namespace, results: Iterable[ImportResult], default_na
     if errors:
         print(f"  {errors:,} entries skipped (see stderr)")
     return 0
+
+
+def _previous_set(output: Path) -> PuzzleSet | None:
+    """The set already at `output`, whose id a rebuild keeps (§10); `None` if there is none."""
+    if not output.exists():
+        return None
+    try:
+        return read_set(output)
+    except (SetFileError, OSError) as exc:
+        print(
+            f"note: {output} is not a readable set ({exc}); it gets a new set id", file=sys.stderr
+        )
+        return None
+
+
+def _changed_lines(output: Path, previous: PuzzleSet, pset: PuzzleSet) -> str | None:
+    """Why `pset` cannot keep the id of `previous` (§3.7), or `None` if it can: the same lines,
+    or for an opening the same lines followed by new ones."""
+    old, new = previous.puzzles, pset.puzzles
+    if len(new) >= len(old) and lines_digest(new[: len(old)]) == lines_digest(old):
+        if len(new) == len(old) or OPENING_SIDE_KEY in pset.metadata:
+            return None
+        return (
+            f"{output} has set id {previous.set_id} and {len(new) - len(old):,} puzzles would be "
+            "appended; only an opening's lines can grow under its set id. Pass --new-id to "
+            "build a new set (its progress starts at 0)"
+        )
+    first = next(
+        (
+            i
+            for i, (a, b) in enumerate(zip(old, new, strict=False))
+            if lines_digest([a]) != lines_digest([b])
+        ),
+        min(len(old), len(new)),
+    )
+    what = f"line {first + 1} differs" if first < len(new) else f"line {first + 1} was removed"
+    return (
+        f"{output} has set id {previous.set_id} and different lines ({what}); the app keys its "
+        "progress by that id. Pass --new-id to build a new set (its progress starts at 0), "
+        "or write to another file"
+    )
 
 
 def _cmd_lichess(args: argparse.Namespace) -> int:
@@ -185,8 +241,16 @@ def _cmd_info(args: argparse.Namespace) -> int:
 def _add_build_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-o", "--output", type=Path, required=True, help="output .wpset file")
     parser.add_argument("--name", help="set name (default: study name or input file name)")
-    parser.add_argument(
-        "--set-id", type=uuid.UUID, help="keep this set id when rebuilding (default: new UUID)"
+    ids = parser.add_mutually_exclusive_group()
+    ids.add_argument(
+        "--set-id",
+        type=uuid.UUID,
+        help="use this set id (default: the id of an existing OUTPUT file, else a new UUID)",
+    )
+    ids.add_argument(
+        "--new-id",
+        action="store_true",
+        help="give the set a new UUID even if OUTPUT exists (its progress starts at 0)",
     )
     parser.add_argument("--tier", help="label of the single tier (default: Puzzles)")
     parser.add_argument(

@@ -226,13 +226,27 @@ of legal moves in any chess position is 218, so a byte always suffices.
 ### 3.7 Identity and immutability
 
 - `set_id` is a random (v4) UUID chosen when a set is first built. Rebuilding
-  the same set from the same source SHOULD keep its id.
-- A published set's payload is **immutable**: puzzle `(set_id, index)` is a
-  permanent key in the event log (§5). Any change to puzzles or their order
-  MUST get a new `set_id`.
-- The app records each set's content digest the first time it loads it. If a
-  later load finds the same `set_id` with a different digest, the app MUST
-  refuse to load that file and tell the user.
+  the same set from the same source SHOULD keep its id (`wpset` keeps the id of
+  the file it overwrites, §10).
+- A set's **lines are immutable**: puzzle `(set_id, index)` is a permanent key
+  in the event log (§5). The *lines digest* is the SHA-256 of the `records`
+  part of the payload (§3.3: each record with its `varint` length, in order).
+  A later version of a set MAY keep its `set_id` if its records are exactly
+  the earlier version's (only the header — name, metadata, tiers, sections —
+  changed), or, for an opening only (§14.2), if they begin with exactly the
+  earlier version's records (lines appended at the end). Any other change to
+  puzzles or their order MUST get a new `set_id`.
+- The app records each set's content digest, lines digest, name and puzzle
+  count when it first loads it (`known_sets`, §5.3). A later load with the
+  same `set_id` and the same content digest is the same set. A different
+  content digest is accepted as a new version of the set — the row then takes
+  its digests, name and puzzle count, keeping `first_seen_ms` — if its records
+  keep the recorded lines as above (checked by the lines digest of its first
+  `puzzle_count` records); otherwise the app MUST refuse to load that file and
+  tell the user. A row without a lines digest (recorded before schema 5) gets
+  it on the next load with the same content digest; until then any change is
+  refused. A version with fewer lines than recorded (e.g. an older copy) is
+  refused.
 
 ### 3.8 Versioning and extension
 
@@ -325,8 +339,8 @@ all it takes to change the icon.
   (§3.7).
   - *Add* (UI): validate the file fully (§3), then copy it into `sets/`.
     Invalid files are rejected with a specific error and nothing is copied;
-    so are sets whose `set_id` is already loaded, or was first seen with a
-    different digest (§3.7). The copy keeps the source file name (leading dots
+    so are sets whose `set_id` is already loaded, or was seen with different
+    lines (§3.7). The copy keeps the source file name (leading dots
     stripped, `.wpset` appended if missing), numbered `name (2).wpset`, … if
     that name is taken (compared case-insensitively).
   - *Remove* (UI): move the file to the OS trash (Qt `QFile.moveToTrash`;
@@ -337,7 +351,7 @@ all it takes to change the icon.
 - **Id collisions**: if two loadable sets share a `set_id`, the bundled set
   wins; among user files, the lexicographically first file name (by code
   point) wins. Losers are listed as errors in the set manager, not silently
-  dropped. A file refused for a changed digest (§3.7) is not loadable, so it
+  dropped. A file refused for changed lines (§3.7) is not loadable, so it
   never wins a collision.
 - Invalid files in `sets/` are listed with their error and otherwise ignored.
   A file that cannot be read or decoded for *any* reason (I/O error, the size
@@ -378,12 +392,13 @@ all it takes to change the icon.
   event, so local days can be derived later regardless of travel or DST.
   Durations are differences of `ts_ms`, clamped at 0.
 
-### 5.3 Schema (version 4)
+### 5.3 Schema (version 5)
 
 Version 1 had the same tables with only the first five event types; migration
 2 added `goal_reached`, migration 3 `run_archived`, migration 4 the
-`endgame_stats` table (§12.12), which touches nothing else. Each rebuilds `events` to
-widen its `CHECK` (SQLite cannot alter one): it creates the new table
+`endgame_stats` table (§12.12), which touches nothing else, and migration 5
+the `known_sets.lines_digest` column (§3.7), `NULL` in existing rows.
+Migrations 2 and 3 each rebuild `events` to widen its `CHECK` (SQLite cannot alter one): it creates the new table
 referencing itself under a temporary name, copies every row with its id, drops
 the old table (and so its triggers), renames the new one, and recreates the
 index and triggers. Existing histories need no other change: their runs are
@@ -395,7 +410,9 @@ CREATE TABLE known_sets (
     digest        BLOB NOT NULL    CHECK (length(digest) = 32),  -- SHA-256 of payload
     name          TEXT NOT NULL,
     puzzle_count  INTEGER NOT NULL,
-    first_seen_ms INTEGER NOT NULL
+    first_seen_ms INTEGER NOT NULL,
+    lines_digest  BLOB CHECK (lines_digest IS NULL OR length(lines_digest) = 32)
+                                   -- migration 5: SHA-256 of the records (§3.7)
 );
 
 CREATE TABLE events (
@@ -1215,13 +1232,22 @@ wpset from-pgn     INPUT… -o OUT [options] [--setup-move auto|first-move|synth
 wpset info FILE… [--list]
 ```
 
-Common options: `--name`, `--set-id` (reuse an id on rebuild, §3.7; default
-a new v4 UUID), `--tier`, `--section-size N`, `--limit N`, `--strict`, the
+Common options: `--name`, `--set-id ID` / `--new-id` (below), `--tier`, `--section-size N`, `--limit N`, `--strict`, the
 §3.3 metadata keys (`--author`, `--description`, `--license`, `--source`,
 `--created`) and `--meta KEY=VALUE`. No metadata is filled in implicitly, so
 the same input and `--set-id` always give the same payload. All text is
 NFC-normalised. Entries that cannot be converted are reported on stderr and
 skipped (`--strict`: the build fails instead).
+
+**Set id.** `--set-id ID` uses that id; `--new-id` a new v4 UUID. Without
+either, if `OUT` exists and is a readable set, the build keeps its id when the
+new lines keep the old ones as §3.7 allows (the same records, or for an
+opening — metadata `opening.side` — the same records followed by new ones),
+and says so; otherwise the build fails with an error naming the first
+differing or removed line and suggesting `--new-id`, and `OUT` is left
+untouched. If `OUT` does not exist, or cannot be read as a set (a note on
+stderr), the set gets a new v4 UUID. `--set-id` and `--new-id` are mutually
+exclusive.
 
 ### 10.1 Lichess puzzle CSV
 
@@ -2456,10 +2482,13 @@ library of §4.2 without a bundled set: the same scan (extension matched case-in
 files ignored, decoded files cached by size and mtime), the same registration in `known_sets`
 with its digest check (§3.7), the same id-collision rule (lexicographically first file name
 wins) and the same robustness (an unreadable, invalid or non-opening file is a listed problem,
-never an exception; an unlistable folder is logged and gives no openings). Ids are shared with
-puzzle sets in `known_sets`, so the events of an opening are keyed by its `set_id` like any set.
-The folder is rescanned each time the opening page is shown. There is no import or remove in the
-app: the page shows the folder and the files are managed by hand.
+never an exception; an unlistable folder is logged and gives no openings). Unlike a puzzle set, a
+new version of an opening may append lines under its `set_id` (§3.7), so a repertoire grows
+without losing its progress. Ids are shared with puzzle sets in `known_sets`, so the events of an
+opening are keyed by its `set_id` like any set. The folder is rescanned each time the opening
+page is shown and, while it is shown, whenever the folder or a file in it changes (watched, as
+§4.2; a burst of changes rescans once). There is no import or remove in the app: the page shows
+the folder and the files are managed by hand.
 
 ### 14.3 Attempts and progress
 
@@ -2499,7 +2528,11 @@ the endgame page (§12.13), and the page scrolls vertically. A card shows:
   page;
 - the opening's name;
 - the two-layer progress bar (§14.3), with "Learned *n* / *lines*" and "Practice *p*%" beside it;
-- "Train", which opens the opening (clicking anywhere on the card does the same).
+- "Train", which opens the opening (clicking anywhere on the card does the same). Training
+  rescans the folder first and trains the opening as its file is now; if the card's `set_id` is
+  no longer loaded (its file was replaced by one with another id), the page is refreshed from
+  that scan instead and nothing is trained, so no progress is recorded under a version that is
+  gone.
 
 To the right of the page's title, "Import Opening" opens the openings folder in the file
 manager (created if missing; the files are added there by hand, §14.2), and "Statistics" beside it

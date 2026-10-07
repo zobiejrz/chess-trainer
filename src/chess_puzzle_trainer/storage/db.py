@@ -114,7 +114,14 @@ CREATE TABLE endgame_stats (
 """
 """Adds `endgame_stats`: aggregates per endgame type and role, no individual attempts (§12.12)."""
 
-MIGRATIONS: tuple[str, ...] = (SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4)
+SCHEMA_V5 = """
+ALTER TABLE known_sets ADD COLUMN lines_digest BLOB
+    CHECK (lines_digest IS NULL OR length(lines_digest) = 32);
+"""
+"""Adds `known_sets.lines_digest`, the digest of a set's records (§3.7): a rebuilt file with the
+same lines (or, for an opening, more lines appended) keeps its set id."""
+
+MIGRATIONS: tuple[str, ...] = (SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5)
 """Migration *n* (1-based) brings the schema from version n - 1 to n. Append only."""
 
 SCHEMA_VERSION = len(MIGRATIONS)

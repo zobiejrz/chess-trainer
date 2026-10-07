@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 import zstandard
@@ -177,6 +178,20 @@ def decode_payload(payload: bytes) -> PuzzleSet:
 def content_digest(payload: bytes) -> bytes:
     """SHA-256 of the decompressed payload (§3.1)."""
     return hashlib.sha256(payload).digest()
+
+
+def lines_digest(puzzles: Sequence[Puzzle]) -> bytes:
+    """SHA-256 of the records of `puzzles` as the payload encodes them (§3.7): what identifies
+    a set's lines independently of its header. A prefix of the records gives the digest of a
+    set's first lines."""
+    sha = hashlib.sha256()
+    for puzzle in puzzles:
+        record = encode_record(puzzle)
+        prefix = bytearray()
+        write_varint(prefix, len(record))
+        sha.update(prefix)
+        sha.update(record)
+    return sha.digest()
 
 
 # --- container ---------------------------------------------------------------------------

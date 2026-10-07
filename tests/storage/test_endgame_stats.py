@@ -47,7 +47,7 @@ def store(tmp_path: Path) -> Iterator[EventStore]:
 
 def test_the_schema_has_the_aggregate_table_and_no_per_attempt_one(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
-    assert schema_version(conn) == SCHEMA_VERSION == len(MIGRATIONS) == 4
+    assert schema_version(conn) == SCHEMA_VERSION == len(MIGRATIONS) == 5
     columns = [row[1] for row in conn.execute("PRAGMA table_info(endgame_stats)")]
     assert columns == [
         "type_id",
@@ -82,7 +82,7 @@ def test_migration_4_keeps_an_existing_history(tmp_path: Path) -> None:
     before = old.execute("SELECT * FROM events").fetchall()
     old.close()
     conn = connect(path)
-    assert schema_version(conn) == 4
+    assert schema_version(conn) == SCHEMA_VERSION
     assert conn.execute("SELECT * FROM events").fetchall() == before
     assert conn.execute("SELECT COUNT(*) FROM endgame_stats").fetchone() == (0,)
 

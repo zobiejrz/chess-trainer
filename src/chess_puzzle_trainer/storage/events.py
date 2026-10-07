@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -28,6 +28,7 @@ from chess_puzzle_trainer.endgames.scoring import (
     EndgameAggregate,
     apply_attempt,
 )
+from chess_puzzle_trainer.setfile import Puzzle, lines_digest
 from chess_puzzle_trainer.storage import endgame_stats
 from chess_puzzle_trainer.storage.db import EVENTS_NO_DELETE, connect, transaction
 
@@ -70,13 +71,15 @@ class Event:
 
 @dataclass(frozen=True, slots=True)
 class KnownSet:
-    """A set the app has loaded at least once, with the digest it had then (§3.7)."""
+    """A set the app has loaded, with the digests of its latest accepted version (§3.7)."""
 
     set_id: uuid.UUID
     digest: bytes
     name: str
     puzzle_count: int
     first_seen_ms: int
+    lines_digest: bytes | None = None
+    """Digest of the set's records; `None` until a load could compute it."""
 
 
 class StorageError(Exception):
@@ -214,39 +217,85 @@ class EventStore:
 
     def known_set(self, set_id: uuid.UUID) -> KnownSet | None:
         row = self._conn.execute(
-            "SELECT digest, name, puzzle_count, first_seen_ms FROM known_sets WHERE set_id = ?",
+            "SELECT digest, name, puzzle_count, first_seen_ms, lines_digest FROM known_sets "
+            "WHERE set_id = ?",
             (set_id.bytes,),
         ).fetchone()
         if row is None:
             return None
-        digest, name, puzzle_count, first_seen_ms = row
-        return KnownSet(set_id, digest, name, puzzle_count, first_seen_ms)
+        digest, name, puzzle_count, first_seen_ms, lines = row
+        return KnownSet(set_id, digest, name, puzzle_count, first_seen_ms, lines)
 
     def register_set(
-        self, set_id: uuid.UUID, digest: bytes, name: str, puzzle_count: int
+        self,
+        set_id: uuid.UUID,
+        digest: bytes,
+        name: str,
+        puzzle_count: int,
+        *,
+        lines: Sequence[Puzzle] | None = None,
+        allow_append: bool = False,
     ) -> KnownSet:
-        """Record a set the first time it is loaded; later calls must have the same digest.
+        """Record a set the first time it is loaded, or accept a later version of it (§3.7).
 
-        Raises `DigestMismatchError` if `set_id` was first seen with different content.
+        With `lines` (the set's puzzles), a version with a different digest is accepted if its
+        lines are the known ones, or — with `allow_append` (openings, §14.2) — begin with them;
+        the row then takes the new version's digest, name and count. Raises
+        `DigestMismatchError` for any other change.
         """
         if len(digest) != 32:
             raise ValueError("digest must be a 32-byte SHA-256")
         if puzzle_count < 1:
             raise ValueError("puzzle count must be ≥ 1")
+        if lines is not None and len(lines) != puzzle_count:
+            raise ValueError("lines must hold puzzle_count puzzles")
         with transaction(self._conn):
-            self._conn.execute(
-                "INSERT INTO known_sets (set_id, digest, name, puzzle_count, first_seen_ms) "
-                "VALUES (?, ?, ?, ?, ?) ON CONFLICT (set_id) DO NOTHING",
-                (set_id.bytes, digest, name, puzzle_count, self.clock.now().ts_ms),
-            )
+            known = self.known_set(set_id)
+            if known is None:
+                self._conn.execute(
+                    "INSERT INTO known_sets (set_id, digest, name, puzzle_count, first_seen_ms, "
+                    "lines_digest) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        set_id.bytes,
+                        digest,
+                        name,
+                        puzzle_count,
+                        self.clock.now().ts_ms,
+                        None if lines is None else lines_digest(lines),
+                    ),
+                )
+            elif known.digest == digest:
+                if known.lines_digest is None and lines is not None:  # recorded before v5
+                    self._conn.execute(
+                        "UPDATE known_sets SET lines_digest = ? WHERE set_id = ?",
+                        (lines_digest(lines), set_id.bytes),
+                    )
+            elif self._same_lines(known, lines, allow_append):
+                assert lines is not None
+                self._conn.execute(
+                    "UPDATE known_sets SET digest = ?, name = ?, puzzle_count = ?, "
+                    "lines_digest = ? WHERE set_id = ?",
+                    (digest, name, puzzle_count, lines_digest(lines), set_id.bytes),
+                )
+            else:
+                raise DigestMismatchError(
+                    f"set {set_id} ({name!r}) has different lines than when it was loaded as "
+                    f"{known.name!r}; a set whose lines change needs a new set id"
+                )
             known = self.known_set(set_id)
         assert known is not None
-        if known.digest != digest:
-            raise DigestMismatchError(
-                f"set {set_id} ({name!r}) has different content than when it was first "
-                f"loaded as {known.name!r}; a changed set needs a new set id"
-            )
         return known
+
+    @staticmethod
+    def _same_lines(known: KnownSet, lines: Sequence[Puzzle] | None, allow_append: bool) -> bool:
+        """Do `lines` keep the known lines: the same, or (`allow_append`) more after them?"""
+        if lines is None or known.lines_digest is None:
+            return False
+        if len(lines) != known.puzzle_count and not (
+            allow_append and len(lines) > known.puzzle_count
+        ):
+            return False
+        return lines_digest(lines[: known.puzzle_count]) == known.lines_digest
 
     def require_set(self, set_id: uuid.UUID) -> KnownSet:
         known = self.known_set(set_id)

@@ -159,3 +159,85 @@ def test_unreadable_input(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     latin1.write_bytes("PuzzleId,FEN,Moves\nx,caf\xe9,\n".encode("latin-1"))
     assert main(["from-lichess", str(latin1), "-o", str(out)]) == 1
     assert capsys.readouterr().err.count("error:") == 2
+
+
+# --- rebuilding over an existing file keeps its set id (§3.7, §10.1) -----------------------
+
+
+def build(csv_file: Path, out: Path, *extra: str) -> int:
+    return main(["from-lichess", str(csv_file), "-o", str(out), *extra])
+
+
+def test_rebuild_keeps_the_set_id_of_the_existing_file(
+    csv_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out.wpset"
+    assert build(csv_file, out, "--name", "Tactics") == 0
+    first = read_set(out)
+    capsys.readouterr()
+    assert build(csv_file, out, "--name", "Tactics, renamed", "--author", "Me") == 0
+    rebuilt = read_set(out)
+    assert rebuilt.set_id == first.set_id and rebuilt.name == "Tactics, renamed"
+    assert f"set id    {first.set_id} (kept from the existing file)" in capsys.readouterr().out
+
+
+def test_new_id_and_set_id_override_the_existing_file(csv_file: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out.wpset"
+    assert build(csv_file, out) == 0
+    first = read_set(out).set_id
+    assert build(csv_file, out, "--new-id") == 0
+    assert read_set(out).set_id != first
+    assert build(csv_file, out, "--set-id", SET_ID) == 0
+    assert read_set(out).set_id == uuid.UUID(SET_ID)
+    with pytest.raises(SystemExit):
+        build(csv_file, out, "--new-id", "--set-id", SET_ID)
+
+
+def test_changed_lines_are_refused_without_new_id(
+    csv_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out.wpset"
+    assert build(csv_file, out) == 0
+    before = out.read_bytes()
+    header, *rows = CSV.splitlines()
+    swapped = tmp_path / "swapped.csv"
+    swapped.write_text("\n".join([header, rows[1], rows[0], *rows[2:]]) + "\n", encoding="utf-8")
+    capsys.readouterr()
+    assert build(swapped, out) == 1
+    error = capsys.readouterr().err
+    assert "different lines (line 1 differs)" in error and "--new-id" in error
+    assert out.read_bytes() == before  # nothing written
+
+    assert build(csv_file, out, "--limit", "2") == 1
+    assert "line 3 was removed" in capsys.readouterr().err
+    assert build(swapped, out, "--new-id") == 0
+
+
+def test_only_an_opening_may_append_lines(
+    csv_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    puzzles = tmp_path / "puzzles.wpset"
+    assert build(csv_file, puzzles, "--limit", "3") == 0
+    capsys.readouterr()
+    assert build(csv_file, puzzles) == 1
+    assert "only an opening's lines can grow" in capsys.readouterr().err
+
+    opening = tmp_path / "opening.wpset"
+    assert build(csv_file, opening, "--limit", "3", "--meta", "opening.side=white") == 0
+    first = read_set(opening)
+    capsys.readouterr()
+    assert build(csv_file, opening, "--meta", "opening.side=white") == 0
+    grown = read_set(opening)
+    assert grown.set_id == first.set_id and grown.puzzles[:3] == first.puzzles
+    assert len(grown.puzzles) == 4
+    assert "1 lines appended" in capsys.readouterr().out
+
+
+def test_an_unreadable_existing_file_gets_a_new_id(
+    csv_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out.wpset"
+    out.write_bytes(b"not a set")
+    assert build(csv_file, out) == 0
+    assert "not a readable set" in capsys.readouterr().err
+    assert len(read_set(out).puzzles) == 4

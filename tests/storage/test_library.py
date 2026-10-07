@@ -35,8 +35,13 @@ PUZZLE = Puzzle(
 )
 
 
-def wpset(set_id: uuid.UUID, name: str = "Set", count: int = 2) -> bytes:
-    return dumps(PuzzleSet(set_id, name, ("All",), (Section("All", 0, count),), (PUZZLE,) * count))
+OTHER_PUZZLE = Puzzle(
+    normalize_board(chess.Board()), chess.Move.from_uci("d2d4"), (chess.Move.from_uci("d7d5"),)
+)
+
+
+def wpset(set_id: uuid.UUID, name: str = "Set", count: int = 2, puzzle: Puzzle = PUZZLE) -> bytes:
+    return dumps(PuzzleSet(set_id, name, ("All",), (Section("All", 0, count),), (puzzle,) * count))
 
 
 @pytest.fixture
@@ -142,14 +147,51 @@ def test_first_file_name_wins_id_collision(library: SetLibrary, sets_dir: Path) 
     assert "a.wpset" in problem.message
 
 
-def test_changed_content_is_refused(library: SetLibrary, sets_dir: Path) -> None:
+def test_changed_lines_are_refused(library: SetLibrary, sets_dir: Path) -> None:
     write(sets_dir / "set.wpset", wpset(USER_ID, "Original"))
     library.scan()
-    write(sets_dir / "set.wpset", wpset(USER_ID, "Edited"))  # same id, new payload
+    write(sets_dir / "set.wpset", wpset(USER_ID, "Original", puzzle=OTHER_PUZZLE))
     scan = library.scan()
     assert [e.set_id for e in scan.sets] == [DEFAULT_ID]
     (problem,) = scan.problems
     assert (problem.kind, problem.set_id) == (ProblemKind.CHANGED, USER_ID)
+
+
+def test_a_new_header_over_the_same_lines_is_the_same_set(
+    library: SetLibrary, sets_dir: Path, store: EventStore
+) -> None:
+    """§3.7: a rebuilt file that only renames the set keeps its id and its history."""
+    write(sets_dir / "set.wpset", wpset(USER_ID, "Original"))
+    library.scan()
+    first = store.known_set(USER_ID)
+    write(sets_dir / "set.wpset", wpset(USER_ID, "Renamed"))
+    scan = library.scan()
+    assert scan.problems == ()
+    entry = scan.get(USER_ID)
+    assert entry is not None and entry.name == "Renamed"
+    known = store.known_set(USER_ID)
+    assert first is not None and known is not None
+    assert (known.name, known.first_seen_ms) == ("Renamed", first.first_seen_ms)
+    assert known.digest == entry.digest != first.digest
+    assert known.lines_digest == first.lines_digest is not None
+
+
+def test_appended_lines_need_allow_append(
+    sets_dir: Path, store: EventStore, tmp_path: Path
+) -> None:
+    """Only the openings library lets a set grow under its id (§3.7, §14.2)."""
+    write(sets_dir / "set.wpset", wpset(USER_ID, count=2))
+    SetLibrary(sets_dir, store, bundled=None).scan()
+    write(sets_dir / "set.wpset", wpset(USER_ID, count=3))
+    (problem,) = SetLibrary(sets_dir, store, bundled=None).scan().problems
+    assert problem.kind is ProblemKind.CHANGED
+    scan = SetLibrary(sets_dir, store, bundled=None, allow_append=True).scan()
+    assert scan.problems == () and len(scan.sets[0].puzzle_set.puzzles) == 3
+    known = store.known_set(USER_ID)
+    assert known is not None and known.puzzle_count == 3
+    write(sets_dir / "set.wpset", wpset(USER_ID, count=2))  # the older version: refused
+    (problem,) = SetLibrary(sets_dir, store, bundled=None, allow_append=True).scan().problems
+    assert problem.kind is ProblemKind.CHANGED
 
 
 def test_changed_file_does_not_win_collision(
@@ -158,7 +200,7 @@ def test_changed_file_does_not_win_collision(
     original = wpset(USER_ID, "Original")
     write(sets_dir / "z.wpset", original)
     library.scan()
-    write(sets_dir / "a.wpset", wpset(USER_ID, "Edited"))
+    write(sets_dir / "a.wpset", wpset(USER_ID, "Edited", puzzle=OTHER_PUZZLE))
     scan = library.scan()
     assert [e.path for e in scan.sets] == [None, sets_dir / "z.wpset"]
     assert [(p.path.name, p.kind) for p in scan.problems] == [("a.wpset", ProblemKind.CHANGED)]
@@ -166,7 +208,9 @@ def test_changed_file_does_not_win_collision(
 
 def test_changed_bundled_set_is_an_error(sets_dir: Path, store: EventStore) -> None:
     SetLibrary(sets_dir, store, bundled=lambda: wpset(DEFAULT_ID, "Default")).scan()
-    library = SetLibrary(sets_dir, store, bundled=lambda: wpset(DEFAULT_ID, "Rebuilt"))
+    library = SetLibrary(
+        sets_dir, store, bundled=lambda: wpset(DEFAULT_ID, "Default", puzzle=OTHER_PUZZLE)
+    )
     with pytest.raises(DigestMismatchError):
         library.scan()
 

@@ -5,7 +5,9 @@ Black" (alphabetical; an empty side has no header): a thumbnail of the represent
 from the user's side, the name, and the learn and practice progress as one two-layer bar.
 "Train" (or a click on the card) asks for the opening to be trained; beside the title,
 "Import Opening" opens the openings folder in the file manager and "Statistics" the opening
-statistics. The folder is rescanned and the progress reread each time the page shows.
+statistics. The folder is rescanned and the progress reread each time the page shows, while it is
+shown when a file in the folder changes, and before an opening is trained, so a card never trains
+a version of its file that is gone (§14.2, §14.4).
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer, Signal
 from PySide6.QtGui import QMouseEvent, QShowEvent
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -57,6 +59,9 @@ _STYLE = """
 #statsButton { padding: 8px 12px; }
 #empty { font-size: 15px; color: palette(placeholder-text); }
 """
+
+RESCAN_DELAY_MS = 250
+"""A burst of file-system changes (a file written via a temporary file) rescans once."""
 
 SIDE_NAMES = {True: tr_key("openings.white"), False: tr_key("openings.black")}
 
@@ -248,6 +253,15 @@ class OpeningView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.scroll_area)
         self.setStyleSheet(_STYLE)
+
+        # The folder and its files are watched so a rebuilt file shows up at once (§14.2).
+        self._rescan = QTimer(self)
+        self._rescan.setSingleShot(True)
+        self._rescan.setInterval(RESCAN_DELAY_MS)
+        self._rescan.timeout.connect(self._changed_on_disk)
+        self._watcher = QFileSystemWatcher(self)
+        self._watcher.directoryChanged.connect(lambda _path: self._rescan.start())
+        self._watcher.fileChanged.connect(lambda _path: self._rescan.start())
         unsubscribe = settings.subscribe(self.apply_settings)
         self.destroyed.connect(lambda: unsubscribe())
         on_language_changed(self, self.retranslate)
@@ -265,7 +279,12 @@ class OpeningView(QWidget):
 
     def refresh(self) -> None:
         """Rescan the folder, rebuild the cards and reread the progress."""
-        self._scan = self._openings.scan()
+        self._show_scan(self._openings.scan())
+
+    def _show_scan(self, scan: OpeningScan) -> None:
+        self._rescan.stop()
+        self._scan = scan
+        self._watch()
         for problem in self._scan.problems:
             _log.warning("opening %s not loaded: %s", problem.path.name, problem.message)
         self._build()
@@ -308,6 +327,34 @@ class OpeningView(QWidget):
 
     # --- internals -------------------------------------------------------------------------
 
+    def _watch(self) -> None:
+        """Watch the folder and every file in it (a file rewritten in place changes no entry)."""
+        folder = self._openings.directory
+        wanted = {str(folder)} if folder.is_dir() else set()
+        wanted |= {str(o.entry.path) for o in self._scan.openings if o.entry.path is not None}
+        wanted |= {str(problem.path) for problem in self._scan.problems}
+        watched = set(self._watcher.directories() + self._watcher.files())
+        if stale := watched - wanted:
+            self._watcher.removePaths(sorted(stale))
+        if new := wanted - watched:
+            self._watcher.addPaths(sorted(new))
+
+    def _changed_on_disk(self) -> None:
+        if self.isVisible():
+            self.refresh()  # a hidden page rescans when it is shown again
+
+    def _train(self, opening: Opening) -> None:
+        """Train the opening as its file is now: rescan first and, if the card's set is no longer
+        in the folder (its file was replaced by one with another set id), show the folder as it
+        is instead of training a version that is gone (§14.4)."""
+        scan = self._openings.scan()
+        current = next((o for o in scan.openings if o.set_id == opening.set_id), None)
+        if current is None:
+            _log.info("opening %s changed on disk; page refreshed", opening.name)
+            self._show_scan(scan)
+            return
+        self.train_requested.emit(current)
+
     def _build(self) -> None:
         while (item := self._sections_layout.takeAt(0)) is not None:
             widget = item.widget()
@@ -319,7 +366,7 @@ class OpeningView(QWidget):
             cards = []
             for opening in group.openings:
                 card = OpeningCard(opening)
-                card.train_requested.connect(self.train_requested)
+                card.train_requested.connect(self._train)
                 cards.append(card)
             section = SideSection(group, cards)
             self.cards.extend(cards)
