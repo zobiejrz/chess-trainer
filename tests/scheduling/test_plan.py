@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from chess_puzzle_trainer.scheduling import (
+from chess_trainer.scheduling import (
     DEFAULT_CYCLES,
     MAX_CYCLES,
     CustomStrategy,

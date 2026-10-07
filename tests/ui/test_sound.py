@@ -1,7 +1,7 @@
 import chess
 
-from chess_puzzle_trainer.settings import SettingsStore
-from chess_puzzle_trainer.ui.sound import Sound, SoundService, move_sound
+from chess_trainer.settings import SettingsStore
+from chess_trainer.ui.sound import Sound, SoundService, move_sound
 
 
 class Recorder:

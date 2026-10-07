@@ -1,0 +1,350 @@
+"""The settings file: typed values, validation, atomic save. See SPEC.md §9.1.
+
+Unknown keys (including `window`, which the UI owns) are kept verbatim and written back.
+Invalid or missing values fall back to their defaults with a logged warning.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import logging
+import os
+import re
+import tempfile
+import uuid
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+from pathlib import Path
+from typing import Any
+
+from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR
+from chess_trainer.i18n import DEFAULT_LANGUAGE, is_valid_code
+from chess_trainer.pieceset import DEFAULT_PIECE_SET, is_valid_id
+
+SCHEMA_VERSION = 1
+MAX_DELAY_MS = 60_000
+"""Upper bound for every `*_ms` setting."""
+MAX_ENGINE_THREADS = 64
+MAX_ENGINE_DEPTH = 30
+MAX_ENGINE_MULTIPV = 10
+MAX_PATH_CHARS = 4096
+
+_log = logging.getLogger(__name__)
+_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+@dataclass(frozen=True, slots=True)
+class BoardColours:
+    light: str = "#f0d9b5"
+    dark: str = "#b58863"
+
+
+class DownloadPolicy(StrEnum):
+    """Whether a player-evaluation report may download missing games (§13.11)."""
+
+    ASK = "ask"
+    ALWAYS = "always"
+    NEVER = "never"
+
+
+class AppTheme(StrEnum):
+    """The application's colour scheme; `SYSTEM` follows the operating system."""
+
+    SYSTEM = "system"
+    LIGHT = "light"
+    DARK = "dark"
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    """Every setting of §9.1 except `window`, with its default."""
+
+    active_set_id: uuid.UUID | None = None
+    """`None` means the bundled default set."""
+    piece_set: str = DEFAULT_PIECE_SET
+    board_theme: BoardColours = field(default_factory=BoardColours)
+    custom_board_theme: BoardColours | None = None
+    """The user's own square colours, kept while a preset is in use (§8); `None`: none yet."""
+    show_coordinates: bool = True
+    highlight_last_move: bool = True
+    show_legal_moves: bool = True
+    animation_ms: int = 200
+    setup_move_delay_ms: int = 500
+    opponent_reply_delay_ms: int = 300
+    wrong_move_display_ms: int = 600
+    premoves: bool = True
+    """Whether the user may queue a move during the opponent's turn (§7 rule 3a)."""
+    auto_advance: bool = True
+    auto_advance_delay_ms: int = 800
+    sound_enabled: bool = True
+    rollover_hour: int = DEFAULT_ROLLOVER_HOUR
+    app_theme: AppTheme = AppTheme.SYSTEM
+    language: str = DEFAULT_LANGUAGE
+    """Language code of the UI (§8.1)."""
+    language_picker_shown: bool = False
+    """Whether the first-launch language picker has been shown (§8.1)."""
+    streamer_mode: bool = False
+    """Hide usernames and real names on screen (§13.3)."""
+    player_eval_download: DownloadPolicy = DownloadPolicy.ASK
+    """`player_eval.download` (§13.11)."""
+    engine_path: str | None = None
+    """`player_eval.engine_path`: the Stockfish executable; `None`: `stockfish` on `PATH`."""
+    engine_threads: int = 0
+    """`player_eval.engine_threads`: engines run side by side; 0 = automatic (§13.10)."""
+    engine_depth: int = 14
+    engine_multipv: int = 3
+    extra: Mapping[str, object] = field(default_factory=dict, compare=False)
+    """Keys this version does not model, preserved on save."""
+
+    def __post_init__(self) -> None:
+        for name, value in _to_json(self).items():
+            if _parse(name, value) is _INVALID:
+                raise ValueError(f"invalid setting {name}: {value!r}")
+
+    def replace(self, **changes: Any) -> Settings:
+        return dataclasses.replace(self, **changes)
+
+
+_INVALID = object()
+
+
+def _bool(value: object) -> object:
+    return value if isinstance(value, bool) else _INVALID
+
+
+def _ms(value: object) -> object:
+    ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_DELAY_MS
+    return value if ok else _INVALID
+
+
+def _set_id(value: object) -> object:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return _INVALID
+    try:
+        parsed = uuid.UUID(value)
+    except ValueError:
+        return _INVALID
+    return parsed if str(parsed) == value else _INVALID  # canonical lowercase form only
+
+
+def _piece_set(value: object) -> object:
+    return value if isinstance(value, str) and is_valid_id(value) else _INVALID
+
+
+def _colours(value: object) -> object:
+    if not isinstance(value, Mapping) or set(value) != {"light", "dark"}:
+        return _INVALID
+    if not all(isinstance(v, str) and _COLOUR.fullmatch(v) for v in value.values()):
+        return _INVALID
+    return BoardColours(value["light"], value["dark"])
+
+
+def _custom_colours(value: object) -> object:
+    return None if value is None else _colours(value)
+
+
+def _app_theme(value: object) -> object:
+    if not isinstance(value, str):
+        return _INVALID
+    try:
+        return AppTheme(value)
+    except ValueError:
+        return _INVALID
+
+
+def _language(value: object) -> object:
+    return value if is_valid_code(value) else _INVALID
+
+
+def _download(value: object) -> object:
+    if not isinstance(value, str):
+        return _INVALID
+    try:
+        return DownloadPolicy(value)
+    except ValueError:
+        return _INVALID
+
+
+def _engine_path(value: object) -> object:
+    if value is None:
+        return None
+    ok = isinstance(value, str) and 0 < len(value) <= MAX_PATH_CHARS and "\x00" not in value
+    return value if ok else _INVALID
+
+
+def _int_in(low: int, high: int) -> Callable[[object], object]:
+    def parse(value: object) -> object:
+        ok = isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+        return value if ok else _INVALID
+
+    return parse
+
+
+def _rollover(value: object) -> object:
+    ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 23
+    return value if ok else _INVALID
+
+
+_PARSERS: dict[str, Callable[[object], object]] = {
+    "active_set_id": _set_id,
+    "piece_set": _piece_set,
+    "board_theme": _colours,
+    "custom_board_theme": _custom_colours,
+    "show_coordinates": _bool,
+    "highlight_last_move": _bool,
+    "show_legal_moves": _bool,
+    "animation_ms": _ms,
+    "setup_move_delay_ms": _ms,
+    "opponent_reply_delay_ms": _ms,
+    "wrong_move_display_ms": _ms,
+    "premoves": _bool,
+    "auto_advance": _bool,
+    "auto_advance_delay_ms": _ms,
+    "sound_enabled": _bool,
+    "rollover_hour": _rollover,
+    "app_theme": _app_theme,
+    "language": _language,
+    "language_picker_shown": _bool,
+    "streamer_mode": _bool,
+    "player_eval_download": _download,
+    "engine_path": _engine_path,
+    "engine_threads": _int_in(0, MAX_ENGINE_THREADS),
+    "engine_depth": _int_in(1, MAX_ENGINE_DEPTH),
+    "engine_multipv": _int_in(1, MAX_ENGINE_MULTIPV),
+}
+
+PLAYER_EVAL = "player_eval"
+_NESTED: dict[str, tuple[str, str]] = {
+    "player_eval_download": (PLAYER_EVAL, "download"),
+    "engine_path": (PLAYER_EVAL, "engine_path"),
+    "engine_threads": (PLAYER_EVAL, "engine_threads"),
+    "engine_depth": (PLAYER_EVAL, "engine_depth"),
+    "engine_multipv": (PLAYER_EVAL, "engine_multipv"),
+}
+"""Settings stored inside an object of the file (`{"player_eval": {"download": …}}`); the
+object's other keys (the players list, §13.3) stay in `extra`."""
+
+
+def _parse(name: str, value: object) -> object:
+    return _PARSERS[name](value)
+
+
+def _to_json(settings: Settings) -> dict[str, object]:
+    out: dict[str, object] = {}
+    for name in _PARSERS:
+        value = getattr(settings, name)
+        if isinstance(value, uuid.UUID):
+            value = str(value)
+        elif isinstance(value, BoardColours):
+            value = {"light": value.light, "dark": value.dark}
+        elif isinstance(value, AppTheme | DownloadPolicy):
+            value = value.value
+        out[name] = value
+    return out
+
+
+def settings_from_json(data: object) -> Settings:
+    """Build settings from a decoded JSON document, defaulting anything invalid or missing."""
+    if not isinstance(data, Mapping):
+        _log.warning("settings file is not a JSON object; using defaults")
+        return Settings()
+    values: dict[str, Any] = {}
+    for name in _PARSERS:
+        container, key = data, name
+        if name in _NESTED:
+            parent, key = _NESTED[name]
+            nested = data.get(parent)
+            if not isinstance(nested, Mapping):
+                continue
+            container = nested
+        if key not in container:
+            continue
+        parsed = _parse(name, container[key])
+        if parsed is _INVALID:
+            label = ".".join(_NESTED.get(name, (name,)))
+            _log.warning("invalid setting %s=%r; using the default", label, container[key])
+        else:
+            values[name] = parsed
+    extra = {k: v for k, v in data.items() if k not in _PARSERS and k != "schema_version"}
+    for parent in {parent for parent, _ in _NESTED.values()}:
+        if isinstance(extra.get(parent), Mapping):
+            modeled = {key for p, key in _NESTED.values() if p == parent}
+            extra[parent] = {k: v for k, v in extra[parent].items() if k not in modeled}
+    return Settings(**values, extra=extra)
+
+
+def settings_to_json(settings: Settings) -> dict[str, object]:
+    out: dict[str, object] = {"schema_version": SCHEMA_VERSION, **settings.extra}
+    for name, value in _to_json(settings).items():
+        if name not in _NESTED:
+            out[name] = value
+            continue
+        parent, key = _NESTED[name]
+        container = out.get(parent)
+        out[parent] = {**(container if isinstance(container, Mapping) else {}), key: value}
+    return out
+
+
+def load_settings(path: Path) -> Settings:
+    """Read `path`; a missing or unreadable file means all defaults."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return Settings()
+    except OSError as exc:
+        _log.warning("cannot read %s (%s); using defaults", path, exc)
+        return Settings()
+    try:
+        data = json.loads(text)
+    except ValueError as exc:
+        _log.warning("%s is not valid JSON (%s); using defaults", path, exc)
+        return Settings()
+    return settings_from_json(data)
+
+
+def save_settings(path: Path, settings: Settings) -> None:
+    """Write `path` atomically: a temp file in the same directory, then `os.replace`."""
+    text = json.dumps(settings_to_json(settings), indent=2, ensure_ascii=False) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+class SettingsStore:
+    """The current settings plus change listeners; every update is saved at once."""
+
+    def __init__(self, path: Path | None, settings: Settings | None = None) -> None:
+        """`path=None` keeps settings in memory only (tests, demos)."""
+        self.path = path
+        if settings is None:
+            settings = Settings() if path is None else load_settings(path)
+        self._settings = settings
+        self._listeners: list[Callable[[Settings], None]] = []
+
+    @property
+    def current(self) -> Settings:
+        return self._settings
+
+    def update(self, **changes: Any) -> Settings:
+        """Apply `changes` (field names of `Settings`), save, then notify listeners."""
+        self._settings = self._settings.replace(**changes)
+        if self.path is not None:
+            save_settings(self.path, self._settings)
+        for listener in list(self._listeners):
+            listener(self._settings)
+        return self._settings
+
+    def subscribe(self, listener: Callable[[Settings], None]) -> Callable[[], None]:
+        """Call `listener` after every update; returns a function that unsubscribes it."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener)

@@ -1,8 +1,8 @@
 import chess
 import pytest
 
-from chess_puzzle_trainer.setbuild.retro import NoSetupMoveError, synthesize_setup
-from chess_puzzle_trainer.setfile import encode_position
+from chess_trainer.setbuild.retro import NoSetupMoveError, synthesize_setup
+from chess_trainer.setfile import encode_position
 
 
 @pytest.mark.parametrize(

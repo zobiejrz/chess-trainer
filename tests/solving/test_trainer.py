@@ -4,11 +4,11 @@ import uuid
 import chess
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.scheduling import CycleInProgressError, CycleManager
-from chess_puzzle_trainer.setfile import PuzzleSet
-from chess_puzzle_trainer.solving import PuzzleSolver, SolvePhase, Trainer, Verdict
-from chess_puzzle_trainer.storage import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.scheduling import CycleInProgressError, CycleManager
+from chess_trainer.setfile import PuzzleSet
+from chess_trainer.solving import PuzzleSolver, SolvePhase, Trainer, Verdict
+from chess_trainer.storage import (
     Event,
     EventRejectedError,
     EventStore,

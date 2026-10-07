@@ -1,8 +1,10 @@
-# chess-puzzle-trainer
+# chess-trainer
 
-A cross-platform desktop chess puzzle trainer for the **Woodpecker method**:
-solve the same ordered set of tactics puzzles again and again in *cycles*,
-each cycle faster than the last (28 days, then 14, 7, 4, 2, 1). It runs on
+A cross-platform desktop chess trainer. At its core is the **Woodpecker
+method**: solve the same ordered set of tactics puzzles again and again in
+*cycles*, each cycle faster than the last (28 days, then 14, 7, 4, 2, 1).
+It also trains endgames against tablebases and openings, and builds reports
+on your own chess.com / lichess games. It runs on
 macOS, Windows and Linux (Python 3.12, PySide6, python-chess) and ships with
 1,128 puzzles from the Lichess puzzle database.
 
@@ -16,7 +18,7 @@ macOS, Windows and Linux (Python 3.12, PySide6, python-chess) and ships with
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m chess_puzzle_trainer
+.venv/bin/python -m chess_trainer
 ```
 
 On Windows, use `py -3.12 -m venv .venv`, then `.venv\Scripts\pip` and
@@ -43,9 +45,13 @@ key while pressing the right button to pick the colour:
 
 | | Puzzle sets, piece sets, history | Settings | Log |
 |---|---|---|---|
-| **Linux** | `~/.local/share/chess-puzzle-trainer/` | `~/.config/chess-puzzle-trainer/` | `~/.local/state/chess-puzzle-trainer/log/` |
-| **macOS** | `~/Library/Application Support/chess-puzzle-trainer/` | same folder | `~/Library/Logs/chess-puzzle-trainer/` |
-| **Windows** | `%LOCALAPPDATA%\chess-puzzle-trainer\` | same folder | `%LOCALAPPDATA%\chess-puzzle-trainer\Logs\` |
+| **Linux** | `~/.local/share/chess-trainer/` | `~/.config/chess-trainer/` | `~/.local/state/chess-trainer/log/` |
+| **macOS** | `~/Library/Application Support/chess-trainer/` | same folder | `~/Library/Logs/chess-trainer/` |
+| **Windows** | `%LOCALAPPDATA%\chess-trainer\` | same folder | `%LOCALAPPDATA%\chess-trainer\Logs\` |
+
+The app used to be called *chess-puzzle-trainer*. The first time it starts
+under the new name, it moves your existing `chess-puzzle-trainer` folders to
+the locations above.
 
 Your own puzzle sets go in the `sets` subfolder and piece sets in `pieces`.
 **About** on the home screen links to both folders. Your history
@@ -202,7 +208,7 @@ PyInstaller turns the app into a stand-alone program that runs without Python
 installed. It can't cross-compile, so build on each OS you want to ship for.
 The specs are in [`packaging/`](packaging):
 
-- `chess-puzzle-trainer.spec` builds the app.
+- `chess-trainer.spec` builds the app.
 - `wpset.spec` builds the `wpset` command-line tool as one executable.
 
 Use a 64-bit Python 3.12 from <https://www.python.org/downloads/>, or your
@@ -215,13 +221,13 @@ PNG icon to `.icns` and `.ico`.
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[build]"
-.venv/bin/pyinstaller --noconfirm --clean packaging/chess-puzzle-trainer.spec
+.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
 ```
 
-This produces `dist/Chess Puzzle Trainer.app` and `dist/wpset`.
+This produces `dist/Chess Trainer.app` and `dist/wpset`.
 
-- To share the app, zip it with `ditto -c -k --keepParent "dist/Chess Puzzle Trainer.app" ChessPuzzleTrainer-mac.zip`,
+- To share the app, zip it with `ditto -c -k --keepParent "dist/Chess Trainer.app" ChessTrainer-mac.zip`,
   which keeps the bundle's symlinks intact.
 - The build matches the Python's architecture: an Apple Silicon Mac builds
   `arm64`, and an Intel Mac builds `x86_64`.
@@ -236,14 +242,14 @@ Run these in PowerShell or `cmd`:
 ```bat
 py -3.12 -m venv .venv
 .venv\Scripts\pip install -e ".[build]"
-.venv\Scripts\pyinstaller --noconfirm --clean packaging\chess-puzzle-trainer.spec
+.venv\Scripts\pyinstaller --noconfirm --clean packaging\chess-trainer.spec
 .venv\Scripts\pyinstaller --noconfirm --clean packaging\wpset.spec
 ```
 
-This produces `dist\chess-puzzle-trainer\chess-puzzle-trainer.exe` and
+This produces `dist\chess-trainer\chess-trainer.exe` and
 `dist\wpset.exe`.
 
-- Ship the whole `dist\chess-puzzle-trainer` folder, zipped, not just the
+- Ship the whole `dist\chess-trainer` folder, zipped, not just the
   `.exe`.
 - An unsigned executable triggers a SmartScreen warning ("More info" → "Run
   anyway"). Signing it with a code-signing certificate avoids that.
@@ -253,16 +259,16 @@ This produces `dist\chess-puzzle-trainer\chess-puzzle-trainer.exe` and
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -e ".[build]"
-.venv/bin/pyinstaller --noconfirm --clean packaging/chess-puzzle-trainer.spec
+.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
 ```
 
-This produces `dist/chess-puzzle-trainer/` and `dist/wpset`. Next to the
-`chess-puzzle-trainer` executable, the folder has `install.sh`,
+This produces `dist/chess-trainer/` and `dist/wpset`. Next to the
+`chess-trainer` executable, the folder has `install.sh`,
 `uninstall.sh` and the app icon. Ship the whole folder as a tarball:
 
 ```bash
-tar czf chess-puzzle-trainer-linux.tar.gz -C dist chess-puzzle-trainer
+tar czf chess-trainer-linux.tar.gz -C dist chess-trainer
 ```
 
 - A build only runs on Linux systems at least as new as the one it was built
@@ -275,17 +281,17 @@ These are the steps for the people you send the tarball to:
 1. Extract it, either with your file manager's "Extract here" or with:
 
    ```bash
-   tar xzf chess-puzzle-trainer-linux.tar.gz
+   tar xzf chess-trainer-linux.tar.gz
    ```
 
 2. Run the install script once:
 
    ```bash
-   ./chess-puzzle-trainer/install.sh
+   ./chess-trainer/install.sh
    ```
 
-   It copies the app to `~/.local/opt/chess-puzzle-trainer/` and adds
-   **Chess Puzzle Trainer** to your app launcher. It doesn't need `sudo`.
+   It copies the app to `~/.local/opt/chess-trainer/` and adds
+   **Chess Trainer** to your app launcher. It doesn't need `sudo`.
    Some desktops only show the new entry after you log out and back in.
 3. Start the app from the launcher. You can delete the tarball and the
    extracted folder.
@@ -293,13 +299,13 @@ These are the steps for the people you send the tarball to:
 To update, extract the new tarball and run its `install.sh`. It replaces the
 old version, and your puzzle history and settings stay as they are.
 
-To uninstall, run `~/.local/opt/chess-puzzle-trainer/uninstall.sh`. It
+To uninstall, run `~/.local/opt/chess-trainer/uninstall.sh`. It
 removes the app and its launcher entry. Your history and settings are kept
 (see [Where your data lives](#where-your-data-lives)); delete those folders
 too to remove everything.
 
 You can also run the app without installing it: start
-`chess-puzzle-trainer/chess-puzzle-trainer` from the extracted folder.
+`chess-trainer/chess-trainer` from the extracted folder.
 
 Qt needs a few X11/Wayland system libraries that aren't bundled. If the app
 won't start with a "could not load the Qt platform plugin xcb" error,
@@ -311,7 +317,7 @@ sudo apt install libxcb-cursor0 libxkbcommon-x11-0
 
 ### Changing the icon
 
-The app icon is `src/chess_puzzle_trainer/resources/icons/app.png`, currently
+The app icon is `src/chess_trainer/resources/icons/app.png`, currently
 a solid-green placeholder. Replace it with any square PNG (1024 px
 recommended), then rebuild. The app window, the About dialog and the macOS
 and Windows executables all use it. Record the new icon's licence in

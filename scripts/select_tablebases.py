@@ -33,12 +33,12 @@ from pathlib import Path
 import chess
 import chess.syzygy
 
-from chess_puzzle_trainer.endgames import read_file
-from chess_puzzle_trainer.tablebase import TablebaseService, Unsupported
+from chess_trainer.endgames import read_file
+from chess_trainer.tablebase import TablebaseService, Unsupported
 from fetch_tablebases import FetchError, parse_manifest
 
 ROOT = Path(__file__).resolve().parent.parent
-RESOURCES = ROOT / "src" / "chess_puzzle_trainer" / "resources"
+RESOURCES = ROOT / "src" / "chess_trainer" / "resources"
 DEFAULT_ENDGAMES = RESOURCES / "endgames"
 DEFAULT_OUTPUT = RESOURCES / "tablebases"
 DEFAULT_STAGE = ROOT / "data" / "syzygy-pruned"

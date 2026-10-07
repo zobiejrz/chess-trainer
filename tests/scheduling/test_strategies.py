@@ -6,7 +6,7 @@ from typing import ClassVar, Self
 
 import pytest
 
-from chess_puzzle_trainer.scheduling import (
+from chess_trainer.scheduling import (
     CustomStrategy,
     FixedDaysStrategy,
     FixedPerDayStrategy,
@@ -20,7 +20,7 @@ from chess_puzzle_trainer.scheduling import (
     registered_kinds,
     strategy_from_config,
 )
-from chess_puzzle_trainer.scheduling import strategies as strategies_module
+from chess_trainer.scheduling import strategies as strategies_module
 
 
 def ctx(remaining: int, remaining_days: int) -> QuotaContext:

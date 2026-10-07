@@ -3,8 +3,8 @@
 from PySide6.QtWidgets import QWidget
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.ui.board_card import card_page
-from chess_puzzle_trainer.ui.widgets import FlowLayout
+from chess_trainer.ui.board_card import card_page
+from chess_trainer.ui.widgets import FlowLayout
 
 
 def test_page_scrolls_only_as_far_as_its_wrapped_cards(qtbot: QtBot) -> None:

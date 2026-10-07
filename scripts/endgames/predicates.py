@@ -18,7 +18,7 @@ from typing import Any
 
 import chess
 
-from chess_puzzle_trainer.tablebase import MoveEval, Result, TablebaseService, Unsupported
+from chess_trainer.tablebase import MoveEval, Result, TablebaseService, Unsupported
 
 
 class PredicateError(ValueError):

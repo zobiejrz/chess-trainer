@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.scheduling import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.scheduling import (
     CustomStrategy,
     CycleInProgressError,
     CycleManager,
@@ -16,7 +16,7 @@ from chess_puzzle_trainer.scheduling import (
     HalvingStrategy,
     StrategyConfigError,
 )
-from chess_puzzle_trainer.storage import EventStore, NoCycleError, UnknownSetError, queries
+from chess_trainer.storage import EventStore, NoCycleError, UnknownSetError, queries
 
 OCT_3 = date(2026, 10, 3)
 

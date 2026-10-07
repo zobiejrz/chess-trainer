@@ -15,14 +15,14 @@ import pytest
 from PySide6.QtCore import QDate
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.i18n import tr
-from chess_puzzle_trainer.player_eval.adapters.base import FetchItem, ProfileStats
-from chess_puzzle_trainer.player_eval.cache.analysis_store import AnalysisStore
-from chess_puzzle_trainer.player_eval.cache.game_store import GameStore, Month, MonthValidators
-from chess_puzzle_trainer.player_eval.http import FetchContext, UserAgentSource
-from chess_puzzle_trainer.player_eval.jobs.report_job import Consent, ConsentRequest, Estimate
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.i18n import tr
+from chess_trainer.player_eval.adapters.base import FetchItem, ProfileStats
+from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
+from chess_trainer.player_eval.cache.game_store import GameStore, Month, MonthValidators
+from chess_trainer.player_eval.http import FetchContext, UserAgentSource
+from chess_trainer.player_eval.jobs.report_job import Consent, ConsentRequest, Estimate
+from chess_trainer.player_eval.models import (
     Account,
     Game,
     LastGames,
@@ -36,24 +36,24 @@ from chess_puzzle_trainer.player_eval.models import (
     Window,
     WindowKind,
 )
-from chess_puzzle_trainer.player_eval.profiles import ProfileCache
-from chess_puzzle_trainer.player_eval.services import PlayerEvalServices
-from chess_puzzle_trainer.player_eval.storage import (
+from chess_trainer.player_eval.profiles import ProfileCache
+from chess_trainer.player_eval.services import PlayerEvalServices
+from chess_trainer.player_eval.storage import (
     list_reports,
     load_saved_report,
     settings_with_players,
 )
-from chess_puzzle_trainer.settings import AppPaths, DownloadPolicy, SettingsStore
-from chess_puzzle_trainer.ui.player_eval.consent import (
+from chess_trainer.settings import AppPaths, DownloadPolicy, SettingsStore
+from chess_trainer.ui.player_eval.consent import (
     ConsentAnswer,
     ConsentDialog,
     estimate_text,
     remember_answer,
 )
-from chess_puzzle_trainer.ui.player_eval.labels import format_moment
-from chess_puzzle_trainer.ui.player_eval.new_report import CUSTOM, NewReportView
-from chess_puzzle_trainer.ui.player_eval.page import PlayerEvalPage, Section
-from chess_puzzle_trainer.ui.player_eval.players import PlayerRegistry
+from chess_trainer.ui.player_eval.labels import format_moment
+from chess_trainer.ui.player_eval.new_report import CUSTOM, NewReportView
+from chess_trainer.ui.player_eval.page import PlayerEvalPage, Section
+from chess_trainer.ui.player_eval.players import PlayerRegistry
 
 ME = Account(Platform.LICHESS, "Me", "me")
 CC = Account(Platform.CHESS_COM, "Cc", "7")

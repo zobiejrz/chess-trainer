@@ -25,7 +25,7 @@ from typing import Any, Literal, cast
 
 import chess
 
-from chess_puzzle_trainer.tablebase import Result
+from chess_trainer.tablebase import Result
 from endgames.material import Material, MaterialError, parse_material, slots_of
 from endgames.predicates import Predicate, PredicateError, TablebasePredicate, build_predicate
 

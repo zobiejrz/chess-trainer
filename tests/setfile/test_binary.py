@@ -2,8 +2,8 @@ import uuid
 
 import pytest
 
-from chess_puzzle_trainer.setfile import SetFileError
-from chess_puzzle_trainer.setfile.binary import Reader, write_str, write_varint
+from chess_trainer.setfile import SetFileError
+from chess_trainer.setfile.binary import Reader, write_str, write_varint
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,4 @@
-# Chess Puzzle Trainer — Specification
+# Chess Trainer — Specification
 
 Status: **draft v1**. This document is the source of truth for file formats,
 storage, scheduling and solving behaviour. Code that disagrees with it is a bug
@@ -290,8 +290,14 @@ These vectors MUST be covered by unit tests.
 
 ### 4.1 Locations
 
-All paths come from `platformdirs` with `appname="chess-puzzle-trainer"`,
+All paths come from `platformdirs` with `appname="chess-trainer"`,
 `appauthor=False`, `roaming=False`. Never hard-code platform paths.
+
+The app was called `chess-puzzle-trainer` before. On startup, each of its
+config, data, log and cache folders that exists is moved to the matching
+`chess-trainer` folder if that one does not exist yet (a folder nested in
+another moves with its parent); an existing `chess-trainer` folder is never
+touched. Each move, or the error that stopped it, is logged.
 
 | Purpose | Location |
 |---|---|
@@ -313,7 +319,7 @@ Bundled, read-only resources live inside the package and are read through
 work):
 
 ```
-chess_puzzle_trainer/resources/
+chess_trainer/resources/
   sets/default.wpset
   pieces/<id>/manifest.json, *.svg, LICENSE.md
   sounds/move.ogg, capture.ogg, wrong.ogg, solved.ogg, goal.wav, LICENSE.md
@@ -1222,7 +1228,7 @@ One folder per piece set. The folder name is the piece-set **id**
 
 ## 10. Set builder (`wpset` CLI)
 
-A Qt-free command-line tool (`chess_puzzle_trainer.setbuild`, installed as
+A Qt-free command-line tool (`chess_trainer.setbuild`, installed as
 `wpset`) builds `.wpset` files. It is how every set, including the bundled
 default set, is produced. Inputs may be plain or `.zst`-compressed UTF-8.
 
@@ -1323,7 +1329,7 @@ Stand-alone builds are made with PyInstaller from the checked-in specs in
 `packaging/` (build instructions in the README). PyInstaller cannot
 cross-compile, so each OS builds its own.
 
-- `chess-puzzle-trainer.spec`: the windowed app as one folder (not one file:
+- `chess-trainer.spec`: the windowed app as one folder (not one file:
   it starts faster and keeps Qt's LGPL libraries replaceable), plus a `.app`
   bundle on macOS. It collects every file under `resources/` (read with
   `importlib.resources`, §4.1) and the runtime libraries' distribution
@@ -1333,12 +1339,13 @@ cross-compile, so each OS builds its own.
   modules and Qt's translations (the app's own texts are in its language
   files, §8.1, which are collected with `resources/`).
   On Linux the spec also copies `packaging/linux/install.sh`,
-  `uninstall.sh` and the icon (as `chess-puzzle-trainer.png`) into the output
+  `uninstall.sh` and the icon (as `chess-trainer.png`) into the output
   folder. `install.sh` installs for the current user without root: it copies
-  the folder to `~/.local/opt/chess-puzzle-trainer/`, replacing an earlier
-  install, and writes `chess-puzzle-trainer.desktop` to
+  the folder to `~/.local/opt/chess-trainer/`, replacing an earlier
+  install (and removing one made under the old name, `chess-puzzle-trainer`,
+  with its desktop entry), and writes `chess-trainer.desktop` to
   `$XDG_DATA_HOME/applications` (default `~/.local/share/applications`).
-  The app sets its desktop file name to `chess-puzzle-trainer` so the
+  The app sets its desktop file name to `chess-trainer` so the
   desktop matches its windows to that entry. `uninstall.sh` removes the
   install folder and the entry, and never the data or settings directories
   (§4.1).
@@ -1412,7 +1419,7 @@ Source: `https://tablebase.lichess.ovh/tables/standard/`, directories
 
 ### 12.3 Tablebase service
 
-`chess_puzzle_trainer.tablebase.TablebaseService(directory)` (Qt-free) reads
+`chess_trainer.tablebase.TablebaseService(directory)` (Qt-free) reads
 the tables in `directory`: the app passes the user's downloaded folder
 (§12.10), scripts and tests pass the dev cache. A table counts as available when both
 its `.rtbw` and `.rtbz` file exist. Files are opened lazily.
@@ -1541,7 +1548,7 @@ to move.
 ### 12.9 Position pipeline and files
 
 **Build time only** (`scripts/endgames/`, `scripts/generate_endgames.py`); the only
-shipped code is the reader, `chess_puzzle_trainer.endgames` (Qt-free).
+shipped code is the reader, `chess_trainer.endgames` (Qt-free).
 `docs/endgame_catalog.md` is the human-readable catalog; `templates.json` is its
 encoding.
 
@@ -1837,7 +1844,7 @@ is repeated. A completed download counts as checked if a hash check completed ea
 
 Statistical reports on the user's **own** chess.com / lichess accounts, standard chess only.
 The architecture is in `docs/player_eval/DESIGN.md`; this section fixes the behaviour as each
-part lands. Core code lives in `chess_puzzle_trainer/player_eval/` (Qt-free).
+part lands. Core code lives in `chess_trainer/player_eval/` (Qt-free).
 
 ### 13.1 Locations
 

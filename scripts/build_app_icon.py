@@ -20,7 +20,7 @@ from pathlib import Path
 ICON_PATH = (
     Path(__file__).resolve().parent.parent
     / "src"
-    / "chess_puzzle_trainer"
+    / "chess_trainer"
     / "resources"
     / "icons"
     / "app.png"

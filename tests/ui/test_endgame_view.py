@@ -12,7 +12,7 @@ import pytest
 from PySide6.QtWidgets import QLabel, QWidget
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.endgames import (
+from chess_trainer.endgames import (
     BANDS,
     Attempt,
     EndgameAggregate,
@@ -22,23 +22,23 @@ from chess_puzzle_trainer.endgames import (
     apply_attempt,
     load_catalog,
 )
-from chess_puzzle_trainer.i18n import set_language
-from chess_puzzle_trainer.pieceset import PieceSetScan
-from chess_puzzle_trainer.settings import BoardColours, Settings, SettingsStore
-from chess_puzzle_trainer.tablebase import (
+from chess_trainer.i18n import set_language
+from chess_trainer.pieceset import PieceSetScan
+from chess_trainer.settings import BoardColours, Settings, SettingsStore
+from chess_trainer.tablebase import (
     DownloadError,
     NotEnoughSpace,
     Progress,
     TableFile,
 )
-from chess_puzzle_trainer.tablebase.store import DownloadCancelled
-from chess_puzzle_trainer.ui.endgame_view import (
+from chess_trainer.tablebase.store import DownloadCancelled
+from chess_trainer.ui.endgame_view import (
     SHUTDOWN_WAIT_MS,
     EndgameView,
     ScoreRing,
     format_size,
 )
-from chess_puzzle_trainer.ui.pieces import scan_renderable
+from chess_trainer.ui.pieces import scan_renderable
 
 CATALOG = load_catalog()
 POSITIONS = {(t.entry.representative_fen, t.roles[0]) for t in CATALOG}

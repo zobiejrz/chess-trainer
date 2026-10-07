@@ -8,13 +8,13 @@ from pathlib import Path
 import chess
 import pytest
 
-from chess_puzzle_trainer import i18n
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.scheduling import CycleManager
-from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section
-from chess_puzzle_trainer.solving import Trainer
-from chess_puzzle_trainer.storage import EventStore  # core packages never import Qt
-from chess_puzzle_trainer.tablebase import TablebaseService
+from chess_trainer import i18n
+from chess_trainer.clock import ManualClock
+from chess_trainer.scheduling import CycleManager
+from chess_trainer.setfile import Puzzle, PuzzleSet, Section
+from chess_trainer.solving import Trainer
+from chess_trainer.storage import EventStore  # core packages never import Qt
+from chess_trainer.tablebase import TablebaseService
 
 # Run Qt headless in tests and CI; must be set before any Qt import.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

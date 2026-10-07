@@ -11,8 +11,8 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.openings import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.openings import (
     SIDE_KEY,
     Opening,
     OpeningLibrary,
@@ -21,13 +21,13 @@ from chess_puzzle_trainer.openings import (
     OpeningTrainer,
     read_progress,
 )
-from chess_puzzle_trainer.scheduling import CycleManager
-from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section, dumps
-from chess_puzzle_trainer.settings import SettingsStore
-from chess_puzzle_trainer.storage import EventStore
-from chess_puzzle_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
-from chess_puzzle_trainer.ui.opening_view import OpeningView
-from chess_puzzle_trainer.ui.pieces import scan_renderable
+from chess_trainer.scheduling import CycleManager
+from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps
+from chess_trainer.settings import SettingsStore
+from chess_trainer.storage import EventStore
+from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
+from chess_trainer.ui.opening_view import OpeningView
+from chess_trainer.ui.pieces import scan_renderable
 
 AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
 WHITE = (

@@ -11,7 +11,7 @@ from pathlib import Path
 import chess
 import pytest
 
-from chess_puzzle_trainer.tablebase import MoveEval, Result, TablebaseService, Unsupported
+from chess_trainer.tablebase import MoveEval, Result, TablebaseService, Unsupported
 
 DEV_CACHE = Path(__file__).resolve().parents[2] / "data" / "syzygy"
 """Where `scripts/fetch_tablebases.py` puts the 3-4-5 piece set (SPEC §12.2)."""

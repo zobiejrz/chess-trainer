@@ -4,7 +4,7 @@ from PySide6.QtGui import QMouseEvent, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QApplication, QStyleOptionViewItem, QTableView, QWidget
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.ui.charts import (
+from chess_trainer.ui.charts import (
     BAR_MAX_WIDTH,
     SECOND_STEPS,
     SPARKLINE_ROLE,

@@ -10,14 +10,14 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import Instant, ManualClock
-from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
-from chess_puzzle_trainer.settings import SettingsStore
-from chess_puzzle_trainer.stats import CycleDetail, CycleRow, PuzzleFilter
-from chess_puzzle_trainer.storage import EventStore
-from chess_puzzle_trainer.storage.queries import CycleComparison, CycleSummary
-from chess_puzzle_trainer.ui.charts import SPARKLINE_ROLE
-from chess_puzzle_trainer.ui.stats_view import (
+from chess_trainer.clock import Instant, ManualClock
+from chess_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
+from chess_trainer.settings import SettingsStore
+from chess_trainer.stats import CycleDetail, CycleRow, PuzzleFilter
+from chess_trainer.storage import EventStore
+from chess_trainer.storage.queries import CycleComparison, CycleSummary
+from chess_trainer.ui.charts import SPARKLINE_ROLE
+from chess_trainer.ui.stats_view import (
     PuzzleColumn,
     StatsView,
     comparison_lines,

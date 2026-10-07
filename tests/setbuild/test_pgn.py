@@ -4,8 +4,8 @@ import chess
 import chess.pgn
 import pytest
 
-from chess_puzzle_trainer.setbuild.pgn import SetupMode, puzzle_from_game, read_pgn
-from chess_puzzle_trainer.setbuild.source import ConversionError, ImportResult, SourcePuzzle
+from chess_trainer.setbuild.pgn import SetupMode, puzzle_from_game, read_pgn
+from chess_trainer.setbuild.source import ConversionError, ImportResult, SourcePuzzle
 
 
 def chapter(name: str, fen: str | None, movetext: str, **headers: str) -> str:

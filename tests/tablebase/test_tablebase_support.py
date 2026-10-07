@@ -6,7 +6,7 @@ from pathlib import Path
 import chess
 import pytest
 
-from chess_puzzle_trainer.tablebase import (
+from chess_trainer.tablebase import (
     Result,
     TablebaseService,
     Unsupported,

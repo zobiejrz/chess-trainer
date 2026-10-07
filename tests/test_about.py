@@ -3,15 +3,15 @@ import uuid
 
 import chess
 
-from chess_puzzle_trainer.about import (
+from chess_trainer.about import (
     LIBRARIES,
     UNKNOWN_LICENSE,
     asset_credits,
     library_credits,
 )
-from chess_puzzle_trainer.pieceset import bundled_piece_set
-from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section, loads, normalize_board
-from chess_puzzle_trainer.storage.library import read_bundled_default
+from chess_trainer.pieceset import bundled_piece_set
+from chess_trainer.setfile import Puzzle, PuzzleSet, Section, loads, normalize_board
+from chess_trainer.storage.library import read_bundled_default
 
 
 def test_asset_credits_come_from_the_assets_metadata() -> None:

@@ -1,7 +1,7 @@
 import chess
 import pytest
 
-from chess_puzzle_trainer.solving import MoveHistory
+from chess_trainer.solving import MoveHistory
 
 M = chess.Move.from_uci
 

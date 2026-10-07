@@ -7,14 +7,14 @@ from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.scheduling import (
+from chess_trainer.scheduling import (
     CustomStrategy,
     FixedDaysStrategy,
     FixedPerDayStrategy,
     HalvingStrategy,
     Plan,
 )
-from chess_puzzle_trainer.ui.plan_dialog import (
+from chess_trainer.ui.plan_dialog import (
     PlanColumn,
     PlanDialog,
     PlanRequest,

@@ -3,8 +3,8 @@ from datetime import UTC, date, datetime
 import chess
 import pytest
 
-from chess_puzzle_trainer.clock import Instant, ManualClock
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.clock import Instant, ManualClock
+from chess_trainer.player_eval.models import (
     Account,
     Game,
     LastGames,

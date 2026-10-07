@@ -11,7 +11,7 @@ from pathlib import Path
 import miniaudio
 import pytest
 
-from chess_puzzle_trainer.audio import (
+from chess_trainer.audio import (
     BUNDLED_SOUNDS,
     AudioPlayer,
     AudioUnavailableError,
@@ -23,7 +23,7 @@ from chess_puzzle_trainer.audio import (
     bundled_sound_data,
     decode,
 )
-from chess_puzzle_trainer.audio.player import CHANNELS, SAMPLE_RATE
+from chess_trainer.audio.player import CHANNELS, SAMPLE_RATE
 
 
 class FakeDevice:
@@ -84,7 +84,7 @@ def test_every_sound_has_a_bundled_file() -> None:
 
 
 def test_bundled_files_match_their_licence_record() -> None:
-    folder = resources.files("chess_puzzle_trainer.resources").joinpath("sounds")
+    folder = resources.files("chess_trainer.resources").joinpath("sounds")
     record = folder.joinpath("LICENSE.md").read_text(encoding="utf-8")
     assert "CC0-1.0" in record
     for sound, bundled in BUNDLED_SOUNDS.items():

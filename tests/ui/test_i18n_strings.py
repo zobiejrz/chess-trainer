@@ -14,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-import chess_puzzle_trainer
-from chess_puzzle_trainer.endgames import load_endgame, load_index
-from chess_puzzle_trainer.i18n import DEFAULT_LANGUAGE, Translator
+import chess_trainer
+from chess_trainer.endgames import load_endgame, load_index
+from chess_trainer.i18n import DEFAULT_LANGUAGE, Translator
 
-PACKAGE = Path(chess_puzzle_trainer.__file__).parent
+PACKAGE = Path(chess_trainer.__file__).parent
 UI_MODULES = [*sorted((PACKAGE / "ui").rglob("*.py")), PACKAGE / "app.py"]
 ALL_MODULES = sorted(PACKAGE.rglob("*.py"))
 

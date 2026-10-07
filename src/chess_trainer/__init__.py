@@ -1,0 +1,12 @@
+"""Desktop chess trainer: Woodpecker-method puzzles, endgames, openings, game reports."""
+
+__version__ = "0.1.0"
+
+APP_NAME = "Chess Trainer"
+"""Human-readable application name."""
+
+APP_ID = "chess-trainer"
+"""platformdirs appname; see SPEC.md §4.1."""
+
+LEGACY_APP_IDS = ("chess-puzzle-trainer",)
+"""Earlier appnames whose folders are moved to `APP_ID` on startup (SPEC §4.1)."""

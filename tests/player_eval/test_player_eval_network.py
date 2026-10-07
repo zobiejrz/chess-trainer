@@ -14,18 +14,18 @@ from pathlib import Path
 import chess
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.player_eval import http
-from chess_puzzle_trainer.player_eval.adapters import ChessComAdapter, LichessAdapter, adapter_for
-from chess_puzzle_trainer.player_eval.adapters.base import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.player_eval import http
+from chess_trainer.player_eval.adapters import ChessComAdapter, LichessAdapter, adapter_for
+from chess_trainer.player_eval.adapters.base import (
     AccountError,
     AccountProblem,
     MonthFetched,
     collect,
 )
-from chess_puzzle_trainer.player_eval.adapters.chesscom import book_depth, opening_name
-from chess_puzzle_trainer.player_eval.cache.game_store import GameStore, Month, MonthValidators
-from chess_puzzle_trainer.player_eval.http import (
+from chess_trainer.player_eval.adapters.chesscom import book_depth, opening_name
+from chess_trainer.player_eval.cache.game_store import GameStore, Month, MonthValidators
+from chess_trainer.player_eval.http import (
     ErrorKind,
     FetchCancelled,
     FetchContext,
@@ -36,7 +36,7 @@ from chess_puzzle_trainer.player_eval.http import (
     UserAgentError,
     UserAgentSource,
 )
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.player_eval.models import (
     Account,
     ExclusionReason,
     Outcome,
@@ -44,7 +44,7 @@ from chess_puzzle_trainer.player_eval.models import (
     Termination,
     TimeClass,
 )
-from chess_puzzle_trainer.settings import AppPaths
+from chess_trainer.settings import AppPaths
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKE_UA = "TrainerTests/0.0 (contact: tests@example.invalid)"

@@ -4,14 +4,14 @@ from functools import partial
 import chess
 import pytest
 
-from chess_puzzle_trainer.setbuild.assemble import (
+from chess_trainer.setbuild.assemble import (
     RatingTier,
     assemble_set,
     parse_rating_tiers,
     rating_tier_index,
 )
-from chess_puzzle_trainer.setbuild.source import SourcePuzzle
-from chess_puzzle_trainer.setfile import Puzzle, Section, normalize_board
+from chess_trainer.setbuild.source import SourcePuzzle
+from chess_trainer.setfile import Puzzle, Section, normalize_board
 
 SET_ID = uuid.UUID(int=1)
 PUZZLE = Puzzle(

@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer import APP_ID
-from chess_puzzle_trainer.player_eval.models import Account, Platform
-from chess_puzzle_trainer.player_eval.storage import players_from_settings, settings_with_players
-from chess_puzzle_trainer.settings import (
+from chess_trainer import APP_ID
+from chess_trainer.player_eval.models import Account, Platform
+from chess_trainer.player_eval.storage import players_from_settings, settings_with_players
+from chess_trainer.settings import (
     AppPaths,
     Settings,
     SettingsStore,

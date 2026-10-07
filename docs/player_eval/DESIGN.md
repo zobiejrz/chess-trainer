@@ -7,7 +7,7 @@ chess only. This file records architecture; the behaviour it fixes moves into a 
 (CLAUDE.md: spec and code never drift). Cite as "DESIGN §n".
 
 **Layout.** Core, Qt-free (added to `tests/test_package.py` `CORE_PACKAGES`):
-`chess_puzzle_trainer/player_eval/{models,storage,adapters,http,cache,stats,engine_pass,jobs,
+`chess_trainer/player_eval/{models,storage,adapters,http,cache,stats,engine_pass,jobs,
 charts,pdf}.py` (modules become sub-packages when they grow). Qt code lives in
 `ui/player_eval/` (not `player_eval/ui`), per the "only `ui/` imports PySide6" rule.
 

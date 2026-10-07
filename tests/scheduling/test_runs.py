@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.scheduling import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.scheduling import (
     CustomStrategy,
     CycleManager,
     CycleState,
@@ -18,7 +18,7 @@ from chess_puzzle_trainer.scheduling import (
     PlanError,
     RunInProgressError,
 )
-from chess_puzzle_trainer.storage import (
+from chess_trainer.storage import (
     EventRejectedError,
     EventStore,
     EventType,

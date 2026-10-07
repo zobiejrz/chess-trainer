@@ -9,22 +9,22 @@ from PySide6.QtCore import QModelIndex
 from PySide6.QtWidgets import QLineEdit
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.i18n import tr
-from chess_puzzle_trainer.player_eval.adapters.base import AccountError, AccountProblem
-from chess_puzzle_trainer.player_eval.http import (
+from chess_trainer.i18n import tr
+from chess_trainer.player_eval.adapters.base import AccountError, AccountProblem
+from chess_trainer.player_eval.http import (
     ErrorKind,
     FetchContext,
     NetworkError,
     UserAgentError,
 )
-from chess_puzzle_trainer.player_eval.models import Account, Platform
-from chess_puzzle_trainer.player_eval.storage import settings_with_players
-from chess_puzzle_trainer.settings import DownloadPolicy, SettingsStore
-from chess_puzzle_trainer.ui.pieces import scan_renderable
-from chess_puzzle_trainer.ui.player_eval.add_player import AddPlayerWidget
-from chess_puzzle_trainer.ui.player_eval.player_list import PlayerListWidget, RemoveChoice
-from chess_puzzle_trainer.ui.player_eval.players import PlayerRegistry
-from chess_puzzle_trainer.ui.settings_dialog import CloseChoice, SettingsDialog
+from chess_trainer.player_eval.models import Account, Platform
+from chess_trainer.player_eval.storage import settings_with_players
+from chess_trainer.settings import DownloadPolicy, SettingsStore
+from chess_trainer.ui.pieces import scan_renderable
+from chess_trainer.ui.player_eval.add_player import AddPlayerWidget
+from chess_trainer.ui.player_eval.player_list import PlayerListWidget, RemoveChoice
+from chess_trainer.ui.player_eval.players import PlayerRegistry
+from chess_trainer.ui.settings_dialog import CloseChoice, SettingsDialog
 
 ME = Account(Platform.LICHESS, "Me", "me")
 YOU = Account(Platform.CHESS_COM, "You", "42")

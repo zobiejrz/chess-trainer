@@ -8,7 +8,7 @@ from importlib import resources
 import chess
 import pytest
 
-from chess_puzzle_trainer.endgames import (
+from chess_trainer.endgames import (
     EndgameEntry,
     EndgamePosition,
     GoalKind,
@@ -16,7 +16,7 @@ from chess_puzzle_trainer.endgames import (
     load_endgame,
     load_index,
 )
-from chess_puzzle_trainer.tablebase import TablebaseService
+from chess_trainer.tablebase import TablebaseService
 from endgames.generator import canonical, task_result
 from endgames.material import slots_of
 from endgames.pipeline import FILE_SUFFIX, render_index
@@ -60,7 +60,7 @@ def placements(
 
 def test_the_index_matches_the_templates_exactly() -> None:
     text = (
-        resources.files("chess_puzzle_trainer")
+        resources.files("chess_trainer")
         .joinpath("resources", "endgames", "index.json")
         .read_text(encoding="utf-8")
     )
@@ -74,7 +74,7 @@ def test_the_index_is_ordered_by_band_then_catalog_order() -> None:
 
 
 def test_every_index_entry_has_a_file_and_every_file_an_entry() -> None:
-    root = resources.files("chess_puzzle_trainer").joinpath("resources", "endgames")
+    root = resources.files("chess_trainer").joinpath("resources", "endgames")
     names = sorted(item.name for item in root.iterdir() if item.name != "__init__.py")
     assert names == sorted(["index.json", *(e.file for e in ENTRIES)])
     assert all(e.file == e.id + FILE_SUFFIX for e in ENTRIES)

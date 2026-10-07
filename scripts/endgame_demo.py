@@ -17,14 +17,14 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
-from chess_puzzle_trainer.clock import SystemClock
-from chess_puzzle_trainer.endgames import PositionSelector, Role, load_index
-from chess_puzzle_trainer.pieceset import scan_piece_sets
-from chess_puzzle_trainer.settings import SettingsStore
-from chess_puzzle_trainer.storage import EventStore
-from chess_puzzle_trainer.tablebase import TablebaseService
-from chess_puzzle_trainer.ui.endgame_session_view import EndgameSessionView
-from chess_puzzle_trainer.ui.sound import SoundService
+from chess_trainer.clock import SystemClock
+from chess_trainer.endgames import PositionSelector, Role, load_index
+from chess_trainer.pieceset import scan_piece_sets
+from chess_trainer.settings import SettingsStore
+from chess_trainer.storage import EventStore
+from chess_trainer.tablebase import TablebaseService
+from chess_trainer.ui.endgame_session_view import EndgameSessionView
+from chess_trainer.ui.sound import SoundService
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TABLEBASES = ROOT / "data" / "syzygy"

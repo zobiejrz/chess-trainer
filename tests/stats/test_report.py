@@ -4,9 +4,9 @@ from collections.abc import Sequence
 import chess
 import pytest
 
-from chess_puzzle_trainer.clock import Instant, ManualClock
-from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
-from chess_puzzle_trainer.stats import (
+from chess_trainer.clock import Instant, ManualClock
+from chess_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
+from chess_trainer.stats import (
     CycleStatus,
     PuzzleFilter,
     PuzzleRow,
@@ -14,8 +14,8 @@ from chess_puzzle_trainer.stats import (
     cycle_detail,
     weakest,
 )
-from chess_puzzle_trainer.storage import EventStore
-from chess_puzzle_trainer.storage.queries import PuzzleCycleStats
+from chess_trainer.storage import EventStore
+from chess_trainer.storage.queries import PuzzleCycleStats
 
 HALVING = {"kind": "halving"}
 SET_ID = uuid.UUID("5e7c0de5-0000-4000-8000-000000000006")

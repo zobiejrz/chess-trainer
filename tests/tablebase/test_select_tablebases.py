@@ -11,7 +11,7 @@ import chess.syzygy
 import pytest
 
 import select_tablebases as st
-from chess_puzzle_trainer.tablebase import load_bundled_manifest
+from chess_trainer.tablebase import load_bundled_manifest
 from endgames import posfile
 from endgames.generator import Candidate, canonical
 from endgames.template import parse_template
@@ -129,11 +129,11 @@ def test_the_bundled_manifest_loads_and_no_table_is_bundled() -> None:
 
 
 def test_the_packaging_ships_the_manifest() -> None:
-    spec = (ROOT / "packaging" / "chess-puzzle-trainer.spec").read_text(encoding="utf-8")
-    assert re.search(r'collect_data_files\(\s*"chess_puzzle_trainer"', spec)
+    spec = (ROOT / "packaging" / "chess-trainer.spec").read_text(encoding="utf-8")
+    assert re.search(r'collect_data_files\(\s*"chess_trainer"', spec)
     assert "tablebases" not in spec.split("excludes", 1)[0]  # nothing filters the folder out
     wheel = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'packages = ["src/chess_puzzle_trainer"]' in wheel  # hatch ships the package's files
+    assert 'packages = ["src/chess_trainer"]' in wheel  # hatch ships the package's files
     manifest = st.DEFAULT_OUTPUT / st.MANIFEST_NAME
     ignored = subprocess.run(
         ["git", "check-ignore", "-q", str(manifest)], cwd=ROOT, check=False

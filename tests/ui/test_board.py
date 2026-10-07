@@ -5,15 +5,15 @@ from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.ui.annotations import AnnotationColor
-from chess_puzzle_trainer.ui.board import (
+from chess_trainer.ui.annotations import AnnotationColor
+from chess_trainer.ui.board import (
     ChessBoardWidget,
     SquareMark,
     _move_pairs,
     _transition,
     annotation_color,
 )
-from chess_puzzle_trainer.ui.theme import default_theme
+from chess_trainer.ui.theme import default_theme
 
 LEFT = Qt.MouseButton.LeftButton
 NO_BUTTON = Qt.MouseButton.NoButton

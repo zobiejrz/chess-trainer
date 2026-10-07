@@ -1,15 +1,15 @@
 import chess
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.setfile import PuzzleSet
-from chess_puzzle_trainer.solving import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.setfile import PuzzleSet
+from chess_trainer.solving import (
     NullRecorder,
     ReviewSession,
     SolvePhase,
     Verdict,
 )
-from chess_puzzle_trainer.storage import EventStore, EventType
+from chess_trainer.storage import EventStore, EventType
 
 M = chess.Move.from_uci
 

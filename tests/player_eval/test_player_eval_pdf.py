@@ -9,11 +9,11 @@ from typing import Any
 import pytest
 from pypdf import PdfReader
 
-from chess_puzzle_trainer.i18n import tr
-from chess_puzzle_trainer.player_eval.charts import render_charts
-from chess_puzzle_trainer.player_eval.pdf import build_pdf, collapse_rare_openings, write_pdf
-from chess_puzzle_trainer.player_eval.report_schema import validate_report
-from chess_puzzle_trainer.player_eval.report_text import pdf_file_name
+from chess_trainer.i18n import tr
+from chess_trainer.player_eval.charts import render_charts
+from chess_trainer.player_eval.pdf import build_pdf, collapse_rare_openings, write_pdf
+from chess_trainer.player_eval.report_schema import validate_report
+from chess_trainer.player_eval.report_text import pdf_file_name
 
 FIXTURE = Path(__file__).parent / "fixtures" / "report_fixture.json"
 BASIC = (

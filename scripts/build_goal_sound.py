@@ -17,7 +17,7 @@ from pathlib import Path
 SOUND_PATH = (
     Path(__file__).resolve().parent.parent
     / "src"
-    / "chess_puzzle_trainer"
+    / "chess_trainer"
     / "resources"
     / "sounds"
     / "goal.wav"

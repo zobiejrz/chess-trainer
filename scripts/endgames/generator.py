@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 
 import chess
 
-from chess_puzzle_trainer.setfile import encode_position
-from chess_puzzle_trainer.tablebase import MoveEval, Result, TablebaseService, Unsupported
+from chess_trainer.setfile import encode_position
+from chess_trainer.tablebase import MoveEval, Result, TablebaseService, Unsupported
 from endgames.material import slots_of
 from endgames.predicates import Placement, task_result
 from endgames.template import EndgameTemplate, Goal, RoleSpec, Theme

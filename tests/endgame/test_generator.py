@@ -8,7 +8,7 @@ import chess
 import pytest
 from test_templates import BASE, THEME
 
-from chess_puzzle_trainer.tablebase import Result, TablebaseService
+from chess_trainer.tablebase import Result, TablebaseService
 from endgames.generator import (
     Candidate,
     GenerationError,

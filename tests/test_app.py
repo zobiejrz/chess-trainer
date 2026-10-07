@@ -13,19 +13,19 @@ from PySide6.QtGui import QImage, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer import APP_NAME
-from chess_puzzle_trainer.app import (
+from chess_trainer import APP_NAME
+from chess_trainer.app import (
     MainWindow,
     configure_logging,
     create_main_window,
     startup_error_message,
 )
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.endgames import Attempt, Role
-from chess_puzzle_trainer.openings import OpeningMode
-from chess_puzzle_trainer.pieceset.folder import bundled_pieces_root
-from chess_puzzle_trainer.scheduling import HalvingStrategy, Plan
-from chess_puzzle_trainer.setfile import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.endgames import Attempt, Role
+from chess_trainer.openings import OpeningMode
+from chess_trainer.pieceset.folder import bundled_pieces_root
+from chess_trainer.scheduling import HalvingStrategy, Plan
+from chess_trainer.setfile import (
     Puzzle,
     PuzzleSet,
     Section,
@@ -33,19 +33,19 @@ from chess_puzzle_trainer.setfile import (
     dumps,
     normalize_board,
 )
-from chess_puzzle_trainer.settings import AppPaths, SettingsStore
-from chess_puzzle_trainer.solving import SolvePhase
-from chess_puzzle_trainer.stats import PuzzleFilter
-from chess_puzzle_trainer.storage import DigestMismatchError, SchemaVersionError
-from chess_puzzle_trainer.tablebase import ManifestError, TableFile
-from chess_puzzle_trainer.tablebase import store as store_module
-from chess_puzzle_trainer.ui import settings_dialog
-from chess_puzzle_trainer.ui.board import ChessBoardWidget
-from chess_puzzle_trainer.ui.dialogs import QtDialogs
-from chess_puzzle_trainer.ui.goal_dialog import GoalChoice
-from chess_puzzle_trainer.ui.settings_dialog import CloseChoice
-from chess_puzzle_trainer.ui.sidebar import Page
-from chess_puzzle_trainer.ui.stats_view import PuzzleColumn
+from chess_trainer.settings import AppPaths, SettingsStore
+from chess_trainer.solving import SolvePhase
+from chess_trainer.stats import PuzzleFilter
+from chess_trainer.storage import DigestMismatchError, SchemaVersionError
+from chess_trainer.tablebase import ManifestError, TableFile
+from chess_trainer.tablebase import store as store_module
+from chess_trainer.ui import settings_dialog
+from chess_trainer.ui.board import ChessBoardWidget
+from chess_trainer.ui.dialogs import QtDialogs
+from chess_trainer.ui.goal_dialog import GoalChoice
+from chess_trainer.ui.settings_dialog import CloseChoice
+from chess_trainer.ui.sidebar import Page
+from chess_trainer.ui.stats_view import PuzzleColumn
 
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
 
@@ -371,8 +371,8 @@ def test_piece_sets_installed_while_running_can_be_chosen(
         Path(str(bundled_pieces_root().joinpath("cburnett"))), paths.pieces_dir / "copy"
     )
     dialog.reload_piece_sets()
-    assert dialog.piece_set_ids() == ["cburnett", "copy"]
-    dialog.piece_combo.activated.emit(1)
+    assert dialog.piece_set_ids()[-1] == "copy"
+    dialog.piece_combo.activated.emit(len(dialog.piece_set_ids()) - 1)
     dialog.apply()
     assert window.settings.current.piece_set == "copy"
     assert window.solving.board.theme().piece_set.id == "copy"

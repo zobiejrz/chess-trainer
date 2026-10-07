@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer import APP_ID
-from chess_puzzle_trainer.settings import (
+from chess_trainer import APP_ID
+from chess_trainer.settings import (
     BOARD_PRESETS,
     AppPaths,
     AppTheme,
@@ -125,6 +125,56 @@ def test_default_paths_use_app_id() -> None:
     paths = AppPaths.default()
     for directory in (paths.config_dir, paths.data_dir, paths.log_dir):
         assert APP_ID in directory.parts
+
+
+def test_legacy_paths_use_earlier_app_ids() -> None:
+    (legacy,) = AppPaths.legacy()
+    assert "chess-puzzle-trainer" in legacy.data_dir.parts
+
+
+def test_adopt_moves_legacy_folders(tmp_path: Path) -> None:
+    old = AppPaths.under(tmp_path / "old")
+    old.create()
+    old.database.write_bytes(b"db")
+    old.settings_file.write_text("{}", encoding="utf-8")
+    new = AppPaths.under(tmp_path / "new")
+    moves = new.adopt(old)
+    assert {(source, target) for source, target, _ in moves} == {
+        (old.config_dir, new.config_dir),
+        (old.data_dir, new.data_dir),
+        (old.log_dir, new.log_dir),
+    }  # no cache folder to move
+    assert all(error is None for _, _, error in moves)
+    assert new.database.read_bytes() == b"db"
+    assert new.settings_file.is_file()
+    assert not old.data_dir.exists()
+
+
+def test_adopt_keeps_existing_new_folders(tmp_path: Path) -> None:
+    old = AppPaths.under(tmp_path / "old")
+    old.create()
+    old.database.write_bytes(b"old")
+    new = AppPaths.under(tmp_path / "new")
+    new.create()
+    new.database.write_bytes(b"new")
+    assert new.adopt(old) == []
+    assert new.database.read_bytes() == b"new"
+    assert old.database.read_bytes() == b"old"
+
+
+def test_adopt_moves_nested_folders_with_their_parent(tmp_path: Path) -> None:
+    # Windows: config == data, and logs and cache live inside the data folder.
+    def nested(base: Path) -> AppPaths:
+        return AppPaths(base, base, base / "Logs", base / "Cache")
+
+    old, new = nested(tmp_path / "old"), nested(tmp_path / "new")
+    (old.log_dir).mkdir(parents=True)
+    old.log_file.write_text("log", encoding="utf-8")
+    old.database.write_bytes(b"db")
+    moves = new.adopt(old)
+    assert [(source, target) for source, target, _ in moves] == [(old.data_dir, new.data_dir)]
+    assert new.log_file.read_text(encoding="utf-8") == "log"
+    assert new.database.read_bytes() == b"db"
 
 
 def test_app_theme_defaults_to_system_and_round_trips(tmp_path: Path) -> None:

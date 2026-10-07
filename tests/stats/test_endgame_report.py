@@ -1,9 +1,9 @@
-"""Grouping and sorting the endgame statistics rows (src/chess_puzzle_trainer/stats)."""
+"""Grouping and sorting the endgame statistics rows (src/chess_trainer/stats)."""
 
 import pytest
 
-from chess_puzzle_trainer.endgames import BANDS, EndgameAggregate, EndgameEntry, Role
-from chess_puzzle_trainer.stats import EndgameColumn, build_rows, group_by_band
+from chess_trainer.endgames import BANDS, EndgameAggregate, EndgameEntry, Role
+from chess_trainer.stats import EndgameColumn, build_rows, group_by_band
 
 FEN = "8/8/8/8/8/8/8/K6k w - - 0 1"
 

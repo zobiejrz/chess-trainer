@@ -6,8 +6,8 @@ from pathlib import Path
 
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.i18n import tr
-from chess_puzzle_trainer.ui.player_eval.report_view import ZERO_WIDTH_SPACE, ReportView
+from chess_trainer.i18n import tr
+from chess_trainer.ui.player_eval.report_view import ZERO_WIDTH_SPACE, ReportView
 
 FIXTURE = Path(__file__).parents[1] / "player_eval" / "fixtures" / "report_fixture.json"
 

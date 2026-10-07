@@ -7,8 +7,8 @@ from PySide6.QtWidgets import QApplication, QLabel
 from pytestqt.qtbot import QtBot
 from shiboken6 import Shiboken
 
-from chess_puzzle_trainer.settings import AppTheme, Settings, SettingsStore
-from chess_puzzle_trainer.ui.appearance import (
+from chess_trainer.settings import AppTheme, Settings, SettingsStore
+from chess_trainer.ui.appearance import (
     DARK,
     LIGHT,
     Appearance,

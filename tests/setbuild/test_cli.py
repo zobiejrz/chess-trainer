@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 import zstandard
 
-from chess_puzzle_trainer.setbuild.cli import main
-from chess_puzzle_trainer.setfile import decompress, read_set
+from chess_trainer.setbuild.cli import main
+from chess_trainer.setfile import decompress, read_set
 
 CSV = """PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags
 t1,4k3/8/8/8/8/8/8/4K2R b K - 0 1,e8d8 e1g1 d8e8 f1f8,2100,75,90,100,castling,,

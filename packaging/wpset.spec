@@ -12,7 +12,7 @@ ROOT = Path(SPECPATH).parent
 SRC = ROOT / "src"
 
 a = Analysis(
-    [str(SRC / "chess_puzzle_trainer" / "setbuild" / "__main__.py")],
+    [str(SRC / "chess_trainer" / "setbuild" / "__main__.py")],
     pathex=[str(SRC)],
     excludes=["tkinter", "PySide6", "shiboken6", "miniaudio"],
     noarchive=False,

@@ -5,7 +5,7 @@ from pathlib import Path
 import chess
 import pytest
 
-from chess_puzzle_trainer.setfile import (
+from chess_trainer.setfile import (
     Puzzle,
     PuzzleSet,
     Section,
@@ -15,7 +15,7 @@ from chess_puzzle_trainer.setfile import (
     dumps,
     normalize_board,
 )
-from chess_puzzle_trainer.storage import (
+from chess_trainer.storage import (
     DigestMismatchError,
     DuplicateSetError,
     EventStore,
@@ -345,7 +345,7 @@ def test_unexpected_decoder_errors_make_the_file_invalid(
             raise IndexError("decoder bug")
         return pset
 
-    monkeypatch.setattr("chess_puzzle_trainer.storage.library.decode_payload", flaky_decode)
+    monkeypatch.setattr("chess_trainer.storage.library.decode_payload", flaky_decode)
     write(sets_dir / "bad.wpset", wpset(USER_ID))
     write(sets_dir / "good.wpset", wpset(OTHER_ID))
     scan = library.scan()

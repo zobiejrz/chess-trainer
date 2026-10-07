@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from chess_puzzle_trainer.endgames import (
+from chess_trainer.endgames import (
     BANDS,
     EndgameAggregate,
     EndgameEntry,
@@ -16,7 +16,7 @@ from chess_puzzle_trainer.endgames import (
     load_endgame,
     load_index,
 )
-from chess_puzzle_trainer.endgames.overview import EndgameType
+from chess_trainer.endgames.overview import EndgameType
 
 CATALOG = load_catalog()
 

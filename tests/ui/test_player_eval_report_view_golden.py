@@ -20,10 +20,10 @@ from PySide6.QtGui import QImage, QPalette
 from PySide6.QtWidgets import QScrollArea, QTableWidget, QTableWidgetItem, QTreeWidget
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.player_eval.charts import CHARTS
-from chess_puzzle_trainer.player_eval.report_schema import ALGORITHM_VERSION, validate_report
-from chess_puzzle_trainer.ui.appearance import DARK, make_palette
-from chess_puzzle_trainer.ui.player_eval.report_view import (
+from chess_trainer.player_eval.charts import CHARTS
+from chess_trainer.player_eval.report_schema import ALGORITHM_VERSION, validate_report
+from chess_trainer.ui.appearance import DARK, make_palette
+from chess_trainer.ui.player_eval.report_view import (
     ENGINE_SECTIONS,
     ReportView,
     breakable_path,

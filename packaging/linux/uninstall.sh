@@ -3,7 +3,7 @@
 # Puzzle history, settings and logs are kept; the message below says where they are.
 set -eu
 
-APP_ID=chess-puzzle-trainer
+APP_ID=chess-trainer
 INSTALL_DIR="$HOME/.local/opt/$APP_ID"
 APPLICATIONS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 
@@ -14,7 +14,7 @@ if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPLICATIONS_DIR" >/dev/null 2>&1 || true
 fi
 
-echo "Chess Puzzle Trainer has been removed."
+echo "Chess Trainer has been removed."
 echo "Your puzzle history and settings are kept in"
 echo "  ${XDG_DATA_HOME:-$HOME/.local/share}/$APP_ID"
 echo "  ${XDG_CONFIG_HOME:-$HOME/.config}/$APP_ID"

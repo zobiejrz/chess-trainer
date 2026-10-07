@@ -7,8 +7,8 @@ import chess
 import pytest
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.scheduling import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.scheduling import (
     CustomStrategy,
     CycleManager,
     FixedDaysStrategy,
@@ -16,12 +16,12 @@ from chess_puzzle_trainer.scheduling import (
     HalvingStrategy,
     Plan,
 )
-from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_board
-from chess_puzzle_trainer.settings import SettingsStore
-from chess_puzzle_trainer.solving import Trainer, Verdict
-from chess_puzzle_trainer.storage import EventStore, EventType, SetEntry, SetLibrary
-from chess_puzzle_trainer.ui.home_view import HomeView, SetCard
-from chess_puzzle_trainer.ui.plan_dialog import PlanRequest
+from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_board
+from chess_trainer.settings import SettingsStore
+from chess_trainer.solving import Trainer, Verdict
+from chess_trainer.storage import EventStore, EventType, SetEntry, SetLibrary
+from chess_trainer.ui.home_view import HomeView, SetCard
+from chess_trainer.ui.plan_dialog import PlanRequest
 
 DEFAULT_ID = uuid.UUID("de4a0175-0000-4000-8000-000000000000")
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")

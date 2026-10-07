@@ -4,8 +4,8 @@ from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.ui.icons import SidebarIcon, draw_sidebar_icon, sidebar_svg
-from chess_puzzle_trainer.ui.widgets import ComboBox, Toggle
+from chess_trainer.ui.icons import SidebarIcon, draw_sidebar_icon, sidebar_svg
+from chess_trainer.ui.widgets import ComboBox, Toggle
 
 
 @pytest.mark.parametrize("icon", list(SidebarIcon))

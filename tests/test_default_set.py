@@ -4,15 +4,13 @@ from importlib import resources
 
 import pytest
 
-from chess_puzzle_trainer.setbuild.curate import alternative_mate
-from chess_puzzle_trainer.setfile import PuzzleSet, loads
+from chess_trainer.setbuild.curate import alternative_mate
+from chess_trainer.setfile import PuzzleSet, loads
 
 
 @pytest.fixture(scope="module")
 def default_set() -> PuzzleSet:
-    data = (
-        resources.files("chess_puzzle_trainer.resources") / "sets" / "default.wpset"
-    ).read_bytes()
+    data = (resources.files("chess_trainer.resources") / "sets" / "default.wpset").read_bytes()
     return loads(data)  # fully validates: every line replays legally
 
 

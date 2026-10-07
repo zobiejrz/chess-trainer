@@ -7,18 +7,18 @@ import pytest
 from PySide6.QtCore import Qt
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.endgames import Attempt, Role, load_index
-from chess_puzzle_trainer.i18n import set_language
-from chess_puzzle_trainer.settings import SettingsStore
-from chess_puzzle_trainer.stats import EndgameColumn
-from chess_puzzle_trainer.storage import EventStore
-from chess_puzzle_trainer.ui.endgame_stats_view import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.endgames import Attempt, Role, load_index
+from chess_trainer.i18n import set_language
+from chess_trainer.settings import SettingsStore
+from chess_trainer.stats import EndgameColumn
+from chess_trainer.storage import EventStore
+from chess_trainer.ui.endgame_stats_view import (
     ENDGAME_COLUMNS,
     EndgameStatsCard,
     EndgameStatsView,
 )
-from chess_puzzle_trainer.ui.formatting import format_score
+from chess_trainer.ui.formatting import format_score
 
 LOCAL = timezone(timedelta(hours=2))
 
@@ -302,8 +302,8 @@ def test_the_last_practiced_day_uses_the_local_day_of_the_attempt(
 
 def test_every_catalog_type_has_a_band_heading_text() -> None:
     set_language("en")
-    from chess_puzzle_trainer.i18n import tr
-    from chess_puzzle_trainer.ui.endgame_stats_view import ENDGAME_BAND_KEYS
+    from chess_trainer.i18n import tr
+    from chess_trainer.ui.endgame_stats_view import ENDGAME_BAND_KEYS
 
     assert {e.band for e in load_index()} == set(ENDGAME_BAND_KEYS)
     assert all(tr(key) != key for key in ENDGAME_BAND_KEYS.values())

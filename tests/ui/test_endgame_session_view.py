@@ -1,4 +1,4 @@
-"""The endgame session view (src/chess_puzzle_trainer/ui/endgame_session_view.py)."""
+"""The endgame session view (src/chess_trainer/ui/endgame_session_view.py)."""
 
 import logging
 import sqlite3
@@ -13,8 +13,8 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.endgames import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.endgames import (
     Attempt,
     Choice,
     EndgameEntry,
@@ -27,20 +27,20 @@ from chess_puzzle_trainer.endgames import (
     Role,
     transform,
 )
-from chess_puzzle_trainer.i18n import set_language
-from chess_puzzle_trainer.pieceset import scan_piece_sets
-from chess_puzzle_trainer.settings import Settings, SettingsStore
-from chess_puzzle_trainer.tablebase import TablebaseService
-from chess_puzzle_trainer.ui import endgame_session_view as module
-from chess_puzzle_trainer.ui.annotations import AnnotationColor
-from chess_puzzle_trainer.ui.board import SquareMark
-from chess_puzzle_trainer.ui.endgame_session_view import (
+from chess_trainer.i18n import set_language
+from chess_trainer.pieceset import scan_piece_sets
+from chess_trainer.settings import Settings, SettingsStore
+from chess_trainer.tablebase import TablebaseService
+from chess_trainer.ui import endgame_session_view as module
+from chess_trainer.ui.annotations import AnnotationColor
+from chess_trainer.ui.board import SquareMark
+from chess_trainer.ui.endgame_session_view import (
     MIN_REPLY_DELAY_MS,
     EndgameSessionView,
     Page,
     describe_material,
 )
-from chess_puzzle_trainer.ui.sound import Sound, SoundService
+from chess_trainer.ui.sound import Sound, SoundService
 
 M = chess.Move.from_uci
 KPK_WIN = "7k/8/8/P7/1K6/8/8/8 w - - 0 1"

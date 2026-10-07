@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from chess_puzzle_trainer.player_eval import report_schema, report_text
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.player_eval import report_schema, report_text
+from chess_trainer.player_eval.models import (
     Account,
     LastGames,
     Platform,
@@ -17,7 +17,7 @@ from chess_puzzle_trainer.player_eval.models import (
     Window,
     WindowKind,
 )
-from chess_puzzle_trainer.player_eval.report_schema import (
+from chess_trainer.player_eval.report_schema import (
     ALGORITHM_VERSION,
     SCHEMA_VERSION,
     ReportError,
@@ -29,7 +29,7 @@ from chess_puzzle_trainer.player_eval.report_schema import (
     selection_from_json,
     selection_to_json,
 )
-from chess_puzzle_trainer.player_eval.storage import (
+from chess_trainer.player_eval.storage import (
     ReportProblemKind,
     delete_report,
     list_reports,
@@ -37,7 +37,7 @@ from chess_puzzle_trainer.player_eval.storage import (
     report_path,
     save_report,
 )
-from chess_puzzle_trainer.settings import AppPaths
+from chess_trainer.settings import AppPaths
 
 
 def make_report(generated_at_ms: int = 1_700_000_000_000) -> ReportJson:

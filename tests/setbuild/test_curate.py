@@ -8,7 +8,7 @@ from dataclasses import replace
 import chess
 import pytest
 
-from chess_puzzle_trainer.setbuild.curate import (
+from chess_trainer.setbuild.curate import (
     CurationError,
     LichessRow,
     Recipe,
@@ -21,9 +21,9 @@ from chess_puzzle_trainer.setbuild.curate import (
     selection_key,
     tier_for,
 )
-from chess_puzzle_trainer.setbuild.lichess import puzzle_from_lichess
-from chess_puzzle_trainer.setbuild.source import ConversionError
-from chess_puzzle_trainer.setfile import Puzzle, Section, decode_payload, encode_payload
+from chess_trainer.setbuild.lichess import puzzle_from_lichess
+from chess_trainer.setbuild.source import ConversionError
+from chess_trainer.setfile import Puzzle, Section, decode_payload, encode_payload
 
 HEADER = (
     "PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,"

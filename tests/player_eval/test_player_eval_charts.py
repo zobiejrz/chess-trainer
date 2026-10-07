@@ -12,8 +12,8 @@ from matplotlib.colors import same_color
 from matplotlib.figure import Figure
 from PIL import Image
 
-from chess_puzzle_trainer.player_eval import charts, report_text
-from chess_puzzle_trainer.player_eval.report_schema import validate_report
+from chess_trainer.player_eval import charts, report_text
+from chess_trainer.player_eval.report_schema import validate_report
 
 FIXTURE = Path(__file__).parent / "fixtures" / "report_fixture.json"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -79,7 +79,7 @@ def test_empty_data_still_draws(report: dict[str, Any]) -> None:
 
 
 def test_labels_follow_the_language(report: dict[str, Any]) -> None:
-    from chess_puzzle_trainer import i18n
+    from chess_trainer import i18n
 
     assert charts._threshold_label(1.5) == "1.5+" and charts._threshold_label(-2.0) == "-2"
     assert i18n.tr(charts.PIECE_KEYS["knight"]) == "Knight"

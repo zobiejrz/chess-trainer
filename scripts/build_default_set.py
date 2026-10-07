@@ -24,7 +24,7 @@ from pathlib import Path
 
 import chess
 
-from chess_puzzle_trainer.setbuild.curate import (
+from chess_trainer.setbuild.curate import (
     CurationError,
     LichessRow,
     Recipe,
@@ -34,8 +34,8 @@ from chess_puzzle_trainer.setbuild.curate import (
     curate,
     read_lichess_rows,
 )
-from chess_puzzle_trainer.setbuild.source import ConversionError, open_text
-from chess_puzzle_trainer.setfile import (
+from chess_trainer.setbuild.source import ConversionError, open_text
+from chess_trainer.setfile import (
     PuzzleSet,
     SetFileError,
     content_digest,
@@ -47,7 +47,7 @@ from chess_puzzle_trainer.setfile import (
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_INPUT = ROOT / "data" / "lichess_db_puzzle.csv.zst"
-DEFAULT_OUTPUT = ROOT / "src" / "chess_puzzle_trainer" / "resources" / "sets" / "default.wpset"
+DEFAULT_OUTPUT = ROOT / "src" / "chess_trainer" / "resources" / "sets" / "default.wpset"
 
 SET_ID = uuid.UUID("b7f24997-55f4-4e72-ba0c-07779105f719")
 CREATED = "2026-10-03"

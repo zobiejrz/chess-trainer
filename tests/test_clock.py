@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
-from chess_puzzle_trainer.clock import Instant, ManualClock, SystemClock, local_day
+from chess_trainer.clock import Instant, ManualClock, SystemClock, local_day
 
 PLUS_2 = timezone(timedelta(hours=2))
 MINUS_7 = timezone(timedelta(hours=-7))

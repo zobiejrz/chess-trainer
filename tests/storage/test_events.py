@@ -6,9 +6,9 @@ from typing import Any
 import chess
 import pytest
 
-from chess_puzzle_trainer.clock import Instant, ManualClock
-from chess_puzzle_trainer.setfile import Puzzle, lines_digest
-from chess_puzzle_trainer.storage import (
+from chess_trainer.clock import Instant, ManualClock
+from chess_trainer.setfile import Puzzle, lines_digest
+from chess_trainer.storage import (
     DigestMismatchError,
     Event,
     EventRejectedError,

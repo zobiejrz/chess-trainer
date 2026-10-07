@@ -18,8 +18,8 @@ from typing import Any
 
 import pytest
 
-from chess_puzzle_trainer.player_eval.adapters.chesscom import parse_game
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.player_eval.adapters.chesscom import parse_game
+from chess_trainer.player_eval.models import (
     Account,
     Game,
     LastGames,
@@ -27,13 +27,13 @@ from chess_puzzle_trainer.player_eval.models import (
     ReportCriteria,
     TimeClass,
 )
-from chess_puzzle_trainer.player_eval.report_schema import validate_report
-from chess_puzzle_trainer.player_eval.stats import build_basic_sections
-from chess_puzzle_trainer.player_eval.stats import stats as st
-from chess_puzzle_trainer.player_eval.stats.confidence import t_interval_mean, wilson_interval
-from chess_puzzle_trainer.player_eval.stats.rating_trend import fit_rating_trend
-from chess_puzzle_trainer.player_eval.stats.schedule import day_of_week, time_of_day_bucket
-from chess_puzzle_trainer.player_eval.stats.time_management import (
+from chess_trainer.player_eval.report_schema import validate_report
+from chess_trainer.player_eval.stats import build_basic_sections
+from chess_trainer.player_eval.stats import stats as st
+from chess_trainer.player_eval.stats.confidence import t_interval_mean, wilson_interval
+from chess_trainer.player_eval.stats.rating_trend import fit_rating_trend
+from chess_trainer.player_eval.stats.schedule import day_of_week, time_of_day_bucket
+from chess_trainer.player_eval.stats.time_management import (
     analyze_time_advantage_record,
     analyze_time_management_by_phase,
 )

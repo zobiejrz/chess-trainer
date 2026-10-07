@@ -36,11 +36,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_puzzle_trainer.pieceset import PieceSetScan, scan_piece_sets
-from chess_puzzle_trainer.setfile import PuzzleSet, loads
-from chess_puzzle_trainer.storage.library import read_bundled_default
-from chess_puzzle_trainer.ui.board import ChessBoardWidget, SquareMark
-from chess_puzzle_trainer.ui.theme import BoardTheme
+from chess_trainer.pieceset import PieceSetScan, scan_piece_sets
+from chess_trainer.setfile import PuzzleSet, loads
+from chess_trainer.storage.library import read_bundled_default
+from chess_trainer.ui.board import ChessBoardWidget, SquareMark
+from chess_trainer.ui.theme import BoardTheme
 
 BOARD_COLOURS = {
     "Brown": ("#f0d9b5", "#b58863"),

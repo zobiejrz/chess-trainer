@@ -9,7 +9,7 @@ import chess
 import pytest
 import zstandard
 
-from chess_puzzle_trainer.setfile import (
+from chess_trainer.setfile import (
     Puzzle,
     PuzzleSet,
     Section,
@@ -27,8 +27,8 @@ from chess_puzzle_trainer.setfile import (
     read_set,
     write_set,
 )
-from chess_puzzle_trainer.setfile.binary import write_str, write_varint
-from chess_puzzle_trainer.setfile.codec import encode_record
+from chess_trainer.setfile.binary import write_str, write_varint
+from chess_trainer.setfile.codec import encode_record
 
 SET_ID = uuid.UUID("0b5e7d4c-6a1f-4c3e-9d2b-8f7a6e5d4c3b")
 

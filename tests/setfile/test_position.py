@@ -1,7 +1,7 @@
 import chess
 import pytest
 
-from chess_puzzle_trainer.setfile import (
+from chess_trainer.setfile import (
     SetFileError,
     decode_position,
     en_passant_candidates,

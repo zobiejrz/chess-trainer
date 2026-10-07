@@ -4,18 +4,18 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer.clock import Instant, ManualClock
-from chess_puzzle_trainer.player_eval.adapters.base import ProfileStats, TimeClassStats
-from chess_puzzle_trainer.player_eval.http import FetchContext
-from chess_puzzle_trainer.player_eval.models import Account, Platform, TimeClass
-from chess_puzzle_trainer.player_eval.players import delete_player_data
-from chess_puzzle_trainer.player_eval.profiles import (
+from chess_trainer.clock import Instant, ManualClock
+from chess_trainer.player_eval.adapters.base import ProfileStats, TimeClassStats
+from chess_trainer.player_eval.http import FetchContext
+from chess_trainer.player_eval.models import Account, Platform, TimeClass
+from chess_trainer.player_eval.players import delete_player_data
+from chess_trainer.player_eval.profiles import (
     CachedProfile,
     ProfileCache,
     profile_from_json,
     profile_to_json,
 )
-from chess_puzzle_trainer.settings import AppPaths
+from chess_trainer.settings import AppPaths
 
 ME = Account(Platform.LICHESS, "Me", "me")
 STATS = ProfileStats(

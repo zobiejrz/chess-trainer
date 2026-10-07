@@ -30,13 +30,13 @@ import chess
 import chess.engine
 import pytest
 
-from chess_puzzle_trainer.player_eval.adapters.chesscom import parse_game
-from chess_puzzle_trainer.player_eval.cache.analysis_store import (
+from chess_trainer.player_eval.adapters.chesscom import parse_game
+from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
     EngineSetting,
     GameAnalysis,
 )
-from chess_puzzle_trainer.player_eval.engine_pass import (
+from chess_trainer.player_eval.engine_pass import (
     EngineConfig,
     EngineError,
     EngineProgress,
@@ -46,8 +46,8 @@ from chess_puzzle_trainer.player_eval.engine_pass import (
     estimate_total_plies,
     settings_with_engine_config,
 )
-from chess_puzzle_trainer.player_eval.http import FetchCancelled
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.player_eval.http import FetchCancelled
+from chess_trainer.player_eval.models import (
     Account,
     Game,
     LastGames,
@@ -59,21 +59,21 @@ from chess_puzzle_trainer.player_eval.models import (
     Termination,
     TimeClass,
 )
-from chess_puzzle_trainer.player_eval.report_schema import validate_report
-from chess_puzzle_trainer.player_eval.stats import build_engine_sections
-from chess_puzzle_trainer.player_eval.stats.advantage import (
+from chess_trainer.player_eval.report_schema import validate_report
+from chess_trainer.player_eval.stats import build_engine_sections
+from chess_trainer.player_eval.stats.advantage import (
     analyze_advantage_and_resourcefulness,
 )
-from chess_puzzle_trainer.player_eval.stats.forks import analyze_forks
-from chess_puzzle_trainer.player_eval.stats.mistakes import analyze_mistakes_by_phase
-from chess_puzzle_trainer.player_eval.stats.opening_quality import (
+from chess_trainer.player_eval.stats.forks import analyze_forks
+from chess_trainer.player_eval.stats.mistakes import analyze_mistakes_by_phase
+from chess_trainer.player_eval.stats.opening_quality import (
     analyze_opening_quality_by_family,
     rank_opening_families,
     split_by_color,
 )
-from chess_puzzle_trainer.player_eval.stats.skewers import analyze_skewers
-from chess_puzzle_trainer.player_eval.stats.tactics import games_tactics_analysis
-from chess_puzzle_trainer.settings import Settings, settings_from_json, settings_to_json
+from chess_trainer.player_eval.stats.skewers import analyze_skewers
+from chess_trainer.player_eval.stats.tactics import games_tactics_analysis
+from chess_trainer.settings import Settings, settings_from_json, settings_to_json
 
 # --- the stub engine (also sent to the notebook's interpreter as source) ----------------------
 

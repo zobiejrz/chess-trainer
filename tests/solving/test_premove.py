@@ -1,6 +1,6 @@
 import chess
 
-from chess_puzzle_trainer.solving import premove_targets
+from chess_trainer.solving import premove_targets
 
 
 def targets(fen: str, square: chess.Square) -> set[str]:

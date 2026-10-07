@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer import i18n
-from chess_puzzle_trainer.i18n import (
+from chess_trainer import i18n
+from chess_trainer.i18n import (
     DEFAULT_LANGUAGE,
     CatalogError,
     Language,

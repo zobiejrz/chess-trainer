@@ -9,7 +9,7 @@ from typing import Any
 import chess
 import pytest
 
-from chess_puzzle_trainer.tablebase import Result
+from chess_trainer.tablebase import Result
 from endgames.pipeline import render_index
 from endgames.template import (
     BANDS,

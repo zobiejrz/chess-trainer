@@ -1,9 +1,9 @@
 import chess
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.setfile import PuzzleSet
-from chess_puzzle_trainer.solving import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.setfile import PuzzleSet
+from chess_trainer.solving import (
     IllegalMoveError,
     PuzzleSolver,
     SolvePhase,
@@ -11,8 +11,8 @@ from chess_puzzle_trainer.solving import (
     Trainer,
     Verdict,
 )
-from chess_puzzle_trainer.storage import EventStore, EventType, queries
-from chess_puzzle_trainer.storage.events import PUZZLE_EVENT_TYPES
+from chess_trainer.storage import EventStore, EventType, queries
+from chess_trainer.storage.events import PUZZLE_EVENT_TYPES
 
 M = chess.Move.from_uci
 

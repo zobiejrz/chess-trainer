@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer.settings import (
+from chess_trainer.settings import (
     DIALOG_FIELDS,
     RESET_FIELDS,
     DownloadPolicy,

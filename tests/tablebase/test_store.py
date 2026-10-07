@@ -11,7 +11,7 @@ from typing import ClassVar
 
 import pytest
 
-from chess_puzzle_trainer.tablebase import (
+from chess_trainer.tablebase import (
     DownloadCancelled,
     DownloadError,
     ManifestError,
@@ -21,7 +21,7 @@ from chess_puzzle_trainer.tablebase import (
     TableFile,
     parse_manifest,
 )
-from chess_puzzle_trainer.tablebase import store as store_module
+from chess_trainer.tablebase import store as store_module
 
 BLOBS = {
     "KQvK.rtbw": bytes(range(256)) * 400,  # 100 KB

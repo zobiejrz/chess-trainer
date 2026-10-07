@@ -9,8 +9,8 @@ from pathlib import Path
 import chess
 import pytest
 
-from chess_puzzle_trainer.clock import Instant
-from chess_puzzle_trainer.player_eval.cache.game_store import (
+from chess_trainer.clock import Instant
+from chess_trainer.player_eval.cache.game_store import (
     Coverage,
     GameFileError,
     GameStore,
@@ -23,7 +23,7 @@ from chess_puzzle_trainer.player_eval.cache.game_store import (
     encode_month,
     loads,
 )
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.player_eval.models import (
     Account,
     Game,
     LastGames,
@@ -37,8 +37,8 @@ from chess_puzzle_trainer.player_eval.models import (
     Window,
     WindowKind,
 )
-from chess_puzzle_trainer.setfile import decompress
-from chess_puzzle_trainer.settings import AppPaths
+from chess_trainer.setfile import decompress
+from chess_trainer.settings import AppPaths
 
 ME = Account(Platform.LICHESS, "Me", "me")
 DAY_MS = 86_400_000

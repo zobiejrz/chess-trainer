@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 import chess
 
-from chess_puzzle_trainer.endgames.codec import (
+from chess_trainer.endgames.codec import (
     FLAG_FEATURED,
     FLAG_HINT,
     MAGIC,
@@ -18,8 +18,8 @@ from chess_puzzle_trainer.endgames.codec import (
     Role,
     Variant,
 )
-from chess_puzzle_trainer.setfile import compress, encode_position
-from chess_puzzle_trainer.setfile.binary import write_str, write_varint
+from chess_trainer.setfile import compress, encode_position
+from chess_trainer.setfile.binary import write_str, write_varint
 from endgames.generator import Candidate
 from endgames.template import EndgameTemplate
 from endgames.template import Goal as TemplateGoal

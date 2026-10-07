@@ -3,26 +3,26 @@ from pathlib import Path
 
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.player_eval.cache.game_store import GameStore
-from chess_puzzle_trainer.player_eval.http import UserAgentError
-from chess_puzzle_trainer.player_eval.jobs.report_job import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.player_eval.cache.game_store import GameStore
+from chess_trainer.player_eval.http import UserAgentError
+from chess_trainer.player_eval.jobs.report_job import (
     Consent,
     ConsentRequest,
     Phase,
     ReportJob,
     ReportJobResult,
 )
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.player_eval.models import (
     Account,
     LastGames,
     Platform,
     ReportCriteria,
     TimeClass,
 )
-from chess_puzzle_trainer.player_eval.report_schema import games_shortfall
-from chess_puzzle_trainer.settings import AppPaths
-from chess_puzzle_trainer.ui.player_eval.report_job_worker import ReportJobTask
+from chess_trainer.player_eval.report_schema import games_shortfall
+from chess_trainer.settings import AppPaths
+from chess_trainer.ui.player_eval.report_job_worker import ReportJobTask
 
 ME = Account(Platform.LICHESS, "Me", "me")
 

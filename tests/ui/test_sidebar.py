@@ -4,8 +4,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.i18n import set_language
-from chess_puzzle_trainer.ui.sidebar import Page, Sidebar
+from chess_trainer.i18n import set_language
+from chess_trainer.ui.sidebar import Page, Sidebar
 
 
 def make_sidebar(qtbot: QtBot) -> Sidebar:

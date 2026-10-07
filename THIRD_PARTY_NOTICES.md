@@ -1,11 +1,11 @@
 # Third-party notices
 
-Assets bundled with chess-puzzle-trainer, with their sources and licences
+Assets bundled with chess-trainer, with their sources and licences
 (SPEC §9.3).
 
 ## Lichess puzzle database
 
-- **Files**: `src/chess_puzzle_trainer/resources/sets/default.wpset`
+- **Files**: `src/chess_trainer/resources/sets/default.wpset`
 - **Author**: lichess.org
 - **Source**: https://database.lichess.org/#puzzles
 - **Licence**: CC0-1.0 (public domain dedication)
@@ -15,7 +15,7 @@ Assets bundled with chess-puzzle-trainer, with their sources and licences
 
 ## Cburnett chess pieces
 
-- **Files**: `src/chess_puzzle_trainer/resources/pieces/cburnett/*.svg`
+- **Files**: `src/chess_trainer/resources/pieces/cburnett/*.svg`
 - **Author**: Cburnett (Wikimedia Commons), with edits by Antonsusi,
   TomFryers, Cyco130, Apathor, Edemaine and Smasongarrison
 - **Source**: https://commons.wikimedia.org/wiki/Category:SVG_chess_pieces/Standard_transparent
@@ -26,9 +26,27 @@ Assets bundled with chess-puzzle-trainer, with their sources and licences
 - **Notes**: unmodified copies; the full licence text, per-file Commons links
   and SHA-1 checksums are in `resources/pieces/cburnett/LICENSE.md`.
 
+## Piece sets from the Lichess repository
+
+Six further piece sets are unmodified copies of the files in the Lichess
+repository (`lichess-org/lila` commit `4a8530820c`, folder
+`public/piece/<id>/`), which lists each under the licence below in its
+`COPYING.md`. Each licence was also checked at the artist's own source. The
+licence text and SHA-1 checksums of each set are in
+`resources/pieces/<id>/LICENSE.md`.
+
+| Files (`src/chess_trainer/resources/pieces/…`) | Author | Source | Licence |
+|---|---|---|---|
+| `chessnut/*.svg` | Alexis Luengas | https://github.com/LexLuengas/chessnut-pieces | Apache-2.0 |
+| `rhosgfx/*.svg` | RhosGFX | https://rhosgfx.itch.io/vector-chess-pieces | CC0-1.0 |
+| `celtic/*.svg` | Maurizio Monge | https://github.com/maurimo/chess-art | MIT |
+| `spatial/*.svg` | Maurizio Monge | https://github.com/maurimo/chess-art | MIT |
+| `kiwen-suwi/*.svg` | neverRare | https://github.com/neverRare/kiwen-suwi | CC-BY-4.0 |
+| `mpchess/*.svg` | Maxime Chupin | https://github.com/chupinmaxime/mpchess | GPL-3.0-or-later (recorded by the author in lila `COPYING.md`, commit `159c7e4cce`) |
+
 ## Kenney sound effects
 
-- **Files**: `src/chess_puzzle_trainer/resources/sounds/{move,capture,wrong,solved}.ogg`
+- **Files**: `src/chess_trainer/resources/sounds/{move,capture,wrong,solved}.ogg`
 - **Author**: Kenney (www.kenney.nl)
 - **Source**: https://kenney.nl/assets/impact-sounds (`impactWood_light_000.ogg`,
   `impactWood_heavy_002.ogg`) and https://kenney.nl/assets/interface-sounds
@@ -39,15 +57,15 @@ Assets bundled with chess-puzzle-trainer, with their sources and licences
 
 ## Daily-goal chime
 
-- **Files**: `src/chess_puzzle_trainer/resources/sounds/goal.wav`
-- **Author**: chess-puzzle-trainer contributors (original to this project;
+- **Files**: `src/chess_trainer/resources/sounds/goal.wav`
+- **Author**: chess-trainer contributors (original to this project;
   synthesised by `scripts/build_goal_sound.py`)
 - **Licence**: CC0-1.0 (public domain dedication)
 
 ## App icon
 
-- **Files**: `src/chess_puzzle_trainer/resources/icons/app.png`
-- **Author**: chess-puzzle-trainer contributors (original to this project; a
+- **Files**: `src/chess_trainer/resources/icons/app.png`
+- **Author**: chess-trainer contributors (original to this project; a
   solid green placeholder written by `scripts/build_app_icon.py`)
 - **Licence**: CC0-1.0 (public domain dedication)
 - **Notes**: see `resources/icons/LICENSE.md`. Update this entry when the

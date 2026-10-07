@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer.storage.db import (
+from chess_trainer.storage.db import (
     MIGRATIONS,
     SCHEMA_V1,
     SCHEMA_V2,

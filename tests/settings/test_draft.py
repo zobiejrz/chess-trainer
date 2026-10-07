@@ -2,7 +2,7 @@
 
 import pytest
 
-from chess_puzzle_trainer.settings import (
+from chess_trainer.settings import (
     BOARD_PRESETS,
     DIALOG_FIELDS,
     AppTheme,

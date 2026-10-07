@@ -5,19 +5,19 @@ from pathlib import Path
 import pytest
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer import APP_NAME
-from chess_puzzle_trainer.app import create_main_window
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.i18n import current_language, set_language
-from chess_puzzle_trainer.pieceset import scan_piece_sets
-from chess_puzzle_trainer.settings import AppPaths, Settings, SettingsStore
-from chess_puzzle_trainer.solving import Trainer
-from chess_puzzle_trainer.storage import EventStore
-from chess_puzzle_trainer.ui.language_dialog import LanguageDialog, pick_language_on_first_launch
-from chess_puzzle_trainer.ui.settings_dialog import CloseChoice, SettingsDialog
-from chess_puzzle_trainer.ui.solving_view import SolvingView
-from chess_puzzle_trainer.ui.sound import SilentBackend, SoundService
-from chess_puzzle_trainer.ui.stats_view import StatsView
+from chess_trainer import APP_NAME
+from chess_trainer.app import create_main_window
+from chess_trainer.clock import ManualClock
+from chess_trainer.i18n import current_language, set_language
+from chess_trainer.pieceset import scan_piece_sets
+from chess_trainer.settings import AppPaths, Settings, SettingsStore
+from chess_trainer.solving import Trainer
+from chess_trainer.storage import EventStore
+from chess_trainer.ui.language_dialog import LanguageDialog, pick_language_on_first_launch
+from chess_trainer.ui.settings_dialog import CloseChoice, SettingsDialog
+from chess_trainer.ui.solving_view import SolvingView
+from chess_trainer.ui.sound import SilentBackend, SoundService
+from chess_trainer.ui.stats_view import StatsView
 
 INSTANT = Settings(animation_ms=0, setup_move_delay_ms=0, opponent_reply_delay_ms=0)
 

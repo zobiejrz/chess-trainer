@@ -18,9 +18,9 @@ from pathlib import Path
 
 import chess
 
-from chess_puzzle_trainer.endgames.library import INDEX_NAME, INDEX_VERSION
-from chess_puzzle_trainer.setfile import compress, decompress
-from chess_puzzle_trainer.tablebase import TablebaseService
+from chess_trainer.endgames.library import INDEX_NAME, INDEX_VERSION
+from chess_trainer.setfile import compress, decompress
+from chess_trainer.tablebase import TablebaseService
 from endgames import posfile
 from endgames.generator import (
     Candidate,

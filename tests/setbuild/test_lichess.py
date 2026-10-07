@@ -3,8 +3,8 @@ import io
 import chess
 import pytest
 
-from chess_puzzle_trainer.setbuild.lichess import puzzle_from_lichess, read_lichess_csv
-from chess_puzzle_trainer.setbuild.source import ConversionError, ImportResult, SourcePuzzle
+from chess_trainer.setbuild.lichess import puzzle_from_lichess, read_lichess_csv
+from chess_trainer.setbuild.source import ConversionError, ImportResult, SourcePuzzle
 
 HEADER = (
     "PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,"

@@ -4,9 +4,9 @@ from datetime import date
 
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.storage import EventStore, NoCycleError, queries
-from chess_puzzle_trainer.storage.queries import Accuracy, DayProgress
+from chess_trainer.clock import ManualClock
+from chess_trainer.storage import EventStore, NoCycleError, queries
+from chess_trainer.storage.queries import Accuracy, DayProgress
 
 HALVING = {"kind": "halving"}
 

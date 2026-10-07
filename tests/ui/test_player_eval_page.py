@@ -9,26 +9,26 @@ import pytest
 from PySide6.QtWidgets import QWidgetAction
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import Instant, ManualClock
-from chess_puzzle_trainer.i18n import tr
-from chess_puzzle_trainer.player_eval.adapters.base import ProfileStats, TimeClassStats
-from chess_puzzle_trainer.player_eval.cache.analysis_store import AnalysisStore
-from chess_puzzle_trainer.player_eval.cache.game_store import GameStore
-from chess_puzzle_trainer.player_eval.http import (
+from chess_trainer.clock import Instant, ManualClock
+from chess_trainer.i18n import tr
+from chess_trainer.player_eval.adapters.base import ProfileStats, TimeClassStats
+from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
+from chess_trainer.player_eval.cache.game_store import GameStore
+from chess_trainer.player_eval.http import (
     ErrorKind,
     FetchContext,
     NetworkError,
     UserAgentError,
     UserAgentSource,
 )
-from chess_puzzle_trainer.player_eval.models import Account, Platform, TimeClass
-from chess_puzzle_trainer.player_eval.profiles import CachedProfile, ProfileCache
-from chess_puzzle_trainer.player_eval.services import PlayerEvalServices
-from chess_puzzle_trainer.player_eval.storage import settings_with_players
-from chess_puzzle_trainer.settings import AppPaths, SettingsStore
-from chess_puzzle_trainer.ui.player_eval.labels import format_updated
-from chess_puzzle_trainer.ui.player_eval.page import PlayerEvalPage, Section
-from chess_puzzle_trainer.ui.player_eval.players import PlayerRegistry
+from chess_trainer.player_eval.models import Account, Platform, TimeClass
+from chess_trainer.player_eval.profiles import CachedProfile, ProfileCache
+from chess_trainer.player_eval.services import PlayerEvalServices
+from chess_trainer.player_eval.storage import settings_with_players
+from chess_trainer.settings import AppPaths, SettingsStore
+from chess_trainer.ui.player_eval.labels import format_updated
+from chess_trainer.ui.player_eval.page import PlayerEvalPage, Section
+from chess_trainer.ui.player_eval.players import PlayerRegistry
 
 ME = Account(Platform.LICHESS, "Me", "me")
 YOU = Account(Platform.CHESS_COM, "You", "42")

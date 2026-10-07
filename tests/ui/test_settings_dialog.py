@@ -6,8 +6,8 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.pieceset import PIECE_KEYS, PieceSetScan
-from chess_puzzle_trainer.settings import (
+from chess_trainer.pieceset import PIECE_KEYS, PieceSetScan, scan_piece_sets
+from chess_trainer.settings import (
     BOARD_PRESETS,
     AppTheme,
     BoardColours,
@@ -15,9 +15,9 @@ from chess_puzzle_trainer.settings import (
     SettingsStore,
     load_settings,
 )
-from chess_puzzle_trainer.ui.dialogs import QtDialogs
-from chess_puzzle_trainer.ui.pieces import scan_renderable
-from chess_puzzle_trainer.ui.settings_dialog import (
+from chess_trainer.ui.dialogs import QtDialogs
+from chess_trainer.ui.pieces import scan_renderable
+from chess_trainer.ui.settings_dialog import (
     CloseChoice,
     MsSlider,
     SettingsDialog,
@@ -33,6 +33,8 @@ HEADER_ONLY_PNG = (
     + b"\x08\x06\x00\x00\x00\x00\x00\x00\x00"
 )
 """Passes the container checks (§9.2) but Qt cannot decode it."""
+
+BUNDLED = list(scan_piece_sets(None).sets)
 
 
 def make_piece_set(root: Path, piece_set_id: str, name: str, *, png: bool = False) -> Path:
@@ -328,13 +330,14 @@ def test_lists_installed_piece_sets(qtbot: QtBot, store: SettingsStore, pieces_d
     (pieces_dir / "empty").mkdir()
     dialog = SettingsDialog(store, lambda: scan_renderable(pieces_dir), ask_close=Asker())
     qtbot.addWidget(dialog)
-    assert dialog.piece_set_ids() == ["cburnett", "mine"]
-    assert dialog.piece_combo.itemText(1) == "My pieces (installed)"
+    assert dialog.piece_set_ids() == [*BUNDLED, "mine"]
+    mine = dialog.piece_set_ids().index("mine")
+    assert dialog.piece_combo.itemText(mine) == "My pieces (installed)"
     problems = dialog.piece_problems.text()
     assert "broken: wP: Qt cannot render 'wP.png'" in problems
     assert "empty: manifest.json is missing" in problems
-    dialog.piece_combo.setCurrentIndex(1)
-    dialog.piece_combo.activated.emit(1)
+    dialog.piece_combo.setCurrentIndex(mine)
+    dialog.piece_combo.activated.emit(mine)
     assert dialog.preview.theme().piece_set.id == "mine"
     assert dialog.piece_info.text() == "by Me · CC0-1.0"
     assert store.current.piece_set == "cburnett"
@@ -345,14 +348,14 @@ def test_lists_installed_piece_sets(qtbot: QtBot, store: SettingsStore, pieces_d
 def test_rescans_when_shown_and_on_request(
     dialog: SettingsDialog, store: SettingsStore, pieces_dir: Path, opened: list[Path]
 ) -> None:
-    assert dialog.piece_set_ids() == ["cburnett"]
+    assert dialog.piece_set_ids() == BUNDLED
     make_piece_set(pieces_dir, "added", "Added later")
     dialog.reload_piece_sets()
-    assert dialog.piece_set_ids() == ["cburnett", "added"]
+    assert dialog.piece_set_ids() == [*BUNDLED, "added"]
     dialog.hide()
     (pieces_dir / "added" / "manifest.json").unlink()
     dialog.show()
-    assert dialog.piece_set_ids() == ["cburnett"]
+    assert dialog.piece_set_ids() == BUNDLED
     dialog.open_pieces_button.click()
     assert opened == [pieces_dir]
 

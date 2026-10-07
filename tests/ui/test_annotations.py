@@ -1,7 +1,7 @@
 import chess
 import pytest
 
-from chess_puzzle_trainer.ui.annotations import (
+from chess_trainer.ui.annotations import (
     AnnotationColor,
     Annotations,
     arrow_squares,

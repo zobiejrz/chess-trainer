@@ -8,20 +8,20 @@ from PySide6.QtGui import QKeyEvent, QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.pieceset import scan_piece_sets
-from chess_puzzle_trainer.pieceset.folder import bundled_pieces_root
-from chess_puzzle_trainer.scheduling import CycleManager
-from chess_puzzle_trainer.setfile import PuzzleSet
-from chess_puzzle_trainer.settings import BoardColours, Settings, SettingsStore
-from chess_puzzle_trainer.solving import DailyGoal, ReviewSession, SolvePhase, Trainer
-from chess_puzzle_trainer.storage import EventStore, EventType
-from chess_puzzle_trainer.ui.annotations import AnnotationColor
-from chess_puzzle_trainer.ui.board import SquareMark
-from chess_puzzle_trainer.ui.formatting import format_elapsed
-from chess_puzzle_trainer.ui.goal_dialog import GoalChoice, GoalDialog
-from chess_puzzle_trainer.ui.solving_view import SolvingView
-from chess_puzzle_trainer.ui.sound import Sound, SoundService
+from chess_trainer.clock import ManualClock
+from chess_trainer.pieceset import scan_piece_sets
+from chess_trainer.pieceset.folder import bundled_pieces_root
+from chess_trainer.scheduling import CycleManager
+from chess_trainer.setfile import PuzzleSet
+from chess_trainer.settings import BoardColours, Settings, SettingsStore
+from chess_trainer.solving import DailyGoal, ReviewSession, SolvePhase, Trainer
+from chess_trainer.storage import EventStore, EventType
+from chess_trainer.ui.annotations import AnnotationColor
+from chess_trainer.ui.board import SquareMark
+from chess_trainer.ui.formatting import format_elapsed
+from chess_trainer.ui.goal_dialog import GoalChoice, GoalDialog
+from chess_trainer.ui.solving_view import SolvingView
+from chess_trainer.ui.sound import Sound, SoundService
 
 M = chess.Move.from_uci
 INSTANT = Settings(

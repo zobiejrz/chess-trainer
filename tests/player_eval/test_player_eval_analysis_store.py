@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer.player_eval.cache.analysis_store import (
+from chess_trainer.player_eval.cache.analysis_store import (
     MATE_SCORE_CP,
     AnalysisStore,
     EngineSetting,
@@ -13,8 +13,8 @@ from chess_puzzle_trainer.player_eval.cache.analysis_store import (
     decode_analysis,
     encode_analysis,
 )
-from chess_puzzle_trainer.player_eval.models import Platform
-from chess_puzzle_trainer.settings import AppPaths
+from chess_trainer.player_eval.models import Platform
+from chess_trainer.settings import AppPaths
 
 SF = EngineSetting("Stockfish 17", 14, 3)
 ANALYSIS = GameAnalysis(

@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.endgames import Attempt, EndgameAggregate, Role
-from chess_puzzle_trainer.storage import SCHEMA_VERSION, EventStore, endgame_stats
-from chess_puzzle_trainer.storage.db import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.endgames import Attempt, EndgameAggregate, Role
+from chess_trainer.storage import SCHEMA_VERSION, EventStore, endgame_stats
+from chess_trainer.storage.db import (
     MIGRATIONS,
     SCHEMA_V1,
     SCHEMA_V2,

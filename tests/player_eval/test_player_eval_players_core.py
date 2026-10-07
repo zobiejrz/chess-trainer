@@ -2,9 +2,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from chess_puzzle_trainer.player_eval.cache.game_store import GameStore
-from chess_puzzle_trainer.player_eval.models import Account, Platform
-from chess_puzzle_trainer.player_eval.players import (
+from chess_trainer.player_eval.cache.game_store import GameStore
+from chess_trainer.player_eval.models import Account, Platform
+from chess_trainer.player_eval.players import (
     delete_player_data,
     find_player,
     make_validator,
@@ -15,12 +15,12 @@ from chess_puzzle_trainer.player_eval.players import (
     watch_players,
     watch_streamer_mode,
 )
-from chess_puzzle_trainer.player_eval.storage import (
+from chess_trainer.player_eval.storage import (
     list_reports,
     save_report,
     settings_with_players,
 )
-from chess_puzzle_trainer.settings import AppPaths, Settings, SettingsStore
+from chess_trainer.settings import AppPaths, Settings, SettingsStore
 
 ME = Account(Platform.LICHESS, "Me", "me")
 YOU = Account(Platform.CHESS_COM, "You", "42")

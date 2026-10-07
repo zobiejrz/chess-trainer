@@ -5,7 +5,7 @@ from typing import Any
 import chess
 import pytest
 
-from chess_puzzle_trainer.tablebase import TablebaseService
+from chess_trainer.tablebase import TablebaseService
 from endgames.material import parse_material, slots_of
 from endgames.predicates import PredicateError, TablebasePredicate, build_predicate
 

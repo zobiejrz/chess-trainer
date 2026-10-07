@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from chess_puzzle_trainer.endgames import (
+from chess_trainer.endgames import (
     LEARNED_ALPHA,
     Attempt,
     EndgameAggregate,

@@ -6,15 +6,15 @@ from pathlib import Path
 import chess
 import pytest
 
-from chess_puzzle_trainer.openings import (
+from chess_trainer.openings import (
     FEN_KEY,
     SIDE_KEY,
     Opening,
     OpeningLibrary,
     by_side,
 )
-from chess_puzzle_trainer.setfile import Puzzle, PuzzleSet, Section, dumps
-from chess_puzzle_trainer.storage import EventStore, ProblemKind, SetEntry
+from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps
+from chess_trainer.storage import EventStore, ProblemKind, SetEntry
 
 AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
 

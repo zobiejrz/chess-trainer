@@ -5,7 +5,7 @@ from collections import Counter
 import chess
 import pytest
 
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.player_eval.models import (
     Account,
     Game,
     LastGames,
@@ -17,20 +17,20 @@ from chess_puzzle_trainer.player_eval.models import (
     Termination,
     TimeClass,
 )
-from chess_puzzle_trainer.player_eval.stats import build_basic_sections, low_sample_warnings
-from chess_puzzle_trainer.player_eval.stats.confidence import (
+from chess_trainer.player_eval.stats import build_basic_sections, low_sample_warnings
+from chess_trainer.player_eval.stats.confidence import (
     least_squares,
     linear_regression_with_ci,
     t_interval_mean,
     wilson_interval,
 )
-from chess_puzzle_trainer.player_eval.stats.rating_trend import Direction, fit_rating_trend
-from chess_puzzle_trainer.player_eval.stats.stats import (
+from chess_trainer.player_eval.stats.rating_trend import Direction, fit_rating_trend
+from chess_trainer.player_eval.stats.stats import (
     group_opening_records_by_family,
     opening_family,
 )
-from chess_puzzle_trainer.player_eval.stats.tdist import regularized_incomplete_beta, t_ppf
-from chess_puzzle_trainer.player_eval.stats.time_management import (
+from chess_trainer.player_eval.stats.tdist import regularized_incomplete_beta, t_ppf
+from chess_trainer.player_eval.stats.time_management import (
     analyze_time_advantage_record,
     analyze_time_management_by_phase,
     parse_time_control,

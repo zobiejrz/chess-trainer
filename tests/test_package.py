@@ -5,43 +5,43 @@ from pathlib import Path
 
 import pytest
 
-import chess_puzzle_trainer
+import chess_trainer
 
 CORE_PACKAGES = [
-    "chess_puzzle_trainer.about",
-    "chess_puzzle_trainer.audio",
-    "chess_puzzle_trainer.clock",
-    "chess_puzzle_trainer.endgames",
-    "chess_puzzle_trainer.openings",
-    "chess_puzzle_trainer.i18n",
-    "chess_puzzle_trainer.setfile",
-    "chess_puzzle_trainer.storage",
-    "chess_puzzle_trainer.scheduling",
-    "chess_puzzle_trainer.solving",
-    "chess_puzzle_trainer.settings",
-    "chess_puzzle_trainer.pieceset",
-    "chess_puzzle_trainer.player_eval",
-    "chess_puzzle_trainer.player_eval.models",
-    "chess_puzzle_trainer.player_eval.report_schema",
-    "chess_puzzle_trainer.player_eval.storage",
-    "chess_puzzle_trainer.player_eval.cache.game_store",
-    "chess_puzzle_trainer.player_eval.cache.analysis_store",
-    "chess_puzzle_trainer.player_eval.http",
-    "chess_puzzle_trainer.player_eval.adapters",
-    "chess_puzzle_trainer.player_eval.stats",
-    "chess_puzzle_trainer.player_eval.engine_pass",
-    "chess_puzzle_trainer.player_eval.jobs.report_job",
-    "chess_puzzle_trainer.player_eval.charts",
-    "chess_puzzle_trainer.stats",
-    "chess_puzzle_trainer.tablebase",
-    "chess_puzzle_trainer.setbuild",
-    "chess_puzzle_trainer.setbuild.cli",
-    "chess_puzzle_trainer.setbuild.curate",
+    "chess_trainer.about",
+    "chess_trainer.audio",
+    "chess_trainer.clock",
+    "chess_trainer.endgames",
+    "chess_trainer.openings",
+    "chess_trainer.i18n",
+    "chess_trainer.setfile",
+    "chess_trainer.storage",
+    "chess_trainer.scheduling",
+    "chess_trainer.solving",
+    "chess_trainer.settings",
+    "chess_trainer.pieceset",
+    "chess_trainer.player_eval",
+    "chess_trainer.player_eval.models",
+    "chess_trainer.player_eval.report_schema",
+    "chess_trainer.player_eval.storage",
+    "chess_trainer.player_eval.cache.game_store",
+    "chess_trainer.player_eval.cache.analysis_store",
+    "chess_trainer.player_eval.http",
+    "chess_trainer.player_eval.adapters",
+    "chess_trainer.player_eval.stats",
+    "chess_trainer.player_eval.engine_pass",
+    "chess_trainer.player_eval.jobs.report_job",
+    "chess_trainer.player_eval.charts",
+    "chess_trainer.stats",
+    "chess_trainer.tablebase",
+    "chess_trainer.setbuild",
+    "chess_trainer.setbuild.cli",
+    "chess_trainer.setbuild.curate",
 ]
 
 
 def test_version() -> None:
-    assert chess_puzzle_trainer.__version__
+    assert chess_trainer.__version__
 
 
 @pytest.mark.parametrize("module", CORE_PACKAGES)
@@ -62,7 +62,7 @@ and the player-evaluation HTTP client (§13.7), which every adapter goes through
 
 def test_only_the_network_owners_import_network_code() -> None:
     """Besides scripts/fetch_tablebases.py, only `NETWORK_MODULE_OWNERS` may touch the network."""
-    root = Path(chess_puzzle_trainer.__file__).parent
+    root = Path(chess_trainer.__file__).parent
     offenders = []
     owners_seen = set()
     for path in root.rglob("*.py"):
@@ -86,7 +86,7 @@ def test_only_the_network_owners_import_network_code() -> None:
 def test_player_eval_reaches_the_network_only_through_its_client() -> None:
     """No player-evaluation module but `player_eval/http.py` imports anything HTTP-capable,
     not even `urllib.parse` (DESIGN §15, SPEC §13.7)."""
-    root = Path(chess_puzzle_trainer.__file__).parent
+    root = Path(chess_trainer.__file__).parent
     offenders = []
     for path in [
         *(root / "player_eval").rglob("*.py"),
@@ -110,7 +110,7 @@ def test_player_eval_reaches_the_network_only_through_its_client() -> None:
 
 
 def test_the_ui_reaches_the_network_only_through_the_store() -> None:
-    root = Path(chess_puzzle_trainer.__file__).parent
+    root = Path(chess_trainer.__file__).parent
     users = [
         p.relative_to(root).as_posix()
         for p in root.rglob("*.py")
@@ -129,7 +129,7 @@ BUILD_TIME_MODULES = (
 
 
 def test_the_app_never_imports_the_endgame_pipeline() -> None:
-    root = Path(chess_puzzle_trainer.__file__).parent
+    root = Path(chess_trainer.__file__).parent
     offenders = []
     for path in root.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
@@ -148,7 +148,7 @@ def test_the_app_never_imports_the_endgame_pipeline() -> None:
     assert not list(root.rglob("templates.json"))  # the catalog's encoding is not shipped
     # and at run time: the whole app, endgame page included, loads none of it
     code = (
-        "import sys, chess_puzzle_trainer.app, chess_puzzle_trainer.ui.endgame_view; "
+        "import sys, chess_trainer.app, chess_trainer.ui.endgame_view; "
         "sys.exit(any(m == 'scripts' or m.startswith('scripts.') for m in sys.modules))"
     )
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0

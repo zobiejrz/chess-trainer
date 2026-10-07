@@ -4,9 +4,9 @@ import chess
 import pytest
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.pieceset import ImageFormat, PieceImage, bundled_piece_set
-from chess_puzzle_trainer.ui.pieces import PiecePixmaps, render_problems
-from chess_puzzle_trainer.ui.theme import BoardTheme, default_theme
+from chess_trainer.pieceset import ImageFormat, PieceImage, bundled_piece_set
+from chess_trainer.ui.pieces import PiecePixmaps, render_problems
+from chess_trainer.ui.theme import BoardTheme, default_theme
 
 
 def test_default_theme(qtbot: QtBot) -> None:

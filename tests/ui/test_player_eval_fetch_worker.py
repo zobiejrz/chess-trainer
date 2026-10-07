@@ -4,15 +4,15 @@ from pathlib import Path
 import pytest
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.player_eval.adapters.base import AccountError, AccountProblem
-from chess_puzzle_trainer.player_eval.http import (
+from chess_trainer.player_eval.adapters.base import AccountError, AccountProblem
+from chess_trainer.player_eval.http import (
     ErrorKind,
     FetchContext,
     FetchProgress,
     NetworkError,
     UserAgentError,
 )
-from chess_puzzle_trainer.ui.player_eval.fetch_worker import FetchTask
+from chess_trainer.ui.player_eval.fetch_worker import FetchTask
 
 
 def run(qtbot: QtBot, task: FetchTask, signal_name: str) -> list[object]:

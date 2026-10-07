@@ -1,4 +1,4 @@
-"""The `.wpend` format and the app-side reader (src/chess_puzzle_trainer/endgames)."""
+"""The `.wpend` format and the app-side reader (src/chess_trainer/endgames)."""
 
 import random
 from typing import Any
@@ -7,7 +7,7 @@ import chess
 import pytest
 from test_templates import BASE, THEME
 
-from chess_puzzle_trainer.endgames import (
+from chess_trainer.endgames import (
     EndgameFileError,
     EndgamePosition,
     Goal,
@@ -21,10 +21,10 @@ from chess_puzzle_trainer.endgames import (
     pick,
     transform,
 )
-from chess_puzzle_trainer.endgames.codec import MAGIC
-from chess_puzzle_trainer.setfile import SetFileError, compress, encode_position
-from chess_puzzle_trainer.setfile.binary import write_str, write_varint
-from chess_puzzle_trainer.tablebase import Result, TablebaseService
+from chess_trainer.endgames.codec import MAGIC
+from chess_trainer.setfile import SetFileError, compress, encode_position
+from chess_trainer.setfile.binary import write_str, write_varint
+from chess_trainer.tablebase import Result, TablebaseService
 from endgames import posfile
 from endgames.generator import Candidate, canonical
 from endgames.template import parse_template

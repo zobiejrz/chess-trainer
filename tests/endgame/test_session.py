@@ -1,4 +1,4 @@
-"""The rules of one endgame position (src/chess_puzzle_trainer/endgames/session.py)."""
+"""The rules of one endgame position (src/chess_trainer/endgames/session.py)."""
 
 import random
 from pathlib import Path
@@ -8,8 +8,8 @@ import chess
 import chess.syzygy
 import pytest
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.endgames import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.endgames import (
     EndgameSession,
     Goal,
     GoalKind,
@@ -21,9 +21,9 @@ from chess_puzzle_trainer.endgames import (
     choose_reply,
     transform,
 )
-from chess_puzzle_trainer.endgames.codec import EndgamePosition
-from chess_puzzle_trainer.endgames.pick import PickedPosition
-from chess_puzzle_trainer.tablebase import (
+from chess_trainer.endgames.codec import EndgamePosition
+from chess_trainer.endgames.pick import PickedPosition
+from chess_trainer.tablebase import (
     MoveEval,
     Result,
     TablebaseService,

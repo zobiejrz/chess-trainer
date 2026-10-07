@@ -2,9 +2,9 @@ from pathlib import Path
 
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.about import Credit
-from chess_puzzle_trainer.ui.about_dialog import AboutDialog, credits_html
-from chess_puzzle_trainer.ui.icons import app_icon, app_icon_data
+from chess_trainer.about import Credit
+from chess_trainer.ui.about_dialog import AboutDialog, credits_html
+from chess_trainer.ui.icons import app_icon, app_icon_data
 
 ASSET = Credit("Pieces: <Mine>", "Piece set", "CC0-1.0", "A & B", ("https://example.org/x",))
 LIBRARY = Credit("lib", "1.0", "MIT", sources=("a citation",))

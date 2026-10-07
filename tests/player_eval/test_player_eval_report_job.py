@@ -12,23 +12,23 @@ import chess
 import chess.engine
 import pytest
 
-from chess_puzzle_trainer.clock import Instant, ManualClock
-from chess_puzzle_trainer.player_eval.adapters.base import (
+from chess_trainer.clock import Instant, ManualClock
+from chess_trainer.player_eval.adapters.base import (
     FetchItem,
     MonthFetched,
     ProfileStats,
     TimeClassStats,
 )
-from chess_puzzle_trainer.player_eval.cache.analysis_store import AnalysisStore
-from chess_puzzle_trainer.player_eval.cache.game_store import GameStore, Month, MonthValidators
-from chess_puzzle_trainer.player_eval.engine_pass import EngineConfig
-from chess_puzzle_trainer.player_eval.http import (
+from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
+from chess_trainer.player_eval.cache.game_store import GameStore, Month, MonthValidators
+from chess_trainer.player_eval.engine_pass import EngineConfig
+from chess_trainer.player_eval.http import (
     ErrorKind,
     FetchCancelled,
     FetchContext,
     NetworkError,
 )
-from chess_puzzle_trainer.player_eval.jobs.report_job import (
+from chess_trainer.player_eval.jobs.report_job import (
     Consent,
     ConsentRequest,
     DownloadMode,
@@ -36,7 +36,7 @@ from chess_puzzle_trainer.player_eval.jobs.report_job import (
     Phase,
     ReportJob,
 )
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.player_eval.models import (
     Account,
     Excluded,
     ExclusionReason,
@@ -52,10 +52,10 @@ from chess_puzzle_trainer.player_eval.models import (
     Window,
     WindowKind,
 )
-from chess_puzzle_trainer.player_eval.profiles import CachedProfile, ProfileCache
-from chess_puzzle_trainer.player_eval.report_schema import games_shortfall, validate_report
-from chess_puzzle_trainer.player_eval.storage import list_reports, load_saved_report
-from chess_puzzle_trainer.settings import AppPaths
+from chess_trainer.player_eval.profiles import CachedProfile, ProfileCache
+from chess_trainer.player_eval.report_schema import games_shortfall, validate_report
+from chess_trainer.player_eval.storage import list_reports, load_saved_report
+from chess_trainer.settings import AppPaths
 
 NOW = datetime(2024, 6, 15, 12, 0, tzinfo=UTC)
 NOW_MS = int(NOW.timestamp()) * 1000

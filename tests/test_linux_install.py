@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from chess_puzzle_trainer import APP_ID
+from chess_trainer import APP_ID
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "packaging" / "linux"
 

@@ -19,7 +19,7 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from chess_puzzle_trainer.endgames.library import INDEX_NAME
+from chess_trainer.endgames.library import INDEX_NAME
 from endgames.generator import GeneratorConfig
 from endgames.pipeline import (
     BuiltFile,
@@ -36,7 +36,7 @@ GENERATOR_VERSION = 1
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_TABLEBASES = ROOT / "data" / "syzygy"
-DEFAULT_OUTPUT = ROOT / "src" / "chess_puzzle_trainer" / "resources" / "endgames"
+DEFAULT_OUTPUT = ROOT / "src" / "chess_trainer" / "resources" / "endgames"
 
 
 def _write_atomic(path: Path, data: bytes) -> None:

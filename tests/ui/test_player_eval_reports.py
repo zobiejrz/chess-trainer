@@ -12,11 +12,11 @@ import pytest
 from PySide6.QtCore import Qt
 from pytestqt.qtbot import QtBot
 
-from chess_puzzle_trainer.clock import ManualClock
-from chess_puzzle_trainer.i18n import tr
-from chess_puzzle_trainer.player_eval.cache.analysis_store import AnalysisStore
-from chess_puzzle_trainer.player_eval.cache.game_store import GameStore
-from chess_puzzle_trainer.player_eval.models import (
+from chess_trainer.clock import ManualClock
+from chess_trainer.i18n import tr
+from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
+from chess_trainer.player_eval.cache.game_store import GameStore
+from chess_trainer.player_eval.models import (
     Account,
     Game,
     Opening,
@@ -26,11 +26,11 @@ from chess_puzzle_trainer.player_eval.models import (
     Termination,
     TimeClass,
 )
-from chess_puzzle_trainer.player_eval.services import PlayerEvalServices
-from chess_puzzle_trainer.player_eval.storage import list_reports, save_report
-from chess_puzzle_trainer.settings import AppPaths, SettingsStore
-from chess_puzzle_trainer.ui.player_eval.labels import format_instant_day
-from chess_puzzle_trainer.ui.player_eval.reports import COLUMNS, MADE_COLUMN, ReportsView
+from chess_trainer.player_eval.services import PlayerEvalServices
+from chess_trainer.player_eval.storage import list_reports, save_report
+from chess_trainer.settings import AppPaths, SettingsStore
+from chess_trainer.ui.player_eval.labels import format_instant_day
+from chess_trainer.ui.player_eval.reports import COLUMNS, MADE_COLUMN, ReportsView
 
 FIXTURE = Path(__file__).parents[1] / "player_eval" / "fixtures" / "report_fixture.json"
 ME = Account(Platform.LICHESS, "Me", "me")

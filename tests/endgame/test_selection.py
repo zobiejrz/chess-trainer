@@ -4,14 +4,14 @@ import random
 
 import chess
 
-from chess_puzzle_trainer.endgames import (
+from chess_trainer.endgames import (
     EndgameFile,
     Goal,
     GoalKind,
     PositionSelector,
     Role,
 )
-from chess_puzzle_trainer.endgames.codec import EndgamePosition
+from chess_trainer.endgames.codec import EndgamePosition
 
 GOAL = Goal(GoalKind.PROMOTE, piece=chess.QUEEN)
 

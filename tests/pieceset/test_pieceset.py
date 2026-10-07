@@ -8,7 +8,7 @@ from pathlib import Path
 import chess
 import pytest
 
-from chess_puzzle_trainer.pieceset import (
+from chess_trainer.pieceset import (
     DEFAULT_PIECE_SET,
     PIECE_KEYS,
     ImageFormat,
@@ -19,7 +19,9 @@ from chess_puzzle_trainer.pieceset import (
     piece_key,
     scan_piece_sets,
 )
-from chess_puzzle_trainer.pieceset.folder import MAX_IMAGE_BYTES, bundled_pieces_root
+from chess_trainer.pieceset.folder import MAX_IMAGE_BYTES, bundled_pieces_root
+
+BUNDLED = ["cburnett", "celtic", "chessnut", "kiwen-suwi", "mpchess", "rhosgfx", "spatial"]
 
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><circle r="9"/></svg>'
 
@@ -65,12 +67,22 @@ def test_bundled_cburnett() -> None:
     assert piece_set.image(chess.Piece(chess.QUEEN, chess.BLACK)).file_name == "bQ.svg"
 
 
-def test_bundled_cburnett_has_licence_file() -> None:
-    folder = bundled_pieces_root().joinpath("cburnett")
-    text = folder.joinpath("LICENSE.md").read_text(encoding="utf-8")
-    assert "Cburnett" in text
+@pytest.mark.parametrize("piece_set_id", BUNDLED)
+def test_bundled_set_has_licence_file(piece_set_id: str) -> None:
+    piece_set = bundled_piece_set(piece_set_id)
+    assert piece_set.author and piece_set.source
+    text = bundled_pieces_root().joinpath(piece_set_id, "LICENSE.md").read_text(encoding="utf-8")
+    assert piece_set.name in text
     for key in PIECE_KEYS:
         assert f"`{key}.svg`" in text
+
+
+def test_bundled_sets_are_all_svg() -> None:
+    sets = scan_piece_sets(None).sets
+    assert list(sets) == BUNDLED
+    for piece_set in sets.values():
+        assert piece_set.bundled and set(piece_set.images) == set(PIECE_KEYS)
+        assert all(image.format is ImageFormat.SVG for image in piece_set.images.values())
 
 
 def test_load_user_set_with_files_mapping(tmp_path: Path) -> None:
@@ -168,7 +180,7 @@ def test_scan(tmp_path_factory: pytest.TempPathFactory, tmp_path: Path) -> None:
 
     scan = scan_piece_sets(tmp_path)
 
-    assert list(scan.sets) == ["cburnett", "mine"]
+    assert list(scan.sets) == [*BUNDLED, "mine"]
     assert scan.sets["cburnett"].bundled
     problems = {problem.name: problem for problem in scan.problems}
     assert set(problems) == {"broken", "cburnett"}
@@ -178,8 +190,8 @@ def test_scan(tmp_path_factory: pytest.TempPathFactory, tmp_path: Path) -> None:
 
 
 def test_scan_without_user_dir(tmp_path: Path) -> None:
-    assert list(scan_piece_sets(None).sets) == ["cburnett"]
-    assert list(scan_piece_sets(tmp_path / "absent").sets) == ["cburnett"]
+    assert list(scan_piece_sets(None).sets) == BUNDLED
+    assert list(scan_piece_sets(tmp_path / "absent").sets) == BUNDLED
 
 
 def test_resolve_falls_back_to_default(tmp_path: Path) -> None:
