@@ -589,6 +589,7 @@
       "colours": "Colours",
       "pieces": "Pieces",
       "show": "Show",
+      "preset_ocean": "Ocean",
       "preset_brown": "Brown",
       "preset_green": "Green",
       "preset_blue": "Blue",
@@ -765,7 +766,7 @@
       "sounds": "Sound effects",
       "sounds_detail": "Move, capture, wrong and solved sounds",
       "icon": "App icon",
-      "icon_detail": "Placeholder icon",
+      "icon_detail": "Knight icon",
       "version_unknown": "version unknown",
       "goal_sound": "Daily-goal chime",
       "goal_sound_detail": "Sound for reaching the daily goal, synthesised for this app"

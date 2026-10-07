@@ -498,7 +498,7 @@ def test_the_representative_position_is_drawn(qtbot: QtBot, tmp_path: Path) -> N
     square = image.width() // 8
     empty = image.pixelColor(square * 3 + 1, square * 6 + 1)  # d2's corner: the square colour
     queen = [image.pixelColor(square * 2 + square // 2, square * 6 + y) for y in range(square)]
-    assert any(c != empty and c.name() not in ("#f0d9b5", "#b58863") for c in queen)
+    assert any(c != empty and c.name() not in ("#f6f5f4", "#3584e4") for c in queen)
 
 
 def test_score_ring_never_rounds_up_to_a_perfect_score(qtbot: QtBot) -> None:

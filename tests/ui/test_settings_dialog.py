@@ -177,9 +177,9 @@ def test_controls_show_the_current_settings(qtbot: QtBot) -> None:
     assert not dialog.pending and not dialog.apply_button.isEnabled()
 
 
-def test_default_board_is_the_brown_preset(dialog: SettingsDialog) -> None:
-    assert BOARD_PRESETS[0].name == "Brown"
-    assert Settings().board_theme == BoardColours("#f0d9b5", "#b58863")
+def test_default_board_is_the_ocean_preset(dialog: SettingsDialog) -> None:
+    assert BOARD_PRESETS[0].name == "Ocean"
+    assert Settings().board_theme == BoardColours("#f6f5f4", "#3584e4")
     assert dialog.swatches[0].isChecked()
 
 
@@ -281,11 +281,11 @@ def test_custom_colours(dialog: SettingsDialog, store: SettingsStore, chooser: C
     assert not dialog.pending  # the custom pair starts as the current colours
 
     dialog.light_button.click()
-    assert chooser.asked == [("Light square colour", "#f0d9b5")]
-    assert dialog.custom_swatch.colours == BoardColours("#aabbcc", "#b58863")
+    assert chooser.asked == [("Light square colour", "#f6f5f4")]
+    assert dialog.custom_swatch.colours == BoardColours("#aabbcc", "#3584e4")
     chooser.answer = None  # cancelled
     dialog.dark_button.click()
-    assert dialog.custom_swatch.colours == BoardColours("#aabbcc", "#b58863")
+    assert dialog.custom_swatch.colours == BoardColours("#aabbcc", "#3584e4")
     chooser.answer = "#102030"
     dialog.dark_button.click()
     assert dialog.preview.theme().dark == "#102030"

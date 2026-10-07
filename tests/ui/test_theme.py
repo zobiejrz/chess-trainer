@@ -12,7 +12,7 @@ from chess_trainer.ui.theme import BoardTheme, default_theme
 def test_default_theme(qtbot: QtBot) -> None:
     theme = default_theme()
     assert theme.piece_set.id == "cburnett"
-    assert (theme.light, theme.dark) == ("#f0d9b5", "#b58863")
+    assert (theme.light, theme.dark) == ("#f6f5f4", "#3584e4")
 
 
 def test_invalid_colour_rejected(qtbot: QtBot) -> None:

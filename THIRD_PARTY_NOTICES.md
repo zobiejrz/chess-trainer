@@ -65,11 +65,10 @@ licence text and SHA-1 checksums of each set are in
 ## App icon
 
 - **Files**: `src/chess_trainer/resources/icons/app.png`
-- **Author**: chess-trainer contributors (original to this project; a
-  solid green placeholder written by `scripts/build_app_icon.py`)
+- **Author**: chess-trainer contributors (original to this project;
+  rendered from `scripts/app_icon.svg` by `scripts/build_app_icon.py`)
 - **Licence**: CC0-1.0 (public domain dedication)
-- **Notes**: see `resources/icons/LICENSE.md`. Update this entry when the
-  placeholder is replaced.
+- **Notes**: see `resources/icons/LICENSE.md`.
 
 ## Libraries in packaged builds
 

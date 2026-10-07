@@ -18,8 +18,8 @@ from chess_trainer.settings import Settings
 @dataclass(frozen=True, slots=True)
 class BoardTheme:
     piece_set: PieceSet
-    light: str = "#f0d9b5"
-    dark: str = "#b58863"
+    light: str = "#f6f5f4"
+    dark: str = "#3584e4"
     last_move: str = "#699bc700"
     selected: str = "#8014551e"
     legal_move: str = "#8014551e"
@@ -39,7 +39,7 @@ class BoardTheme:
 
 
 def default_theme() -> BoardTheme:
-    """Lichess-style brown board with the bundled default piece set."""
+    """The default Ocean board with the bundled default piece set."""
     return BoardTheme(bundled_piece_set())
 
 

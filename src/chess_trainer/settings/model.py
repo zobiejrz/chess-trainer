@@ -37,8 +37,8 @@ _COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 
 @dataclass(frozen=True, slots=True)
 class BoardColours:
-    light: str = "#f0d9b5"
-    dark: str = "#b58863"
+    light: str = "#f6f5f4"
+    dark: str = "#3584e4"
 
 
 class DownloadPolicy(StrEnum):

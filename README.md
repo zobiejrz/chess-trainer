@@ -317,8 +317,9 @@ sudo apt install libxcb-cursor0 libxkbcommon-x11-0
 
 ### Changing the icon
 
-The app icon is `src/chess_trainer/resources/icons/app.png`, currently
-a solid-green placeholder. Replace it with any square PNG (1024 px
+The app icon is `src/chess_trainer/resources/icons/app.png`, rendered from
+`scripts/app_icon.svg` by `.venv/bin/python scripts/build_app_icon.py`. Edit
+the SVG and rerun the script (or replace the PNG with any square PNG, 1024 px
 recommended), then rebuild. The app window, the About dialog and the macOS
 and Windows executables all use it. Record the new icon's licence in
 `resources/icons/LICENSE.md` and `THIRD_PARTY_NOTICES.md`.

@@ -25,7 +25,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
 .venv/bin/python scripts/select_tablebases.py [--check|--verify --jobs N]  # tablebase manifest (SPEC §12.10)
 .venv/bin/python scripts/endgame_demo.py [type_id [attack|defend]]  # endgame session on the dev tables (SPEC §12.11)
 .venv/bin/python scripts/board_demo.py                           # board widget demo (SPEC §7, §8)
-.venv/bin/python scripts/build_app_icon.py                       # rewrite placeholder app icon
+.venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.svg
 .venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
 .venv/bin/pip install -e ".[build]"                              # PyInstaller + Pillow
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec  # app (SPEC §11)

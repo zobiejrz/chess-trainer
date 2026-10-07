@@ -504,17 +504,19 @@ def test_corrupt_database_fails_startup_with_a_database_error(
     assert str(paths.database) in startup_error_message(info.value, paths)
 
 
-def test_icon_script_writes_a_solid_png(tmp_path: Path) -> None:
+def test_icon_script_renders_the_svg_with_rounded_corners(tmp_path: Path) -> None:
     script = Path(__file__).parent.parent / "scripts" / "build_app_icon.py"
     spec = importlib.util.spec_from_file_location("build_app_icon", script)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     out = tmp_path / "icon.png"
-    assert module.main(["--size", "64", "--colour", "#123456", "-o", str(out)]) == 0
+    assert module.main(["--size", "64", "-o", str(out)]) == 0
     image = QImage(str(out))
     assert (image.width(), image.height()) == (64, 64)
-    assert {image.pixel(x, y) for x in (0, 63) for y in (0, 63)} == {0xFF123456}
+    assert {image.pixel(x, y) >> 24 for x in (0, 63) for y in (0, 63)} == {0}  # clipped
+    assert image.pixel(4, 8) == 0xFF3584E4  # blue background
+    assert image.pixel(32, 60) == 0xFFF6F5F4  # white base
 
 
 def click_at(widget: QWidget, pos: QPointF) -> None:

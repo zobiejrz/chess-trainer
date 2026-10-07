@@ -30,7 +30,7 @@ def test_defaults_match_spec() -> None:
     settings = Settings()
     assert settings.active_set_id is None
     assert settings.piece_set == "cburnett"
-    assert settings.board_theme == BoardColours("#f0d9b5", "#b58863")
+    assert settings.board_theme == BoardColours("#f6f5f4", "#3584e4")
     assert (settings.animation_ms, settings.setup_move_delay_ms) == (200, 500)
     assert (settings.opponent_reply_delay_ms, settings.wrong_move_display_ms) == (300, 600)
     assert (settings.auto_advance, settings.auto_advance_delay_ms) == (True, 800)
@@ -51,7 +51,7 @@ def test_round_trip_preserves_unknown_keys(tmp_path: Path) -> None:
     assert data["schema_version"] == 1
     assert data["window"] == window and data["future"] == [1, 2]
     assert data["active_set_id"] == str(SET_ID)
-    assert data["board_theme"] == {"light": "#f0d9b5", "dark": "#b58863"}
+    assert data["board_theme"] == {"light": "#f6f5f4", "dark": "#3584e4"}
     assert load_settings(path) == settings
     assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]  # no temp file left
 
@@ -194,12 +194,12 @@ def test_invalid_app_theme_falls_back(value: object, caplog: pytest.LogCaptureFi
 
 def test_board_presets() -> None:
     names = [preset.name for preset in BOARD_PRESETS]
-    assert names[0] == "Brown" and len(set(names)) == len(names)
+    assert names[0] == "Ocean" and len(set(names)) == len(names)
     assert BOARD_PRESETS[0].colours == Settings().board_theme
     for preset in BOARD_PRESETS:
         Settings(board_theme=preset.colours)  # valid #rrggbb colours
         assert preset_for(preset.colours) == preset
-    assert preset_for(BoardColours("#EAEDD0", "#73955A")) == BOARD_PRESETS[1]
+    assert preset_for(BoardColours("#EAEDD0", "#73955A")) == BOARD_PRESETS[2]
     assert preset_for(BoardColours("#123456", "#654321")) is None
 
 

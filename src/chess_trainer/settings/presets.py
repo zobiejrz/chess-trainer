@@ -25,14 +25,15 @@ class BoardPreset:
 
 
 BOARD_PRESETS: tuple[BoardPreset, ...] = (
-    BoardPreset(tr_key("settings.preset_brown"), BoardColours()),
+    BoardPreset(tr_key("settings.preset_ocean"), BoardColours()),
+    BoardPreset(tr_key("settings.preset_brown"), BoardColours("#f0d9b5", "#b58863")),
     BoardPreset(tr_key("settings.preset_green"), BoardColours("#eaedd0", "#73955a")),
     BoardPreset(tr_key("settings.preset_blue"), BoardColours("#dfe6eb", "#7f9cb3")),
     BoardPreset(tr_key("settings.preset_slate"), BoardColours("#d9dcde", "#8a9399")),
     BoardPreset(tr_key("settings.preset_purple"), BoardColours("#e9e2f0", "#9a80b5")),
     BoardPreset(tr_key("settings.preset_coral"), BoardColours("#f3e3d6", "#c8806a")),
 )
-"""Brown (the default) first."""
+"""Ocean (the default) first."""
 
 
 def preset_for(colours: BoardColours) -> BoardPreset | None:

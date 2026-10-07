@@ -328,9 +328,10 @@ chess_trainer/resources/
 ```
 
 `icons/app.png` is the app icon (window icon, About dialog, and the packaged
-executables, §11): a square PNG, 1024 px recommended. The current one is a
-CC0 placeholder written by `scripts/build_app_icon.py`; replacing the PNG is
-all it takes to change the icon.
+executables, §11): a square PNG, 1024 px recommended. The current one (CC0) is
+rendered from `scripts/app_icon.svg` by `scripts/build_app_icon.py`, which applies
+the SVG's clip path itself (QtSvg ignores it); replacing the PNG is all it takes
+to change the icon.
 
 ### 4.2 Puzzle sets
 
@@ -976,8 +977,9 @@ display only; nothing is recorded and the solver is not affected.
     control the user has not edited.
   - *Appearance*: theme — System, Light or Dark; language — every available
     language by its own name (§8.1).
-  - *Board*: colour presets shown as swatches — Brown (the default,
-    `#f0d9b5` / `#b58863`), Green, Blue, Slate, Purple, Coral — then a
+  - *Board*: colour presets shown as swatches — Ocean (the default,
+    `#f6f5f4` / `#3584e4`), Brown (`#f0d9b5` / `#b58863`), Green, Blue, Slate,
+    Purple, Coral — then a
     *Custom* swatch: the custom pair split diagonally (light top-left, dark
     bottom-right) with an eyedropper icon (an SVG drawn in code) centred on
     it. Clicking it selects Custom; the light/dark square colour pickers are
@@ -1118,7 +1120,7 @@ defaults.
   "schema_version": 1,
   "active_set_id": "c7f4…-…",
   "piece_set": "cburnett",
-  "board_theme": {"light": "#f0d9b5", "dark": "#b58863"},
+  "board_theme": {"light": "#f6f5f4", "dark": "#3584e4"},
   "custom_board_theme": {"light": "#eaedd0", "dark": "#5b7aa8"},
   "show_coordinates": true,
   "highlight_last_move": true,
