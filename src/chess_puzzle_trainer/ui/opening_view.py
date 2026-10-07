@@ -3,9 +3,9 @@
 One card per opening in the user's openings folder, under "Playing as White" then "Playing as
 Black" (alphabetical; an empty side has no header): a thumbnail of the representative position
 from the user's side, the name, and the learn and practice progress as one two-layer bar.
-"Train" (or a click on the card) asks for the opening to be trained; a "Statistics" button
-beside the title opens the opening statistics. The folder is rescanned and the progress reread
-each time the page shows.
+"Train" (or a click on the card) asks for the opening to be trained; beside the title,
+"Import Opening" opens the openings folder in the file manager and "Statistics" the opening
+statistics. The folder is rescanned and the progress reread each time the page shows.
 """
 
 from __future__ import annotations
@@ -200,9 +200,16 @@ class OpeningView(QWidget):
         self._texts.bind(self.stats_button.setText, "openings.statistics")
         self._texts.bind(self.stats_button.setToolTip, "openings.statistics_tip")
         self.stats_button.clicked.connect(lambda: self.stats_requested.emit())
+        self.import_button = QPushButton()
+        self.import_button.setObjectName("statsButton")
+        self.import_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._texts.bind(self.import_button.setText, "openings.import")
+        self._texts.bind(self.import_button.setToolTip, "openings.import_tip")
+        self.import_button.clicked.connect(lambda: self._open_folder(self._openings.directory))
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
         title_row.addWidget(self.title_label, 1)
+        title_row.addWidget(self.import_button, 0, Qt.AlignmentFlag.AlignVCenter)
         title_row.addWidget(self.stats_button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.intro_label = QLabel()
         self.intro_label.setObjectName("muted")

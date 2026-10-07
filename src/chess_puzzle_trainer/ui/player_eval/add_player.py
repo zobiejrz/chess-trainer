@@ -87,19 +87,25 @@ class AddPlayerWidget(QWidget):
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
+        self.username.setMinimumWidth(200)
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.addWidget(self.username, 1)
         for button in self.platform_buttons.values():
             row.addWidget(button)
-        row.addWidget(self.add_button)
+        button_row = QHBoxLayout()
+        button_row.setContentsMargins(0, 0, 0, 0)
+        button_row.addWidget(self.add_button)
+        button_row.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         layout.addLayout(row)
+        layout.addLayout(button_row)
         layout.addWidget(self.status)
         self._update_enabled()
-        self._show_message()
+        self._show_names()
+        registry.display_changed.connect(self._show_names)
         app = QCoreApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self.shutdown)
@@ -122,6 +128,15 @@ class AddPlayerWidget(QWidget):
         self._texts.apply()
         self._show_message()
 
+    def _show_names(self) -> None:
+        """Streamer mode (§13.3) hides the username being typed and masks it in messages."""
+        self.username.setEchoMode(
+            QLineEdit.EchoMode.Password
+            if self._registry.streamer_mode
+            else QLineEdit.EchoMode.Normal
+        )
+        self._show_message()
+
     def _update_enabled(self) -> None:
         busy = self.checking
         self.add_button.setEnabled(not busy and bool(self.username.text().strip()))
@@ -139,12 +154,19 @@ class AddPlayerWidget(QWidget):
             self.status.setVisible(False)
             return
         key, params, problem = self._message
-        shown = {k: platform_name(v) if isinstance(v, Platform) else v for k, v in params.items()}
+        shown = {k: self._shown_param(k, v) for k, v in params.items()}
         self.status.setText(tr(key, **shown))
         self.status.setObjectName("problems" if problem else "muted")
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
         self.status.setVisible(True)
+
+    def _shown_param(self, name: str, value: object) -> object:
+        if isinstance(value, Platform):
+            return platform_name(value)
+        if name == "username" and isinstance(value, str):
+            return self._registry.shown(value)
+        return value
 
     # --- adding ----------------------------------------------------------------------------
 

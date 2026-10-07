@@ -63,6 +63,7 @@ from chess_puzzle_trainer.player_eval.models import (
     Window,
     WindowKind,
 )
+from chess_puzzle_trainer.player_eval.players import shown_username
 from chess_puzzle_trainer.player_eval.services import PlayerEvalServices
 from chess_puzzle_trainer.player_eval.stats.sections import LOW_SAMPLE_GAMES
 from chess_puzzle_trainer.settings import DownloadPolicy
@@ -678,7 +679,10 @@ class NewReportView(QWidget):
             return
         if self._confirm(
             tr("player_eval.cache.clear_title"),
-            tr("player_eval.cache.clear_text", name=account.username),
+            tr(
+                "player_eval.cache.clear_text",
+                name=shown_username(self._services.settings.current, account.username),
+            ),
             tr("player_eval.cache.clear"),
         ):
             self._services.games.clear(account)

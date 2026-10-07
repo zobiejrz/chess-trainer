@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QModelIndex
+from PySide6.QtWidgets import QLineEdit
 from pytestqt.qtbot import QtBot
 
 from chess_puzzle_trainer.i18n import tr
@@ -384,3 +385,40 @@ def test_engine_status_without_a_configured_path(
     assert dialog.engine_status.text() == tr(
         "player_eval.settings.engine_found", path="/usr/bin/stockfish"
     )
+
+
+# --- streamer mode -------------------------------------------------------------------------
+
+
+def test_streamer_mode_masks_the_list_and_the_add_widget(
+    qtbot: QtBot, store: SettingsStore, registry: PlayerRegistry
+) -> None:
+    with_players(store, ME, YOU)
+    widget, _asker, _deleted = make_list(qtbot, registry)
+    add(qtbot, widget.add_widget, "newbie", Platform.LICHESS)
+    store.update(streamer_mode=True)
+    assert rows(widget)[:2] == [
+        tr("player_eval.players.row_default", name="Me********"),
+        "Yo********",
+    ]
+    assert widget.list.item(1).toolTip() == tr(
+        "player_eval.players.row_tip", name="Yo********", platform="Chess.com"
+    )
+    add_widget = widget.add_widget
+    assert add_widget.status.text() == tr(
+        "player_eval.add.added", username="Ne********", platform="Lichess"
+    )
+    assert add_widget.username.echoMode() is QLineEdit.EchoMode.Password
+    store.update(streamer_mode=False)
+    assert rows(widget)[1] == "You"
+    assert add_widget.username.echoMode() is QLineEdit.EchoMode.Normal
+
+
+def test_dialog_streamer_mode_goes_through_apply(qtbot: QtBot, tmp_path: Path) -> None:
+    store = SettingsStore(None)
+    dialog = make_dialog(qtbot, store, PlayerRegistry(store), tmp_path)
+    assert not dialog.streamer_box.isChecked()
+    dialog.streamer_box.click()
+    assert not store.current.streamer_mode and dialog.apply_button.isEnabled()
+    dialog.apply()
+    assert store.current.streamer_mode

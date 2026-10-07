@@ -164,6 +164,15 @@ def test_language_defaults_and_round_trips(tmp_path: Path) -> None:
     assert loaded.language == "pt-BR" and loaded.language_picker_shown
 
 
+def test_streamer_mode_defaults_off_and_round_trips(tmp_path: Path) -> None:
+    assert Settings().streamer_mode is False
+    path = tmp_path / "settings.json"
+    save_settings(path, Settings(streamer_mode=True))
+    assert json.loads(path.read_text(encoding="utf-8"))["streamer_mode"] is True
+    assert load_settings(path).streamer_mode is True
+    assert settings_from_json({"streamer_mode": "yes"}).streamer_mode is False
+
+
 def test_unavailable_language_is_kept() -> None:
     """An unknown but well-formed code is kept; the UI falls back to English (§9.1)."""
     assert settings_from_json({"language": "xx"}).language == "xx"

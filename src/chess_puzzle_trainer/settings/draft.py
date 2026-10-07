@@ -30,6 +30,7 @@ DIALOG_FIELDS = (
     "auto_advance",
     "auto_advance_delay_ms",
     "sound_enabled",
+    "streamer_mode",
     "player_eval_download",
     "engine_path",
     "engine_threads",

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QShowEvent
@@ -149,8 +149,10 @@ class PlayerMenuButton(QToolButton):
     """An `Account`."""
     manage_requested = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, shown: Callable[[str], str] = str, parent: QWidget | None = None) -> None:
+        """`shown` turns a username into the text shown (streamer mode, §13.3)."""
         super().__init__(parent)
+        self._shown = shown
         self.setObjectName("playerButton")
         self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -171,19 +173,21 @@ class PlayerMenuButton(QToolButton):
         self.setAccessibleName(tr("player_eval.page.choose_player"))
         selected = self._selected
         if selected is not None:
-            self.setText(selected.username)
+            self.setText(self._shown(selected.username))
             self.setIcon(platform_icon(selected.platform.value, BADGE_SIZE, BADGE_GAP))
             self.setIconSize(QSize(BADGE_SIZE + BADGE_GAP, BADGE_SIZE))
             self.setToolTip(
                 tr(
                     "player_eval.players.row_tip",
-                    name=selected.username,
+                    name=self._shown(selected.username),
                     platform=platform_name(selected.platform),
                 )
             )
         self._menu.clear()
         for player in self._players:
-            action = self._menu.addAction(platform_icon(player.platform.value), player.username)
+            action = self._menu.addAction(
+                platform_icon(player.platform.value), self._shown(player.username)
+            )
             action.setToolTip(platform_name(player.platform))
             action.setCheckable(True)
             action.setChecked(selected is not None and player.key == selected.key)
@@ -211,8 +215,17 @@ class SummaryView(QWidget):
     refresh_requested = Signal()
     check_again_requested = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        shown: Callable[[str], str] = str,
+        shown_real_name: Callable[[str], str] = str,
+        parent: QWidget | None = None,
+    ) -> None:
+        """`shown` and `shown_real_name` turn a username and a real name into the text shown
+        (streamer mode, §13.3)."""
         super().__init__(parent)
+        self._shown = shown
+        self._shown_real_name = shown_real_name
         self._texts = Texts()
         self._profile: CachedProfile | None = None
         self._message: tuple[str, dict[str, object]] | None = None
@@ -317,7 +330,7 @@ class SummaryView(QWidget):
         account = getattr(self, "_account", None)
         profile = self._profile
         stats = profile.stats if profile is not None else None
-        self.name_label.setText(account.username if account is not None else "")
+        self.name_label.setText(self._shown(account.username) if account is not None else "")
         details = []
         if account is not None:
             details.append(platform_name(account.platform))
@@ -325,7 +338,7 @@ class SummaryView(QWidget):
             assert profile is not None
             offset = profile.fetched_at.utc_offset_s  # the user's offset when it was fetched
             if stats.real_name:
-                details.append(stats.real_name)
+                details.append(self._shown_real_name(stats.real_name))
             if stats.country:
                 details.append(tr("player_eval.summary.country", country=stats.country))
             if stats.joined_ms is not None:
@@ -423,7 +436,7 @@ class PlayerEvalPage(QWidget):
         onboarding_layout.addStretch(1)
 
         # main: player menu, navigation, sections
-        self.player_button = PlayerMenuButton()
+        self.player_button = PlayerMenuButton(players.shown)
         self.player_button.player_chosen.connect(self.select_player)
         self.player_button.manage_requested.connect(self.manage_players_requested)
         self.section_group = QButtonGroup(self)
@@ -450,7 +463,7 @@ class PlayerEvalPage(QWidget):
         header.addStretch(1)
         header.addLayout(nav)
 
-        self.summary = SummaryView()
+        self.summary = SummaryView(players.shown, players.shown_real_name)
         self.summary.refresh_requested.connect(self.refresh)
         self.summary.check_again_requested.connect(self.check_again)
         self.reports = ReportsView(services, confirm=confirm)
@@ -480,6 +493,7 @@ class PlayerEvalPage(QWidget):
         self.setStyleSheet(_STYLE)
 
         players.changed.connect(lambda _players: self.refresh_players())
+        players.display_changed.connect(self._on_display_changed)
         self.show_section(Section.SUMMARY)
         self.refresh_players(fetch=False)
         on_language_changed(self, self.retranslate)
@@ -502,6 +516,12 @@ class PlayerEvalPage(QWidget):
         self._texts.apply()
         self.summary.retranslate()
         self._show_players()
+
+    def _on_display_changed(self) -> None:
+        """Streamer mode was switched: show every name again."""
+        self.summary.show_state()
+        self._show_players()
+        self.reports.show_names_again()
 
     def show_section(self, section: int) -> None:
         self.section_buttons[section].setChecked(True)

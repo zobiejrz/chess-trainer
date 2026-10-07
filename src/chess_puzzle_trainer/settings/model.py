@@ -85,6 +85,8 @@ class Settings:
     """Language code of the UI (§8.1)."""
     language_picker_shown: bool = False
     """Whether the first-launch language picker has been shown (§8.1)."""
+    streamer_mode: bool = False
+    """Hide usernames and real names on screen (§13.3)."""
     player_eval_download: DownloadPolicy = DownloadPolicy.ASK
     """`player_eval.download` (§13.11)."""
     engine_path: str | None = None
@@ -207,6 +209,7 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "app_theme": _app_theme,
     "language": _language,
     "language_picker_shown": _bool,
+    "streamer_mode": _bool,
     "player_eval_download": _download,
     "engine_path": _engine_path,
     "engine_threads": _int_in(0, MAX_ENGINE_THREADS),

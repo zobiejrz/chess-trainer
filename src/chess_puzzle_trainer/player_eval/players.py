@@ -13,6 +13,7 @@ from chess_puzzle_trainer.player_eval.cache.game_store import GameStore
 from chess_puzzle_trainer.player_eval.http import FetchContext, HttpClient
 from chess_puzzle_trainer.player_eval.models import Account, Platform
 from chess_puzzle_trainer.player_eval.profiles import ProfileCache
+from chess_puzzle_trainer.player_eval.report_schema import MetaJson, PlayerJson, ReportJson
 from chess_puzzle_trainer.player_eval.storage import (
     delete_report,
     list_reports,
@@ -34,6 +35,55 @@ def make_validator(paths: AppPaths, client: HttpClient | None = None) -> Validat
         return adapter_for(platform, client).validate_account(username, ctx)
 
     return validate
+
+
+MASK_LENGTH = 10
+"""Streamer mode's shown username and real name: always this many characters (§13.3)."""
+MASK_KEPT = 2
+"""The username's first characters streamer mode keeps."""
+
+
+def mask_username(username: str) -> str:
+    """The first `MASK_KEPT` characters, then asterisks up to `MASK_LENGTH`."""
+    kept = username[:MASK_KEPT]
+    return kept + "*" * (MASK_LENGTH - len(kept))
+
+
+def shown_username(settings: Settings, username: str) -> str:
+    """`username` as the screen shows it: masked in streamer mode."""
+    return mask_username(username) if settings.streamer_mode else username
+
+
+def shown_real_name(settings: Settings, name: str) -> str:
+    """A profile's real name as the screen shows it: all asterisks in streamer mode."""
+    return "*" * MASK_LENGTH if settings.streamer_mode else name
+
+
+def shown_report(settings: Settings, report: ReportJson) -> ReportJson:
+    """`report` as the report view and its PDF show it: the player's name masked in streamer
+    mode (a shallow copy; `report` is unchanged)."""
+    if not settings.streamer_mode:
+        return report
+    meta = report["meta"]
+    player: PlayerJson = {**meta["player"], "name": mask_username(meta["player"]["name"])}
+    shown_meta: MetaJson = {**meta, "player": player}
+    return {**report, "meta": shown_meta}
+
+
+def watch_streamer_mode(
+    store: SettingsStore, callback: Callable[[bool], None]
+) -> Callable[[], None]:
+    """Call `callback(on)` whenever the saved streamer mode changes; returns a function that
+    stops watching."""
+    last = store.current.streamer_mode
+
+    def on_saved(settings: Settings) -> None:
+        nonlocal last
+        if settings.streamer_mode != last:
+            last = settings.streamer_mode
+            callback(last)
+
+    return store.subscribe(on_saved)
 
 
 def find_player(players: tuple[Account, ...], platform: Platform, username: str) -> Account | None:

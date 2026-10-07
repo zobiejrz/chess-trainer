@@ -108,7 +108,9 @@
           "last": "The day of the latest practice attempt"
         }
       },
-      "your_move": "Your move: {move}"
+      "your_move": "Your move: {move}",
+      "import": "Import Opening",
+      "import_tip": "Open the openings folder: put opening files (.wpset) there"
     },
     "endgames": {
       "title": "Endgame training",
@@ -890,6 +892,9 @@
         "title": "Player evaluation",
         "note": "Reports on your own Chess.com and Lichess games. Players are saved at once; the other options when you apply them.",
         "players": "Players",
+        "streamer": "Streamer mode",
+        "streamer_hide": "Hide usernames",
+        "streamer_tip": "Show usernames as their first two letters and asterisks, and hide real names, so they stay private on a stream or a screenshot",
         "downloads": "Downloads",
         "download_ask": "Ask",
         "download_ask_tip": "Ask before downloading games a report needs",

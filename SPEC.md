@@ -993,6 +993,7 @@ display only; nothing is recorded and the solver is not affected.
       add widget is the one the player page's onboarding uses too (§13.12). Player edits act at once,
       outside Apply; a shared player list announces every change (also
       changes saved elsewhere) so pages that show players follow.
+    - *Streamer mode*: "Hide usernames" (`streamer_mode`, §13.3).
     - *Downloads*: Ask, Always or Never (`player_eval.download`).
     - *Stockfish*: the engine's path (empty: `stockfish` on `PATH`) with
       Browse…, and below it the engine that would be used or why there is
@@ -1111,6 +1112,7 @@ defaults.
   "app_theme": "system",
   "language": "en",
   "language_picker_shown": true,
+  "streamer_mode": false,
   "player_eval": {
     "players": [{"platform": "lichess", "username": "Me", "platform_id": "me"}],
     "download": "ask",
@@ -1132,7 +1134,8 @@ integer in `[0, 60000]` (`0` means "at once" for delays and "no animation" for
 `animation_ms`); `rollover_hour` is an integer in `[0, 23]`; `app_theme` is one of
 `"system"` (follow the operating system's colour scheme), `"light"` or `"dark"`;
 `language` is a language code (§8.1; default `"en"`); `language_picker_shown` (default
-`false`) records that the first-launch language picker has been shown;
+`false`) records that the first-launch language picker has been shown; `streamer_mode`
+(default `false`) masks names on screen (§13.3);
 `piece_set` is a piece-set id (§9.2); `board_theme` has exactly the keys `light` and `dark`,
 each `#rrggbb`; `custom_board_theme` is `null` (default: no custom pair yet) or like
 `board_theme`, the user's custom colours kept while a preset is in use (§8).
@@ -1908,6 +1911,14 @@ duplicate of an earlier one is dropped with a logged warning; a `player_eval` va
 not an object, or a `players` value that is not a list, means no players. Other keys of
 `player_eval` are kept. Writing a list with duplicates is refused.
 
+**Streamer mode** (`streamer_mode`, §9.1) changes only what the screen shows: every
+username — the player menu, the summary, the player list, the add widget's messages and
+dialogs, the report view's header — is its first two characters followed by asterisks, ten
+characters in all (`Magnus` → `Ma********`); the summary's real name is ten asterisks; the
+add widget's username field hides what is typed. Stored data, report files and the report
+PDF (its contents and suggested file name) keep the real names. Switching it updates every
+open page at once.
+
 ### 13.4 Game file (`.wpgames`)
 
 One file per account and UTC month (the month the game *ended*), holding every cached game of
@@ -2490,7 +2501,9 @@ the endgame page (§12.13), and the page scrolls vertically. A card shows:
 - the two-layer progress bar (§14.3), with "Learned *n* / *lines*" and "Practice *p*%" beside it;
 - "Train", which opens the opening (clicking anywhere on the card does the same).
 
-A "Statistics" button beside the page's title opens the opening statistics (§14.6). Without any
+To the right of the page's title, "Import Opening" opens the openings folder in the file
+manager (created if missing; the files are added there by hand, §14.2), and "Statistics" beside it
+opens the opening statistics (§14.6). Without any
 opening the page says so and names the openings folder, with "Open folder". Files that do not
 load are listed under "Not loaded" with their error. Progress is read again whenever the page is
 shown and after "Erase data".

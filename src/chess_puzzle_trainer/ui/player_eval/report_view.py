@@ -507,12 +507,15 @@ class ReportView(QWidget):
     def saving(self) -> bool:
         return self._pdf_task is not None
 
-    def show_report(self, report_id: uuid.UUID, report: ReportJson) -> None:
-        """Render `report` (and draw its charts in a worker thread)."""
+    def show_report(
+        self, report_id: uuid.UUID, report: ReportJson, *, shown: ReportJson | None = None
+    ) -> None:
+        """Render `report` (and draw its charts in a worker thread). `shown` is the report as
+        the screen shows it (streamer mode, §13.3); the PDF is always made from `report`."""
         self.shutdown()
         self.report_id, self.report = report_id, report
         self.charts, self.charts_style = {}, None
-        document = report_document(report)
+        document = report_document(shown if shown is not None else report)
         self.title.setText(document.title)
         self.meta.setText("\n".join(document.meta_lines))
         self._clear()

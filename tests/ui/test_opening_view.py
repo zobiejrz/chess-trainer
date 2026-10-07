@@ -240,3 +240,15 @@ def test_line_statistics_tabulate_the_practice_window(
         ["1", "1. e4 c5", "2", "✓", "2 / 30", "1", "50%", "2", "0:04", "0:04", "✗✓", "3 Oct 2026"],
         ["2", "1. d4 Nf6", "0", "", "0 / 30", "0", "—", "0", "—", "—", "", "—"],
     ]
+
+
+def test_import_opening_opens_the_folder_left_of_statistics(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    write_opening(folder, "Ruy", "white")  # also offered when there are openings
+    opened: list[Path] = []
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store, opened=opened)
+    assert view.import_button.text() == "Import Opening" and view.import_button.isVisible()
+    assert view.import_button.x() < view.stats_button.x()
+    view.import_button.click()
+    assert opened == [folder]

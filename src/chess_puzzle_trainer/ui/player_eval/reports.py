@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 
 from chess_puzzle_trainer.i18n import tr, tr_key
 from chess_puzzle_trainer.player_eval.models import Account, Platform, TimeClass
+from chess_puzzle_trainer.player_eval.players import shown_report
 from chess_puzzle_trainer.player_eval.report_schema import MetaJson, ReportJson
 from chess_puzzle_trainer.player_eval.services import PlayerEvalServices
 from chess_puzzle_trainer.player_eval.storage import (
@@ -165,6 +166,11 @@ class ReportsView(QWidget):
     def retranslate(self) -> None:
         self._texts.apply()
         self.refresh()
+        if self.showing_report and self.report_view.report_id is not None:
+            self.open_report(self.report_view.report_id)
+
+    def show_names_again(self) -> None:
+        """Streamer mode was switched: show the open report's names again."""
         if self.showing_report and self.report_view.report_id is not None:
             self.open_report(self.report_view.report_id)
 
@@ -312,7 +318,8 @@ class ReportsView(QWidget):
         if report is None:
             return False
         self.select(report_id)
-        self.report_view.show_report(report_id, report)
+        shown = shown_report(self._services.settings.current, report)
+        self.report_view.show_report(report_id, report, shown=shown)
         self.stack.setCurrentIndex(self.REPORT)
         self.report_opened.emit(report_id)
         return True

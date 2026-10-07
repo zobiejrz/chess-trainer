@@ -216,3 +216,18 @@ def test_show_report_lists_and_opens_a_new_one(qtbot: QtBot, tmp_path: Path) -> 
     assert view.show_report(report_id) and view.showing_report
     assert not view.show_report(uuid.uuid4())
     qtbot.waitUntil(lambda: not view.report_view.charts_pending, timeout=20_000)
+
+
+def test_streamer_mode_masks_the_open_report(qtbot: QtBot, tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    report_id = save_report(env.paths, fixture_report())  # type: ignore[arg-type]
+    view = make_view(qtbot, env)
+    assert view.open_report(report_id)
+    name = view.report_view.report["meta"]["player"]["name"]  # type: ignore[index]
+    assert view.report_view.meta.text().startswith(f"{name} ")
+    qtbot.waitUntil(lambda: not view.report_view.charts_pending, timeout=20_000)
+    env.services.settings.update(streamer_mode=True)
+    view.show_names_again()
+    assert view.report_view.meta.text().startswith(f"{name[:2]}{'*' * 8} ")
+    qtbot.waitUntil(lambda: not view.report_view.charts_pending, timeout=20_000)
+    assert view.report_view.report["meta"]["player"]["name"] == name  # type: ignore[index]

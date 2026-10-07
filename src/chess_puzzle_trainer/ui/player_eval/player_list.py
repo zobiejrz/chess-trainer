@@ -45,14 +45,16 @@ class RemoveChoice(Enum):
 AskRemove = Callable[[Account], RemoveChoice]
 
 
-def qt_ask_remove(parent: QWidget) -> AskRemove:
+def qt_ask_remove(parent: QWidget, shown: Callable[[str], str] = str) -> AskRemove:
+    """`shown` turns a username into the text shown (streamer mode, §13.3)."""
+
     def ask(account: Account) -> RemoveChoice:
         box = QMessageBox(
             QMessageBox.Icon.Question,
             tr("player_eval.players.remove_title"),
             tr(
                 "player_eval.players.remove_text",
-                name=account.username,
+                name=shown(account.username),
                 platform=platform_name(account.platform),
             ),
             parent=parent,
@@ -87,7 +89,7 @@ class PlayerListWidget(QWidget):
     ) -> None:
         super().__init__(parent)
         self._registry = registry
-        self._ask_remove = ask_remove or qt_ask_remove(self)
+        self._ask_remove = ask_remove or qt_ask_remove(self, registry.shown)
         self._delete_data = delete_data
         self._shown: tuple[Account, ...] = ()
         self._texts = Texts()
@@ -138,6 +140,7 @@ class PlayerListWidget(QWidget):
         layout.addWidget(self.add_widget)
 
         registry.changed.connect(lambda _players: self.refresh())
+        registry.display_changed.connect(self.refresh)
         self.refresh()
         on_language_changed(self, self.retranslate)
 
@@ -168,10 +171,9 @@ class PlayerListWidget(QWidget):
                 if index == 0
                 else tr_key("player_eval.players.row")
             )
-            item = QListWidgetItem(
-                platform_icon(player.platform.value), tr(key, name=player.username)
-            )
-            item.setToolTip(tr("player_eval.players.row_tip", name=player.username, platform=name))
+            shown = self._registry.shown(player.username)
+            item = QListWidgetItem(platform_icon(player.platform.value), tr(key, name=shown))
+            item.setToolTip(tr("player_eval.players.row_tip", name=shown, platform=name))
             item.setData(Qt.ItemDataRole.UserRole, index)
             item.setSizeHint(QSize(0, ROW_HEIGHT))
             self.list.addItem(item)

@@ -740,6 +740,12 @@ class SettingsDialog(QDialog):
             )
             self._row(form, tr_key("player_eval.settings.players"), self.player_list)
 
+        self.streamer_box = Toggle()
+        self._texts.bind(self.streamer_box.setText, "player_eval.settings.streamer_hide")
+        self._texts.bind(self.streamer_box.setToolTip, "player_eval.settings.streamer_tip")
+        self.streamer_box.toggled.connect(lambda on: self._edit(streamer_mode=on))
+        self._row(form, tr_key("player_eval.settings.streamer"), self.streamer_box)
+
         self.download_group, self.download_buttons, download_row = self._segments(
             DOWNLOAD_KEYS, lambda policy: self._edit(player_eval_download=policy)
         )
@@ -934,6 +940,7 @@ class SettingsDialog(QDialog):
             self.advance_slider.set_value_ms(values.auto_advance_delay_ms)
             self.advance_slider.setEnabled(values.auto_advance)
             self.sound_box.setChecked(values.sound_enabled)
+            self.streamer_box.setChecked(values.streamer_mode)
             self.download_buttons[values.player_eval_download].setChecked(True)
             # a path being typed is kept until editing finishes
             typing = self.engine_path_edit.isModified()

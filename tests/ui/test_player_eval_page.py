@@ -302,3 +302,20 @@ def test_not_fetched_while_hidden(qtbot: QtBot, store: SettingsStore, tmp_path: 
     page.show()
     wait_idle(qtbot, page)
     assert fetcher.calls == [ME]
+
+
+def test_streamer_mode_masks_names(qtbot: QtBot, store: SettingsStore, tmp_path: Path) -> None:
+    with_players(store, ME, YOU)
+    cache = ProfileCache(tmp_path / "profiles")
+    cache.save(CachedProfile(stats_for(ME), Instant(int(NOW.timestamp()) * 1000, 0)))
+    page, _fetcher, _cache = make_page(qtbot, store, tmp_path)
+    summary, button = page.summary, page.player_button
+    store.update(streamer_mode=True)
+    assert summary.name_label.text() == "Me********"
+    details = summary.details_label.text()
+    assert "Test Person" not in details and "**********" in details
+    assert button.text() == "Me********"
+    assert button.menu_players() == ["Me********", "Yo********"]
+    store.update(streamer_mode=False)
+    assert summary.name_label.text() == "Me" and "Test Person" in summary.details_label.text()
+    assert button.menu_players() == ["Me", "You"]

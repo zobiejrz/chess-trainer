@@ -3,7 +3,8 @@ that shows players. See SPEC.md §13.3.
 
 Edits act at once (outside the settings dialog's draft) and are saved through the settings
 store; changes saved elsewhere (another window, a hand-edited file reloaded) are announced
-too. The first player is the default.
+too. The first player is the default. In streamer mode (§13.3) names are shown masked;
+`display_changed` announces switching it.
 """
 
 from __future__ import annotations
@@ -11,7 +12,12 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, Signal
 
 from chess_puzzle_trainer.player_eval.models import Account
-from chess_puzzle_trainer.player_eval.players import watch_players
+from chess_puzzle_trainer.player_eval.players import (
+    shown_real_name,
+    shown_username,
+    watch_players,
+    watch_streamer_mode,
+)
 from chess_puzzle_trainer.player_eval.storage import players_from_settings, settings_with_players
 from chess_puzzle_trainer.settings import SettingsStore
 
@@ -19,12 +25,31 @@ from chess_puzzle_trainer.settings import SettingsStore
 class PlayerRegistry(QObject):
     changed = Signal(object)
     """The new player list, a `tuple[Account, ...]` (first = default)."""
+    display_changed = Signal()
+    """Streamer mode was switched: every shown name changes."""
 
     def __init__(self, settings: SettingsStore, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._settings = settings
         unwatch = watch_players(settings, self.changed.emit)
-        self.destroyed.connect(lambda: unwatch())
+        unwatch_streamer = watch_streamer_mode(settings, lambda _on: self.display_changed.emit())
+
+        def stop() -> None:
+            unwatch()
+            unwatch_streamer()
+
+        self.destroyed.connect(lambda: stop())
+
+    @property
+    def streamer_mode(self) -> bool:
+        return self._settings.current.streamer_mode
+
+    def shown(self, username: str) -> str:
+        """`username` as the screen shows it (masked in streamer mode)."""
+        return shown_username(self._settings.current, username)
+
+    def shown_real_name(self, name: str) -> str:
+        return shown_real_name(self._settings.current, name)
 
     @property
     def players(self) -> tuple[Account, ...]:
