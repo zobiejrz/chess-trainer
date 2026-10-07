@@ -222,6 +222,7 @@ __marimo__/
 
 # Downloaded source data (e.g. the Lichess puzzle DB for scripts/build_default_set.py)
 /data/
+/html_dumps/
 
 # A virtual environment created in the project root by mistake (use .venv/)
 /bin/

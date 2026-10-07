@@ -16,9 +16,99 @@
     },
     "sidebar": {
       "puzzle_sets": "Puzzle sets",
+      "openings": "Opening training",
       "endgames": "Endgame training",
       "about": "About",
       "player_eval": "Player evaluation"
+    },
+    "openings": {
+      "title": "Opening training",
+      "intro": "Your own opening repertoires, line by line. Learn mode shows each move; practice mode deals every line at random and shows the move only after a mistake.",
+      "white": "Playing as White",
+      "black": "Playing as Black",
+      "train": "Train",
+      "train_tip": "Train the lines of {name}",
+      "statistics": "Statistics",
+      "statistics_tip": "Your progress per opening",
+      "empty": "No openings yet. Put opening files (.wpset) in {folder} and they appear here.",
+      "open_folder": "Open folder",
+      "not_loaded": "Not loaded",
+      "problem": "{name}: {error}",
+      "back": "← Opening training",
+      "back_tip": "Back to opening training",
+      "stats": {
+        "title": "Opening statistics",
+        "back": "← Opening training",
+        "back_tip": "Back to opening training",
+        "empty": "No openings yet. Put opening files in the openings folder and they appear here.",
+        "caption": "Learn progress in yellow, practice progress in green. Click an opening for its lines.",
+        "column": {
+          "name": "Opening",
+          "side": "Side",
+          "lines": "Lines",
+          "learned": "Learned",
+          "practice": "Practice",
+          "progress": "Progress"
+        }
+      },
+      "learned_count": {
+        "one": "Learned {learned} / {count}",
+        "other": "Learned {learned} / {count}"
+      },
+      "practice_percent": "Practice {score}",
+      "bar_tip": "Learned: {learn} · Practice: {practice}",
+      "panel_progress": "Learned {learned} / {count} · Practice {score}",
+      "mode": {
+        "learn": "Learn",
+        "practice": "Practice",
+        "learn_tip": "Shows the move to play. Works through the first five unlearned lines; a line is learned after two attempts, the latest without a mistake.",
+        "practice_tip": "Every line in random order; the move is shown only after a mistake. Your last 30 attempts per line are kept."
+      },
+      "line_caption": "LINE",
+      "line_item": "#{number} · {moves}",
+      "line_item_learned": "#{number} ✓ · {moves}",
+      "position": "Opening #{number} of {count}",
+      "next": "Next line",
+      "all_learned": "Every line is learned — switch to Practice",
+      "open_failed_title": "Cannot open the opening",
+      "open_failed": "Its progress could not be read: {error}",
+      "lines": {
+        "title": "{name} — lines",
+        "back": "← Opening statistics",
+        "back_tip": "Back to the opening statistics",
+        "caption": "Each line's learn attempts and its last 30 practice attempts.",
+        "empty": "This opening has no lines.",
+        "window": "{count} / {size}",
+        "column": {
+          "number": "#",
+          "line": "Line",
+          "learn_attempts": "Learn",
+          "learned": "Learned",
+          "practice": "Practice",
+          "clean": "Clean",
+          "score": "Score",
+          "mistakes": "Mistakes",
+          "average_time": "Avg time",
+          "best_time": "Best time",
+          "recent": "Last 30",
+          "last": "Last practiced"
+        },
+        "column_tip": {
+          "number": "The line's number in the opening",
+          "line": "The line's moves",
+          "learn_attempts": "Times the line was played to the end in learn mode",
+          "learned": "Played at least twice in learn mode, the latest time without a mistake",
+          "practice": "Practice attempts kept, at most the last 30",
+          "clean": "Practice attempts without a mistake",
+          "score": "Clean practice attempts out of those kept",
+          "mistakes": "Wrong moves in the practice attempts kept",
+          "average_time": "Average time of the practice attempts kept",
+          "best_time": "Fastest practice attempt kept",
+          "recent": "The practice attempts kept, oldest first: ✓ clean, ✗ with a mistake",
+          "last": "The day of the latest practice attempt"
+        }
+      },
+      "your_move": "Your move: {move}"
     },
     "endgames": {
       "title": "Endgame training",

@@ -60,6 +60,7 @@ class SidebarIcon(Enum):
     """The sidebar's icons (§8 Navigation)."""
 
     PUZZLE_SETS = "puzzle_sets"
+    OPENINGS = "openings"
     ENDGAMES = "endgames"
     PLAYER_EVAL = "player_eval"
     SETTINGS = "settings"
@@ -95,6 +96,10 @@ SIDEBAR_SVG: dict[SidebarIcon, bytes] = {
     SidebarIcon.PUZZLE_SETS: _SVG_HEAD
     + b'<path d="M4.5 8.5H8.8A2.6 2.6 0 1 1 13.2 8.5H17V12.3A2.6 2.6 0 1 1 17 16.7V20.5H4.5Z"/>'
     b"</svg>",
+    # An open book: two pages from a spine, a repertoire to learn.
+    SidebarIcon.OPENINGS: _SVG_HEAD
+    + b'<path d="M12 6.5C9.8 4.9 6.6 4.5 3 5V18.5C6.6 18 9.8 18.4 12 20'
+    b'C14.2 18.4 17.4 18 21 18.5V5C17.4 4.5 14.2 4.9 12 6.5Z"/><path d="M12 6.5V20"/></svg>',
     # A king: cross, crown and base.
     SidebarIcon.ENDGAMES: _SVG_HEAD + b'<path d="M12 2.5V7M9.8 4.7H14.2"/>'
     b'<path d="M7.2 18C5.8 15.6 3.6 13.4 5 10.8C6.5 8.2 9.8 9 12 12'

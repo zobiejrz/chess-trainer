@@ -177,7 +177,9 @@ def test_every_figure_can_be_sorted_by(view: EndgameStatsView, played: None) -> 
 
 
 def card_of(view: EndgameStatsView) -> EndgameStatsCard:
-    return view.cards[1][1][0]  # the first row of Class E
+    card = view.cards[1][1][0]  # the first row of Class E
+    assert isinstance(card, EndgameStatsCard)
+    return card
 
 
 def test_the_figures_of_a_row_wrap_onto_more_lines_when_the_window_is_narrow(

@@ -12,6 +12,7 @@ CORE_PACKAGES = [
     "chess_puzzle_trainer.audio",
     "chess_puzzle_trainer.clock",
     "chess_puzzle_trainer.endgames",
+    "chess_puzzle_trainer.openings",
     "chess_puzzle_trainer.i18n",
     "chess_puzzle_trainer.setfile",
     "chess_puzzle_trainer.storage",

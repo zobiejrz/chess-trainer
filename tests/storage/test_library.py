@@ -22,6 +22,7 @@ from chess_puzzle_trainer.storage import (
     ProblemKind,
     ProtectedSetError,
     SetLibrary,
+    SetLibraryError,
     queries,
 )
 
@@ -339,3 +340,27 @@ def test_unlistable_sets_folder_is_not_fatal(
     monkeypatch.setattr(Path, "iterdir", refuse)
     scan = library.scan()
     assert [e.set_id for e in scan.sets] == [DEFAULT_ID] and not scan.problems
+
+
+# --- without a bundled set, with an acceptance check (openings, SPEC §14.2) ----------------
+
+
+def test_library_without_bundled_set(sets_dir: Path, store: EventStore) -> None:
+    def accept(pset: PuzzleSet) -> None:
+        if pset.name == "Refused":
+            raise SetFileError("refused")
+
+    library = SetLibrary(sets_dir, store, bundled=None, accept=accept)
+    assert library.scan().sets == ()
+    write(sets_dir / "a.wpset", wpset(USER_ID, "Kept"))
+    write(sets_dir / "b.wpset", wpset(OTHER_ID, "Refused"))
+    scan = library.scan()
+    assert [e.name for e in scan.sets] == ["Kept"]
+    assert [(p.path.name, p.kind, p.message) for p in scan.problems] == [
+        ("b.wpset", ProblemKind.INVALID, "refused")
+    ]
+    assert library.scan().problems == scan.problems  # cached, still refused
+    with pytest.raises(SetFileError, match="refused"):
+        library.add(write(sets_dir.parent / "c.wpset", wpset(uuid.uuid4(), "Refused")))
+    with pytest.raises(SetLibraryError):
+        library.default_entry()

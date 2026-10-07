@@ -1,0 +1,133 @@
+"""Opening files: the metadata that makes a set an opening, loading, grouping by side.
+See SPEC.md §14.1, §14.2 and §14.4.
+
+An opening is an ordinary `.wpset` file whose metadata names the side the user plays. The files
+are loaded by the puzzle-set library (`SetLibrary`) without a bundled set, with `check_opening`
+refusing a file that is not an opening, so every rule of §4.2 (problems, id collisions, digests)
+applies unchanged.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+import chess
+
+from chess_puzzle_trainer.setfile import PuzzleSet, SetFileError
+from chess_puzzle_trainer.storage import EventStore, SetEntry, SetLibrary, SetProblem
+
+SIDE_KEY = "opening.side"
+FEN_KEY = "opening.fen"
+SIDES = {"white": chess.WHITE, "black": chess.BLACK}
+
+
+def opening_side(puzzle_set: PuzzleSet) -> chess.Color:
+    """The side the user plays; raises `SetFileError` if the set is not an opening (§14.1)."""
+    value = puzzle_set.metadata.get(SIDE_KEY)
+    if value not in SIDES:
+        raise SetFileError(f"not an opening: {SIDE_KEY!r} must be 'white' or 'black'")
+    side = SIDES[value]
+    for index, line in enumerate(puzzle_set.puzzles):
+        if line.user_side != side:
+            raise SetFileError(f"line {index + 1} is not played by {value}")
+    return side
+
+
+def representative_board(puzzle_set: PuzzleSet) -> chess.Board:
+    """The card's board: `opening.fen`, else the first line after its setup move."""
+    fen = puzzle_set.metadata.get(FEN_KEY)
+    if fen is None:
+        return puzzle_set.puzzles[0].puzzle_board()
+    try:
+        return chess.Board(fen)
+    except ValueError as exc:
+        raise SetFileError(f"bad {FEN_KEY}: {exc}") from None
+
+
+def check_opening(puzzle_set: PuzzleSet) -> None:
+    """`SetLibrary`'s `accept` check: raise `SetFileError` unless the set is an opening."""
+    opening_side(puzzle_set)
+    representative_board(puzzle_set)
+
+
+@dataclass(frozen=True, slots=True)
+class Opening:
+    """A loaded opening: its set and what its card shows."""
+
+    entry: SetEntry
+    side: chess.Color
+    fen: str
+    """The representative position (§14.1)."""
+
+    @classmethod
+    def of(cls, entry: SetEntry) -> Opening:
+        pset = entry.puzzle_set
+        return cls(entry, opening_side(pset), representative_board(pset).fen())
+
+    @property
+    def set_id(self) -> uuid.UUID:
+        return self.entry.set_id
+
+    @property
+    def name(self) -> str:
+        return self.entry.name
+
+    @property
+    def puzzle_set(self) -> PuzzleSet:
+        return self.entry.puzzle_set
+
+    @property
+    def line_count(self) -> int:
+        return len(self.entry.puzzle_set.puzzles)
+
+    @property
+    def board(self) -> chess.Board:
+        """The representative position (a fresh board)."""
+        return chess.Board(self.fen)
+
+
+@dataclass(frozen=True, slots=True)
+class OpeningScan:
+    openings: tuple[Opening, ...]
+    """In file-name order."""
+    problems: tuple[SetProblem, ...]
+
+
+class OpeningLibrary:
+    """Every opening file in `openings_dir` (§14.2)."""
+
+    def __init__(self, openings_dir: Path, store: EventStore) -> None:
+        self._library = SetLibrary(openings_dir, store, bundled=None, accept=check_opening)
+
+    @property
+    def directory(self) -> Path:
+        return self._library.sets_dir
+
+    def scan(self) -> OpeningScan:
+        """(Re)scan the folder (created if missing); never raises for a bad file."""
+        scan = self._library.scan()
+        return OpeningScan(tuple(Opening.of(entry) for entry in scan.sets), scan.problems)
+
+
+@dataclass(frozen=True, slots=True)
+class SideGroup:
+    side: chess.Color
+    openings: tuple[Opening, ...]
+
+
+def sort_key(opening: Opening) -> tuple[str, str]:
+    """Alphabetical by name (case-folded), then by id for a stable order."""
+    return (opening.name.casefold(), str(opening.set_id))
+
+
+def by_side(openings: Iterable[Opening]) -> tuple[SideGroup, ...]:
+    """White's openings, then Black's, each sorted alphabetically; an empty side is left out."""
+    openings = tuple(openings)
+    groups = (
+        SideGroup(side, tuple(sorted((o for o in openings if o.side == side), key=sort_key)))
+        for side in (chess.WHITE, chess.BLACK)
+    )
+    return tuple(group for group in groups if group.openings)

@@ -44,6 +44,11 @@ class AppPaths:
         return self.data_dir / "sets"
 
     @property
+    def openings_dir(self) -> Path:
+        """The user's opening files (SPEC §14.2), next to the puzzle sets."""
+        return self.data_dir / "openings"
+
+    @property
     def tablebases_dir(self) -> Path:
         """The downloaded endgame tablebases (SPEC §12.10), next to the puzzle sets."""
         return self.data_dir / "tablebases"
@@ -73,6 +78,7 @@ class AppPaths:
             self.data_dir,
             self.log_dir,
             self.sets_dir,
+            self.openings_dir,
             self.tablebases_dir,
             self.pieces_dir,
         ):

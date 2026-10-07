@@ -1,6 +1,7 @@
 """Application bootstrap: data, event log, set library, main window. See SPEC.md §4, §8.
 
-A sidebar on the left lists the pages (puzzle sets, endgame training) and holds the settings
+A sidebar on the left lists the pages (puzzle sets, opening training, endgame training, player
+evaluation) and holds the settings
 and help buttons; it collapses to its icons while a puzzle is on the board. The window starts
 on the home screen (every set with its progress); opening a set switches to the solving view
 and a set's statistics to the statistics view; both have a back button home. A puzzle's play
@@ -19,6 +20,7 @@ import logging
 import logging.handlers
 import sqlite3
 import sys
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from types import TracebackType
@@ -40,6 +42,14 @@ from chess_puzzle_trainer.audio import AudioPlayer
 from chess_puzzle_trainer.clock import Clock, SystemClock
 from chess_puzzle_trainer.endgames import PositionSelector, Role
 from chess_puzzle_trainer.i18n import set_language, tr, tr_key
+from chess_puzzle_trainer.openings import (
+    Opening,
+    OpeningLibrary,
+    OpeningMode,
+    OpeningProgress,
+    OpeningTrainer,
+    read_progress,
+)
 from chess_puzzle_trainer.pieceset import PieceSetScan
 from chess_puzzle_trainer.player_eval.models import Account
 from chess_puzzle_trainer.player_eval.players import Validator, delete_player_data
@@ -69,6 +79,8 @@ from chess_puzzle_trainer.ui.home_view import HomeView
 from chess_puzzle_trainer.ui.i18n import on_language_changed
 from chess_puzzle_trainer.ui.icons import app_icon
 from chess_puzzle_trainer.ui.language_dialog import pick_language_on_first_launch
+from chess_puzzle_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
+from chess_puzzle_trainer.ui.opening_view import OpeningView
 from chess_puzzle_trainer.ui.pieces import scan_renderable
 from chess_puzzle_trainer.ui.plan_dialog import PlanChooser
 from chess_puzzle_trainer.ui.player_eval.page import PlayerEvalPage
@@ -102,6 +114,10 @@ class MainWindow(QMainWindow):
         endgame_session: EndgameSessionView,
         player_eval: PlayerEvalPage,
         endgame_stats: EndgameStatsView,
+        openings: OpeningView,
+        opening_stats: OpeningStatsView,
+        opening_lines: OpeningLineStatsView,
+        opening_trainer_for: Callable[[PuzzleSet, OpeningMode | None], OpeningTrainer],
         *,
         pieces_dir: Path | None = None,
         dialogs: Dialogs | None = None,
@@ -122,6 +138,12 @@ class MainWindow(QMainWindow):
         self.endgame_session = endgame_session
         self.endgame_stats = endgame_stats
         self.player_eval = player_eval
+        self.openings = openings
+        self.opening_stats = opening_stats
+        self.opening_lines = opening_lines
+        self._opening_trainer_for = opening_trainer_for
+        self._opening_modes: dict[uuid.UUID, OpeningMode] = {}
+        """The mode each opening was last trained in, kept for the run of the app."""
         self.sidebar = Sidebar()
         self._store = store
         self._settings = settings
@@ -141,6 +163,9 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(home)
         self._stack.addWidget(solving)
         self._stack.addWidget(stats)
+        self._stack.addWidget(openings)
+        self._stack.addWidget(opening_stats)
+        self._stack.addWidget(opening_lines)
         self._stack.addWidget(self.endgames)
         self._stack.addWidget(endgame_session)
         self._stack.addWidget(endgame_stats)
@@ -157,7 +182,7 @@ class MainWindow(QMainWindow):
         self.sidebar.about_requested.connect(self.open_about)
         home.open_requested.connect(self.open_set)
         home.stats_requested.connect(self.open_stats)
-        solving.home_requested.connect(self.show_home)
+        solving.home_requested.connect(self._solving_back)
         stats.home_requested.connect(self.show_home)
         stats.review_requested.connect(self.open_review)
         solving.stats_requested.connect(self.back_to_stats)
@@ -165,6 +190,11 @@ class MainWindow(QMainWindow):
         endgames.play_requested.connect(self.open_endgame_session)
         endgames.stats_requested.connect(self.open_endgame_stats)
         endgame_stats.back_requested.connect(self.show_endgames)
+        openings.train_requested.connect(self.open_opening)
+        openings.stats_requested.connect(self.open_opening_stats)
+        opening_stats.back_requested.connect(self.show_openings)
+        opening_stats.opening_requested.connect(self.open_opening_lines)
+        opening_lines.back_requested.connect(self.open_opening_stats)
         player_eval.manage_players_requested.connect(self.manage_players)
         self.settings_action = QAction(self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
@@ -209,6 +239,7 @@ class MainWindow(QMainWindow):
         self.solving.set_piece_sets(scan)
         self.endgame_session.set_piece_sets(scan)
         self.endgames.set_piece_sets(scan)
+        self.openings.set_piece_sets(scan)
         return scan
 
     def open_settings(self) -> SettingsDialog:
@@ -249,8 +280,11 @@ class MainWindow(QMainWindow):
     def refresh_views(self) -> None:
         """Re-read the event log into every view; the current view stays (a review too)."""
         self.home.refresh()
-        review = self.solving.review
-        self.solving.set_trainer(self._trainer_for(self.solving.trainer.puzzle_set))
+        review, opening = self.solving.review, self.solving.opening
+        if opening is not None:
+            self.solving.set_opening(self._opening_trainer_for(opening.puzzle_set, opening.mode))
+        else:
+            self.solving.set_trainer(self._trainer_for(self.solving.trainer.puzzle_set))
         if review is not None:
             self.solving.start_review(review)
         elif self.current_view() is self.solving:
@@ -258,6 +292,9 @@ class MainWindow(QMainWindow):
         self.stats.refresh()
         self.endgames.update_scores()
         self.endgame_stats.refresh()
+        self.openings.update_progress()
+        self.opening_stats.refresh()
+        self.opening_lines.refresh()
 
     def open_about(self) -> AboutDialog:
         """Show the About dialog with the current credits (one per window, §8)."""
@@ -289,8 +326,13 @@ class MainWindow(QMainWindow):
         """Show `view`, mark its page in the sidebar and collapse the sidebar while a puzzle is
         on the board (§8 Navigation)."""
         self._stack.setCurrentWidget(view)
+        opening = (
+            view is self.solving and self.solving.opening is not None and not self.solving.review
+        )
         if view in (self.endgames, self.endgame_session, self.endgame_stats):
             self.sidebar.set_current(Page.ENDGAMES)
+        elif view in (self.openings, self.opening_stats, self.opening_lines) or opening:
+            self.sidebar.set_current(Page.OPENINGS)
         elif view is self.player_eval:
             self.sidebar.set_current(Page.PLAYER_EVAL)
         else:
@@ -301,6 +343,7 @@ class MainWindow(QMainWindow):
         """Stop the puzzle on the board; a review ends, a puzzle is left unfinished (§7 rule 8)."""
         if self.solving.review is not None:
             self.solving.end_review()
+        self._remember_opening_mode()
         self.solving.shutdown()
         self.endgame_session.shutdown()  # a position on the board is left unfinished
 
@@ -309,6 +352,8 @@ class MainWindow(QMainWindow):
         evaluation."""
         if page is Page.ENDGAMES:
             self.show_endgames()
+        elif page is Page.OPENINGS:
+            self.show_openings()
         elif page is Page.PLAYER_EVAL:
             self.show_player_eval()
         else:
@@ -324,6 +369,52 @@ class MainWindow(QMainWindow):
         dialog = self.open_settings()
         dialog.show_player_eval_section()
         return dialog
+
+    def show_openings(self) -> None:
+        self._leave_solving()
+        self._show_view(self.openings)
+        self._set_title(None)
+
+    def open_opening_stats(self) -> None:
+        """Show the opening statistics (§14.6), read afresh."""
+        self._show_view(self.opening_stats)
+        self._set_title(None)
+
+    def open_opening_lines(self, opening: Opening) -> None:
+        """Show `opening`'s line statistics (§14.6)."""
+        self.opening_lines.show_opening(opening)
+        self._show_view(self.opening_lines)
+        self._set_title(None)
+
+    def open_opening(self, opening: Opening) -> None:
+        """Train `opening` in the solving view, in the mode it was last trained in (§14.5)."""
+        self._leave_solving()
+        try:
+            trainer = self._opening_trainer_for(
+                opening.puzzle_set, self._opening_modes.get(opening.set_id)
+            )
+        except (sqlite3.Error, StorageError) as exc:
+            _log.exception("reading the progress of opening %s failed", opening.name)
+            self._dialogs.error(
+                tr("openings.open_failed_title"), tr("openings.open_failed", error=exc)
+            )
+            return
+        self.solving.set_opening(trainer)
+        self._show_view(self.solving)
+        self._set_title(tr_key("app.title_set"), opening.name)
+        self.solving.load_next()
+
+    def _remember_opening_mode(self) -> None:
+        opening = self.solving.opening
+        if opening is not None:
+            self._opening_modes[opening.set_id] = opening.mode
+
+    def _solving_back(self) -> None:
+        """The solving view's back: to the page its set came from."""
+        if self.solving.opening is not None:
+            self.show_openings()
+        else:
+            self.show_home()
 
     def show_endgames(self) -> None:
         self._leave_solving()
@@ -483,6 +574,17 @@ def create_main_window(
         services = PlayerEvalServices.for_paths(paths, settings, store.clock)
         player_eval = PlayerEvalPage(players, services)
         endgame_stats = EndgameStatsView(store.endgame_stats, settings)
+        opening_library = OpeningLibrary(paths.openings_dir, store)
+
+        def opening_progress(opening: Opening) -> OpeningProgress:
+            return read_progress(store, opening.set_id, opening.line_count)
+
+        def opening_trainer_for(pset: PuzzleSet, mode: OpeningMode | None) -> OpeningTrainer:
+            return OpeningTrainer(store, cycles, pset, mode=mode)
+
+        openings = OpeningView(opening_library, opening_progress, settings, piece_sets)
+        opening_stats = OpeningStatsView(lambda: opening_library.scan().openings, opening_progress)
+        opening_lines = OpeningLineStatsView(opening_progress, settings)
         window = MainWindow(
             home,
             solving,
@@ -494,6 +596,10 @@ def create_main_window(
             endgame_session,
             player_eval,
             endgame_stats,
+            openings,
+            opening_stats,
+            opening_lines,
+            opening_trainer_for,
             pieces_dir=paths.pieces_dir,
             dialogs=dialogs,
             players=players,

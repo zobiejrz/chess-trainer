@@ -309,8 +309,12 @@ class EventStore:
             cycle = self._require_cycle(set_id)
             return self._insert(EventType.GOAL_REACHED, set_id, cycle, data=data)
 
-    def record_puzzle_shown(self, set_id: uuid.UUID, puzzle_index: int) -> Event:
-        """Start a presentation of a puzzle in the current cycle; its id is the `shown_id`."""
+    def record_puzzle_shown(
+        self, set_id: uuid.UUID, puzzle_index: int, *, data: Mapping[str, object] | None = None
+    ) -> Event:
+        """Start a presentation of a puzzle in the current cycle; its id is the `shown_id`.
+
+        `data` tags an opening's presentation with its mode (§14.3)."""
         with transaction(self._conn):
             known = self.require_set(set_id)
             cycle = self._require_cycle(set_id)
@@ -318,7 +322,10 @@ class EventStore:
                 raise EventRejectedError(
                     f"puzzle index {puzzle_index!r} out of range 0..{known.puzzle_count - 1}"
                 )
-            return self._insert(EventType.PUZZLE_SHOWN, set_id, cycle, puzzle_index=puzzle_index)
+            extra = {} if data is None else {"data": _json(data)}
+            return self._insert(
+                EventType.PUZZLE_SHOWN, set_id, cycle, puzzle_index=puzzle_index, **extra
+            )
 
     def record_move(
         self,

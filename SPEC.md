@@ -53,6 +53,8 @@ method**: solve the same fixed, ordered set of tactics puzzles repeatedly in
 | **Section** | A contiguous run of puzzles belonging to one tier, with its own label. |
 | **Cycle** | One pass through every puzzle of a set, in order. |
 | **Local day** | A calendar date in local time, shifted by the rollover hour (§6.1). |
+| **Opening** | A set whose metadata marks it as an opening repertoire for one side (§14.1). |
+| **Line** | One puzzle of an opening: a sequence of repertoire moves to play from memory (§14.1). |
 
 ---
 
@@ -120,6 +122,7 @@ Defined metadata keys (all optional; unknown keys MUST be ignored):
 | `license` | SPDX licence expression for the puzzle data, e.g. `CC0-1.0`. |
 | `source` | URL or citation of the upstream data. |
 | `created` | ISO 8601 date, e.g. `2026-10-03`. |
+| `opening.side`, `opening.fen` | Mark the set as an opening (§14.1). |
 
 After the last record the payload MUST end; trailing bytes are an error.
 
@@ -237,6 +240,9 @@ of legal moves in any chess position is 218, so a byte always suffices.
 - Compatible additions bump `version_minor` and may only add: new metadata
   keys, and trailing `extension` bytes in records. v1.x readers MUST ignore
   both. v1.0 writers MUST emit empty extensions.
+- Exception: keys under the `opening.` prefix (§14.1) are conventions of the
+  app, not of the format. Every v1.0 reader already ignores them and the
+  payload layout is unchanged, so they need no minor bump.
 
 ### 3.9 Test vectors
 
@@ -278,6 +284,7 @@ All paths come from `platformdirs` with `appname="chess-puzzle-trainer"`,
 | Settings | `user_config_dir/settings.json` |
 | Event database | `user_data_dir/trainer.sqlite3` |
 | User puzzle sets | `user_data_dir/sets/*.wpset` |
+| Openings (§14.2) | `user_data_dir/openings/*.wpset` |
 | Endgame tablebases (downloaded, §12.10) | `user_data_dir/tablebases/*.rtbw`, `*.rtbz` |
 | User piece sets | `user_data_dir/pieces/<id>/` |
 | Logs | `user_log_dir/trainer.log` (rotated at 1 MiB, 3 old files kept) |
@@ -442,7 +449,7 @@ CREATE TABLE endgame_stats (                       -- migration 4, §12.12
 |---|---|---|
 | `cycle_started` | `data` = `{"program_cycle": int, "strategy": {...}}`, optionally `"start_day": "YYYY-MM-DD"` | Cycle `cycle` of the set begins on the local day of `ts_ms`, or on the planned `start_day` (first cycle of a run only, §6.2). |
 | `schedule_changed` | `data` = `{"strategy": {...}}` | Strategy for the current cycle replaced from this local day on. |
-| `puzzle_shown` | `puzzle_index` | Puzzle became interactive (setup move finished animating). Starts a *presentation*; its `id` is the presentation id. |
+| `puzzle_shown` | `puzzle_index`; for an opening optionally `data` = `{"mode": "learn" \| "practice"}` (§14.3) | Puzzle became interactive (setup move finished animating). Starts a *presentation*; its `id` is the presentation id. |
 | `move_attempted` | `puzzle_index`, `shown_id`, `ply`, `move_uci`, `correct` | User played a **legal** move at solution ply `ply` (even, 0-based). Illegal moves are not events. |
 | `puzzle_solved` | `puzzle_index`, `shown_id` | Final correct move played. Written in the same transaction as that `move_attempted`. |
 | `run_archived` | `data` = `{}` | The set's current run ends (the user restarted it, §8). Its events stay; it is shown as a previous run. Until the next `cycle_started` there is no current cycle. |
@@ -642,8 +649,8 @@ quota          = ceil(remaining / remaining_days)        # default
 6. After the final correct move, record `puzzle_solved` (same transaction),
    show success, then advance to the next puzzle (automatically if
    `auto_advance`, else on "Next").
-7. Puzzles are presented strictly in set order (§5.5 "Next puzzle"). There is
-   no skip, hint or reveal in v1 (outside review, §7.1).
+7. Puzzles are presented strictly in set order (§5.5 "Next puzzle"; openings: §14.5). There is
+   no skip, hint or reveal in v1 (outside review, §7.1, and the opening modes, §14.5).
 8. Closing the app mid-puzzle loses nothing already recorded; on return the
    puzzle is presented afresh from the pre-setup position.
 
@@ -695,7 +702,8 @@ display only; nothing is recorded and the solver is not affected.
 
 - **Navigation**: one main window: a *sidebar* down the left edge and the
   current screen beside it. The screens are the *home screen*, the *solving
-  view*, the *statistics view*, the *endgame training* page, the *endgame
+  view*, the *statistics view*, the *opening training* page and the *opening
+  statistics* page (§14.4, §14.6), the *endgame training* page, the *endgame
   statistics* page and the *player evaluation* page (§13.12). The app
   starts on the home screen; opening a set switches to the solving view, and
   a card's "Statistics" button to that set's statistics view. Both have a
@@ -709,7 +717,9 @@ display only; nothing is recorded and the solver is not affected.
   sort and filter as they were left.
 - **Sidebar**: at the top, one item per page, each an icon and a label:
   "Puzzle sets" (the home screen; also marked while the statistics or the
-  solving view shows) and "Endgame training" (the endgame page, §12.13, or,
+  solving view shows a puzzle set), "Opening training" (§14.4; an open book;
+  also marked while the solving view shows an opening or the opening
+  statistics show), "Endgame training" (the endgame page, §12.13, or,
   until the tablebases are downloaded, only the prompt to download them, §12.10;
   also marked while an endgame session or the endgame statistics show) and
   "Player evaluation" (§13.12; a bar chart with a rising line). The current page's item is marked with a
@@ -924,7 +934,7 @@ display only; nothing is recorded and the solver is not affected.
   operating system's colour scheme, including when it changes while the app
   runs. Controls that would otherwise need image files (move navigation
   arrows, toggle switches, combo-box arrows) are painted in code; the
-  sidebar's icons (puzzle piece, king, gear, question mark) are line-art SVGs
+  sidebar's icons (puzzle piece, open book, king, bar chart, gear, question mark) are line-art SVGs
   written in code and drawn in the palette's button-text colour, so they
   follow the light and dark looks.
 - **Settings dialog**: a non-modal window with a preview board.
@@ -2390,3 +2400,157 @@ chart captions (advantage, mistakes, time, schedule), and "Page n" at the foot. 
 profile, rating-table and key-insight pages are not reproduced: they read the chess.com
 profile, which a report does not hold. fpdf2 (with defusedxml) is a runtime dependency;
 `pypdf` reads the PDFs back in the tests.
+
+---
+
+## 14. Opening training
+
+Opening training drills the user's own opening repertoire with the puzzle machinery: an
+*opening* is an ordinary `.wpset` file (§3) whose puzzles are the repertoire's *lines*, trained
+in the solving view with the puzzle events (§5, §7) in a learn and a practice mode (§14.3, §14.5). Nothing is
+bundled; the user builds the files (e.g. with `wpset`, §14.1) and drops them into the openings
+folder. The Qt-free code is the `openings` package; the UI is `ui/opening_view.py` and
+`ui/opening_stats_view.py`.
+
+### 14.1 Opening files
+
+An opening is a `.wpset` file (§3: same container, compression, records, identity and digest
+rules) whose metadata (§3.3) holds:
+
+| Key | Required | Value |
+|---|---|---|
+| `opening.side` | yes | `white` or `black`: the side the user plays. |
+| `opening.fen` | no | A FEN for the card's board image (only its piece placement is used). Default: the position after the first line's setup move. |
+
+- **Name**: the set's `name` header field (§3.3).
+- **Lines**: each record (§3.4) is one line. The setup move is the opponent's move, the solution
+  the user's repertoire moves with the opponent's replies in between, so the user side (§2) of
+  every record MUST equal `opening.side`. A line for White therefore starts after White's first
+  move (its pre-setup position already has that move played); a line for Black may start from the
+  initial position. Tiers and sections group lines as they group puzzles.
+- **Progress** is *not* stored in the file (the payload is immutable, §3.7): a new opening starts
+  at 0, and its progress is derived from the event log (§14.3).
+- A file is *not an opening* (a problem, §14.2) if `opening.side` is missing or not one of the two
+  values, if `opening.fen` is present but not a valid FEN, or if a record's user side differs from
+  `opening.side`.
+
+With the set builder: `wpset from-pgn LINES.pgn -o OUT.wpset --setup-move first-move --name NAME
+--meta opening.side=white [--meta opening.fen=FEN]`, each PGN game's `FEN` header being the
+line's pre-setup position (§10.2).
+
+### 14.2 Loading
+
+Openings are loaded from `user_data_dir/openings/` (§4.1), created when missing, by the set
+library of §4.2 without a bundled set: the same scan (extension matched case-insensitively, dot
+files ignored, decoded files cached by size and mtime), the same registration in `known_sets`
+with its digest check (§3.7), the same id-collision rule (lexicographically first file name
+wins) and the same robustness (an unreadable, invalid or non-opening file is a listed problem,
+never an exception; an unlistable folder is logged and gives no openings). Ids are shared with
+puzzle sets in `known_sets`, so the events of an opening are keyed by its `set_id` like any set.
+The folder is rescanned each time the opening page is shown. There is no import or remove in the
+app: the page shows the folder and the files are managed by hand.
+
+### 14.3 Attempts and progress
+
+Openings are trained in two *modes* (§14.5), learn and practice. A presentation of a line
+(`puzzle_shown`, §5.4) records its mode in `data` (`{"mode": "learn"}` or `{"mode":
+"practice"}`; a presentation without one, written before modes existed, counts as learn). An
+*attempt* is a presentation that was completed (has its `puzzle_solved`); its *mistakes* are its
+`move_attempted` events with `correct = 0`, its *time* the presentation's solve time (§5.5). An
+unfinished presentation is not an attempt. Everything below is derived from the event log over
+all cycles and runs; nothing is stored (`openings/training.py`).
+
+- **Learned line**: at least `2` learn attempts, and no mistake in the latest one. A line that is
+  learned can become unlearned again by a learn attempt with a mistake.
+- **Learn progress** of an opening = learned lines / lines.
+- **Practice window** of a line: its latest `30` practice attempts, oldest first. When a 31st
+  attempt is recorded the oldest drops out of the window (it stays in the log).
+- **Practice score** of a line = attempts without a mistake in its window / attempts in its
+  window; 0 with an empty window. **Practice progress** of an opening = the mean practice score
+  of its lines (unpractised lines count 0).
+
+Both are in 0..1; percentages are whole numbers and 100% only means exactly 1.0, as in §12.12.
+
+**The progress bar** (opening cards, the training panel, the statistics table) is one bar with
+two layers: the learn progress in yellow from the left, and on top of it the practice progress
+in green from the left, so the green part never hides how far learning went unless practice is
+further along.
+
+### 14.4 The opening page
+
+The page lists every loaded opening as a card, under two headers: "Playing as White", then
+"Playing as Black". Within a header the cards are sorted alphabetically by name (case-folded;
+ties by set id); a header with no opening is hidden. The cards flow left to right and wrap, as on
+the endgame page (§12.13), and the page scrolls vertically. A card shows:
+
+- a static thumbnail of the opening's representative position (`opening.fen`, §14.1) in the
+  user's board colours and piece set, from the user's side, cached and repainted as on the endgame
+  page;
+- the opening's name;
+- the two-layer progress bar (§14.3), with "Learned *n* / *lines*" and "Practice *p*%" beside it;
+- "Train", which opens the opening (clicking anywhere on the card does the same).
+
+A "Statistics" button beside the page's title opens the opening statistics (§14.6). Without any
+opening the page says so and names the openings folder, with "Open folder". Files that do not
+load are listed under "Not loaded" with their error. Progress is read again whenever the page is
+shown and after "Erase data".
+
+### 14.5 Training an opening
+
+Opening a card trains the opening in the solving view (§7, §8): the same board, strict judging
+(§7 rule 5), premoves, move navigation and sounds, but no cycles, quota or daily goal on screen.
+
+- **Events** still need a current cycle (§5.4), so an opening has one hidden run: if it has no
+  active run when it is opened (or when it is next trained after "Erase data"), one is started
+  with the default strategy from today. It is never shown, completed, advanced or celebrated;
+  `goal_reached` is never recorded for an opening.
+- **Mode**: a Learn / Practice toggle at the top of the panel. An opening opens in learn mode
+  while it has an unlearned line, else in practice mode. Switching the mode leaves the line on the
+  board unfinished and presents the next line of the new mode.
+- **Showing the move**: when the move to play is shown, the status line reads "Your move:
+  *move*" (the expected move in SAN, e.g. "Your move: Nf3") instead of "Your move"; after a
+  mistake it keeps the wrong-move colour. Nothing is drawn on the board.
+- **Learn mode** shows the move to play whenever it is the user's turn. Lines come from
+  a *rolling window*: the first at most `5` unlearned lines in set order. The next line is the one
+  in the window presented least recently (never-presented lines first, then set order). When a
+  line becomes learned it leaves the window and the next unlearned line in set order enters it.
+  With every line learned, learn mode says so and offers practice.
+- **Practice mode** shows the move to play only after a mistake: the wrong move is taken back as
+  usual and the status line shows the move until the user plays it; otherwise it reads "Your
+  move". Lines come in
+  random order: every line once in a shuffled order, then a new shuffle (the line shown last is
+  not the first of the next round), held in memory for the session.
+- **Line selector**: a list of every line (number and moves in SAN, learned lines marked) in the
+  panel; choosing one presents it in the current mode, out of the window or shuffle order. The
+  next line after it follows the mode's rule again.
+- The panel shows the opening's name, the mode toggle, the progress bar with "Learned *n* /
+  *lines* · Practice *p*%", the line selector, and the line as "Opening #*n* of *lines*" (in place
+  of the puzzle number and section). "Next" and auto-advance present the next line of the mode.
+- The back button reads "← Opening training" and returns to the opening page (as does the
+  platform Back shortcut). Opening an opening does not change `active_set_id`. The sidebar marks
+  "Opening training" and collapses as for a puzzle set.
+
+### 14.6 Opening statistics
+
+A page of its own ("← Opening training" or the platform Back shortcut returns to the opening
+page) with a table: one row per loaded opening, sorted by side (White first) then name, with the
+name, the side, the number of lines, "Learned *n* / *lines*", the practice progress and, at the
+right, the two-layer progress bar (§14.3). Clicking a row opens that opening's **line
+statistics**, a page with a table of one row per line ("← Opening statistics" returns):
+
+| Column | Definition |
+|---|---|
+| # | the line's number (1-based) |
+| Line | its moves in SAN |
+| Learn attempts | learn attempts (all) |
+| Learned | ✓ when learned (§14.3) |
+| Practice | attempts in the practice window, "*n* / 30" |
+| Clean | of those, attempts without a mistake |
+| Score | the practice score (§14.3) |
+| Mistakes | mistakes in the window's attempts |
+| Avg time, Best time | mean and fastest time of the window's attempts |
+| Last 30 | the window's attempts, oldest first: ✓ without a mistake, ✗ with one |
+| Last practiced | the local day of the window's latest attempt |
+
+Every column sorts. Figures are derived from the event log and read again whenever a page is
+shown and after "Erase data".

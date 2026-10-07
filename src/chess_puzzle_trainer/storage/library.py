@@ -4,6 +4,7 @@ Every set that loads is registered in `known_sets`, which enforces §3.7 (same i
 content). A user file that cannot be read or decoded, for whatever reason, becomes a
 `SetProblem`; it never stops the scan or the app. Removal goes through an injected `trash`
 function so this module stays Qt-free; the UI passes one built on `QFile.moveToTrash`.
+The same library, without a bundled set and with an `accept` check, loads the openings (§14.2).
 """
 
 from __future__ import annotations
@@ -86,7 +87,7 @@ class SetProblem:
 @dataclass(frozen=True, slots=True)
 class LibraryScan:
     sets: tuple[SetEntry, ...]
-    """The default set first, then user sets in file-name order."""
+    """The default set first (if the library has one), then user sets in file-name order."""
     problems: tuple[SetProblem, ...]
 
     @property
@@ -139,11 +140,15 @@ class SetLibrary:
         sets_dir: Path,
         store: EventStore,
         *,
-        bundled: Callable[[], bytes] = read_bundled_default,
+        bundled: Callable[[], bytes] | None = read_bundled_default,
+        accept: Callable[[PuzzleSet], None] | None = None,
     ) -> None:
+        """`bundled` reads the default set's bytes; `None`: no default set (openings, §14.2).
+        `accept` may refuse a decoded user file by raising `SetFileError` (a listed problem)."""
         self.sets_dir = sets_dir
         self._store = store
         self._read_bundled = bundled
+        self._accept = accept
         self._bundled: SetEntry | None = None
         self._cache: dict[Path, _Loaded] = {}
 
@@ -152,10 +157,13 @@ class SetLibrary:
 
         Raises if the bundled default set itself cannot be loaded (a broken install).
         """
-        default = self.default_entry()
-        sets = [default]
+        sets: list[SetEntry] = []
+        winners: dict[uuid.UUID, SetEntry] = {}
+        if self._read_bundled is not None:
+            default = self.default_entry()
+            sets.append(default)
+            winners[default.set_id] = default
         problems: list[SetProblem] = []
-        winners = {default.set_id: default}
         files = self._user_files()
         for path in files:
             try:
@@ -195,6 +203,8 @@ class SetLibrary:
         """
         data = read_file(source)
         pset, digest = _parse(data)
+        if self._accept is not None:
+            self._accept(pset)
         existing = self.scan().get(pset.set_id)
         if existing is not None:
             where = "the default set" if existing.path is None else existing.path.name
@@ -222,6 +232,8 @@ class SetLibrary:
 
     def default_entry(self) -> SetEntry:
         """The bundled default set (registered); raises `SetFileError` for a broken install."""
+        if self._read_bundled is None:
+            raise SetLibraryError("this library has no bundled set")
         if self._bundled is None:
             pset, digest = _parse(self._read_bundled())
             self._bundled = SetEntry(pset, digest, None)
@@ -251,8 +263,12 @@ class SetLibrary:
         stamp = (stat.st_size, stat.st_mtime_ns)
         loaded = self._cache.get(path)
         if loaded is None or loaded.stamp != stamp:
+            result: tuple[PuzzleSet, bytes] | str
             try:
-                result: tuple[PuzzleSet, bytes] | str = _parse(read_file(path))
+                parsed = _parse(read_file(path))
+                if self._accept is not None:
+                    self._accept(parsed[0])
+                result = parsed
             except SetFileError as exc:
                 result = str(exc)
             loaded = self._cache[path] = _Loaded(stamp, result)

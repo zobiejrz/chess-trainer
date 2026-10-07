@@ -21,6 +21,7 @@ def test_pages_on_top_with_labels_and_icon_buttons_below(qtbot: QtBot) -> None:
     puzzles, endgames = sidebar.page_buttons[Page.PUZZLE_SETS], sidebar.page_buttons[Page.ENDGAMES]
     assert [b.accessibleName() for b in sidebar.buttons()] == [
         "Puzzle sets",
+        "Opening training",
         "Endgame training",
         "Player evaluation",
         "Settings",
@@ -29,7 +30,8 @@ def test_pages_on_top_with_labels_and_icon_buttons_below(qtbot: QtBot) -> None:
     assert puzzles.label_shown() and puzzles.toolTip() == ""
     assert sidebar.settings_button.toolTip() == "Settings"
     assert sidebar.help_button.toolTip() == "About"
-    assert puzzles.geometry().top() < endgames.geometry().top()
+    openings = sidebar.page_buttons[Page.OPENINGS]
+    assert puzzles.geometry().top() < openings.geometry().top() < endgames.geometry().top()
     bottom = sidebar.settings_button.mapTo(sidebar, sidebar.settings_button.rect().topLeft())
     assert bottom.y() > sidebar.height() / 2  # bottom-aligned
     assert not sidebar.grab().isNull()
@@ -60,11 +62,15 @@ def test_settings_and_help_buttons_emit(qtbot: QtBot) -> None:
 def test_keyboard_moves_focus_and_activates(qtbot: QtBot) -> None:
     sidebar = make_sidebar(qtbot)
     puzzles, endgames = sidebar.page_buttons[Page.PUZZLE_SETS], sidebar.page_buttons[Page.ENDGAMES]
+    openings = sidebar.page_buttons[Page.OPENINGS]
     assert puzzles.focusPolicy() & Qt.FocusPolicy.TabFocus
     puzzles.setFocus(Qt.FocusReason.TabFocusReason)
     QTest.keyClick(puzzles, Qt.Key.Key_Down)
+    assert sidebar.focusWidget() is openings
+    QTest.keyClick(openings, Qt.Key.Key_Down)
     assert sidebar.focusWidget() is endgames
     QTest.keyClick(endgames, Qt.Key.Key_Up)
+    QTest.keyClick(openings, Qt.Key.Key_Up)
     QTest.keyClick(puzzles, Qt.Key.Key_Up)  # wraps round to the last item
     assert sidebar.focusWidget() is sidebar.help_button
     endgames.setFocus(Qt.FocusReason.TabFocusReason)

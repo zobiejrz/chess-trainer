@@ -23,6 +23,12 @@ loads another puzzle nor checks the daily goal. "Show solution" plays the rest o
 "Reset" replays from the start; the back button and "Back to statistics" emit
 `stats_requested`.
 
+Openings (§14.5): `set_opening` trains an opening instead of a puzzle set: the panel swaps the
+cycle and today's progress for a Learn / Practice toggle, the opening's two-layer progress bar
+and a line selector, numbers the line "Opening #n of N", writes the expected move in the status
+line ("Your move: Nf3"; in learn mode on every turn, in practice mode after a mistake) and never
+checks a daily goal.
+
 Move navigation (§7.2): four arrow buttons above the controls step through the moves shown so
 far (a `MoveHistory`), in training and review alike. Away from the live position the board takes
 no input and no premoves; a move the controller has to play (setup, reply, revealed move) first
@@ -46,6 +52,7 @@ from PySide6.QtGui import (
     QShowEvent,
 )
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -57,6 +64,7 @@ from PySide6.QtWidgets import (
 )
 
 from chess_puzzle_trainer.i18n import format_day_month, tr, tr_key
+from chess_puzzle_trainer.openings import OpeningMode, OpeningTrainer
 from chess_puzzle_trainer.pieceset import PieceSetScan
 from chess_puzzle_trainer.scheduling import CycleInProgressError
 from chess_puzzle_trainer.settings import Settings, SettingsStore
@@ -73,12 +81,14 @@ from chess_puzzle_trainer.solving import (
 from chess_puzzle_trainer.storage import StorageError
 from chess_puzzle_trainer.ui.appearance import ACCENT, BAD
 from chess_puzzle_trainer.ui.board import ChessBoardWidget, SquareMark
-from chess_puzzle_trainer.ui.formatting import cycle_name, format_elapsed
+from chess_puzzle_trainer.ui.dual_progress import DualProgressBar
+from chess_puzzle_trainer.ui.formatting import cycle_name, format_elapsed, format_score
 from chess_puzzle_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
 from chess_puzzle_trainer.ui.icons import NavButton, NavIcon
 from chess_puzzle_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_puzzle_trainer.ui.theme import board_theme
+from chess_puzzle_trainer.ui.widgets import ComboBox
 
 _log = logging.getLogger(__name__)
 
@@ -98,6 +108,8 @@ _STYLE = f"""
           background: palette(alternate-base); }}
 #status[tone="good"] {{ color: #ffffff; background: {ACCENT}; }}
 #status[tone="bad"] {{ color: #ffffff; background: {BAD}; }}
+#modeButton {{ padding: 5px 10px; }}
+#modeButton:checked {{ font-weight: 600; }}
 #review {{ font-size: 13px; font-weight: 700; color: #ffffff; background: {ACCENT};
           padding: 6px 10px; border-radius: 6px; }}
 """
@@ -117,6 +129,18 @@ def _label(text: str = "", name: str | None = None) -> QLabel:
         label.setObjectName(name)
     label.setWordWrap(True)
     return label
+
+
+BACK_HOME = (tr_key("common.back_home"), tr_key("common.back_home_tip"))
+BACK_OPENINGS = (tr_key("openings.back"), tr_key("openings.back_tip"))
+MODE_NAMES = {
+    OpeningMode.LEARN: tr_key("openings.mode.learn"),
+    OpeningMode.PRACTICE: tr_key("openings.mode.practice"),
+}
+MODE_TIPS = {
+    OpeningMode.LEARN: tr_key("openings.mode.learn_tip"),
+    OpeningMode.PRACTICE: tr_key("openings.mode.practice_tip"),
+}
 
 
 class SolvingView(QWidget):
@@ -140,6 +164,10 @@ class SolvingView(QWidget):
         """`goal_popup` shows the daily-goal popup (default: the modal `GoalDialog`)."""
         super().__init__(parent)
         self._trainer = trainer
+        self._opening: OpeningTrainer | None = None
+        """The opening being trained (§14.5); `None` while training `_trainer`'s set."""
+        self._back_keys = BACK_HOME
+        """The back button's text and tooltip keys while training."""
         self._goal_popup = goal_popup or qt_goal_popup(self)
         self._pending_goal: DailyGoal | None = None
         self._settings = settings
@@ -214,6 +242,46 @@ class SolvingView(QWidget):
         self.today_bar.setTextVisible(False)
         self.today_bar.setFixedHeight(6)
         self.today_note = _label(name="muted")
+        self.mode_buttons: dict[OpeningMode, QPushButton] = {}
+        self._mode_group = QButtonGroup(self)
+        modes = QHBoxLayout()
+        modes.setContentsMargins(0, 8, 0, 0)
+        modes.setSpacing(0)
+        for mode in OpeningMode:
+            mode_button = QPushButton()
+            mode_button.setObjectName("modeButton")
+            mode_button.setCheckable(True)
+            mode_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            self._texts.bind(mode_button.setText, MODE_NAMES[mode])
+            self._texts.bind(mode_button.setToolTip, MODE_TIPS[mode])
+            mode_button.clicked.connect(
+                lambda _checked=False, mode=mode: self.set_opening_mode(mode)
+            )
+            self._mode_group.addButton(mode_button)
+            self.mode_buttons[mode] = mode_button
+            modes.addWidget(mode_button)
+        modes.addStretch(1)
+        self.opening_bar = DualProgressBar()
+        self.opening_progress_label = _label(name="muted")
+        self.line_combo = ComboBox()
+        self.line_combo.setSizeAdjustPolicy(
+            ComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.line_combo.setMinimumContentsLength(12)
+        self.line_combo.activated.connect(self.choose_line)
+        line_caption = _label(name="caption")
+        self._texts.bind(line_caption.setText, "openings.line_caption")
+        self.opening_box = QWidget()
+        opening_layout = QVBoxLayout(self.opening_box)
+        opening_layout.setContentsMargins(0, 0, 0, 0)
+        opening_layout.setSpacing(6)
+        opening_layout.addLayout(modes)
+        opening_layout.addSpacing(8)
+        opening_layout.addWidget(self.opening_bar)
+        opening_layout.addWidget(self.opening_progress_label)
+        opening_layout.addSpacing(8)
+        opening_layout.addWidget(line_caption)
+        opening_layout.addWidget(self.line_combo)
         self.puzzle_label = _label()
         self.section_label = _label(name="muted")
         self.status_label = _label(name="status")
@@ -280,6 +348,7 @@ class SolvingView(QWidget):
         layout.addWidget(self.review_note)
         layout.addWidget(self.set_label)
         layout.addWidget(self.cycle_label)
+        layout.addWidget(self.opening_box)
         today_caption = _label(name="caption")
         self._texts.bind(today_caption.setText, "solving.today_caption")
         today = QWidget()
@@ -292,9 +361,9 @@ class SolvingView(QWidget):
         today_layout.addWidget(self.today_note)
         layout.addWidget(today)
         layout.addSpacing(16)
-        puzzle_caption = _label(name="caption")
-        self._texts.bind(puzzle_caption.setText, "solving.puzzle_caption")
-        layout.addWidget(puzzle_caption)
+        self.puzzle_caption = _label(name="caption")
+        self._texts.bind(self.puzzle_caption.setText, "solving.puzzle_caption")
+        layout.addWidget(self.puzzle_caption)
         layout.addWidget(self.puzzle_label)
         layout.addWidget(self.section_label)
         layout.addSpacing(16)
@@ -308,8 +377,7 @@ class SolvingView(QWidget):
         layout.addWidget(self.show_solution_button)
         layout.addWidget(self.reset_button)
         layout.addWidget(self.stats_button)
-        self._training_widgets: tuple[QWidget, ...] = (self.cycle_label, today, self.next_button)
-        """Shown only while training: review never touches the cycle or the quota (§7.1)."""
+        self._today = today
         self._apply_mode()
         self._update_nav()
 
@@ -352,17 +420,60 @@ class SolvingView(QWidget):
     def trainer(self) -> Trainer:
         return self._trainer
 
-    def set_trainer(self, trainer: Trainer) -> None:
-        """Switch to another set; call `load_next` to present its next puzzle."""
+    def set_trainer(self, trainer: Trainer, *, back: tuple[str, str] = BACK_HOME) -> None:
+        """Switch to another set; call `load_next` to present its next puzzle. `back` names the
+        back button's text and tooltip (an opening returns to opening training, §14.5)."""
+        self._back_keys = back
         self._cancel_pending()
         self._set_interactive(False)
         self._trainer = trainer
+        self._opening = None
         self._solver = None
         self._set_history(None)
         self._leave_review()
         self._update_premoves()
-        self.set_label.setText(trainer.puzzle_set.name)
+        self._apply_mode()
         self.refresh_status()
+
+    @property
+    def opening(self) -> OpeningTrainer | None:
+        """The opening being trained (§14.5), or `None` while training a puzzle set."""
+        return self._opening
+
+    def set_opening(
+        self, opening: OpeningTrainer, *, back: tuple[str, str] = BACK_OPENINGS
+    ) -> None:
+        """Train `opening` (§14.5); call `load_next` to present its next line."""
+        self._back_keys = back
+        self._cancel_pending()
+        self._set_interactive(False)
+        self._opening = opening
+        self._solver = None
+        self._set_history(None)
+        self._leave_review()
+        self._update_premoves()
+        self.line_combo.clear()
+        for _ in opening.line_names:
+            self.line_combo.addItem("")
+        self._apply_mode()
+        self.refresh_status()
+
+    def set_opening_mode(self, mode: OpeningMode) -> None:
+        """Switch the opening's mode; the line on the board is left unfinished (§14.5)."""
+        opening = self._opening
+        if opening is None:
+            return
+        opening.set_mode(mode)
+        self._show_opening_mode()
+        self.load_next()
+
+    def choose_line(self, index: int) -> None:
+        """Present line `index` of the opening in the current mode (the line selector)."""
+        opening = self._opening
+        if opening is None or not 0 <= index < opening.line_count:
+            return
+        self._leave_review()
+        self._present(opening.solver_for(index))
 
     @property
     def solver(self) -> PuzzleSolver | None:
@@ -474,7 +585,8 @@ class SolvingView(QWidget):
         """Present the next unsolved puzzle of the cycle in set order (§7 rules 1, 7); ends a
         review."""
         self._leave_review()
-        self._present(self._trainer.next_solver())
+        opening = self._opening
+        self._present(opening.next_solver() if opening else self._trainer.next_solver())
 
     def _present(self, solver: PuzzleSolver | None) -> None:
         """Show `solver`'s puzzle from the pre-setup position and schedule its setup move."""
@@ -496,6 +608,8 @@ class SolvingView(QWidget):
                 self.section_label.clear()
                 self._set_idle_status(status)
                 return
+            if self._opening is not None:
+                self.line_combo.setCurrentIndex(solver.puzzle_index)
         assert solver is not None
         self._show_location(solver.puzzle_index)
         self.board.set_board(solver.board(), orientation=solver.user_side)
@@ -505,8 +619,12 @@ class SolvingView(QWidget):
         self._set_status(side)
         self._schedule(self._settings.current.setup_move_delay_ms, self._play_setup)
 
-    def refresh_status(self) -> TrainingStatus:
-        """Re-read cycle and daily progress from the event log and show them."""
+    def refresh_status(self) -> TrainingStatus | None:
+        """Re-read cycle and daily progress from the event log and show them; for an opening
+        its progress instead (and `None`)."""
+        if self._opening is not None:
+            self._refresh_opening()
+            return None
         status = self._trainer.status()
         cycle, quota = status.cycle, status.quota
         if cycle is None:
@@ -573,7 +691,7 @@ class SolvingView(QWidget):
             self._continue_reveal()
             return
         self._set_interactive(True)
-        self._set_status(tr_key("solving.your_move"))
+        self._show_your_move()
         self.board.execute_premove()  # last: it may be judged at once
 
     def _on_user_move(self, move: chess.Move) -> None:
@@ -589,7 +707,10 @@ class SolvingView(QWidget):
         settings = self._settings.current
         if verdict is Verdict.WRONG:
             self._sounds.play(Sound.WRONG)
-            self._set_status(tr_key("solving.wrong"), Tone.BAD)
+            if self._opening is not None:  # both modes show the move after a mistake (§14.5)
+                self._show_your_move(mistake=True)
+            else:
+                self._set_status(tr_key("solving.wrong"), Tone.BAD)
             self.board.reject_move(settings.wrong_move_display_ms)
             return
         self._record_shown(move)
@@ -619,7 +740,7 @@ class SolvingView(QWidget):
             self._continue_reveal()
             return
         self._set_interactive(True)  # input during the animation completes it first
-        self._set_status(tr_key("solving.your_move"))
+        self._show_your_move()
         self.board.execute_premove()  # last: it may be judged at once
 
     def _reveal_user_move(self) -> None:
@@ -665,6 +786,10 @@ class SolvingView(QWidget):
         self._sounds.play(Sound.SOLVED)
         self._set_status(tr_key("solving.solved"), Tone.GOOD)
         status = self.refresh_status()
+        if status is None:  # an opening: no cycle and no daily goal (§14.5)
+            self.next_button.setEnabled(True)
+            self._auto_advance()
+            return
         complete = status.cycle is not None and status.cycle.complete
         self.next_button.setEnabled(not complete)
         if complete:
@@ -709,7 +834,10 @@ class SolvingView(QWidget):
             return
         self.load_next()
 
-    def _set_idle_status(self, status: TrainingStatus) -> None:
+    def _set_idle_status(self, status: TrainingStatus | None) -> None:
+        if status is None:  # an opening in learn mode with every line learned
+            self._set_status(tr_key("openings.all_learned"), Tone.GOOD)
+            return
         cycle = status.cycle
         if cycle is None:
             self._set_status(tr_key("solving.plan_first"))
@@ -743,8 +871,14 @@ class SolvingView(QWidget):
     def _apply_mode(self) -> None:
         """Show the panel for training or for a review (§7.1)."""
         reviewing = self._review is not None
-        for widget in self._training_widgets:
-            widget.setVisible(not reviewing)
+        opening = self._opening is not None and not reviewing
+        # review never touches the cycle or the quota (§7.1); an opening has neither (§14.5)
+        self.cycle_label.setVisible(not reviewing and not opening)
+        self._today.setVisible(not reviewing and not opening)
+        self.next_button.setVisible(not reviewing)
+        self.puzzle_caption.setVisible(not opening)
+        self.section_label.setVisible(not opening)
+        self.opening_box.setVisible(opening)
         for widget in (self.review_label, self.review_note, self.reset_button):
             widget.setVisible(reviewing)
         if reviewing:
@@ -752,7 +886,12 @@ class SolvingView(QWidget):
         else:
             self.show_solution_button.hide()
             self.stats_button.hide()
-        puzzle_set = self._review.puzzle_set if self._review else self._trainer.puzzle_set
+        if self._review is not None:
+            puzzle_set = self._review.puzzle_set
+        elif self._opening is not None:
+            puzzle_set = self._opening.puzzle_set
+        else:
+            puzzle_set = self._trainer.puzzle_set
         self.set_label.setText(puzzle_set.name)
         self._mode_texts()
         self._update_review_buttons()
@@ -761,8 +900,13 @@ class SolvingView(QWidget):
         """The texts that depend on the mode, in the current language."""
         review = self._review
         if review is None:
-            self.back_button.setText(tr("common.back_home"))
-            self.back_button.setToolTip(tr("common.back_home_tip"))
+            text, tip = self._back_keys
+            self.back_button.setText(tr(text))
+            self.back_button.setToolTip(tr(tip))
+            opening = self._opening is not None
+            self.next_button.setText(
+                tr(tr_key("openings.next") if opening else tr_key("solving.next"))
+            )
             return
         self.back_button.setText(tr("review.back"))
         self.back_button.setToolTip(tr("review.back_tip"))
@@ -929,12 +1073,23 @@ class SolvingView(QWidget):
 
     def _update_timer(self) -> None:
         if self._solver is not None:
-            clock = self._review.clock if self._review is not None else self._trainer.clock
+            if self._review is not None:
+                clock = self._review.clock
+            elif self._opening is not None:
+                clock = self._opening.clock
+            else:
+                clock = self._trainer.clock
             elapsed = self._solver.elapsed_ms(clock.now())
             self.timer_label.setText(format_elapsed(elapsed))
 
     def _show_location(self, puzzle_index: int) -> None:
-        review = self._review
+        review, opening = self._review, self._opening
+        if review is None and opening is not None:
+            self.puzzle_label.setText(
+                tr("openings.position", number=puzzle_index + 1, count=opening.line_count)
+            )
+            self.section_label.clear()
+            return
         location = review.locate() if review is not None else self._trainer.locate(puzzle_index)
         self.puzzle_label.setText(
             tr("solving.position", number=location.index + 1, count=location.count)
@@ -946,6 +1101,49 @@ class SolvingView(QWidget):
                 number=location.index_in_section + 1,
             )
         )
+
+    # -- openings (§14.5) -------------------------------------------------------------------
+
+    def _refresh_opening(self) -> None:
+        """Show the opening's mode, progress and line list as the event log has them."""
+        opening = self._opening
+        assert opening is not None
+        self._show_opening_mode()
+        progress = opening.progress()
+        self.opening_bar.set_values(progress.learn, progress.practice)
+        self.opening_progress_label.setText(
+            tr(
+                "openings.panel_progress",
+                learned=progress.learned_count,
+                count=opening.line_count,
+                score=format_score(progress.practice),
+            )
+        )
+        for line, name in zip(progress.lines, opening.line_names, strict=True):
+            key = (
+                tr_key("openings.line_item_learned")
+                if line.learned
+                else tr_key("openings.line_item")
+            )
+            self.line_combo.setItemText(line.index, tr(key, number=line.index + 1, moves=name))
+
+    def _show_opening_mode(self) -> None:
+        if self._opening is not None:
+            self.mode_buttons[self._opening.mode].setChecked(True)
+
+    def _show_your_move(self, *, mistake: bool = False) -> None:
+        """ "Your move", or for an opening "Your move: Nf3" when the move is shown (§14.5): in
+        learn mode on every turn, in practice mode after a mistake (kept in the wrong colour)."""
+        solver, opening = self._solver, self._opening
+        move = None if solver is None else solver.expected_move
+        shown = opening is not None and (mistake or opening.mode is OpeningMode.LEARN)
+        if self._review is None and shown and solver is not None and move is not None:
+            san = solver.board().san(move)
+            self._set_status(
+                tr_key("openings.your_move"), Tone.BAD if mistake else Tone.NEUTRAL, move=san
+            )
+        else:
+            self._set_status(tr_key("solving.your_move"))
 
     def _set_status(self, key: str, tone: Tone = Tone.NEUTRAL, /, **params: object) -> None:
         """Show message `key` in the status line; it is re-rendered after a language switch."""

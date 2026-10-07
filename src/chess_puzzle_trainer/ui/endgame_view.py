@@ -27,12 +27,10 @@ from PySide6.QtCore import QObject, QRectF, Qt, QThread, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPalette, QPen, QShowEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QProgressBar,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -58,6 +56,7 @@ from chess_puzzle_trainer.storage import StorageError
 from chess_puzzle_trainer.tablebase import DownloadError, NotEnoughSpace, Progress, TableFile
 from chess_puzzle_trainer.tablebase.store import HOST, DownloadCancelled
 from chess_puzzle_trainer.ui.appearance import ACCENT
+from chess_puzzle_trainer.ui.board_card import THUMBNAIL, BoardCard, card_page
 from chess_puzzle_trainer.ui.formatting import format_score
 from chess_puzzle_trainer.ui.home_view import CONTENT_WIDTH
 from chess_puzzle_trainer.ui.i18n import Texts, on_language_changed
@@ -82,11 +81,7 @@ _STYLE = """
 
 SHUTDOWN_WAIT_MS = 10_000
 """How long closing the window waits for a cancelled download or check to stop."""
-THUMBNAIL = 168
-"""Side of a card's board thumbnail, in logical pixels."""
 RING = 44
-CARD_PADDING = 12
-MAX_PAGE_WIDTH = 1240
 NO_SCORE = "—"
 
 BAND_NAMES = dict(
@@ -275,7 +270,7 @@ class ScoreRing(QWidget):
         painter.end()
 
 
-class EndgameCard(QFrame):
+class EndgameCard(BoardCard):
     """One endgame type: thumbnail, name, learned score, role toggle and "Play"."""
 
     play_requested = Signal(str, object)
@@ -283,21 +278,11 @@ class EndgameCard(QFrame):
     role_changed = Signal(object)
 
     def __init__(self, kind: EndgameType, role: Role, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
+        super().__init__("endgameCard", parent)
         self.kind = kind
         self._role = role if role in kind.roles else kind.roles[0]
         self._scores: Scores = {}
         self._texts = Texts()
-        self.setObjectName("endgameCard")
-        self.setFixedWidth(THUMBNAIL + 2 * CARD_PADDING)
-
-        self.board_label = QLabel()
-        self.board_label.setFixedSize(THUMBNAIL, THUMBNAIL)
-        self.name_label = QLabel()
-        self.name_label.setObjectName("cardName")
-        self.name_label.setWordWrap(True)
-        self.name_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        self.name_label.setFixedHeight(2 * self.name_label.fontMetrics().lineSpacing() + 2)
         self._texts.bind(self.name_label.setText, kind.entry.name_key)
         self._texts.bind(self.setToolTip, kind.entry.description_key)
         self.ring = ScoreRing()
@@ -336,13 +321,8 @@ class EndgameCard(QFrame):
         score_row.addWidget(self.ring)
         score_row.addStretch(1)
         score_row.addLayout(roles)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(CARD_PADDING, CARD_PADDING, CARD_PADDING, CARD_PADDING)
-        layout.setSpacing(8)
-        layout.addWidget(self.board_label)
-        layout.addWidget(self.name_label)
-        layout.addLayout(score_row)
-        layout.addWidget(self.play_button)
+        self.body.addLayout(score_row)
+        self.body.addWidget(self.play_button)
         self._show_role()
 
     @property
@@ -553,28 +533,13 @@ class EndgameView(QWidget):
         self.check_label.hide()
         self._bands_layout = QVBoxLayout()
         self._bands_layout.setSpacing(24)
-        ready_column = QWidget()
-        ready_column.setMaximumWidth(MAX_PAGE_WIDTH)
-        ready_column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        ready_layout = QVBoxLayout(ready_column)
-        ready_layout.setContentsMargins(24, 24, 24, 24)
-        ready_layout.setSpacing(8)
+        self.scroll_area, ready_layout = card_page()
         ready_layout.addLayout(title_row)
         ready_layout.addWidget(self.intro_label)
         ready_layout.addWidget(self.check_label)
         ready_layout.addSpacing(12)
         ready_layout.addLayout(self._bands_layout)
         ready_layout.addStretch(1)
-        ready_content = QWidget()
-        centre = QHBoxLayout(ready_content)
-        centre.setContentsMargins(0, 0, 0, 0)
-        centre.addStretch(1)
-        centre.addWidget(ready_column, 100)
-        centre.addStretch(1)
-        self.scroll_area = QScrollArea()
-        self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll_area.setWidget(ready_content)
 
         self.stack = QStackedWidget()
         for page in (prompt, progress, error):

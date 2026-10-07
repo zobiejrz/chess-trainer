@@ -22,6 +22,7 @@ from chess_puzzle_trainer.app import (
 )
 from chess_puzzle_trainer.clock import ManualClock
 from chess_puzzle_trainer.endgames import Attempt, Role
+from chess_puzzle_trainer.openings import OpeningMode
 from chess_puzzle_trainer.pieceset.folder import bundled_pieces_root
 from chess_puzzle_trainer.scheduling import HalvingStrategy, Plan
 from chess_puzzle_trainer.setfile import (
@@ -625,3 +626,113 @@ def test_player_evaluation_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock
     dialog.close()
     window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
     assert window.current_view() is window.home
+
+
+OPENING_ID = uuid.UUID("09e70001-0000-4000-8000-000000000001")
+
+
+def opening_window(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> MainWindow:
+    """A window with one opening for Black of two lines: 1.e4 e5 and 1.d4 d5."""
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    lines = (
+        Puzzle(chess.Board(), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)),
+        Puzzle(chess.Board(), chess.Move.from_uci("d2d4"), (chess.Move.from_uci("d7d5"),)),
+    )
+    side = {"opening.side": "black"}
+    opening = PuzzleSet(OPENING_ID, "Open game", ("All",), (Section("All", 0, 2),), lines, side)
+    (paths.openings_dir / "open.wpset").write_bytes(dumps(opening))
+    window = open_window(qtbot, paths, clock)
+    window.settings.update(
+        animation_ms=0,
+        setup_move_delay_ms=0,
+        opponent_reply_delay_ms=0,
+        wrong_move_display_ms=0,
+        auto_advance=False,
+        sound_enabled=False,
+    )
+    return window
+
+
+def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = opening_window(qtbot, tmp_path, clock)
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    assert window.current_view() is window.openings
+    assert window.sidebar.current_page() is Page.OPENINGS and not window.sidebar.collapsed
+    [card] = window.openings.cards
+    assert card.lines_label.text() == "Learned 0 / 2"
+
+    card.train_button.click()  # no run yet: a hidden one is started, a line comes at once
+    solving = window.solving
+    assert window.current_view() is solving
+    assert window.sidebar.current_page() is Page.OPENINGS and window.sidebar.collapsed
+    assert solving.back_button.text() == "← Opening training"
+    assert window.windowTitle() == f"Open game — {APP_NAME}"
+    assert window.settings.current.active_set_id is None  # openings never become active
+    # no cycle, quota or puzzle number: the mode, the progress and the line selector instead
+    assert solving.opening_box.isVisible() and solving.mode_buttons[OpeningMode.LEARN].isChecked()
+    assert not solving.cycle_label.isVisible() and not solving.start_cycle_button.isVisible()
+    assert not solving.puzzle_caption.isVisible() and not solving.section_label.isVisible()
+    assert solving.puzzle_label.text() == "Opening #1 of 2"
+    assert solving.next_button.text() == "Next line"
+    assert solving.opening_progress_label.text() == "Learned 0 / 2 · Practice 0%"
+    assert [solving.line_combo.itemText(i) for i in range(2)] == ["#1 · 1. e4 e5", "#2 · 1. d4 d5"]
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    assert solving.status_text() == "Your move: e5"  # learn mode shows the move
+    assert not solving.board.annotations()  # as text, nothing drawn on the board
+    make_move(window, "e7e5")
+    assert solving.status_text() == "Solved"
+    solving.next_button.click()  # the window's next line, least recently shown
+    assert solving.puzzle_label.text() == "Opening #2 of 2"
+
+    solving.back_button.click()
+    assert window.current_view() is window.openings
+    window.openings.stats_button.click()
+    assert window.current_view() is window.opening_stats
+    assert window.sidebar.current_page() is Page.OPENINGS
+    assert window.opening_stats.openings[0].name == "Open game"
+    window.opening_stats.table.cellClicked.emit(0, 0)
+    assert window.current_view() is window.opening_lines
+    assert window.opening_lines.texts()[0][:3] == ["1", "1. e4 e5", "1"]
+    window.opening_lines.back_button.click()
+    assert window.current_view() is window.opening_stats
+    window.opening_stats.back_button.click()
+    assert window.current_view() is window.openings
+
+    window.sidebar.page_buttons[Page.PUZZLE_SETS].click()  # a puzzle set goes home again
+    [default] = window.home.cards()
+    window.open_set(default.entry)
+    assert solving.back_button.text() == "← Puzzle sets" and solving.cycle_label.isVisible()
+    assert not solving.opening_box.isVisible() and solving.next_button.text() == "Next puzzle"
+    assert window.sidebar.current_page() is Page.PUZZLE_SETS
+    window.close()
+
+
+def test_practice_shows_the_move_only_after_a_mistake_and_the_selector_picks_a_line(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = opening_window(qtbot, tmp_path, clock)
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.cards[0].train_button.click()
+    solving = window.solving
+    solving.mode_buttons[OpeningMode.PRACTICE].click()
+    assert solving.opening is not None and solving.opening.mode is OpeningMode.PRACTICE
+    solving.choose_line(1)
+    assert solving.puzzle_label.text() == "Opening #2 of 2"
+    assert solving.line_combo.currentIndex() == 1
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    assert solving.status_text() == "Your move"  # practice: no help up front
+    make_move(window, "a7a6")
+    assert solving.status_text() == "Your move: d5"  # shown after the mistake
+    assert solving.status_label.property("tone") == "bad"
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    make_move(window, "d7d5")
+    assert solving.status_text() == "Solved"
+    assert solving.opening_progress_label.text() == "Learned 0 / 2 · Practice 0%"  # a mistake
+
+    solving.back_button.click()  # the mode is kept for the next time
+    window.openings.cards[0].train_button.click()
+    assert solving.mode_buttons[OpeningMode.PRACTICE].isChecked()
+    window.close()

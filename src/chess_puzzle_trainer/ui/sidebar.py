@@ -32,17 +32,20 @@ class Page(Enum):
     """The top-level pages the sidebar lists, in order."""
 
     PUZZLE_SETS = "puzzle_sets"
+    OPENINGS = "openings"
     ENDGAMES = "endgames"
     PLAYER_EVAL = "player_eval"
 
 
 PAGE_ICONS = {
     Page.PUZZLE_SETS: SidebarIcon.PUZZLE_SETS,
+    Page.OPENINGS: SidebarIcon.OPENINGS,
     Page.ENDGAMES: SidebarIcon.ENDGAMES,
     Page.PLAYER_EVAL: SidebarIcon.PLAYER_EVAL,
 }
 PAGE_LABELS = {
     Page.PUZZLE_SETS: tr_key("sidebar.puzzle_sets"),
+    Page.OPENINGS: tr_key("sidebar.openings"),
     Page.ENDGAMES: tr_key("sidebar.endgames"),
     Page.PLAYER_EVAL: tr_key("sidebar.player_eval"),
 }
