@@ -85,7 +85,7 @@ class Recorder:
     def __init__(self) -> None:
         self.played: list[Sound] = []
 
-    def play(self, sound: Sound) -> None:
+    def play(self, sound: Sound, gain: float = 1.0) -> None:
         self.played.append(sound)
 
 

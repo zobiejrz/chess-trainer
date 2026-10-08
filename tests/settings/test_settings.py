@@ -67,12 +67,13 @@ def test_invalid_values_fall_back_with_warning(caplog: pytest.LogCaptureFixture)
                 "piece_set": "../evil",
                 "board_theme": {"light": "red", "dark": "#000000"},
                 "sound_enabled": "yes",
+                "sound_volume": 101,
                 "auto_advance": False,
             }
         )
     defaults = Settings()
     assert settings == defaults.replace(auto_advance=False)
-    assert len(caplog.records) == 7
+    assert len(caplog.records) == 8
 
 
 @pytest.mark.parametrize("text", ["not json", "[1, 2]"])

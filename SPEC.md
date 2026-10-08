@@ -947,7 +947,9 @@ display only; nothing is recorded and the solver is not affected.
   bundled files are CC0 (§9.3, `resources/sounds/LICENSE.md`): four Kenney
   sounds kept byte-for-byte as published, and the goal chime (`goal.wav`),
   synthesised deterministically by `scripts/build_goal_sound.py`; their
-  loudness is balanced by a fixed gain per effect at load time. Overlapping
+  loudness is balanced by a fixed gain per effect at load time. `sound_volume`
+  (§9.1, percent) scales every effect at play time by (volume / 100)², so
+  the slider sounds even; 0 plays nothing. Overlapping
   effects are mixed, not cut off. Playback uses miniaudio (PySide6-Essentials
   has no audio module) on the default output device, opened on the first sound
   and stopped after 3 s of silence. Without a usable device the app stays
@@ -1007,7 +1009,11 @@ display only; nothing is recorded and the solver is not affected.
     `auto_advance_delay_ms` (0–5000 ms, 100 ms steps). A slider edits when released or moved by keyboard, not
     while dragging. A value outside a slider's range (hand-edited file) is
     shown as it is and kept until the slider is moved.
-  - *Sound*: `sound_enabled`.
+  - *Sound*: `sound_enabled` ("Play sounds") and a *Volume* slider for
+    `sound_volume` (0–100 %, steps of 5), which edits like the move sliders.
+    While sound is off the slider looks disabled but stays usable: grabbing
+    or moving it turns `sound_enabled` back on, and setting a volume plays
+    the *move* sound at that volume as a sample (even before Apply).
   - *Player evaluation* (§13):
     - *Players*: the user's accounts (§13.3), each with a platform badge (a
       coloured square with a pawn, drawn in code; not the sites' logos), the
@@ -1140,6 +1146,7 @@ defaults.
   "auto_advance": true,
   "auto_advance_delay_ms": 800,
   "sound_enabled": true,
+  "sound_volume": 100,
   "rollover_hour": 4,
   "app_theme": "system",
   "language": "en",
@@ -1163,7 +1170,8 @@ event log (§5.4).
 
 Valid values: booleans are JSON `true`/`false` only; every `*_ms` value is an
 integer in `[0, 60000]` (`0` means "at once" for delays and "no animation" for
-`animation_ms`); `rollover_hour` is an integer in `[0, 23]`; `app_theme` is one of
+`animation_ms`); `rollover_hour` is an integer in `[0, 23]`; `sound_volume` (default `100`) is an
+integer percentage in `[0, 100]`, kept while `sound_enabled` is false; `app_theme` is one of
 `"system"` (follow the operating system's colour scheme), `"light"` or `"dark"`;
 `language` is a language code (§8.1; default `"en"`); `language_picker_shown` (default
 `false`) records that the first-launch language picker has been shown; `streamer_mode`

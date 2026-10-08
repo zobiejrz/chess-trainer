@@ -22,6 +22,7 @@ from chess_trainer.audio import (
     bundled_samples,
     bundled_sound_data,
     decode,
+    volume_gain,
 )
 from chess_trainer.audio.player import CHANNELS, SAMPLE_RATE
 
@@ -138,6 +139,26 @@ def test_mixer_sums_overlapping_sounds_and_clips() -> None:
     assert list(mixer.mix(1)) == [-32768]
 
 
+def test_mixer_scales_by_gain() -> None:
+    mixer = Mixer(1)
+    mixer.add(array("h", [1000, -1000, 3]), 0.5)
+    assert list(mixer.mix(3)) == [500, -500, 2]
+    mixer.add(array("h", [1000, 1000]), 0.25)
+    mixer.add(array("h", [30000, 30000]))
+    assert list(mixer.mix(2)) == [30250, 30250]
+    mixer.add(array("h", [1000]), 0.0)  # silent: not even a voice
+    assert not mixer.active
+    with pytest.raises(ValueError):
+        mixer.add(array("h", [1]), 1.5)
+
+
+def test_volume_gain_is_squared_and_clamped() -> None:
+    assert volume_gain(100) == 1.0
+    assert volume_gain(50) == 0.25
+    assert volume_gain(0) == 0.0
+    assert volume_gain(-5) == 0.0 and volume_gain(150) == 1.0
+
+
 def test_mixer_limits_voices_and_validates_frames() -> None:
     mixer = Mixer(1)
     for value in range(20):
@@ -179,6 +200,14 @@ def test_plays_through_one_lazily_opened_device(player: AudioPlayer, factory: Fa
     assert list(device.pull(4)) == [1000] * 4
     player.play(Sound.CAPTURE)  # no samples for it: nothing happens
     assert list(device.pull(4)) == []
+
+
+def test_plays_at_a_gain(player: AudioPlayer, factory: Factory) -> None:
+    player.play(Sound.MOVE, 0.5)
+    [device] = factory.devices
+    assert list(device.pull(2)) == [500] * 4
+    player.play(Sound.SOLVED, 0.0)  # silent: nothing is added
+    assert list(device.pull(2)) == [500] * 4
 
 
 def test_stops_when_idle_and_restarts(player: AudioPlayer, factory: Factory) -> None:

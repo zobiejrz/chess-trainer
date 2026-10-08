@@ -124,9 +124,11 @@ class MainWindow(QMainWindow):
         players: PlayerRegistry | None = None,
         validate_player: Validator | None = None,
         delete_player_data: Callable[[Account], object] | None = None,
+        sounds: SoundService | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`pieces_dir` is the user piece-set folder (§9.2); `None` lists bundled sets only.
+        `sounds` plays the settings dialog's volume preview.
         `players` is the shared player list (§13.3): pages that show players connect to its
         `changed` signal."""
         super().__init__(parent)
@@ -153,6 +155,7 @@ class MainWindow(QMainWindow):
         self.players.setParent(self)
         self._validate_player = validate_player
         self._delete_player_data = delete_player_data
+        self._sounds = sounds
         self._settings_dialog: SettingsDialog | None = None
         self._about_dialog: AboutDialog | None = None
         self._stats_name = ""
@@ -253,6 +256,7 @@ class MainWindow(QMainWindow):
                 players=self.players,
                 validate_player=self._validate_player,
                 delete_player_data=self._delete_player_data,
+                preview_sound=self._sounds.preview if self._sounds else None,
                 parent=self,
             )
         dialog = self._settings_dialog
@@ -605,6 +609,7 @@ def create_main_window(
             players=players,
             validate_player=services.validate,
             delete_player_data=lambda account: delete_player_data(paths, account),
+            sounds=sounds,
         )
     except BaseException:
         store.close()

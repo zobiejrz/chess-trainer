@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -71,7 +72,7 @@ from chess_trainer.settings import (
     SettingsStore,
     preset_for,
 )
-from chess_trainer.settings.model import MAX_ENGINE_DEPTH, MAX_ENGINE_THREADS
+from chess_trainer.settings.model import MAX_ENGINE_DEPTH, MAX_ENGINE_THREADS, MAX_SOUND_VOLUME
 from chess_trainer.ui.appearance import BAD
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.dialogs import QtDialogs
@@ -225,6 +226,75 @@ class MsSlider(QWidget):
         self._value = steps * self._step
         self._show(self._value)
         self.committed.emit(self._value)
+
+
+DIMMED_OPACITY = 0.4
+
+
+class VolumeSlider(QWidget):
+    """The `sound_volume` slider (percent) with its value beside it.
+
+    Like `MsSlider`, `committed(volume)` fires on release or keyboard, not while dragging;
+    `pressed` fires when the handle is grabbed. While sound is off the slider is dimmed but
+    stays usable (§8): moving it turns sound back on.
+    """
+
+    committed = Signal(int)
+    pressed = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._value = MAX_SOUND_VOLUME
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(0, MAX_SOUND_VOLUME)
+        self.slider.setSingleStep(5)
+        self.slider.setPageStep(10)
+        self.slider.setTracking(False)
+        self.slider.valueChanged.connect(self._on_committed)
+        self.slider.sliderMoved.connect(self._show)
+        self.slider.sliderPressed.connect(self.pressed)
+        self.value_label = QLabel()
+        self.value_label.setMinimumWidth(56)
+        self.value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._opacity = QGraphicsOpacityEffect(self)
+        self._opacity.setOpacity(1.0)
+        self.setGraphicsEffect(self._opacity)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.slider, 1)
+        layout.addWidget(self.value_label)
+        on_language_changed(self, self.retranslate)
+
+    def retranslate(self) -> None:
+        self._show(self._value)
+
+    @property
+    def value(self) -> int:
+        return self._value
+
+    @property
+    def dimmed(self) -> bool:
+        return self._opacity.opacity() < 1.0
+
+    def set_value(self, volume: int) -> None:
+        """Show `volume` without emitting `committed`."""
+        self._value = volume
+        self.slider.blockSignals(True)
+        self.slider.setValue(volume)
+        self.slider.blockSignals(False)
+        self._show(volume)
+
+    def set_dimmed(self, dimmed: bool) -> None:
+        """Look disabled (sound is off) without blocking input."""
+        self._opacity.setOpacity(DIMMED_OPACITY if dimmed else 1.0)
+
+    def _show(self, volume: int) -> None:
+        self.value_label.setText(tr("settings.percent", value=volume))
+
+    def _on_committed(self, volume: int) -> None:
+        self._value = volume
+        self._show(volume)
+        self.committed.emit(volume)
 
 
 class Swatch(QToolButton):
@@ -427,12 +497,14 @@ class SettingsDialog(QDialog):
         delete_player_data: Callable[[Account], object] | None = None,
         ask_remove_player: AskRemove | None = None,
         choose_engine: EngineChooser | None = None,
+        preview_sound: Callable[[int], object] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`piece_sets` rescans the installed piece sets; `pieces_dir` is the user folder;
         `erase_data` deletes the training history (no Erase button without it). `players`
         and `validate_player` enable the player list; `delete_player_data` removes a
-        player's cached games and reports when the user asks for it."""
+        player's cached games and reports when the user asks for it. `preview_sound` plays
+        a sound at the volume (percent) the slider was set to."""
         super().__init__(parent)
         self._texts = Texts()
         self._texts.bind(self.setWindowTitle, "common.settings")
@@ -452,6 +524,7 @@ class SettingsDialog(QDialog):
         self._delete_player_data = delete_player_data
         self._ask_remove_player = ask_remove_player
         self._choose_engine = choose_engine or qt_engine_chooser(self)
+        self._preview_sound = preview_sound
         self._syncing = False
 
         self.preview = ChessBoardWidget(board_theme(settings.current, self._scan))
@@ -718,8 +791,12 @@ class SettingsDialog(QDialog):
         self.sound_box = Toggle()
         self._texts.bind(self.sound_box.setText, "settings.play_sounds")
         self.sound_box.toggled.connect(lambda on: self._edit(sound_enabled=on))
+        self.volume_slider = VolumeSlider()
+        self.volume_slider.pressed.connect(lambda: self._edit(sound_enabled=True))
+        self.volume_slider.committed.connect(self._on_volume_committed)
         form = self._form()
         self._row(form, tr_key("settings.sound"), self.sound_box)
+        self._row(form, tr_key("settings.volume"), self.volume_slider)
         column = QVBoxLayout()
         column.addWidget(_section(self._texts, tr_key("settings.sound")))
         column.addLayout(form)
@@ -966,6 +1043,8 @@ class SettingsDialog(QDialog):
             self.advance_slider.set_value_ms(values.auto_advance_delay_ms)
             self.advance_slider.setEnabled(values.auto_advance)
             self.sound_box.setChecked(values.sound_enabled)
+            self.volume_slider.set_value(values.sound_volume)
+            self.volume_slider.set_dimmed(not values.sound_enabled)
             self.streamer_box.setChecked(values.streamer_mode)
             self.download_buttons[values.player_eval_download].setChecked(True)
             # a path being typed is kept until editing finishes
@@ -1011,6 +1090,12 @@ class SettingsDialog(QDialog):
         if not self._syncing:
             self._draft.set(**changes)
             self._show_draft()
+
+    def _on_volume_committed(self, volume: int) -> None:
+        """A new volume turns sound back on (§8) and plays a sample at it."""
+        self._edit(sound_volume=volume, sound_enabled=True)
+        if self._preview_sound is not None:
+            self._preview_sound(volume)
 
     def _choose_preset(self, preset: BoardPreset) -> None:
         self._draft.select_preset(preset)

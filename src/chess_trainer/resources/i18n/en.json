@@ -627,6 +627,8 @@
       "instant": "Instant",
       "sound": "Sound",
       "play_sounds": "Play sounds",
+      "volume": "Volume",
+      "percent": "{value} %",
       "milliseconds": "{value} ms",
       "seconds": "{value:g} s",
       "reset": "Reset",

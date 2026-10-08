@@ -1,8 +1,9 @@
 """Mixes overlapping sound effects into one stream of 16-bit samples. See SPEC.md §8 (sound).
 
 `add` is called from the UI thread and `mix` from the audio device's thread, so both take a
-lock. A single playing sound is passed through as a slice; only overlapping sounds are summed
-(and clipped) sample by sample.
+lock. A single playing sound at full gain is passed through as a slice; a quieter one (the
+`sound_volume` setting, §9.1) is scaled, and overlapping sounds are summed (and clipped) sample
+by sample.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ MAX_VOICES = 8
 @dataclass(slots=True)
 class _Voice:
     samples: array[int]
+    gain: float = 1.0
     position: int = 0
 
 
@@ -39,14 +41,17 @@ class Mixer:
         with self._lock:
             return bool(self._voices)
 
-    def add(self, samples: array[int]) -> None:
-        """Start playing `samples` (whole frames, `channels` values each) from the next `mix`."""
+    def add(self, samples: array[int], gain: float = 1.0) -> None:
+        """Start playing `samples` (whole frames, `channels` values each) from the next `mix`,
+        scaled by `gain` (0 to 1)."""
         if len(samples) % self.channels:
             raise ValueError("samples must hold whole frames")
-        if not samples:
+        if not 0.0 <= gain <= 1.0:
+            raise ValueError("gain must be between 0 and 1")
+        if not samples or gain == 0.0:
             return
         with self._lock:
-            self._voices.append(_Voice(samples))
+            self._voices.append(_Voice(samples, gain))
             del self._voices[:-MAX_VOICES]
 
     def clear(self) -> None:
@@ -60,17 +65,21 @@ class Mixer:
         """
         count = max(0, frames) * self.channels
         with self._lock:
-            chunks = []
+            chunks: list[tuple[array[int], float]] = []
             for voice in self._voices:
-                chunks.append(voice.samples[voice.position : voice.position + count])
+                chunk = voice.samples[voice.position : voice.position + count]
+                chunks.append((chunk, voice.gain))
                 voice.position += count
             self._voices = [v for v in self._voices if v.position < len(v.samples)]
         if not chunks:
             return array("h")
         if len(chunks) == 1:
-            return chunks[0]
-        total = [0] * max(len(chunk) for chunk in chunks)
-        for chunk in chunks:
+            chunk, gain = chunks[0]
+            if gain == 1.0:
+                return chunk
+            return array("h", (round(s * gain) for s in chunk))  # |gain| <= 1: no clipping
+        total = [0.0] * max(len(chunk) for chunk, _ in chunks)
+        for chunk, gain in chunks:
             for index, sample in enumerate(chunk):
-                total[index] += sample
-        return array("h", (min(SAMPLE_MAX, max(SAMPLE_MIN, s)) for s in total))
+                total[index] += sample * gain
+        return array("h", (min(SAMPLE_MAX, max(SAMPLE_MIN, round(s))) for s in total))

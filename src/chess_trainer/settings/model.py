@@ -30,6 +30,7 @@ MAX_ENGINE_THREADS = 64
 MAX_ENGINE_DEPTH = 30
 MAX_ENGINE_MULTIPV = 10
 MAX_PATH_CHARS = 4096
+MAX_SOUND_VOLUME = 100
 
 _log = logging.getLogger(__name__)
 _COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -86,6 +87,8 @@ class Settings:
     auto_advance: bool = True
     auto_advance_delay_ms: int = 800
     sound_enabled: bool = True
+    sound_volume: int = MAX_SOUND_VOLUME
+    """Output volume in percent; kept while sound is off (§8)."""
     rollover_hour: int = DEFAULT_ROLLOVER_HOUR
     app_theme: AppTheme = AppTheme.SYSTEM
     language: str = DEFAULT_LANGUAGE
@@ -212,6 +215,7 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "auto_advance": _bool,
     "auto_advance_delay_ms": _ms,
     "sound_enabled": _bool,
+    "sound_volume": _int_in(0, MAX_SOUND_VOLUME),
     "rollover_hour": _rollover,
     "app_theme": _app_theme,
     "language": _language,

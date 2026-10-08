@@ -51,6 +51,16 @@ BUNDLED_SOUNDS: dict[Sound, BundledSound] = {
 }
 
 
+MAX_VOLUME = 100
+"""`sound_volume` (§9.1) is a percentage."""
+
+
+def volume_gain(volume: int) -> float:
+    """The linear gain for `sound_volume` percent: squared, so the slider sounds even (§8)."""
+    fraction = min(max(volume, 0), MAX_VOLUME) / MAX_VOLUME
+    return fraction * fraction
+
+
 def bundled_sound_data(sound: Sound) -> bytes:
     """The encoded (Ogg Vorbis) file for `sound`."""
     folder = resources.files("chess_trainer.resources").joinpath("sounds")

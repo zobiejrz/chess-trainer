@@ -13,13 +13,16 @@ from chess_trainer.audio.player import (
 )
 from chess_trainer.audio.sounds import (
     BUNDLED_SOUNDS,
+    MAX_VOLUME,
     BundledSound,
     Sound,
     bundled_sound_data,
+    volume_gain,
 )
 
 __all__ = [
     "BUNDLED_SOUNDS",
+    "MAX_VOLUME",
     "AudioPlayer",
     "AudioUnavailableError",
     "BundledSound",
@@ -32,4 +35,5 @@ __all__ = [
     "bundled_sound_data",
     "decode",
     "open_miniaudio_device",
+    "volume_gain",
 ]

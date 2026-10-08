@@ -7,9 +7,11 @@ from chess_trainer.ui.sound import Sound, SoundService, move_sound
 class Recorder:
     def __init__(self) -> None:
         self.played: list[Sound] = []
+        self.gains: list[float] = []
 
-    def play(self, sound: Sound) -> None:
+    def play(self, sound: Sound, gain: float = 1.0) -> None:
         self.played.append(sound)
+        self.gains.append(gain)
 
 
 def test_plays_only_while_enabled() -> None:
@@ -23,6 +25,28 @@ def test_plays_only_while_enabled() -> None:
     settings.update(sound_enabled=True)
     sounds.play(Sound.SOLVED)
     assert backend.played == [Sound.MOVE, Sound.SOLVED]
+
+
+def test_plays_at_the_volume() -> None:
+    settings = SettingsStore(None)
+    backend = Recorder()
+    sounds = SoundService(lambda: settings.current, backend)
+    sounds.play(Sound.MOVE)
+    settings.update(sound_volume=50)
+    sounds.play(Sound.MOVE)
+    settings.update(sound_volume=0)  # nothing to hear: not played
+    sounds.play(Sound.MOVE)
+    assert backend.gains == [1.0, 0.25]
+
+
+def test_preview_ignores_sound_enabled() -> None:
+    settings = SettingsStore(None)
+    settings.update(sound_enabled=False, sound_volume=100)
+    backend = Recorder()
+    sounds = SoundService(lambda: settings.current, backend)
+    sounds.preview(50)
+    sounds.preview(0)
+    assert backend.played == [Sound.MOVE] and backend.gains == [0.25]
 
 
 def test_default_backend_is_silent() -> None:

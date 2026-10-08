@@ -454,6 +454,40 @@ def test_close_with_pending_edits_can_apply_them(
     assert not store.current.sound_enabled
 
 
+def test_volume_slider_edits_the_volume_and_previews_it(qtbot: QtBot, store: SettingsStore) -> None:
+    previews: list[int] = []
+    dialog = make_dialog(qtbot, store, preview_sound=previews.append)
+    slider = dialog.volume_slider
+    assert slider.value == 100 and not slider.dimmed
+    slider.slider.setValue(60)  # released / keyboard
+    assert dialog.draft.changes() == {"sound_volume": 60} and previews == [60]
+    assert slider.value_label.text() == "60 %"
+    dialog.apply()
+    assert store.current.sound_volume == 60
+
+
+def test_volume_slider_is_dimmed_while_muted_and_moving_it_unmutes(
+    qtbot: QtBot, store: SettingsStore
+) -> None:
+    store.update(sound_enabled=False, sound_volume=40)
+    dialog = make_dialog(qtbot, store)
+    slider = dialog.volume_slider
+    assert slider.dimmed and slider.slider.isEnabled() and slider.value == 40
+    slider.slider.setValue(70)
+    assert dialog.draft.changes() == {"sound_volume": 70, "sound_enabled": True}
+    assert not slider.dimmed and dialog.sound_box.isChecked()
+    dialog.sound_box.click()  # muting again keeps the volume
+    assert slider.dimmed and slider.value == 70
+
+
+def test_grabbing_the_volume_slider_unmutes(qtbot: QtBot, store: SettingsStore) -> None:
+    store.update(sound_enabled=False)
+    dialog = make_dialog(qtbot, store)
+    dialog.volume_slider.slider.sliderPressed.emit()
+    assert dialog.draft.changes() == {"sound_enabled": True}
+    assert not dialog.volume_slider.dimmed
+
+
 def test_qt_close_question_defaults_to_cancel(qtbot: QtBot) -> None:
     parent = make_dialog(qtbot, SettingsStore(None))
     seen: list[str] = []

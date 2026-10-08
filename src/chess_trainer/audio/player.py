@@ -116,11 +116,12 @@ class AudioPlayer:
         """Whether the device is open and streaming."""
         return self._running
 
-    def play(self, sound: Sound) -> None:
+    def play(self, sound: Sound, gain: float = 1.0) -> None:
+        """Play `sound` scaled by `gain` (0 to 1, see `volume_gain`)."""
         samples = self._samples.get(sound)
-        if samples is None or self._unavailable:
+        if samples is None or self._unavailable or gain <= 0.0:
             return
-        self._mixer.add(samples)
+        self._mixer.add(samples, min(gain, 1.0))
         with self._lock:
             if not self._start():
                 self._mixer.clear()
