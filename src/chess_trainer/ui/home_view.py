@@ -42,7 +42,6 @@ from chess_trainer.storage import (
     SetProblem,
     StorageError,
 )
-from chess_trainer.ui.appearance import ACCENT
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_trainer.ui.formatting import cycle_name
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -52,15 +51,15 @@ CONTENT_WIDTH = 720
 RESCAN_DELAY_MS = 250
 """Folder changes arrive in bursts (copy, rename); rescan once they settle."""
 
-_STYLE = f"""
-#title {{ font-size: 22px; font-weight: 600; }}
-#setCard, #problem {{ border: 1px solid palette(mid); border-radius: 8px;
-                     background: palette(base); }}
-#setCard[active="true"] {{ border: 2px solid {ACCENT}; }}
-#setName {{ font-size: 16px; font-weight: 600; }}
-#statsButton {{ padding: 8px 12px; }}
-#menuButton {{ font-size: 18px; padding: 2px 8px; }}
-#menuButton::menu-indicator {{ image: none; }}
+_STYLE = """
+#title { font-size: 22px; font-weight: 600; }
+#setCard, #problem { border: 1px solid palette(mid); border-radius: 8px;
+                     background: palette(base); }
+#setCard[active="true"] { border: 2px solid palette(highlight); }
+#setName { font-size: 16px; font-weight: 600; }
+#statsButton { padding: 8px 12px; }
+#menuButton { font-size: 18px; padding: 2px 8px; }
+#menuButton::menu-indicator { image: none; }
 """
 
 

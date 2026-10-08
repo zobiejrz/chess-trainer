@@ -55,7 +55,7 @@ from chess_trainer.settings import Settings, SettingsStore
 from chess_trainer.storage import StorageError
 from chess_trainer.tablebase import DownloadError, NotEnoughSpace, Progress, TableFile
 from chess_trainer.tablebase.store import HOST, DownloadCancelled
-from chess_trainer.ui.appearance import ACCENT
+from chess_trainer.ui.appearance import GREEN
 from chess_trainer.ui.board_card import THUMBNAIL, BoardCard, card_page
 from chess_trainer.ui.formatting import format_score
 from chess_trainer.ui.home_view import CONTENT_WIDTH
@@ -257,7 +257,7 @@ class ScoreRing(QWidget):
         painter.setPen(track)
         painter.drawEllipse(rect)
         if self._value is not None and self._value > 0:
-            arc = QPen(QColor(ACCENT), width)
+            arc = QPen(QColor(GREEN), width)
             arc.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(arc)
             painter.drawArc(rect, 90 * 16, -round(360 * 16 * min(1.0, self._value)))

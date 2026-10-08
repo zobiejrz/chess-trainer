@@ -20,8 +20,6 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPalette, QPen
 from PySide6.QtWidgets import QCheckBox, QComboBox, QLayout, QLayoutItem, QWidget
 
-from chess_trainer.ui.appearance import ACCENT
-
 TOGGLE_ANIMATION_MS = 120
 
 
@@ -99,7 +97,7 @@ class Toggle(QCheckBox):
         track = QRectF(1, (self.height() - self.TRACK.height()) / 2, *self.TRACK.toTuple())
         radius = track.height() / 2
         off = palette.color(QPalette.ColorRole.Mid)
-        on = QColor(ACCENT)
+        on = palette.color(QPalette.ColorRole.Highlight)
         if not self.isEnabled():
             on.setAlphaF(0.45)
         colour = QColor.fromRgbF(

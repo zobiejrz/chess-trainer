@@ -7,14 +7,16 @@ from PySide6.QtWidgets import QApplication, QLabel
 from pytestqt.qtbot import QtBot
 from shiboken6 import Shiboken
 
-from chess_trainer.settings import AppTheme, Settings, SettingsStore
+from chess_trainer.settings import BOARD_PRESETS, AppTheme, BoardColours, Settings, SettingsStore
 from chess_trainer.ui.appearance import (
     DARK,
+    GREEN,
     LIGHT,
     Appearance,
     is_dark,
     make_palette,
     make_style_sheet,
+    on_accent,
 )
 
 
@@ -98,3 +100,31 @@ def test_stops_following_settings_once_deleted(app: QApplication, store: Setting
     Shiboken.delete(appearance)
     store.update(app_theme=AppTheme.DARK)  # no listener left on the deleted object
     assert window_colour(app) == LIGHT.window
+
+
+def accent_colour(app: QApplication) -> str:
+    return app.palette().color(QPalette.ColorRole.Accent).name()
+
+
+def test_accent_follows_the_board_theme(
+    app: QApplication, store: SettingsStore, appearance: Appearance
+) -> None:
+    assert accent_colour(app) == Settings().board_theme.dark
+    brown = BOARD_PRESETS[1].colours
+    store.update(board_theme=brown)
+    assert accent_colour(app) == brown.dark == appearance.accent
+    assert app.palette().color(QPalette.ColorRole.Highlight).name() == brown.dark
+    assert brown.dark in app.styleSheet()
+    store.update(board_theme=BoardColours("#ffffff", "#000000", "#ff8800"))
+    assert accent_colour(app) == "#ff8800"
+
+
+def test_text_on_the_accent_reads() -> None:
+    assert on_accent("#3584e4") == "#ffffff"
+    assert on_accent("#f0f0f0") != "#ffffff"
+
+
+def test_progress_bars_stay_green() -> None:
+    assert f"QProgressBar::chunk {{ border-radius: 3px; background: {GREEN}; }}" in (
+        make_style_sheet(LIGHT, "#3584e4")
+    )

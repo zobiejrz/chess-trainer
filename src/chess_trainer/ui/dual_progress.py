@@ -11,11 +11,11 @@ from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from chess_trainer.i18n import tr
-from chess_trainer.ui.appearance import ACCENT
+from chess_trainer.ui.appearance import GREEN
 from chess_trainer.ui.formatting import format_score
 
 LEARN_COLOUR = "#e2b714"
-PRACTICE_COLOUR = ACCENT
+PRACTICE_COLOUR = GREEN
 
 
 class DualProgressBar(QWidget):

@@ -953,10 +953,15 @@ display only; nothing is recorded and the solver is not affected.
   and stopped after 3 s of silence. Without a usable device the app stays
   silent and logs one warning; sound never blocks or fails a puzzle.
 - **Appearance**: every platform uses the same Qt style (Fusion) with the
-  app's own light and dark palettes and one green accent, so the app looks
+  app's own light and dark palettes and one accent colour, so the app looks
   alike everywhere. `app_theme` (§9.1) picks the palette; `system` follows the
   operating system's colour scheme, including when it changes while the app
-  runs. Controls that would otherwise need image files (move navigation
+  runs. The accent is `board_theme.accent` (§9.1) and follows it live: the
+  sidebar's current tab, primary buttons (Continue, Train, Play), the active
+  set's border, table row selections, play triangles, toggle switches, segmented
+  choices, combo-box selections, slider fills, swatch selection and focus rings.
+  Text on it is white, or dark on a light accent. Progress bars, chart marks, the
+  endgame score ring and the "correct" status stay a fixed green. Controls that would otherwise need image files (move navigation
   arrows, toggle switches, combo-box arrows) are painted in code; the
   sidebar's icons (puzzle piece, open book, king, bar chart, gear, question mark) are line-art SVGs
   written in code and drawn in the palette's button-text colour, so they
@@ -982,9 +987,11 @@ display only; nothing is recorded and the solver is not affected.
     Purple, Coral — then a
     *Custom* swatch: the custom pair split diagonally (light top-left, dark
     bottom-right) with an eyedropper icon (an SVG drawn in code) centred on
-    it. Clicking it selects Custom; the light/dark square colour pickers are
-    shown only while Custom is selected. The board uses `board_theme`; the
-    custom pair is remembered in `custom_board_theme`, so switching to a
+    it. Clicking it selects Custom; the light square, dark square and accent
+    colour pickers are shown only while Custom is selected. A preset's accent is
+    its dark square colour; a custom accent equal to the dark squares follows
+    them when the dark colour changes. The board uses `board_theme`; the
+    custom colours are remembered in `custom_board_theme`, so switching to a
     preset and back (also across restarts) restores it. On opening, Custom is
     selected when `board_theme` matches no preset. The
     piece-set list shows every installed set (§9.2) by name, with its author
@@ -1120,8 +1127,8 @@ defaults.
   "schema_version": 1,
   "active_set_id": "c7f4…-…",
   "piece_set": "cburnett",
-  "board_theme": {"light": "#f6f5f4", "dark": "#3584e4"},
-  "custom_board_theme": {"light": "#eaedd0", "dark": "#5b7aa8"},
+  "board_theme": {"light": "#f6f5f4", "dark": "#3584e4", "accent": "#3584e4"},
+  "custom_board_theme": {"light": "#eaedd0", "dark": "#5b7aa8", "accent": "#5b7aa8"},
   "show_coordinates": true,
   "highlight_last_move": true,
   "show_legal_moves": true,
@@ -1161,8 +1168,9 @@ integer in `[0, 60000]` (`0` means "at once" for delays and "no animation" for
 `language` is a language code (§8.1; default `"en"`); `language_picker_shown` (default
 `false`) records that the first-launch language picker has been shown; `streamer_mode`
 (default `false`) masks names on screen (§13.3);
-`piece_set` is a piece-set id (§9.2); `board_theme` has exactly the keys `light` and `dark`,
-each `#rrggbb`; `custom_board_theme` is `null` (default: no custom pair yet) or like
+`piece_set` is a piece-set id (§9.2); `board_theme` has the keys `light`, `dark` and `accent`
+(the app's accent colour, §8), each `#rrggbb`; a missing `accent` (older files) means the
+`dark` colour, and it is always written; `custom_board_theme` is `null` (default: no custom pair yet) or like
 `board_theme`, the user's custom colours kept while a preset is in use (§8).
 `player_eval` is an object: `players` (§13.3), `download` one of `"ask"` (default),
 `"always"`, `"never"` (§13.11), and the engine settings of §13.10 (`engine_path` a non-empty

@@ -33,12 +33,19 @@ MAX_PATH_CHARS = 4096
 
 _log = logging.getLogger(__name__)
 _COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
+_COLOUR_KEYS = {"light", "dark", "accent"}
 
 
 @dataclass(frozen=True, slots=True)
 class BoardColours:
     light: str = "#f6f5f4"
     dark: str = "#3584e4"
+    accent: str = ""
+    """The app's accent colour (§8); empty means the dark square colour."""
+
+    def __post_init__(self) -> None:
+        if not self.accent:
+            object.__setattr__(self, "accent", self.dark)
 
 
 class DownloadPolicy(StrEnum):
@@ -136,11 +143,11 @@ def _piece_set(value: object) -> object:
 
 
 def _colours(value: object) -> object:
-    if not isinstance(value, Mapping) or set(value) != {"light", "dark"}:
+    if not isinstance(value, Mapping) or set(value) not in ({"light", "dark"}, _COLOUR_KEYS):
         return _INVALID
     if not all(isinstance(v, str) and _COLOUR.fullmatch(v) for v in value.values()):
         return _INVALID
-    return BoardColours(value["light"], value["dark"])
+    return BoardColours(value["light"], value["dark"], value.get("accent", ""))
 
 
 def _custom_colours(value: object) -> object:
@@ -240,7 +247,7 @@ def _to_json(settings: Settings) -> dict[str, object]:
         if isinstance(value, uuid.UUID):
             value = str(value)
         elif isinstance(value, BoardColours):
-            value = {"light": value.light, "dark": value.dark}
+            value = {"light": value.light, "dark": value.dark, "accent": value.accent}
         elif isinstance(value, AppTheme | DownloadPolicy):
             value = value.value
         out[name] = value

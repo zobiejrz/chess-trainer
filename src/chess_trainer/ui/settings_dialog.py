@@ -72,7 +72,7 @@ from chess_trainer.settings import (
     preset_for,
 )
 from chess_trainer.settings.model import MAX_ENGINE_DEPTH, MAX_ENGINE_THREADS
-from chess_trainer.ui.appearance import ACCENT, BAD
+from chess_trainer.ui.appearance import BAD
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -117,7 +117,8 @@ _STYLE = f"""
 #sectionTitle {{ font-size: 15px; font-weight: 600; }}
 #dangerTitle {{ font-size: 15px; font-weight: 600; color: {BAD}; }}
 #segment {{ padding: 6px 16px; border-radius: 0; }}
-#segment:checked {{ color: #ffffff; background: {ACCENT}; border-color: {ACCENT}; }}
+#segment:checked {{ color: palette(highlighted-text); background: palette(highlight);
+                    border-color: palette(highlight); }}
 #segment[position="first"] {{ border-top-left-radius: 6px; border-bottom-left-radius: 6px; }}
 #segment[position="last"] {{ border-top-right-radius: 6px; border-bottom-right-radius: 6px; }}
 #problems {{ color: {BAD}; }}
@@ -254,7 +255,11 @@ class Swatch(QToolButton):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         outer = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
         if self.isChecked() or self.underMouse():
-            colour = QColor(ACCENT) if self.isChecked() else self.palette().mid().color()
+            colour = (
+                self.palette().highlight().color()
+                if self.isChecked()
+                else self.palette().mid().color()
+            )
             painter.setPen(colour)
             painter.setBrush(Qt.BrushStyle.NoBrush)
             pen = painter.pen()
@@ -300,7 +305,8 @@ class CustomSwatch(Swatch):
         outer = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
         if self.isChecked() or self.underMouse():
             pen = painter.pen()
-            pen.setColor(QColor(ACCENT) if self.isChecked() else self.palette().mid().color())
+            palette = self.palette()
+            pen.setColor(palette.highlight().color() if self.isChecked() else palette.mid().color())
             pen.setWidthF(2.5)
             painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -353,6 +359,21 @@ class ColourButton(QPushButton):
         painter.setBrush(QColor(self._colour))
         painter.drawRoundedRect(chip, 3, 3)
         painter.end()
+
+
+class ColourSlot(Enum):
+    """One of the custom colours; the value is its `BoardColours` field."""
+
+    LIGHT = "light"
+    DARK = "dark"
+    ACCENT = "accent"
+
+
+_COLOUR_TITLES = {
+    ColourSlot.LIGHT: tr_key("settings.light_colour_title"),
+    ColourSlot.DARK: tr_key("settings.dark_colour_title"),
+    ColourSlot.ACCENT: tr_key("settings.accent_colour_title"),
+}
 
 
 class CloseChoice(Enum):
@@ -594,13 +615,17 @@ class SettingsDialog(QDialog):
         self._texts.bind(self.light_button.setText, "settings.light_squares")
         self.dark_button = ColourButton()
         self._texts.bind(self.dark_button.setText, "settings.dark_squares")
-        self.light_button.clicked.connect(lambda: self._pick_colour(light=True))
-        self.dark_button.clicked.connect(lambda: self._pick_colour(light=False))
+        self.accent_button = ColourButton()
+        self._texts.bind(self.accent_button.setText, "settings.accent_colour")
+        self.light_button.clicked.connect(lambda: self._pick_colour(ColourSlot.LIGHT))
+        self.dark_button.clicked.connect(lambda: self._pick_colour(ColourSlot.DARK))
+        self.accent_button.clicked.connect(lambda: self._pick_colour(ColourSlot.ACCENT))
         self.custom_row = QWidget()
         custom_row = QHBoxLayout(self.custom_row)
         custom_row.setContentsMargins(0, 0, 0, 0)
         custom_row.addWidget(self.light_button)
         custom_row.addWidget(self.dark_button)
+        custom_row.addWidget(self.accent_button)
         custom_row.addStretch(1)
 
         self.piece_combo = ComboBox()
@@ -928,6 +953,7 @@ class SettingsDialog(QDialog):
             self.custom_row.setVisible(custom)
             self.light_button.set_colour(values.board_theme.light)
             self.dark_button.set_colour(values.board_theme.dark)
+            self.accent_button.set_colour(values.board_theme.accent)
             self._select_piece_set(values.piece_set)
             self.coordinates_box.setChecked(values.show_coordinates)
             self.last_move_box.setChecked(values.highlight_last_move)
@@ -1042,17 +1068,12 @@ class SettingsDialog(QDialog):
         if isinstance(piece_set_id, str):
             self._edit(piece_set=piece_set_id)
 
-    def _pick_colour(self, *, light: bool) -> None:
-        current = self._draft.custom_colours
-        initial = current.light if light else current.dark
-        title = tr("settings.light_colour_title") if light else tr("settings.dark_colour_title")
-        chosen = self._choose_colour(title, initial)
+    def _pick_colour(self, slot: ColourSlot) -> None:
+        initial = getattr(self._draft.custom_colours, slot.value)
+        chosen = self._choose_colour(tr(_COLOUR_TITLES[slot]), initial)
         if chosen is None or chosen.lower() == initial.lower():
             return
-        if light:
-            self._draft.set_custom_colour(light=chosen.lower())
-        else:
-            self._draft.set_custom_colour(dark=chosen.lower())
+        self._draft.set_custom_colour(**{slot.value: chosen.lower()})
         self._show_draft()
 
     def _open_pieces_folder(self) -> None:

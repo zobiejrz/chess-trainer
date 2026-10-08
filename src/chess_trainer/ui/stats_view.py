@@ -20,7 +20,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPainterPath, QShowEvent
+from PySide6.QtGui import QKeySequence, QPainter, QPainterPath, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -63,7 +63,6 @@ from chess_trainer.stats import (
     cycle_detail,
 )
 from chess_trainer.storage import EventStore
-from chess_trainer.ui.appearance import ACCENT
 from chess_trainer.ui.charts import (
     SECOND_STEPS,
     SPARKLINE_ROLE,
@@ -369,7 +368,9 @@ class PlayButtonDelegate(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(ACCENT))
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        role = QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Highlight
+        painter.setBrush(opt.palette.color(role))
         painter.drawPath(path)
         painter.restore()
 

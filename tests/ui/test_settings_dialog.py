@@ -296,6 +296,21 @@ def test_custom_colours(dialog: SettingsDialog, store: SettingsStore, chooser: C
     assert store.current.board_theme == custom == store.current.custom_board_theme
 
 
+def test_custom_accent_colour(
+    dialog: SettingsDialog, store: SettingsStore, chooser: Chooser
+) -> None:
+    dialog.custom_swatch.click()
+    assert dialog.accent_button.text() == "Accent color"
+    assert dialog.accent_button.colour == "#3584e4"  # the dark squares
+    chooser.answer = "#FF8800"
+    dialog.accent_button.click()
+    assert chooser.asked == [("Accent color", "#3584e4")]
+    assert dialog.accent_button.colour == "#ff8800"
+    assert dialog.preview.theme().dark == "#3584e4"  # the board is unchanged
+    dialog.apply()
+    assert store.current.board_theme == BoardColours("#f6f5f4", "#3584e4", "#ff8800")
+
+
 def test_custom_colours_persist_across_presets(
     qtbot: QtBot, dialog: SettingsDialog, store: SettingsStore
 ) -> None:

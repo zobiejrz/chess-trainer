@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer.i18n import tr
-from chess_trainer.ui.appearance import ACCENT, BAD
+from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.i18n import on_language_changed
 
 SLOWER = BAD
@@ -248,7 +248,7 @@ class BarChart(QWidget):
                 self._format(tick),
             )
 
-        accent = QColor(ACCENT)
+        accent = QColor(GREEN)
         faded = QColor(accent)
         faded.setAlphaF(0.4)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -363,7 +363,7 @@ class SparklineDelegate(QStyledItemDelegate):
             painter.setPen(pen)
             painter.drawPolyline(points)
             if len(values) > 1 and values[-1] != values[-2]:
-                end = QColor(ACCENT if values[-1] < values[-2] else SLOWER)
+                end = QColor(GREEN if values[-1] < values[-2] else SLOWER)
             else:
                 end = line
             painter.setPen(Qt.PenStyle.NoPen)

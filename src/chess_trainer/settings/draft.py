@@ -101,10 +101,16 @@ class SettingsDraft:
             self._values = self._values.replace(board_theme=self.custom_colours)
             self._custom = True
 
-    def set_custom_colour(self, *, light: str | None = None, dark: str | None = None) -> None:
-        """Change one or both custom colours; selects custom."""
+    def set_custom_colour(
+        self, *, light: str | None = None, dark: str | None = None, accent: str | None = None
+    ) -> None:
+        """Change some of the custom colours; selects custom. An accent that matched the dark
+        squares follows a new dark colour."""
         current = self.custom_colours
-        colours = BoardColours(light or current.light, dark or current.dark)
+        new_dark = dark or current.dark
+        if accent is None:
+            accent = new_dark if current.accent == current.dark else current.accent
+        colours = BoardColours(light or current.light, new_dark, accent)
         self._values = self._values.replace(board_theme=colours, custom_board_theme=colours)
         self._custom = True
 

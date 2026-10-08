@@ -126,3 +126,17 @@ def test_selecting_custom_without_changing_colours_is_not_pending() -> None:
     draft = SettingsDraft(Settings())
     draft.select_custom()
     assert draft.custom_selected and not draft.pending
+
+
+def test_custom_accent_follows_dark_until_set() -> None:
+    draft = SettingsDraft(Settings())
+    draft.set_custom_colour(dark="#102030")
+    assert draft.values.board_theme.accent == "#102030"
+    draft.set_custom_colour(accent="#ff8800")
+    assert draft.values.board_theme == BoardColours("#f6f5f4", "#102030", "#ff8800")
+    draft.set_custom_colour(dark="#203040")
+    assert draft.values.board_theme.accent == "#ff8800"  # chosen accents are kept
+    draft.select_preset(BOARD_PRESETS[1])
+    assert draft.values.board_theme.accent == BOARD_PRESETS[1].colours.dark
+    draft.select_custom()
+    assert draft.values.board_theme.accent == "#ff8800"

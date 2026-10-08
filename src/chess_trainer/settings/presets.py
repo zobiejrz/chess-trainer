@@ -1,7 +1,8 @@
 """Named board colour presets. See SPEC.md §8 (settings dialog) and §9.1 (`board_theme`).
 
-The settings file stores only the two square colours; a preset is a convenient name for a pair.
-Colours that match no preset are "custom". Preset names are messages (§8.1).
+The settings file stores only the colours; a preset is a convenient name for a square pair,
+with the dark square colour as its accent. Colours that match no preset are "custom". Preset
+names are messages (§8.1).
 """
 
 from __future__ import annotations
@@ -38,8 +39,8 @@ BOARD_PRESETS: tuple[BoardPreset, ...] = (
 
 def preset_for(colours: BoardColours) -> BoardPreset | None:
     """The preset with exactly these colours (case-insensitive), if any."""
-    light, dark = colours.light.lower(), colours.dark.lower()
+    wanted = (colours.light.lower(), colours.dark.lower(), colours.accent.lower())
     for preset in BOARD_PRESETS:
-        if (preset.colours.light, preset.colours.dark) == (light, dark):
+        if (preset.colours.light, preset.colours.dark, preset.colours.accent) == wanted:
             return preset
     return None

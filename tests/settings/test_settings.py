@@ -51,7 +51,7 @@ def test_round_trip_preserves_unknown_keys(tmp_path: Path) -> None:
     assert data["schema_version"] == 1
     assert data["window"] == window and data["future"] == [1, 2]
     assert data["active_set_id"] == str(SET_ID)
-    assert data["board_theme"] == {"light": "#f6f5f4", "dark": "#3584e4"}
+    assert data["board_theme"] == {"light": "#f6f5f4", "dark": "#3584e4", "accent": "#3584e4"}
     assert load_settings(path) == settings
     assert [p.name for p in tmp_path.iterdir()] == ["settings.json"]  # no temp file left
 
@@ -201,6 +201,32 @@ def test_board_presets() -> None:
         assert preset_for(preset.colours) == preset
     assert preset_for(BoardColours("#EAEDD0", "#73955A")) == BOARD_PRESETS[2]
     assert preset_for(BoardColours("#123456", "#654321")) is None
+    assert preset_for(BoardColours("#eaedd0", "#73955a", "#ff0000")) is None
+
+
+def test_accent_defaults_to_the_dark_squares(tmp_path: Path) -> None:
+    assert BoardColours("#aabbcc", "#102030").accent == "#102030"
+    assert BoardColours("#aabbcc", "#102030") == BoardColours("#aabbcc", "#102030", "#102030")
+    legacy = settings_from_json({"board_theme": {"light": "#aabbcc", "dark": "#102030"}})
+    assert legacy.board_theme == BoardColours("#aabbcc", "#102030", "#102030")
+    path = tmp_path / "settings.json"
+    custom = BoardColours("#aabbcc", "#102030", "#ff8800")
+    save_settings(path, Settings(board_theme=custom))
+    assert json.loads(path.read_text(encoding="utf-8"))["board_theme"]["accent"] == "#ff8800"
+    assert load_settings(path).board_theme == custom
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"light": "#aabbcc", "dark": "#102030", "accent": "red"},
+        {"light": "#aabbcc", "dark": "#102030", "accent": None},
+        {"light": "#aabbcc", "accent": "#102030"},
+        {"light": "#aabbcc", "dark": "#102030", "accent": "#102030", "x": "#000000"},
+    ],
+)
+def test_invalid_accent_falls_back(value: object) -> None:
+    assert settings_from_json({"board_theme": value}).board_theme == BoardColours()
 
 
 def test_language_defaults_and_round_trips(tmp_path: Path) -> None:
@@ -240,7 +266,8 @@ def test_custom_board_theme_round_trips(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     save_settings(path, Settings(custom_board_theme=BoardColours("#aabbcc", "#102030")))
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["custom_board_theme"] == {"light": "#aabbcc", "dark": "#102030"}
+    expected = {"light": "#aabbcc", "dark": "#102030", "accent": "#102030"}
+    assert data["custom_board_theme"] == expected
     assert load_settings(path).custom_board_theme == BoardColours("#aabbcc", "#102030")
 
 

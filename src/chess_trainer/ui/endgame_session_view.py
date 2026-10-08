@@ -72,7 +72,7 @@ from chess_trainer.settings import Settings, SettingsStore
 from chess_trainer.storage import StorageError
 from chess_trainer.tablebase import TablebaseService
 from chess_trainer.ui.annotations import AnnotationColor
-from chess_trainer.ui.appearance import ACCENT, BAD
+from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.formatting import format_elapsed
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -95,7 +95,7 @@ _STYLE = f"""
 #timer {{ font-size: 34px; font-weight: 600; }}
 #status {{ font-size: 18px; font-weight: 600; padding: 12px; border-radius: 6px;
           background: palette(alternate-base); }}
-#status[tone="good"] {{ color: #ffffff; background: {ACCENT}; }}
+#status[tone="good"] {{ color: #ffffff; background: {GREEN}; }}
 #status[tone="bad"] {{ color: #ffffff; background: {BAD}; }}
 #resultTitle {{ font-size: 20px; font-weight: 600; }}
 """

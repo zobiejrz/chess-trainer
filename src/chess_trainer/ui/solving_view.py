@@ -79,7 +79,7 @@ from chess_trainer.solving import (
     Verdict,
 )
 from chess_trainer.storage import StorageError
-from chess_trainer.ui.appearance import ACCENT, BAD
+from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.formatting import cycle_name, format_elapsed, format_score
@@ -106,11 +106,11 @@ _STYLE = f"""
 #timer {{ font-size: 34px; font-weight: 600; }}
 #status {{ font-size: 18px; font-weight: 600; padding: 12px; border-radius: 6px;
           background: palette(alternate-base); }}
-#status[tone="good"] {{ color: #ffffff; background: {ACCENT}; }}
+#status[tone="good"] {{ color: #ffffff; background: {GREEN}; }}
 #status[tone="bad"] {{ color: #ffffff; background: {BAD}; }}
 #modeButton {{ padding: 5px 10px; }}
 #modeButton:checked {{ font-weight: 600; }}
-#review {{ font-size: 13px; font-weight: 700; color: #ffffff; background: {ACCENT};
+#review {{ font-size: 13px; font-weight: 700; color: #ffffff; background: {GREEN};
           padding: 6px 10px; border-radius: 6px; }}
 """
 
