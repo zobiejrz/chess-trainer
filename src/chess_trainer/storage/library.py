@@ -28,6 +28,7 @@ from chess_trainer.setfile import (
     read_file,
 )
 from chess_trainer.storage.events import DigestMismatchError, EventStore
+from chess_trainer.storage.set_cache import DecodedSetCache
 
 SET_SUFFIX = ".wpset"
 
@@ -112,15 +113,23 @@ class _Loaded:
     result: tuple[PuzzleSet, bytes] | str  # decoded set and digest, or the error message
 
 
-def _parse(data: bytes) -> tuple[PuzzleSet, bytes]:
+def _parse(data: bytes, cache: DecodedSetCache | None = None) -> tuple[PuzzleSet, bytes]:
     """Decode file bytes; any failure is a `SetFileError`, even one the decoder did not expect.
 
     Corrupt files are expected (§4.2): an unexpected exception from the decoder or its
-    libraries must make the file invalid, not take the app down.
+    libraries must make the file invalid, not take the app down. With `cache`, a payload that
+    decoded before is read from its cached entry instead (§4.2).
     """
     try:
         payload = decompress(data)
-        return decode_payload(payload), content_digest(payload)
+        digest = content_digest(payload)
+        cached = cache.get(digest) if cache is not None else None
+        if cached is not None:
+            return cached, digest
+        pset = decode_payload(payload)
+        if cache is not None:
+            cache.put(digest, pset)
+        return pset, digest
     except SetFileError:
         raise
     except Exception as exc:
@@ -139,11 +148,14 @@ class SetLibrary:
         bundled: Callable[[], bytes] | None = read_bundled_default,
         accept: Callable[[PuzzleSet], None] | None = None,
         allow_append: bool = False,
+        cache: DecodedSetCache | None = None,
     ) -> None:
         """`bundled` reads the default set's bytes; `None`: no default set (openings, §14.2).
         `accept` may refuse a decoded user file by raising `SetFileError` (a listed problem).
-        `allow_append` accepts a file whose lines extend a known version's (openings, §3.7)."""
+        `allow_append` accepts a file whose lines extend a known version's (openings, §3.7).
+        `cache` keeps decoded sets between runs (§4.2); `None` decodes every time."""
         self.sets_dir = sets_dir
+        self._decoded = cache
         self._store = store
         self._read_bundled = bundled
         self._accept = accept
@@ -201,7 +213,7 @@ class SetLibrary:
         copied on error.
         """
         data = read_file(source)
-        pset, digest = _parse(data)
+        pset, digest = _parse(data, self._decoded)
         if self._accept is not None:
             self._accept(pset)
         existing = self.scan().get(pset.set_id)
@@ -234,7 +246,7 @@ class SetLibrary:
         if self._read_bundled is None:
             raise SetLibraryError("this library has no bundled set")
         if self._bundled is None:
-            pset, digest = _parse(self._read_bundled())
+            pset, digest = _parse(self._read_bundled(), self._decoded)
             self._bundled = SetEntry(pset, digest, None)
         self._register(self._bundled.puzzle_set, self._bundled.digest)
         return self._bundled
@@ -271,7 +283,7 @@ class SetLibrary:
         if loaded is None or loaded.stamp != stamp:
             result: tuple[PuzzleSet, bytes] | str
             try:
-                parsed = _parse(read_file(path))
+                parsed = _parse(read_file(path), self._decoded)
                 if self._accept is not None:
                     self._accept(parsed[0])
                 result = parsed

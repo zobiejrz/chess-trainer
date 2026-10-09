@@ -15,6 +15,7 @@ from chess_trainer.audio import (
     BUNDLED_SOUNDS,
     AudioPlayer,
     AudioUnavailableError,
+    BackgroundPlayer,
     Device,
     Mixer,
     Sound,
@@ -208,6 +209,60 @@ def test_plays_at_a_gain(player: AudioPlayer, factory: Factory) -> None:
     assert list(device.pull(2)) == [500] * 4
     player.play(Sound.SOLVED, 0.0)  # silent: nothing is added
     assert list(device.pull(2)) == [500] * 4
+
+
+def test_effect_gain_and_volume_scale_once(factory: Factory) -> None:
+    """An effect's balancing gain and the volume are applied together, once per volume."""
+    player = AudioPlayer(
+        SAMPLES, gains={Sound.MOVE: 0.5}, device_factory=factory, idle_seconds=None
+    )
+    player.play(Sound.MOVE, 0.5)
+    [device] = factory.devices
+    assert list(device.pull(2)) == [250] * 4
+    scaled = player._scaled[(Sound.MOVE, 0.25)]
+    player.play(Sound.MOVE, 0.5)
+    assert player._scaled[(Sound.MOVE, 0.25)] is scaled  # not scaled again
+    player.play(Sound.SOLVED)  # no gain recorded: as decoded
+    assert list(device.pull(2)) == [250 + 250 + 30000] * 4  # the second move still plays
+
+
+def test_one_idle_timer_for_many_sounds(factory: Factory) -> None:
+    player = AudioPlayer(SAMPLES, device_factory=factory, idle_seconds=0.2)
+    player.play(Sound.MOVE)
+    timer = player._idle_timer
+    for _ in range(20):
+        player.play(Sound.MOVE)
+    assert player._idle_timer is timer  # no thread per sound
+    factory.devices[0].pull(1000)
+    deadline = time.monotonic() + 3
+    while player.running and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert not player.running  # stopped after another quiet period
+    player.close()
+
+
+def test_background_player_forwards_once_loaded(factory: Factory) -> None:
+    release = threading.Event()
+    loaded = AudioPlayer(SAMPLES, device_factory=factory, idle_seconds=None)
+
+    def load() -> AudioPlayer:
+        release.wait(5)
+        return loaded
+
+    background = BackgroundPlayer(load)
+    background.play(Sound.MOVE)  # still loading: skipped
+    assert background.player is None and factory.devices == []
+    release.set()
+    assert background.wait(5) and background.player is loaded
+    background.play(Sound.MOVE, 0.5)
+    assert list(factory.devices[0].pull(2)) == [500] * 4
+    background.close()
+    assert factory.devices[0].closed
+
+    silent = BackgroundPlayer(lambda: None)
+    assert silent.wait(5)
+    silent.play(Sound.MOVE)
+    silent.close()
 
 
 def test_stops_when_idle_and_restarts(player: AudioPlayer, factory: Factory) -> None:

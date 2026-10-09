@@ -304,6 +304,19 @@ def test_not_fetched_while_hidden(qtbot: QtBot, store: SettingsStore, tmp_path: 
     assert fetcher.calls == [ME]
 
 
+def test_player_data_is_read_when_the_page_is_shown(
+    qtbot: QtBot, store: SettingsStore, tmp_path: Path
+) -> None:
+    """Built hidden (at startup), the page leaves the player's cached games alone until shown."""
+    with_players(store, ME)
+    page, _fetcher, _cache = make_page(qtbot, store, tmp_path, show=False)
+    assert page.selected == ME and page.new_report.criteria() is None
+    page.show()
+    criteria = page.new_report.criteria()
+    assert criteria is not None and criteria.player == ME
+    wait_idle(qtbot, page)
+
+
 def test_streamer_mode_masks_names(qtbot: QtBot, store: SettingsStore, tmp_path: Path) -> None:
     with_players(store, ME, YOU)
     cache = ProfileCache(tmp_path / "profiles")

@@ -382,7 +382,12 @@ class ReportJob:
 
         if window is None:
             assert isinstance(selection, LastGames)
-            missing = selection.n - len(self._cached_last(selection.n))
+            missing = selection.n - self.games.count_last(
+                self.criteria.player,
+                selection.n,
+                time_class=self.criteria.time_class,
+                rated_only=self.criteria.rated_only,
+            )
             if missing > 0 and not coverage.account_start_reached:
                 steps.append(
                     FetchStep(0, coverage.covered_from_ms - 1, backward=True, stop_after=missing)
@@ -417,7 +422,7 @@ class ReportJob:
             )
             if recent:  # a recent cache is current: no forward step
                 steps = [s for s in steps if s.backward]
-        cached = len(self._select(now))
+        cached = self._count_selected(now)
         requested = self._requested_games()
         if requested is not None:
             expected: int | None = requested if steps else min(requested, cached)
@@ -464,7 +469,7 @@ class ReportJob:
         if self.consent is None:
             raise ValueError("ask mode needs a consent callback")
         self._phase(Phase.CONSENT)
-        cached = len(self._select(now))
+        cached = self._count_selected(now)
         answer = self.consent(
             ConsentRequest(self.criteria, estimate, cached, self._requested_games())
         )
@@ -499,7 +504,7 @@ class ReportJob:
         requests = min(requests, self.max_requests)
 
         requested = self._requested_games()
-        cached = len(self._select(now))
+        cached = self._count_selected(now)
         if not steps:  # nothing to download: the cache is all there will be
             expected = cached
         else:
@@ -614,6 +619,28 @@ class ReportJob:
     def _requested_games(self) -> int | None:
         selection = self.criteria.selection
         return selection.n if isinstance(selection, LastGames) else None
+
+    def _count_selected(self, now: Instant) -> int:
+        """How many games `_select` would return, without replaying a move
+        (`GameStore.count_games`), so the preview stays cheap on the UI thread."""
+        criteria = self.criteria
+        selection = criteria.selection
+        if isinstance(selection, LastGames):
+            return self.games.count_last(
+                criteria.player,
+                selection.n,
+                time_class=criteria.time_class,
+                rated_only=criteria.rated_only,
+            )
+        window = self._window_ms(now)
+        assert window is not None
+        return self.games.count_games(
+            criteria.player,
+            time_class=criteria.time_class,
+            rated_only=criteria.rated_only,
+            start_ms=window[0],
+            end_ms=window[1],
+        )
 
     def _select(self, now: Instant) -> list[Game]:
         selection = self.criteria.selection

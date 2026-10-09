@@ -22,6 +22,7 @@ from chess_trainer.player_eval.http import (
     NetworkError,
     UserAgentError,
 )
+from chess_trainer.ui.threads import stop_thread
 
 _log = logging.getLogger(__name__)
 
@@ -105,9 +106,10 @@ class FetchTask(QObject):
         return bool(self.qthread.isRunning())
 
     def shutdown(self, timeout_ms: int = 5000) -> bool:
-        """Cancel and wait for the thread (closing the window); `False` if it did not stop."""
+        """Cancel and wait for the thread (closing the window); `False` if it did not stop
+        (it is then left to end on its own, `ui.threads`)."""
         self.cancel()
-        return bool(self.qthread.wait(timeout_ms))
+        return stop_thread(self.qthread, timeout_ms)
 
     @Slot()
     def _on_thread_finished(self) -> None:

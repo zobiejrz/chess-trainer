@@ -114,13 +114,30 @@ def _file_names(manifest: Mapping[str, object]) -> dict[str, str]:
     return names
 
 
+_SVG_VERDICTS: dict[bytes, str | None] = {}
+"""`_check_svg`'s verdict (the error, or `None`) by file content: a rescan (the About dialog,
+the settings) parses only images it has not seen. Keyed by content, so an edit is never missed."""
+_MAX_VERDICTS = 4096
+
+
 def _check_svg(data: bytes) -> None:
+    if data not in _SVG_VERDICTS:
+        if len(_SVG_VERDICTS) >= _MAX_VERDICTS:
+            _SVG_VERDICTS.clear()
+        _SVG_VERDICTS[data] = _svg_error(data)
+    error = _SVG_VERDICTS[data]
+    if error is not None:
+        raise PieceSetError(error)
+
+
+def _svg_error(data: bytes) -> str | None:
     try:
         root = ET.fromstring(data)
     except ET.ParseError as exc:
-        raise PieceSetError(f"not well-formed XML ({exc})") from None
+        return f"not well-formed XML ({exc})"
     if root.tag not in _SVG_TAGS:
-        raise PieceSetError("root element is not <svg>")
+        return "root element is not <svg>"
+    return None
 
 
 def _check_png(data: bytes) -> None:
@@ -134,6 +151,14 @@ def _check_png(data: bytes) -> None:
         raise PieceSetError(f"PNG is {width}x{height}, must be at least {MIN_PNG_SIZE} px")
 
 
+def _is_file(entry: Traversable) -> bool:
+    """`entry.is_file()`, with an unreadable folder (e.g. no permission) a `PieceSetError`."""
+    try:
+        return entry.is_file()
+    except OSError as exc:
+        raise PieceSetError(f"cannot be read ({exc})") from None
+
+
 def _load_image(folder: Traversable, key: str, file_name: str) -> PieceImage:
     suffix = file_name.rpartition(".")[2].lower()
     try:
@@ -141,7 +166,7 @@ def _load_image(folder: Traversable, key: str, file_name: str) -> PieceImage:
     except ValueError:
         raise PieceSetError(f"{key}: {file_name!r} is not an .svg or .png file") from None
     entry = folder.joinpath(file_name)
-    if not entry.is_file():
+    if not _is_file(entry):
         raise PieceSetError(f"{key}: {file_name!r} is missing")
     try:
         data = entry.read_bytes()
@@ -169,7 +194,7 @@ def load_piece_set(folder: Traversable, *, bundled: bool = False) -> PieceSet:
     if not is_valid_id(piece_set_id):
         raise PieceSetError(f"folder name {piece_set_id!r} is not a valid id ([a-z0-9_-]+)")
     manifest_file = folder.joinpath(MANIFEST_NAME)
-    if not manifest_file.is_file():
+    if not _is_file(manifest_file):
         raise PieceSetError(f"{MANIFEST_NAME} is missing")
     try:
         manifest = json.loads(manifest_file.read_text(encoding="utf-8"))

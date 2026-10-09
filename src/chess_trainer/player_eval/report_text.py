@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from chess_trainer.i18n import format_day_month_year, tr, tr_key
-from chess_trainer.player_eval.charts import CHARTS, all_time_peak, peak_rating
+from chess_trainer.player_eval.chart_data import CHART_SECTIONS, all_time_peak, peak_rating
 from chess_trainer.player_eval.models import LastGames, TimeClass, WindowKind
 from chess_trainer.player_eval.report_schema import (
     MetaJson,
@@ -169,7 +169,7 @@ class Block:
     trailing: list[Note] = field(default_factory=list)
     """Shown after the tables (counts of games left out)."""
     chart: str | None = None
-    """A `charts.CHARTS` name."""
+    """A `chart_data.CHART_SECTIONS` name."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -410,7 +410,7 @@ def _block(key: str, report: ReportJson) -> Block | None:
     content = _CONTENT.get(key)
     if content is not None:
         content(block, report)
-    if key in CHARTS:
+    if key in CHART_SECTIONS:
         block.chart = key
     return block
 

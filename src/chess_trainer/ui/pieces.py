@@ -43,15 +43,32 @@ def _render(image: PieceImage, pixels: int) -> QImage:
     return canvas
 
 
+_LOADABLE: dict[tuple[ImageFormat, bytes], bool] = {}
+"""Whether Qt can load an image, by format and content: rescanning (the About dialog, the
+settings) asks Qt only about images it has not seen."""
+_MAX_LOADABLE = 4096
+
+
+def _loadable(image: PieceImage) -> bool:
+    key = (image.format, image.data)
+    known = _LOADABLE.get(key)
+    if known is None:
+        if len(_LOADABLE) >= _MAX_LOADABLE:
+            _LOADABLE.clear()
+        if image.format is ImageFormat.SVG:
+            known = bool(QSvgRenderer(QByteArray(image.data)).isValid())
+        else:
+            known = not QImage.fromData(image.data).isNull()
+        _LOADABLE[key] = known
+    return known
+
+
 def render_problems(piece_set: PieceSet) -> list[str]:
     """Keys whose image Qt cannot load (SVG Tiny 1.2 renderer / PNG reader), with reasons."""
     problems = []
     for key in PIECE_KEYS:
         image = piece_set.images[key]
-        if image.format is ImageFormat.SVG:
-            valid = QSvgRenderer(QByteArray(image.data)).isValid()
-        else:
-            valid = not QImage.fromData(image.data).isNull()
+        valid = _loadable(image)
         if not valid:
             problems.append(tr("settings.cannot_render", piece=key, file=image.file_name))
     return problems

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import logging.handlers
+import os
 import sqlite3
 import sys
 import uuid
@@ -38,7 +39,8 @@ from PySide6.QtWidgets import (
 
 from chess_trainer import APP_ID, APP_NAME, __version__
 from chess_trainer.about import asset_credits, library_credits
-from chess_trainer.audio import AudioPlayer
+from chess_trainer.audio import BackgroundPlayer
+from chess_trainer.audio.loader import Player
 from chess_trainer.clock import Clock, SystemClock
 from chess_trainer.endgames import PositionSelector, Role
 from chess_trainer.i18n import set_language, tr, tr_key
@@ -67,6 +69,7 @@ from chess_trainer.storage import (
     SetLibrary,
     StorageError,
 )
+from chess_trainer.storage.set_cache import DecodedSetCache
 from chess_trainer.tablebase import ManifestError, TablebaseService, TablebaseStore
 from chess_trainer.ui.about_dialog import AboutDialog
 from chess_trainer.ui.appearance import Appearance
@@ -90,12 +93,16 @@ from chess_trainer.ui.sidebar import Page, Sidebar
 from chess_trainer.ui.solving_view import SolvingView
 from chess_trainer.ui.sound import SoundBackend, SoundService
 from chess_trainer.ui.stats_view import StatsView
+from chess_trainer.ui.threads import lingering, wait_for_lingering
 
 _log = logging.getLogger(__name__)
 
 LOG_MAX_BYTES = 1 << 20
 LOG_BACKUPS = 3
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+EXIT_WAIT_MS = 60_000
+"""How long the app waits, after its window has closed, for a worker still blocked in a
+network read (SPEC §8 Quitting); twice the read timeout."""
 
 
 class MainWindow(QMainWindow):
@@ -530,7 +537,8 @@ def create_main_window(
     settings.subscribe(follow_language)
     store = EventStore.open(paths.database, clock or SystemClock())
     try:
-        library = SetLibrary(paths.sets_dir, store)
+        decoded = DecodedSetCache(paths.decoded_sets_dir)
+        library = SetLibrary(paths.sets_dir, store, cache=decoded)
         scan = library.scan()
         for problem in scan.problems:
             _log.warning("puzzle set %s not loaded: %s", problem.path.name, problem.message)
@@ -578,7 +586,7 @@ def create_main_window(
         services = PlayerEvalServices.for_paths(paths, settings, store.clock)
         player_eval = PlayerEvalPage(players, services)
         endgame_stats = EndgameStatsView(store.endgame_stats, settings)
-        opening_library = OpeningLibrary(paths.openings_dir, store)
+        opening_library = OpeningLibrary(paths.openings_dir, store, cache=decoded)
 
         def opening_progress(opening: Opening) -> OpeningProgress:
             return read_progress(store, opening.set_id, opening.line_count)
@@ -658,9 +666,12 @@ def startup_error_message(exc: BaseException, paths: AppPaths) -> str:
     return tr("startup.failed", app=APP_NAME, details=f"{type(exc).__name__}: {exc}")
 
 
-def _sound_backend() -> SoundBackend | None:
-    """The miniaudio player, or `None` (silent) if the bundled sounds cannot be loaded (§8)."""
+def _sound_backend() -> Player | None:
+    """The miniaudio player, or `None` (silent) if the bundled sounds cannot be loaded (§8).
+    Runs in `BackgroundPlayer`'s thread: miniaudio is imported here, not at startup."""
     try:
+        from chess_trainer.audio.player import AudioPlayer
+
         return AudioPlayer.bundled()
     except Exception:
         _log.exception("cannot load the bundled sounds; sounds are off")
@@ -687,9 +698,8 @@ def main(argv: list[str] | None = None) -> int:
             _log.info("moved %s to %s", source, target)
         else:
             _log.warning("cannot move %s to %s: %s", source, target, error)
-    player = _sound_backend()
-    if isinstance(player, AudioPlayer):
-        app.aboutToQuit.connect(player.close)
+    player = BackgroundPlayer(_sound_backend)  # loads while the window is built
+    app.aboutToQuit.connect(player.close)
     settings = SettingsStore(paths.settings_file)
     set_language(settings.current.language)  # so a startup error is in the user's language
     try:
@@ -703,4 +713,19 @@ def main(argv: list[str] | None = None) -> int:
     Appearance(app, window.settings)
     pick_language_on_first_launch(window.settings)
     window.show()
-    return app.exec()
+    code = app.exec()
+    return finish_workers(code)
+
+
+def finish_workers(code: int) -> int:
+    """Let workers that outlived the window end before the process does (SPEC §8 Quitting).
+
+    Qt aborts the process if a running thread is destroyed at exit; a thread that is still
+    running after `EXIT_WAIT_MS` is left behind by exiting at once instead."""
+    if lingering():
+        _log.info("waiting for %d worker thread(s) to stop", lingering())
+    if not wait_for_lingering(EXIT_WAIT_MS):
+        _log.error("%d worker thread(s) did not stop; exiting without cleanup", lingering())
+        logging.shutdown()
+        os._exit(code)
+    return code

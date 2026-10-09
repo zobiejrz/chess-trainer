@@ -152,3 +152,18 @@ def test_the_app_never_imports_the_endgame_pipeline() -> None:
         "sys.exit(any(m == 'scripts' or m.startswith('scripts.') for m in sys.modules))"
     )
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+STARTUP_FREE = ("matplotlib", "fpdf", "fontTools", "miniaudio", "numpy")
+"""Loaded only where they are used (charts, PDFs, the sound player's thread), not at startup."""
+
+
+def test_startup_imports_no_charting_pdf_or_audio_library() -> None:
+    code = (
+        "import sys, chess_trainer.app; "
+        f"print(sorted({{m.split('.')[0] for m in sys.modules}} & set({STARTUP_FREE!r})))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], check=True, capture_output=True, text=True
+    )
+    assert result.stdout.strip() == "[]"

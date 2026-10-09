@@ -22,6 +22,7 @@ from chess_trainer.player_eval.jobs.report_job import (
     Phase,
     ReportJob,
 )
+from chess_trainer.ui.threads import stop_thread
 
 _log = logging.getLogger(__name__)
 
@@ -119,7 +120,7 @@ class ReportJobTask(QObject):
 
     def shutdown(self, timeout_ms: int = 5000) -> bool:
         self.cancel()
-        return bool(self.qthread.wait(timeout_ms))
+        return stop_thread(self.qthread, timeout_ms)
 
     @Slot()
     def _on_thread_finished(self) -> None:

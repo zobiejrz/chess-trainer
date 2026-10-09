@@ -32,6 +32,7 @@ def test_new_database(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
     assert schema_version(conn) == SCHEMA_VERSION == 5
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    assert conn.execute("PRAGMA synchronous").fetchone()[0] == 1  # NORMAL (§5.2)
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
     assert {"known_sets", "events", "events_by_set", "events_no_update"} <= names

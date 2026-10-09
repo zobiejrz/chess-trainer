@@ -300,21 +300,20 @@ def first_solves(
     store: EventStore, set_id: uuid.UUID, cycle: int | None = None
 ) -> dict[int, Instant]:
     """When each puzzle was first solved in the cycle (default: current)."""
-    cycle = _resolve_cycle(store, set_id, cycle)
-    solves: dict[int, Instant] = {}
-    for event in store.events(set_id, cycle=cycle, types=(EventType.PUZZLE_SOLVED,)):
-        assert event.puzzle_index is not None
-        solves.setdefault(event.puzzle_index, event.at)
-    return solves
+    return store.first_solves(set_id, _resolve_cycle(store, set_id, cycle))
+
+
+def progress_of(cycle: int, puzzle_count: int, solves: Mapping[int, Instant]) -> CycleProgress:
+    """Solved count and next puzzle of a cycle from its `first_solves`."""
+    next_index = next((i for i in range(puzzle_count) if i not in solves), None)
+    return CycleProgress(cycle, puzzle_count, len(solves), next_index)
 
 
 def cycle_progress(store: EventStore, set_id: uuid.UUID, cycle: int | None = None) -> CycleProgress:
     """Solved count and next puzzle of the cycle (default: current)."""
     puzzle_count = store.require_set(set_id).puzzle_count
     cycle = _resolve_cycle(store, set_id, cycle)
-    solved = first_solves(store, set_id, cycle).keys()
-    next_index = next((i for i in range(puzzle_count) if i not in solved), None)
-    return CycleProgress(cycle, puzzle_count, len(solved), next_index)
+    return progress_of(cycle, puzzle_count, store.first_solves(set_id, cycle))
 
 
 def accuracy(store: EventStore, set_id: uuid.UUID, cycle: int | None = None) -> Accuracy:

@@ -66,7 +66,7 @@ from chess_trainer.player_eval.models import (
 from chess_trainer.player_eval.players import shown_username
 from chess_trainer.player_eval.services import PlayerEvalServices
 from chess_trainer.player_eval.stats.sections import LOW_SAMPLE_GAMES
-from chess_trainer.settings import DownloadPolicy
+from chess_trainer.settings import DownloadPolicy, Settings
 from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.player_eval.consent import (
@@ -388,7 +388,8 @@ class NewReportView(QWidget):
         self.last_spin.valueChanged.connect(self._on_form_changed)
         self.start_edit.dateChanged.connect(self._on_form_changed)
         self.end_edit.dateChanged.connect(self._on_form_changed)
-        unsubscribe = services.settings.subscribe(lambda _settings: self._on_form_changed())
+        self._preview_inputs = _preview_inputs(services.settings.current)
+        unsubscribe = services.settings.subscribe(self._on_settings)
         self.destroyed.connect(lambda: unsubscribe())
         self._building = False
         self.progress.setVisible(False)
@@ -610,6 +611,13 @@ class NewReportView(QWidget):
     @Slot()
     def _on_form_changed(self, *_args: object) -> None:
         self.refresh()
+
+    def _on_settings(self, settings: Settings) -> None:
+        """Preview again only when a setting it depends on changed (not, say, the volume)."""
+        inputs = _preview_inputs(settings)
+        if inputs != self._preview_inputs:
+            self._preview_inputs = inputs
+            self.refresh()
 
     # --- cache actions ---------------------------------------------------------------------
 
@@ -850,6 +858,15 @@ class NewReportView(QWidget):
         for task in (self._job_task, self._cache_task):
             if task is not None:
                 task.shutdown()
+
+
+def _preview_inputs(settings: Settings) -> tuple[object, ...]:
+    """The settings a preview and its estimate depend on (§13.13)."""
+    return (
+        settings.player_eval_download,
+        engine_config_from_settings(settings),
+        settings.rollover_hour,
+    )
 
 
 class _Invalid(Exception):

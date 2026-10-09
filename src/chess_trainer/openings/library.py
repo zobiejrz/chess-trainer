@@ -18,6 +18,7 @@ import chess
 
 from chess_trainer.setfile import PuzzleSet, SetFileError
 from chess_trainer.storage import EventStore, SetEntry, SetLibrary, SetProblem
+from chess_trainer.storage.set_cache import DecodedSetCache
 
 SIDE_KEY = "opening.side"
 FEN_KEY = "opening.fen"
@@ -99,9 +100,12 @@ class OpeningScan:
 class OpeningLibrary:
     """Every opening file in `openings_dir` (§14.2)."""
 
-    def __init__(self, openings_dir: Path, store: EventStore) -> None:
+    def __init__(
+        self, openings_dir: Path, store: EventStore, *, cache: DecodedSetCache | None = None
+    ) -> None:
+        """`cache` keeps decoded files between runs (§4.2)."""
         self._library = SetLibrary(
-            openings_dir, store, bundled=None, accept=check_opening, allow_append=True
+            openings_dir, store, bundled=None, accept=check_opening, allow_append=True, cache=cache
         )
 
     @property

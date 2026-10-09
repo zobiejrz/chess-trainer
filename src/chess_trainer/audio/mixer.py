@@ -1,13 +1,15 @@
 """Mixes overlapping sound effects into one stream of 16-bit samples. See SPEC.md §8 (sound).
 
 `add` is called from the UI thread and `mix` from the audio device's thread, so both take a
-lock. A single playing sound at full gain is passed through as a slice; a quieter one (the
-`sound_volume` setting, §9.1) is scaled, and overlapping sounds are summed (and clipped) sample
-by sample.
+lock. A single playing sound at full gain is passed through as a slice; a quieter one is scaled
+(the player hands over samples already at their gain, so it does not happen there), and
+overlapping sounds are summed with C-level `map` and clipped only when a sum overflows: the
+audio thread holds the interpreter as briefly as it can.
 """
 
 from __future__ import annotations
 
+import operator
 import threading
 from array import array
 from dataclasses import dataclass
@@ -78,8 +80,11 @@ class Mixer:
             if gain == 1.0:
                 return chunk
             return array("h", (round(s * gain) for s in chunk))  # |gain| <= 1: no clipping
-        total = [0.0] * max(len(chunk) for chunk, _ in chunks)
-        for chunk, gain in chunks:
-            for index, sample in enumerate(chunk):
-                total[index] += sample * gain
-        return array("h", (min(SAMPLE_MAX, max(SAMPLE_MIN, round(s))) for s in total))
+        parts = [c if gain == 1.0 else [round(s * gain) for s in c] for c, gain in chunks]
+        parts.sort(key=len, reverse=True)
+        total = list(parts[0])
+        for part in parts[1:]:
+            total[: len(part)] = map(operator.add, total[: len(part)], part)
+        if max(total) > SAMPLE_MAX or min(total) < SAMPLE_MIN:
+            total = [min(SAMPLE_MAX, max(SAMPLE_MIN, s)) for s in total]
+        return array("h", total)

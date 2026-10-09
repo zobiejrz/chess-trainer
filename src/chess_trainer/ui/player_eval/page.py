@@ -418,6 +418,9 @@ class PlayerEvalPage(QWidget):
         self._selected: Account | None = None
         self._task: FetchTask | None = None
         self._task_account: Account | None = None
+        self._selection_stale = False
+        """The selected player's data was not shown because the page was hidden: it is read
+        when the page is shown (startup does not wait for the player's cached games)."""
         self._texts = Texts()
 
         # onboarding
@@ -557,6 +560,10 @@ class PlayerEvalPage(QWidget):
         account = self._selected
         if account is None:
             return
+        if not self.isVisible():
+            self._selection_stale = True
+            return
+        self._selection_stale = False
         self.reports.set_player(account)
         self.new_report.set_player(account)
         profile = self._profiles.load(account)
@@ -636,6 +643,8 @@ class PlayerEvalPage(QWidget):
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
+        if self._selection_stale:
+            self._show_selected(fetch=False)  # a missing profile is fetched just below
         if self._selected is not None:
             if self.summary.blocked:
                 self._user_agent_ok()

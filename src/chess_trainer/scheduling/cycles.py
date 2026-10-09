@@ -128,6 +128,18 @@ class CycleManager:
     def state(self, set_id: uuid.UUID) -> CycleState | None:
         """The current cycle of the active run, or `None` without one (no run yet, or the
         last one archived)."""
+        found = self._state(set_id)
+        return None if found is None else found[0]
+
+    def status(self, set_id: uuid.UUID) -> tuple[CycleState | None, DailyQuota | None]:
+        """`state` and, with a cycle, `daily_quota`, reading the log once for both."""
+        found = self._state(set_id)
+        if found is None:
+            return None, None
+        return found[0], self._quota(*found)
+
+    def _state(self, set_id: uuid.UUID) -> tuple[CycleState, Mapping[int, Instant]] | None:
+        """The current cycle's state and its first solves (which the quota needs too)."""
         cycle = self._store.active_cycle(set_id)
         if cycle is None:
             return None
@@ -138,8 +150,9 @@ class CycleManager:
         assert isinstance(program_cycle, int)
         planned = started.data.get("start_day")
         assert planned is None or isinstance(planned, str)
-        progress = queries.cycle_progress(self._store, set_id, cycle)
-        return CycleState(
+        solves = self._store.first_solves(set_id, cycle)
+        progress = queries.progress_of(cycle, self._store.require_set(set_id).puzzle_count, solves)
+        state = CycleState(
             set_id=set_id,
             cycle=cycle,
             program_cycle=program_cycle,
@@ -154,6 +167,7 @@ class CycleManager:
             solved=progress.solved,
             next_index=progress.next_index,
         )
+        return state, solves
 
     def start_cycle(
         self,
@@ -231,14 +245,14 @@ class CycleManager:
         The quota depends only on what was solved before today, so it stays fixed while the
         user solves during the day; a schedule change recomputes it at once.
         """
-        state = self.state(set_id)
-        if state is None:
+        found = self._state(set_id)
+        if found is None:
             raise NoCycleError(f"set {set_id} has no cycle yet")
+        return self._quota(*found)
+
+    def _quota(self, state: CycleState, solves: Mapping[int, Instant]) -> DailyQuota:
         today = self.today()
-        solve_days = [
-            at.local_day(self._rollover_hour)
-            for at in queries.first_solves(self._store, set_id, state.cycle).values()
-        ]
+        solve_days = [at.local_day(self._rollover_hour) for at in solves.values()]
         solved_today = solve_days.count(today)
         remaining = state.puzzle_count - len(solve_days) + solved_today
         remaining_days = max(1, (state.deadline_day - today).days + 1)

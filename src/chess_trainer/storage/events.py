@@ -112,13 +112,14 @@ _COLUMNS = (
 )
 
 
-def _row_to_event(row: tuple[Any, ...]) -> Event:
+def _row_to_event(row: tuple[Any, ...], known_set: uuid.UUID | None = None) -> Event:
+    """`known_set`: the set the query asked for, used as is instead of parsing each row's."""
     (id_, type_, ts_ms, offset, set_id, cycle, index, shown_id, ply, uci, correct, data) = row
     return Event(
         id=id_,
         type=EventType(type_),
         at=Instant(ts_ms, offset),
-        set_id=uuid.UUID(bytes=set_id),
+        set_id=known_set if known_set is not None else uuid.UUID(bytes=set_id),
         cycle=cycle,
         puzzle_index=index,
         shown_id=shown_id,
@@ -512,4 +513,17 @@ class EventStore:
         rows = self._conn.execute(
             f"SELECT {_COLUMNS} FROM events WHERE {' AND '.join(where)} ORDER BY id", params
         ).fetchall()
-        return [_row_to_event(row) for row in rows]
+        return [_row_to_event(row, set_id) for row in rows]
+
+    def first_solves(self, set_id: uuid.UUID, cycle: int) -> dict[int, Instant]:
+        """When each puzzle was first solved in `cycle`: one narrow query, no `Event`s built
+        (it is read on every solve and for every set card)."""
+        solves: dict[int, Instant] = {}
+        for index, ts_ms, offset in self._conn.execute(
+            "SELECT puzzle_index, ts_ms, utc_offset_s FROM events "
+            "WHERE set_id = ? AND cycle = ? AND type = ? ORDER BY id",
+            (set_id.bytes, cycle, EventType.PUZZLE_SOLVED),
+        ):
+            if index not in solves:
+                solves[index] = Instant(ts_ms, offset)
+        return solves

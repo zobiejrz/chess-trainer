@@ -310,6 +310,7 @@ touched. Each move, or the error that stopped it, is logged.
 | Logs | `user_log_dir/trainer.log` (rotated at 1 MiB, 3 old files kept) |
 | Player-evaluation reports (§13.1) | `user_data_dir/player_eval/reports/<uuid>.json` |
 | Player-evaluation cache (§13.1, disposable) | `user_cache_dir/player_eval/` |
+| Decoded puzzle sets (§4.2, disposable) | `user_cache_dir/sets/<digest>.json` |
 
 Directories are created on startup if missing. The log receives INFO and above
 from every module, plus any exception that escapes a UI event handler.
@@ -366,6 +367,16 @@ to change the icon.
   a damaged file never stops the scan, an import, or the app. If the sets
   folder itself cannot be listed, only the default set is shown and a warning
   is logged.
+- **Decoded-set cache**: decoding replays every move through legal-move
+  generation, which is slow, so a payload that decoded and validated once (the
+  default set, user sets, openings) is kept as
+  `user_cache_dir/sets/<SHA-256 of the payload, hex>.json`: JSON with `format`
+  (1), `digest`, the header fields, and per puzzle the position's FEN (en
+  passant square always written) with the setup and solution moves in UCI. A
+  file whose payload has this digest is read from its entry instead of being
+  decoded. The cache is disposable: an entry that cannot be read or parsed is
+  logged and the file decoded (and the entry written) again; a failed write is
+  logged.
 
 ---
 
@@ -390,7 +401,10 @@ to change the icon.
 ### 5.2 Database
 
 - Path: `user_data_dir/trainer.sqlite3`. `PRAGMA journal_mode=WAL`,
-  `foreign_keys=ON`. Schema version in `PRAGMA user_version`; migrations are
+  `synchronous=NORMAL`, `foreign_keys=ON`. With WAL, `NORMAL` syncs to disk at
+  checkpoints rather than on every commit (every move is a commit, on the UI
+  thread): the database is never corrupted, but a power loss or operating-system
+  crash may drop the last few events (an app crash loses nothing). Schema version in `PRAGMA user_version`; migrations are
   forward-only, numbered, and run at startup, each in its own transaction
   together with its `user_version` bump. A database whose version is newer
   than the app knows is refused.
@@ -739,6 +753,11 @@ display only; nothing is recorded and the solver is not affected.
   in the solving view in *review* (§7.1); its back button (and the platform
   Back shortcut) returns to the statistics with the tab, scroll position,
   sort and filter as they were left.
+- **Quitting**: closing the window cancels every worker thread (downloads, checks, report
+  jobs, profile fetches) and waits a few seconds for each to stop. A worker still blocked
+  then (a network read cannot be interrupted) is detached from the window and left to end
+  on its own; the window closes, and the process exits once the worker has ended, or after
+  60 s at most without further cleanup. A running thread is never destroyed (Qt would abort).
 - **Sidebar**: at the top, one item per page, each an icon and a label:
   "Puzzle sets" (the home screen; also marked while the statistics or the
   solving view shows a puzzle set), "Opening training" (§14.4; an open book;
@@ -947,9 +966,12 @@ display only; nothing is recorded and the solver is not affected.
   bundled files are CC0 (§9.3, `resources/sounds/LICENSE.md`): four Kenney
   sounds kept byte-for-byte as published, and the goal chime (`goal.wav`),
   synthesised deterministically by `scripts/build_goal_sound.py`; their
-  loudness is balanced by a fixed gain per effect at load time. `sound_volume`
+  loudness is balanced by a fixed gain per effect. `sound_volume`
   (§9.1, percent) scales every effect at play time by (volume / 100)², so
-  the slider sounds even; 0 plays nothing. Overlapping
+  the slider sounds even; 0 plays nothing. Both gains are applied together the first
+  time an effect plays at a volume, and the result is kept. The sounds load in a
+  background thread while the window is built; one asked for before they are ready is
+  skipped. Overlapping
   effects are mixed, not cut off. Playback uses miniaudio (PySide6-Essentials
   has no audio module) on the default output device, opened on the first sound
   and stopped after 3 s of silence. Without a usable device the app stays
@@ -1126,7 +1148,8 @@ display only; nothing is recorded and the solver is not affected.
 `user_config_dir/settings.json`, UTF-8, written atomically (temp file in the
 same directory + `os.replace`). Unknown keys are preserved; invalid or missing
 values fall back to defaults with a logged warning. A missing file means all
-defaults.
+defaults. A file that cannot be written (read-only folder, full disk) is a logged
+warning too: the change still applies until the app quits.
 
 ```json
 {

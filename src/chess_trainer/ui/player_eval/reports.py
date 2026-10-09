@@ -220,13 +220,11 @@ class ReportsView(QWidget):
         account = Account(Platform(player["platform"]), player["name"], player["id"])
         dates = meta["date_range"]
         since = dates["last_ms"] + 1 if dates is not None else meta["generated_at_ms"]
-        return len(
-            self._services.games.games(
-                account,
-                time_class=TimeClass(meta["time_class"]),
-                rated_only=meta["rated_only"],
-                start_ms=since,
-            )
+        return self._services.games.count_games(
+            account,
+            time_class=TimeClass(meta["time_class"]),
+            rated_only=meta["rated_only"],
+            start_ms=since,
         )
 
     def refresh(self) -> None:

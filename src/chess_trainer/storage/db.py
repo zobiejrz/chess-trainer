@@ -140,6 +140,8 @@ def connect(path: Path | str) -> sqlite3.Connection:
     try:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.execute("PRAGMA journal_mode = WAL")  # in-memory databases stay "memory"
+        # §5.2: with WAL, sync at checkpoints, not on every commit (each move is one)
+        conn.execute("PRAGMA synchronous = NORMAL")
         migrate(conn)
     except BaseException:
         conn.close()

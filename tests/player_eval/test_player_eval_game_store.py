@@ -5,6 +5,7 @@ import random
 import zlib
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 import chess
 import pytest
@@ -320,6 +321,42 @@ def test_damaged_month_file_is_dropped_and_coverage_reset(
         ME, [make_game("x", ms(2024, 5, 3))], from_ms=ms(2024, 5, 1), to_ms=NOW.ts_ms
     )
     assert store.coverage(ME).cached_counts == {TimeClass.BLITZ: 2}
+
+
+def test_counts_match_the_queries_without_replaying_moves(
+    store: GameStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill(store, 30, start=ms(2024, 5, 20), step=DAY_MS // 2)
+    fill(store, 12, start=ms(2024, 6, 1), step=DAY_MS // 3, time_class=TimeClass.RAPID)
+    fill(store, 5, start=ms(2024, 6, 10), step=3_600_000, rated=False)
+    queries: list[dict[str, Any]] = [
+        {},
+        {"time_class": TimeClass.BLITZ},
+        {"time_class": TimeClass.RAPID, "rated_only": True},
+        {"rated_only": True, "start_ms": ms(2024, 5, 31, 12)},
+        {"start_ms": ms(2024, 5, 25), "end_ms": ms(2024, 6, 2)},
+        {"time_class": TimeClass.BLITZ, "end_ms": ms(2024, 5, 21)},
+    ]
+    expected = [len(store.games(ME, **q)) for q in queries]
+    last = [(n, q, len(store.last_games(ME, n, **q))) for n in (0, 3, 40, 100) for q in queries[:3]]
+    fresh = GameStore(store.root)  # nothing decoded yet
+
+    def replay(*args: object) -> None:
+        raise AssertionError("a move was replayed")
+
+    monkeypatch.setattr("chess_trainer.player_eval.cache.game_store._read_game", replay)
+    assert [fresh.count_games(ME, **q) for q in queries] == expected
+    for n, q, count in last:
+        assert fresh.count_last(ME, n, **q) == count
+    assert fresh.satisfies(criteria(LastGames(20)), NOW, 4)
+
+
+def test_count_drops_a_damaged_month_file(store: GameStore) -> None:
+    fill(store, 3, start=ms(2024, 5, 3), step=DAY_MS)
+    fill(store, 2, start=ms(2024, 6, 1), step=DAY_MS)
+    (store.player_dir(ME) / "2024-05.wpgames").write_bytes(b"garbage")
+    assert store.count_games(ME) == 2
+    assert store.coverage(ME).empty and store.months(ME) == [Month(2024, 6)]
 
 
 def test_month_file_in_the_wrong_folder_is_dropped(store: GameStore) -> None:

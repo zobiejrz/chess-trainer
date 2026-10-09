@@ -362,19 +362,25 @@ def decode_month(payload: bytes) -> MonthFile:
     return MonthFile(platform, player_id, month, tuple(games), minor)
 
 
-def count_month(payload: bytes) -> Counter[TimeClass]:
-    """Games per time class, checking everything but the moves (no replay, so cheap)."""
-    counts: Counter[TimeClass] = Counter()
+def decode_heads(payload: bytes) -> tuple[Platform, str, Month, tuple[_Head, ...]]:
+    """The records' fields before their moves, checking everything but the moves (no replay,
+    so cheap); `GameFileError` on any violation found."""
+    heads = []
     try:
-        _platform, _player, month, _minor, records = _records(payload)
+        platform, player_id, month, _minor, records = _records(payload)
         previous = None
         for record in records:
             head = _read_head(record)
             previous = _check_order(previous, head, month)
-            counts[head.time_class] += 1
+            heads.append(head)
     except SetFileError as exc:
         raise GameFileError(str(exc)) from None
-    return counts
+    return platform, player_id, month, tuple(heads)
+
+
+def count_month(payload: bytes) -> Counter[TimeClass]:
+    """Games per time class, checking everything but the moves (no replay, so cheap)."""
+    return Counter(head.time_class for head in decode_heads(payload)[3])
 
 
 def loads(data: bytes) -> MonthFile:
@@ -532,6 +538,8 @@ class GameStore:
         self._decoded: dict[Path, tuple[int, int, tuple[Game, ...]]] = {}
         """Decoded month files by path, with the `(mtime_ns, size)` they were read at:
         decoding replays every move, so views asking again stay fast."""
+        self._heads: dict[Path, tuple[int, int, tuple[_Head, ...]]] = {}
+        """The same for the records' heads alone: what counting needs (no replay)."""
 
     @classmethod
     def for_paths(cls, paths: AppPaths) -> GameStore:
@@ -634,6 +642,7 @@ class GameStore:
         """Delete the player's cached games and coverage."""
         directory = self.player_dir(account)
         self._decoded = {p: v for p, v in self._decoded.items() if directory not in p.parents}
+        self._heads = {p: v for p, v in self._heads.items() if directory not in p.parents}
         if not directory.is_dir():
             return
         for path in directory.iterdir():
@@ -698,6 +707,47 @@ class GameStore:
                 break
         return tuple(found[-n:]) if n > 0 else ()
 
+    def count_games(
+        self,
+        account: Account,
+        *,
+        time_class: TimeClass | None = None,
+        rated_only: bool = False,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+    ) -> int:
+        """`len(games(...))` with the same filters, from the records' heads: no move is
+        replayed, so the views can ask on the UI thread. (A month whose moves turn out to be
+        damaged is dropped when its games are read.)"""
+        count = 0
+        for month in self.months(account):
+            if (start_ms is not None and month.end_ms <= start_ms) or (
+                end_ms is not None and month.start_ms >= end_ms
+            ):
+                continue
+            count += sum(
+                1
+                for h in self._month_heads(account, month)
+                if (time_class is None or h.time_class is time_class)
+                and (h.rated or not rated_only)
+                and (start_ms is None or h.end_time >= start_ms)
+                and (end_ms is None or h.end_time < end_ms)
+            )
+        return count
+
+    def count_last(
+        self,
+        account: Account,
+        n: int,
+        *,
+        time_class: TimeClass | None = None,
+        rated_only: bool = False,
+    ) -> int:
+        """`len(last_games(...))`, from the records' heads (see `count_games`)."""
+        if n <= 0:
+            return 0
+        return min(n, self.count_games(account, time_class=time_class, rated_only=rated_only))
+
     def satisfies(self, criteria: ReportCriteria, now: Instant, rollover_hour: int) -> bool:
         """Whether the cache alone can build a report for `criteria` (§13.5).
 
@@ -711,11 +761,11 @@ class GameStore:
         if isinstance(selection, LastGames):
             if coverage.account_start_reached:
                 return True
-            found = self.last_games(
+            found = self.count_last(
                 account, selection.n, time_class=criteria.time_class, rated_only=criteria.rated_only
             )
             # games found inside a contiguous coverage are the newest ones there are
-            return len(found) >= selection.n
+            return found >= selection.n
         first, last = selection.days(now.local_day(rollover_hour))
         start_ms, end_ms = day_bounds_ms(first, last, now.utc_offset_s, rollover_hour)
         assert coverage.covered_to_ms is not None
@@ -756,6 +806,33 @@ class GameStore:
         self._decoded[path] = (stat.st_mtime_ns, stat.st_size, month_file.games)
         return month_file.games
 
+    def _month_heads(self, account: Account, month: Month) -> tuple[_Head, ...]:
+        path = self._month_path(account, month)
+        try:
+            stat = path.stat()
+            known = self._heads.get(path)
+            if known is not None and known[:2] == (stat.st_mtime_ns, stat.st_size):
+                return known[2]
+            games = self._decoded.get(path)
+            if games is not None and games[:2] == (stat.st_mtime_ns, stat.st_size):
+                return tuple(_head_of(g) for g in games[2])
+            data = path.read_bytes()
+        except FileNotFoundError:
+            self._heads.pop(path, None)
+            return ()
+        except OSError as exc:
+            _log.warning("cannot read %s (%s)", path, exc)
+            return ()
+        try:
+            platform, player_id, file_month, heads = decode_heads(decompress(data))
+            if (platform, player_id, file_month) != (account.platform, account.platform_id, month):
+                raise GameFileError("file does not match its folder and name")
+        except (SetFileError, GameFileError) as exc:
+            self._discard(account, path, exc)
+            return ()
+        self._heads[path] = (stat.st_mtime_ns, stat.st_size, heads)
+        return heads
+
     def _discard(self, account: Account, path: Path, reason: Exception) -> None:
         """Drop a damaged month file and the coverage it was part of; recount the rest."""
         _log.warning("damaged game cache %s (%s); deleting it", path, reason)
@@ -769,6 +846,19 @@ class GameStore:
                 _log.warning("damaged game cache %s (%s); deleting it", other, exc)
                 other.unlink(missing_ok=True)
         self._save_coverage(account, Coverage(cached_counts=dict(counts)))
+
+
+def _head_of(game: Game) -> _Head:
+    return _Head(
+        game.id,
+        game.end_time,
+        game.white,
+        game.black,
+        game.outcome,
+        game.termination,
+        game.time_class,
+        game.rated,
+    )
 
 
 def _matches(game: Game, time_class: TimeClass | None, rated_only: bool) -> bool:

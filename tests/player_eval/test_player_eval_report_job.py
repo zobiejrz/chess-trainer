@@ -485,3 +485,24 @@ def test_all_time_best_comes_from_the_cached_profile(paths: AppPaths) -> None:
     stats = ProfileStats(LICHESS_ME, per_class={TimeClass.RAPID: TimeClassStats(best=2100)})
     profiles.save(CachedProfile(stats, Instant(NOW_MS, 0)))
     assert "all_time_best" not in history()  # nothing for blitz
+
+
+@pytest.mark.parametrize(
+    "criteria",
+    [LAST_40, ReportCriteria(LICHESS_ME, TimeClass.BLITZ, Window(WindowKind.WEEK))],
+)
+def test_preview_counts_without_replaying_moves(
+    paths: AppPaths, criteria: ReportCriteria, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page asks for a preview on the UI thread: it counts from the records' heads."""
+    games = hourly(300, NOW_MS - HOUR_MS)
+    seed(paths, games, until_ms=NOW_MS - HOUR_MS // 2, probe=300)
+    adapter = FakeAdapter(games, probe=300)
+    expected = len(make_job(paths, adapter, criteria, Recorder())._select(Instant(NOW_MS, 0)))
+
+    def replay(*args: object) -> None:
+        raise AssertionError("a move was replayed")
+
+    monkeypatch.setattr("chess_trainer.player_eval.cache.game_store._read_game", replay)
+    preview = make_job(paths, adapter, criteria, Recorder()).preview()
+    assert preview.cached_games == expected > 0

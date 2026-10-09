@@ -191,6 +191,8 @@ class SolvingView(QWidget):
         self._stale = False
         """The language changed while the view was hidden."""
         self._status: tuple[str, dict[str, object], Tone] = ("", {}, Tone.NEUTRAL)
+        self._rollover_hour: int | None = None
+        """The rollover hour the shown progress was read with (§6.1)."""
         """The status line's message key, parameters and tone; empty key: no text."""
 
         self.board = ChessBoardWidget(board_theme(settings.current, piece_sets))
@@ -554,7 +556,9 @@ class SolvingView(QWidget):
         self.board.set_show_legal_moves(settings.show_legal_moves)
         self.board.set_highlight_last_move(settings.highlight_last_move)
         self._update_premoves()
-        self.refresh_status()
+        if settings.rollover_hour != self._rollover_hour:  # the only setting progress depends on
+            self._rollover_hour = settings.rollover_hour
+            self.refresh_status()
 
     def retranslate(self) -> None:
         """Show every text in the current language (§8.1); the texts that come from the event

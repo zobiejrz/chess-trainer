@@ -103,6 +103,11 @@ class AppPaths:
         return self.data_dir / "player_eval" / "reports"
 
     @property
+    def decoded_sets_dir(self) -> Path:
+        """Decoded puzzle sets and openings, kept between runs (SPEC §4.2); disposable."""
+        return self.cache_dir / "sets"
+
+    @property
     def player_eval_cache_dir(self) -> Path:
         """Downloaded games, analysis and profiles for player evaluation (SPEC §13.1)."""
         return self.cache_dir / "player_eval"

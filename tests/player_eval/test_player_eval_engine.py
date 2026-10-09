@@ -596,6 +596,21 @@ def test_engine_failures() -> None:
         analyze_games([], AnalysisStore(None), EngineConfig(path="/nonexistent/stockfish"))
 
 
+def test_engine_that_cannot_be_configured_is_stopped() -> None:
+    """An engine that starts but refuses its options is quit, not left running."""
+
+    class Unconfigurable(HashEngine):
+        def configure(self, options: Mapping[str, Any]) -> None:
+            raise chess.engine.EngineError("unsupported option")
+
+    factory = Factory(Unconfigurable)
+    with pytest.raises(EngineError, match="cannot start"):
+        analyze_games(
+            [make_game("a", SCHOLAR)], AnalysisStore(None), stub_config(), engine_factory=factory
+        )
+    assert factory.made and all(e.closed for e in factory.made)
+
+
 def test_engine_settings() -> None:
     config = engine_config_from_settings(Settings())
     assert (config.path, config.depth, config.multipv) == (None, 14, 3)

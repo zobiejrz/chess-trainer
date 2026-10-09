@@ -16,7 +16,7 @@ from chess_trainer.scheduling import (
     HalvingStrategy,
     StrategyConfigError,
 )
-from chess_trainer.storage import EventStore, NoCycleError, UnknownSetError, queries
+from chess_trainer.storage import EventStore, EventType, NoCycleError, UnknownSetError, queries
 
 OCT_3 = date(2026, 10, 3)
 
@@ -299,3 +299,31 @@ def test_quota_per_cycle(
     manager.start_cycle(set_id)  # same day: a fresh cycle has everything remaining
     q = manager.daily_quota(set_id)
     assert (q.quota, q.solved_today, q.remaining_at_start) == (10, 0, 10)
+
+
+def test_status_is_state_and_quota_in_one_read(
+    manager: CycleManager, store: EventStore, set_id: uuid.UUID, clock: ManualClock
+) -> None:
+    assert manager.status(set_id) == (None, None)
+    manager.start_cycle(set_id, strategy=FixedDaysStrategy(5))
+    for _ in range(3):
+        solve_next(store, set_id, 2)
+        solve(store, set_id, 0)  # solved again: only the first solve counts
+        assert manager.status(set_id) == (manager.state(set_id), manager.daily_quota(set_id))
+        clock.advance(hours=20)
+    manager.archive_run(set_id)
+    assert manager.status(set_id) == (None, None)
+
+
+def test_first_solves_match_the_events(
+    store: EventStore, set_id: uuid.UUID, manager: CycleManager, clock: ManualClock
+) -> None:
+    manager.start_cycle(set_id)
+    solve(store, set_id, 3, 1, 3, 7)
+    clock.advance(hours=3)
+    solve(store, set_id, 1, 2)
+    expected: dict[int, object] = {}
+    for event in store.events(set_id, cycle=1, types=(EventType.PUZZLE_SOLVED,)):
+        expected.setdefault(event.puzzle_index, event.at)  # type: ignore[arg-type]
+    assert store.first_solves(set_id, 1) == expected
+    assert list(store.first_solves(set_id, 1)) == [3, 1, 7, 2]  # in the order first solved

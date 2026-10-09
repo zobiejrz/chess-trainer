@@ -62,6 +62,7 @@ from chess_trainer.ui.home_view import CONTENT_WIDTH
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.mini_board import MiniBoards
 from chess_trainer.ui.theme import board_theme
+from chess_trainer.ui.threads import stop_thread
 from chess_trainer.ui.widgets import FlowLayout
 
 _log = logging.getLogger(__name__)
@@ -941,7 +942,7 @@ class EndgameView(QWidget):
         ):
             if thread is not None:
                 stop()
-                thread.wait(SHUTDOWN_WAIT_MS)
+                stop_thread(thread, SHUTDOWN_WAIT_MS)
 
     def _cancel_check(self) -> None:
         if self._check_cancel is not None:

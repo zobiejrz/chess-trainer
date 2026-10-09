@@ -359,10 +359,15 @@ def analyze_games(
 
 
 def _start(factory: EngineFactory, path: str) -> Engine:
+    failures = (OSError, chess.engine.EngineError, chess.engine.EngineTerminatedError)
     try:
         engine = factory(path)
+    except failures as exc:
+        raise EngineError(f"cannot start {path}: {exc}") from exc
+    try:
         engine.configure({"Threads": 1})
-    except (OSError, chess.engine.EngineError, chess.engine.EngineTerminatedError) as exc:
+    except failures as exc:
+        _close(engine)  # started: stop its process, or it outlives the pass
         raise EngineError(f"cannot start {path}: {exc}") from exc
     return engine
 

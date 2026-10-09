@@ -21,7 +21,7 @@ from chess_trainer.player_eval.adapters.base import FetchItem, ProfileStats
 from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
 from chess_trainer.player_eval.cache.game_store import GameStore, Month, MonthValidators
 from chess_trainer.player_eval.http import FetchContext, UserAgentSource
-from chess_trainer.player_eval.jobs.report_job import Consent, ConsentRequest, Estimate
+from chess_trainer.player_eval.jobs.report_job import Consent, ConsentRequest, Estimate, ReportJob
 from chess_trainer.player_eval.models import (
     Account,
     Game,
@@ -544,3 +544,25 @@ def test_page_shows_the_new_report(qtbot: QtBot, tmp_path: Path) -> None:
         "Blitz · last 40 games · 25 of 40 requested games"
     )
     qtbot.waitUntil(lambda: not page.reports.report_view.charts_pending, timeout=20_000)
+
+
+def test_only_the_settings_it_depends_on_preview_again(
+    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = Env(tmp_path, FakeAdapter([], 0))
+    view = make_view(qtbot, env)
+    previews: list[object] = []
+    real_preview = ReportJob.preview
+
+    def preview(job: ReportJob, **kwargs: Any) -> Any:
+        previews.append(job)
+        return real_preview(job, **kwargs)
+
+    monkeypatch.setattr(ReportJob, "preview", preview)
+    env.settings.update(sound_volume=10, animation_ms=0, streamer_mode=True)
+    assert previews == []
+    env.settings.update(player_eval_download=DownloadPolicy.NEVER)
+    env.settings.update(engine_depth=10)
+    env.settings.update(rollover_hour=2)
+    assert len(previews) == 3
+    assert view.criteria() is not None

@@ -125,8 +125,7 @@ class Trainer:
         return self._store.clock
 
     def status(self) -> TrainingStatus:
-        cycle = self._cycles.state(self.set_id)
-        quota = None if cycle is None else self._cycles.daily_quota(self.set_id)
+        cycle, quota = self._cycles.status(self.set_id)
         history = cycle is not None or self._store.current_cycle(self.set_id) is not None
         return TrainingStatus(cycle, quota, history)
 

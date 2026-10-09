@@ -165,6 +165,7 @@ class AnalysisStore:
             if version not in (0, SCHEMA_VERSION):
                 conn.execute("DROP TABLE IF EXISTS analysis")  # a cache: rebuild, never migrate
             conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")  # a rebuildable cache
             conn.executescript(_SCHEMA)
             conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             conn.commit()

@@ -104,6 +104,22 @@ def test_store_saves_and_notifies(tmp_path: Path) -> None:
     assert len(seen) == 1
 
 
+def test_unwritable_file_still_applies_and_notifies(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A failed save (here: the config folder's place is taken by a file) is logged; the
+    change applies and the listeners hear of it, so nothing raises into the UI (§9.1)."""
+    (tmp_path / "config").write_text("not a folder", encoding="utf-8")
+    store = SettingsStore(tmp_path / "config" / "settings.json")
+    seen: list[Settings] = []
+    store.subscribe(seen.append)
+    with caplog.at_level(logging.WARNING):
+        store.update(sound_enabled=False)
+    assert store.current.sound_enabled is False
+    assert seen == [store.current]
+    assert "cannot save" in caplog.text
+
+
 def test_in_memory_store_writes_nothing(tmp_path: Path) -> None:
     store = SettingsStore(None, Settings(animation_ms=0))
     store.update(auto_advance=False)

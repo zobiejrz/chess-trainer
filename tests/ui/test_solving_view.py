@@ -14,7 +14,7 @@ from chess_trainer.pieceset.folder import bundled_pieces_root
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.settings import BoardColours, Settings, SettingsStore
-from chess_trainer.solving import DailyGoal, ReviewSession, SolvePhase, Trainer
+from chess_trainer.solving import DailyGoal, ReviewSession, SolvePhase, Trainer, TrainingStatus
 from chess_trainer.storage import EventStore, EventType
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.board import SquareMark
@@ -422,6 +422,24 @@ def test_keep_going_continues_with_auto_advance(
     solve_first(view)
     qtbot.waitUntil(lambda: view.solver is not None and view.solver.puzzle_index == 1)
     assert home == []
+
+
+def test_progress_is_read_again_only_for_the_rollover_hour(
+    view: SolvingView, settings: SettingsStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start(view)
+    reads: list[None] = []
+    status = view.trainer.status
+
+    def counted() -> TrainingStatus:
+        reads.append(None)
+        return status()
+
+    monkeypatch.setattr(view.trainer, "status", counted)
+    settings.update(sound_volume=5, animation_ms=0, show_coordinates=False)
+    assert reads == []
+    settings.update(rollover_hour=2)
+    assert len(reads) == 1
 
 
 def test_goal_sound_follows_the_setting(

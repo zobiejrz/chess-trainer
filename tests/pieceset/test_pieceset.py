@@ -138,6 +138,21 @@ def test_invalid_svg(tmp_path: Path, data: bytes, message: str) -> None:
         load_piece_set(folder)
 
 
+def test_rescans_reuse_verdicts_but_see_edits(tmp_path: Path) -> None:
+    """Images are validated once per content: a bad one stays bad on every scan, an edited
+    one is judged afresh."""
+    folder = make_set(tmp_path)
+    (folder / "bN.svg").write_bytes(b"<svg")
+    for _ in range(2):
+        with pytest.raises(PieceSetError, match="not well-formed XML"):
+            load_piece_set(folder)
+    (folder / "bN.svg").write_bytes(SVG.replace(b"9", b"8"))  # same size, new content
+    assert load_piece_set(folder).images["bN"].data == SVG.replace(b"9", b"8")
+    (folder / "bN.svg").write_bytes(b"<html/>")
+    with pytest.raises(PieceSetError, match="root element"):
+        load_piece_set(folder)
+
+
 @pytest.mark.parametrize(
     ("data", "message"),
     [
@@ -226,6 +241,31 @@ def test_unreadable_files_are_reported(tmp_path: Path, monkeypatch: pytest.Monke
     messages = {problem.name: problem.message for problem in scan.problems}
     assert "wQ: cannot read 'wQ.svg'" in messages["locked"]
     assert "cannot read manifest.json" in messages["nomanifest"]
+
+
+def test_unenterable_set_folder_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A folder without permission to look inside (stat fails with EACCES, which `is_file`
+    does not swallow) is a problem, not an exception that stops the app from starting."""
+    make_set(tmp_path, "locked")
+    make_set(tmp_path, "imagelocked")
+    real_is_file = Path.is_file
+
+    def is_file(self: Path, *args: object, **kwargs: object) -> bool:
+        if self.parent.name == "locked" or (
+            self.parent.name == "imagelocked" and self.name == "bK.svg"
+        ):
+            raise PermissionError("denied")
+        return real_is_file(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    scan = scan_piece_sets(tmp_path)
+    assert DEFAULT_PIECE_SET in scan.sets
+    assert "locked" not in scan.sets and "imagelocked" not in scan.sets
+    messages = {problem.name: problem.message for problem in scan.problems}
+    assert "cannot be read" in messages["locked"]
+    assert "cannot be read" in messages["imagelocked"]
 
 
 def test_unlistable_user_folder_is_reported(

@@ -347,10 +347,17 @@ class SettingsStore:
         return self._settings
 
     def update(self, **changes: Any) -> Settings:
-        """Apply `changes` (field names of `Settings`), save, then notify listeners."""
+        """Apply `changes` (field names of `Settings`), save, then notify listeners.
+
+        A file that cannot be written is logged, not raised: the changes still apply until
+        the app quits (§9.1), so the settings and their listeners never disagree.
+        """
         self._settings = self._settings.replace(**changes)
         if self.path is not None:
-            save_settings(self.path, self._settings)
+            try:
+                save_settings(self.path, self._settings)
+            except OSError as exc:
+                _log.warning("cannot save %s (%s); the change is not kept", self.path, exc)
         for listener in list(self._listeners):
             listener(self._settings)
         return self._settings

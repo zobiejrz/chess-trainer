@@ -160,9 +160,12 @@ def opening_progress(events: Sequence[Event], line_count: int) -> OpeningProgres
         if event.type is EventType.PUZZLE_SHOWN and _mode(event) is OpeningMode.LEARN:
             assert event.puzzle_index is not None
             last_shown[event.puzzle_index] = event.id
+    by_line: dict[int, list[Attempt]] = {}
+    for attempt in done:
+        by_line.setdefault(attempt.index, []).append(attempt)
     lines = []
     for index in range(line_count):
-        mine = [a for a in done if a.index == index]
+        mine = by_line.get(index, [])
         learn = [a for a in mine if a.mode is OpeningMode.LEARN]
         practice = [a for a in mine if a.mode is OpeningMode.PRACTICE]
         lines.append(

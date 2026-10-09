@@ -49,9 +49,8 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer.i18n import tr
-from chess_trainer.player_eval.charts import ChartStyle, render_charts
+from chess_trainer.player_eval.chart_data import ChartStyle
 from chess_trainer.player_eval.http import FetchContext
-from chess_trainer.player_eval.pdf import write_pdf
 from chess_trainer.player_eval.report_schema import ReportJson
 from chess_trainer.player_eval.report_text import (
     ENGINE_SECTIONS,
@@ -577,6 +576,8 @@ class ReportView(QWidget):
         style = chart_style(self.palette())
 
         def job(ctx: FetchContext) -> object:
+            from chess_trainer.player_eval.charts import render_charts  # matplotlib: not at startup
+
             return style, render_charts(sections, style)
 
         task = FetchTask(job, self)
@@ -650,6 +651,8 @@ class ReportView(QWidget):
             path = path.with_name(f"{path.name}.{PDF_EXTENSION}")
 
         def job(ctx: FetchContext) -> object:
+            from chess_trainer.player_eval.pdf import write_pdf  # fpdf2: not at startup
+
             write_pdf(path, report)  # charts drawn again, on the PDF's white paper
             return path
 

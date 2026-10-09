@@ -29,6 +29,9 @@ def test_render_problems_reports_unreadable_png(qtbot: QtBot) -> None:
     broken = PieceImage("wK.png", ImageFormat.PNG, b"\x89PNG\r\n\x1a\n")
     piece_set = dataclasses.replace(piece_set, images={**piece_set.images, "wK": broken})
     assert render_problems(piece_set) == ["wK: Qt cannot render 'wK.png'"]
+    assert render_problems(piece_set) == ["wK: Qt cannot render 'wK.png'"]  # remembered
+    fixed = dataclasses.replace(piece_set, images=bundled_piece_set().images)
+    assert render_problems(fixed) == []
 
 
 def test_pixmaps_are_cached_per_size_and_ratio(qtbot: QtBot) -> None:

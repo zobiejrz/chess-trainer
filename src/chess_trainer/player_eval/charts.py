@@ -14,7 +14,6 @@ from __future__ import annotations
 import io
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from typing import Any
 
 from matplotlib.axes import Axes
@@ -28,8 +27,17 @@ from matplotlib.text import Text
 
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.i18n.catalog import WEEKDAY_KEYS
+from chess_trainer.player_eval.chart_data import (
+    CHART_SECTIONS,
+    MUTED,
+    PAPER,
+    ChartStyle,
+    Section,
+    all_time_peak,
+    peak_rating,
+)
 
-Section = Mapping[str, Any]
+__all__ = ["CHARTS", "PAPER", "ChartStyle", "all_time_peak", "peak_rating", "render_charts"]
 
 DPI = 110
 OUTCOME_COLORS = {"win": "#2e7d32", "loss": "#c62828", "draw": "#9e9e9e"}
@@ -43,7 +51,6 @@ TIME_BAR_COLOR = "#1565c0"
 PEAK_COLOR = "#f9a825"
 PIECES = ("pawn", "knight", "bishop", "rook", "queen", "king")
 PHASE_GROUPS = ("overall", "opening", "middlegame", "endgame")
-MUTED = "#888888"
 SUBTLE = "#555555"
 """Small secondary labels (`n=` counts)."""
 ON_MARK = "on_mark"
@@ -88,21 +95,6 @@ TIME_OF_DAY_KEYS = (
     tr_key("player_eval.chart.afternoon"),
     tr_key("player_eval.chart.evening"),
 )
-
-
-@dataclass(frozen=True, slots=True)
-class ChartStyle:
-    """The colours a chart is drawn on and with, apart from its data colours."""
-
-    background: str
-    text: str
-    """Titles, labels, axes, ticks and whiskers (drawn black on `PAPER`)."""
-    muted: str
-    """"n/a" and empty-chart notes, and the `n=` counts."""
-
-
-PAPER = ChartStyle(background="#ffffff", text="#000000", muted=MUTED)
-"""The PDF's white page: charts exactly as the notebook draws them."""
 
 
 def _same(color: Any, target: str) -> bool:
@@ -672,19 +664,6 @@ PEAK_ROOM = 0.25
 is named in the legend only, so the ratings are not flattened."""
 
 
-def peak_rating(section: Section) -> int:
-    return int(max(rating for _ms, rating in section["points"]))
-
-
-def all_time_peak(section: Section) -> int | None:
-    """The player's all-time best for the time control (never below this sample's peak);
-    `None` when the report does not record it (made without a cached profile, or older)."""
-    best = section.get("all_time_best")
-    if not isinstance(best, int) or isinstance(best, bool):
-        return None
-    return max(best, peak_rating(section))
-
-
 def peak_fits(section: Section, peak: int) -> bool:
     """Whether a peak line at `peak` stays within `PEAK_ROOM` above the ratings and band."""
     ratings = [rating for _ms, rating in section["points"]]
@@ -759,15 +738,18 @@ def rating_trend_chart(section: Section, style: ChartStyle = PAPER) -> bytes:
 
 # --- every chart of a report ---------------------------------------------------------------
 
+_DRAW: dict[str, Callable[..., bytes]] = {
+    "terminations": termination_chart,
+    "rating_history": rating_trend_chart,
+    "time_by_phase": time_management_chart,
+    "schedule": schedule_chart,
+    "forks": tactic_chart,
+    "skewers": tactic_chart,
+    "advantage": advantage_chart,
+    "mistakes_by_phase": mistakes_chart,
+}
 CHARTS: dict[str, tuple[tuple[str, ...], Callable[..., bytes]]] = {
-    "terminations": (("terminations",), termination_chart),
-    "rating_history": (("rating_history",), rating_trend_chart),
-    "time_by_phase": (("time_by_phase",), time_management_chart),
-    "schedule": (("day_of_week", "time_of_day"), schedule_chart),
-    "forks": (("forks",), tactic_chart),
-    "skewers": (("skewers",), tactic_chart),
-    "advantage": (("advantage",), advantage_chart),
-    "mistakes_by_phase": (("mistakes_by_phase",), mistakes_chart),
+    name: (needed, _DRAW[name]) for name, needed in CHART_SECTIONS.items()
 }
 """Chart name → (the sections it is drawn from, the function)."""
 
