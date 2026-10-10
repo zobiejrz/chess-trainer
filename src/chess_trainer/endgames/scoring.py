@@ -4,9 +4,9 @@ A leaf module (the storage layer uses it). Only aggregates per (endgame type, ro
 never individual attempts. `apply_attempt` folds one finished position into the aggregate; it is
 pure, so the maths is testable without a database, and the store only reads and writes the result.
 
-*Attempt accuracy* is correct moves over every attempted move (retries included) plus a penalty
-per hint: 0.5 for each level-1 hint and 1 for each level-2 hint. Time plays no part. An attempt
-with nothing to divide by (no move played, no hint) has accuracy 0.
+*Attempt accuracy* is correct moves over every attempted move (retries included) plus the hints:
+each hint level revealed counts as a mistake, one more wrong move (§7 rule 9). Time plays no part.
+An attempt with nothing to divide by (no move played, no hint) has accuracy 0.
 
 The *learned score* is an exponentially weighted average of the attempt accuracies:
 `score + alpha * (accuracy - score)`, started from the first attempt's accuracy. In that form an
@@ -23,18 +23,14 @@ from chess_trainer.endgames.codec import Role
 
 LEARNED_ALPHA = 0.3
 """Weight of the latest attempt in the learned score."""
-LEVEL1_HINT_PENALTY = 0.5
-LEVEL2_HINT_PENALTY = 1.0
 
 
 def attempt_accuracy(correct: int, attempted: int, hints_level1: int, hints_level2: int) -> float:
-    """`correct / (attempted + 0.5 * level-1 hints + 1 * level-2 hints)`, in 0..1; 0 when the
-    denominator is 0."""
+    """`correct / (attempted + level-1 hints + level-2 hints)`, in 0..1; 0 when the denominator
+    is 0."""
     if correct < 0 or attempted < correct or hints_level1 < 0 or hints_level2 < 0:
         raise ValueError("inconsistent move or hint counts")
-    denominator = (
-        attempted + LEVEL1_HINT_PENALTY * hints_level1 + LEVEL2_HINT_PENALTY * hints_level2
-    )
+    denominator = attempted + hints_level1 + hints_level2
     return correct / denominator if denominator > 0 else 0.0
 
 

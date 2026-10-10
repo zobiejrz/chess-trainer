@@ -8,7 +8,8 @@ input meanwhile, apart from premoves) and shown after at least `MIN_REPLY_DELAY_
 
 A wrong move is shown in red, named ("That move draws" / "That move loses"), taken back, and
 must be retried; "Show why" draws the opponent's refuting reply as an arrow for a moment. Hints
-come in two levels (a piece, then a move; a featured position's own text replaces the piece).
+come in two levels (the piece, then the piece and its move as an arrow; a featured position's own
+text comes with the piece) and each level counts as a mistake.
 The position ends in a summary with "Next position", "Retry this position" and "Back"; a
 position the tablebases cannot judge ends in an error with "Back" and a log entry.
 """
@@ -543,7 +544,8 @@ class EndgameSessionView(QWidget):
     # --- hints and explanations ---------------------------------------------------------------
 
     def show_hint(self) -> None:
-        """Level 1: a piece to look at (or the position's text); level 2: a move as an arrow."""
+        """Level 1: the piece to move (and the position's text); level 2: the piece and its move
+        as an arrow."""
         session = self.session
         if session is None or self._thinking:
             return
@@ -558,7 +560,7 @@ class EndgameSessionView(QWidget):
         annotations.clear()
         if hint.text_key is not None and _has_message(hint.text_key):
             self._hint_key = hint.text_key
-        elif hint.square is not None:
+        if hint.square is not None:
             annotations.toggle_highlight(hint.square, AnnotationColor.YELLOW)
         if hint.move is not None:
             annotations.toggle_arrow(

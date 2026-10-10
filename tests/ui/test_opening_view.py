@@ -153,8 +153,8 @@ def test_cards_under_side_headers_sorted_alphabetically(
         ["Caro", "sicilian"],
     ]
     caro = view.sections[1].cards[0]
-    assert caro.lines_label.text() == "Learned 1 / 2"
-    assert caro.percent_label.text() == "Practice 50%"
+    assert caro.progress_label.text() == "50% / 50%"
+    assert caro.progress_label.toolTip() == "Learned: 50% · Practice: 50%"
     assert (caro.progress_bar.learn, caro.progress_bar.practice) == (0.5, 0.5)
     ruy = view.sections[0].cards[0]
     assert (ruy.progress_bar.learn, ruy.progress_bar.practice) == (0, 0)

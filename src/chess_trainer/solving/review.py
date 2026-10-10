@@ -52,6 +52,7 @@ class NullRecorder:
         correct: bool,
         *,
         solves: bool = False,
+        hint: int | None = None,
     ) -> tuple[Event, ...]:
         shown = self._shown[shown_id]
         at = self.clock.now()
@@ -68,6 +69,7 @@ class NullRecorder:
                 correct=correct,
                 puzzle_index=shown.puzzle_index,
                 shown_id=shown_id,
+                data=None if hint is None else {"hint": hint},
             )
         ]
         if solves:

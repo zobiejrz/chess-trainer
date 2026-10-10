@@ -30,7 +30,7 @@ method**: solve the same fixed, ordered set of tactics puzzles repeatedly in
 
 ### 1.2 Non-goals (v1)
 
-- Engine analysis, hints, "show solution", skipping puzzles.
+- Engine analysis, "show solution" (outside review, §7.1), skipping puzzles.
 - Accepting alternative solutions (including alternative mates).
 - Chess960 / variants.
 - Online accounts, sync, or network access of any kind, except the one-time,
@@ -488,7 +488,7 @@ CREATE TABLE endgame_stats (                       -- migration 4, §12.12
 | `cycle_started` | `data` = `{"program_cycle": int, "strategy": {...}}`, optionally `"start_day": "YYYY-MM-DD"` | Cycle `cycle` of the set begins on the local day of `ts_ms`, or on the planned `start_day` (first cycle of a run only, §6.2). |
 | `schedule_changed` | `data` = `{"strategy": {...}}` | Strategy for the current cycle replaced from this local day on. |
 | `puzzle_shown` | `puzzle_index`; for an opening optionally `data` = `{"mode": "learn" \| "practice"}` (§14.3) | Puzzle became interactive (setup move finished animating). Starts a *presentation*; its `id` is the presentation id. |
-| `move_attempted` | `puzzle_index`, `shown_id`, `ply`, `move_uci`, `correct` | User played a **legal** move at solution ply `ply` (even, 0-based). Illegal moves are not events. |
+| `move_attempted` | `puzzle_index`, `shown_id`, `ply`, `move_uci`, `correct`; for a hint `data` = `{"hint": 1 \| 2}` | User played a **legal** move at solution ply `ply` (even, 0-based). Illegal moves are not events. A hint (§7 rule 9) is recorded as a wrong attempt (`correct = 0`) whose `move_uci` is the hinted solution move, tagged with its level in `data`, so it counts as a mistake in every metric. |
 | `puzzle_solved` | `puzzle_index`, `shown_id` | Final correct move played. Written in the same transaction as that `move_attempted`. |
 | `run_archived` | `data` = `{}` | The set's current run ends (the user restarted it, §8). Its events stay; it is shown as a previous run. Until the next `cycle_started` there is no current cycle. |
 | `goal_reached` | `data` = `{"quota": int, "solved_today": int}` | Today's quota (§6.4) of the current cycle was met and the daily-goal popup shown (§8). At most one per set per local day. |
@@ -540,9 +540,10 @@ All per set and cycle unless stated. "First" and "last" follow event order
 - **Cycle complete**: every index `0..puzzle_count-1` solved in the cycle.
 - **Next puzzle**: lowest index not yet solved in the current cycle.
 - **First-try correct**: solved, and no `move_attempted` with `correct = 0` for
-  that puzzle in any presentation of the cycle. **Accuracy** = first-try
-  correct / solved.
-- **Wrong attempts**: count of `correct = 0` events per puzzle / cycle / day.
+  that puzzle in any presentation of the cycle (a hint is one, §7 rule 9).
+  **Accuracy** = first-try correct / solved.
+- **Wrong attempts**: count of `correct = 0` events per puzzle / cycle / day,
+  hints included.
 - **Solve time** of a puzzle: Σ over its presentations in the cycle of
   (last event `ts_ms` − `puzzle_shown.ts_ms`) for that presentation.
 - **Cycle duration**: first `cycle_started` → last `puzzle_solved` of the
@@ -688,9 +689,22 @@ quota          = ceil(remaining / remaining_days)        # default
    show success, then advance to the next puzzle (automatically if
    `auto_advance`, else on "Next").
 7. Puzzles are presented strictly in set order (§5.5 "Next puzzle"; openings: §14.5). There is
-   no skip, hint or reveal in v1 (outside review, §7.1, and the opening modes, §14.5).
+   no skip or reveal in v1 (outside review, §7.1, and the opening modes, §14.5).
 8. Closing the app mid-puzzle loses nothing already recorded; on return the
    puzzle is presented afresh from the pre-setup position.
+9. **Hint**: while the user is to move at the live position (§7.2) and the
+   board takes moves, "Hint" in the panel reveals the solution move in two
+   levels: the first click highlights the piece to move (yellow), the second
+   highlights it and draws the move as an arrow (blue). Each hint replaces the
+   board's annotations; the user's next move clears it as usual (§8). Each
+   level revealed for a move is recorded once, as a wrong attempt of the move
+   due (§5.4: `move_attempted(correct=0)` with `data = {"hint": level}`), so a
+   hint is a mistake: the puzzle is not first-try correct, and in an opening
+   the attempt has a mistake (§14.3). Asking again after level 2 shows it again
+   and records nothing; the next move starts again at level 1. The status line
+   is unchanged (an opening in practice mode does not name the move). In
+   review (§7.1) hints work the same and record nothing. Endgames have their
+   own hints with the same two levels (§12.11).
 
 ### 7.1 Review
 
@@ -889,8 +903,8 @@ display only; nothing is recorded and the solver is not affected.
   label #n"); status line ("Your move", "Wrong — try again", "Solved");
   elapsed-time display; a centred row of four arrow buttons painted in code
   (first, previous, next, live; §7.2; keys Home, ←, →, End) directly above
-  the controls; controls (Next, start the next cycle of the run once
-  complete). The solving view never starts a run: without one it says to plan
+  the controls; controls (Hint, §7 rule 9; Next, start the next cycle of the
+  run once complete). The solving view never starts a run: without one it says to plan
   the cycles on the home screen. In review (§7.1) the panel instead shows a
   "Review · #*n* · *set*" label and a note that nothing is recorded, hides
   the cycle, today's progress and Next, and offers Show solution, Reset and
@@ -1767,10 +1781,11 @@ opponent's best reply to the mistake (`best_defense` on the post-mistake positio
 for a few seconds, or until the user acts. A position that starts with the opponent to move lets
 it reply first.
 
-**Hints**, two levels per move, counted once per level revealed (asking again repeats level 2;
-a new move starts again at level 1): (1) a piece that has a result-preserving move is highlighted
-(for a featured position with a `hint_key` whose text exists, that text is shown instead); (2) one
-such move is drawn as an arrow, from the piece of level 1: one that completes the goal at once if
+**Hints** ("Hint" in the panel), two levels per move as in §7 rule 9, counted once per level
+revealed, each as a mistake (§12.12; asking again repeats level 2; a new move starts again at
+level 1): (1) a piece that has a result-preserving move is highlighted (for a featured position
+with a `hint_key` whose text exists, that text is shown as well); (2) that piece stays highlighted
+and one such move of it is drawn as an arrow: one that completes the goal at once if
 there is one, else the smallest DTZ (the rule the optimal lengths were computed with, §12.9; DTZ counts
 plies to the next capture or pawn move, so by itself it can prefer a sacrifice to mate). Hints are not
 given while the opponent moves or after the end.
@@ -1783,8 +1798,8 @@ after) also succeeds. Only these three endings stop a position: repetitions and 
 rules do not (the tablebases ignore them, and the 50-move rule is already part of judging,
 §12.5), so an attacker cannot end a won position as a success by repeating it. A winning goal with a budget (§12.6) fails when the budget's last move is
 made without the goal being met ("Out of moves: optimal was 18, budget was 27. The win was still
-there, but too slow."); resigning fails. The summary shows the outcome, accuracy (correct moves of
-the attempts), hints used, the time (from the start of the position to its end) and the moves made
+there, but too slow."); resigning fails. The summary shows the outcome, accuracy (the attempt
+accuracy, §12.12: hints count as mistakes), hints used, the time (from the start of the position to its end) and the moves made
 against the optimal length (against N for a hold goal), with "Next position" (the selector again),
 "Retry this position" (the same position, flip and colours as shown, fresh counters) and "Back".
 
@@ -1812,8 +1827,8 @@ the row, applies it and writes it back in one transaction, at the clock's time.
   apart), the FENs of the featured positions completed (§12.11 asks the store, which is how a
   completed featured position stops coming first), when it was last practiced (with its UTC offset,
   for the local day) and the learned score.
-- **Attempt accuracy** = `correct moves / (attempted moves + 0.5 per level-1 hint + 1 per level-2
-  hint)`, in 0..1; 0 if the denominator is 0 (a resignation before any move or hint). Time plays no
+- **Attempt accuracy** = `correct moves / (attempted moves + level-1 hints + level-2 hints)`: each
+  hint level revealed counts as a mistake, like one more wrong move; in 0..1; 0 if the denominator is 0 (a resignation before any move or hint). Time plays no
   part. The endgame statistics page's accuracy applies the same formula to the totals.
 - **Learned score** = an exponentially weighted average of the attempt accuracies: the first
   attempt's accuracy initialises it, afterwards `score + alpha * (accuracy - score)` with `alpha =
@@ -2544,9 +2559,10 @@ Openings are trained in two *modes* (§14.5), learn and practice. A presentation
 (`puzzle_shown`, §5.4) records its mode in `data` (`{"mode": "learn"}` or `{"mode":
 "practice"}`; a presentation without one, written before modes existed, counts as learn). An
 *attempt* is a presentation that was completed (has its `puzzle_solved`); its *mistakes* are its
-`move_attempted` events with `correct = 0`, its *time* the presentation's solve time (§5.5). An
-unfinished presentation is not an attempt. Everything below is derived from the event log over
-all cycles and runs; nothing is stored (`openings/training.py`).
+`move_attempted` events with `correct = 0` (wrong moves and hints, §7 rule 9), its *time* the
+presentation's solve time (§5.5). An unfinished presentation is not an attempt. Everything below
+is derived from the event log over all cycles and runs; nothing is stored
+(`openings/training.py`).
 
 - **Learned line**: at least `2` learn attempts, and no mistake in the latest one. A line that is
   learned can become unlearned again by a learn attempt with a mistake.
@@ -2575,7 +2591,8 @@ the endgame page (§12.13), and the page scrolls vertically. A card shows:
   user's board colours and piece set, from the user's side, cached and repainted as on the endgame
   page;
 - the opening's name;
-- the two-layer progress bar (§14.3), with "Learned *n* / *lines*" and "Practice *p*%" beside it;
+- the two-layer progress bar (§14.3), with "*l*% / *p*%" under it: the learned lines' share and
+  the practice score, explained by its tooltip ("Learned: *l*% · Practice: *p*%");
 - "Train", which opens the opening (clicking anywhere on the card does the same). Training
   rescans the folder first and trains the opening as its file is now; if the card's `set_id` is
   no longer loaded (its file was replaced by one with another id), the page is refreshed from
@@ -2603,7 +2620,8 @@ Opening a card trains the opening in the solving view (§7, §8): the same board
   board unfinished and presents the next line of the new mode.
 - **Showing the move**: when the move to play is shown, the status line reads "Your move:
   *move*" (the expected move in SAN, e.g. "Your move: Nf3") instead of "Your move"; after a
-  mistake it keeps the wrong-move colour. Nothing is drawn on the board.
+  mistake it keeps the wrong-move colour. Nothing is drawn on the board (only a hint draws,
+  §7 rule 9; in both modes it counts as a mistake).
 - **Learn mode** shows the move to play whenever it is the user's turn. Lines come from
   a *rolling window*: the first at most `5` unlearned lines in set order. The next line is the one
   in the window presented least recently (never-presented lines first, then set order). When a
@@ -2619,7 +2637,7 @@ Opening a card trains the opening in the solving view (§7, §8): the same board
   next line after it follows the mode's rule again.
 - The panel shows the opening's name, the mode toggle, the progress bar with "Learned *n* /
   *lines* · Practice *p*%", the line selector, and the line as "Opening #*n* of *lines*" (in place
-  of the puzzle number and section). "Next" and auto-advance present the next line of the mode.
+  of the puzzle number and section), and "Hint" (§7 rule 9). "Next" and auto-advance present the next line of the mode.
 - The back button reads "← Opening training" and returns to the opening page (as does the
   platform Back shortcut). Opening an opening does not change `active_set_id`. The sidebar marks
   "Opening training" and collapses as for a puzzle set.

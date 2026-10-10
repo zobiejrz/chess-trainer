@@ -4,6 +4,7 @@ from chess_trainer.solving.navigation import MoveHistory
 from chess_trainer.solving.premove import premove_targets
 from chess_trainer.solving.review import NullRecorder, ReviewSession
 from chess_trainer.solving.solver import (
+    Hint,
     IllegalMoveError,
     PuzzleSolver,
     SolvePhase,
@@ -20,6 +21,7 @@ from chess_trainer.solving.trainer import (
 
 __all__ = [
     "DailyGoal",
+    "Hint",
     "IllegalMoveError",
     "MoveHistory",
     "NullRecorder",

@@ -2,12 +2,12 @@
 
 One card per opening in the user's openings folder, under "Playing as White" then "Playing as
 Black" (alphabetical; an empty side has no header): a thumbnail of the representative position
-from the user's side, the name, and the learn and practice progress as one two-layer bar.
-"Train" (or a click on the card) asks for the opening to be trained; beside the title,
-"Import Opening" opens the openings folder in the file manager and "Statistics" the opening
-statistics. The folder is rescanned and the progress reread each time the page shows, while it is
-shown when a file in the folder changes, and before an opening is trained, so a card never trains
-a version of its file that is gone (§14.2, §14.4).
+from the user's side, the name, and the learn and practice progress as one two-layer bar with
+"learn% / practice%" under it. "Train" (or a click on the card) asks for the opening to be
+trained; beside the title, "Import Opening" opens the openings folder in the file manager and
+"Statistics" the opening statistics. The folder is rescanned and the progress reread each time the
+page shows, while it is shown when a file in the folder changes, and before an opening is trained,
+so a card never trains a version of its file that is gone (§14.2, §14.4).
 """
 
 from __future__ import annotations
@@ -80,7 +80,8 @@ Progress = Callable[[Opening], OpeningProgress]
 
 
 class OpeningCard(BoardCard):
-    """One opening: thumbnail, name, learn and practice progress and "Train"."""
+    """One opening: thumbnail, name, learn and practice progress ("learn% / practice%") and
+    "Train"."""
 
     train_requested = Signal(object)
     """The `Opening`."""
@@ -93,27 +94,16 @@ class OpeningCard(BoardCard):
         self.name_label.setText(opening.name)
         self.name_label.setToolTip(opening.name)
         self.progress_bar = DualProgressBar()
-        self.percent_label = QLabel()
-        self.percent_label.setObjectName("muted")
-        self.lines_label = QLabel()
-        self.lines_label.setObjectName("muted")
+        self.progress_label = QLabel()
+        self.progress_label.setObjectName("muted")
         self.train_button = QPushButton()
         self.train_button.setObjectName("primaryButton")
         self.train_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.train_button.clicked.connect(self._train)
-        figures = QHBoxLayout()
-        figures.setSpacing(8)
-        figures.addWidget(self.lines_label)
-        figures.addStretch(1)
-        figures.addWidget(self.percent_label)
         self.body.addWidget(self.progress_bar)
-        self.body.addLayout(figures)
+        self.body.addWidget(self.progress_label)
         self.body.addWidget(self.train_button)
         self.retranslate()
-
-    @property
-    def learned(self) -> int:
-        return 0 if self._progress is None else self._progress.learned_count
 
     def set_progress(self, progress: OpeningProgress | None) -> None:
         self._progress = progress
@@ -124,10 +114,10 @@ class OpeningCard(BoardCard):
         learn = 0.0 if progress is None else progress.learn
         practice = 0.0 if progress is None else progress.practice
         self.progress_bar.set_values(learn, practice)
-        self.lines_label.setText(
-            tr("openings.learned_count", learned=self.learned, count=self.opening.line_count)
+        self.progress_label.setText(
+            tr("openings.card_progress", learn=format_score(learn), practice=format_score(practice))
         )
-        self.percent_label.setText(tr("openings.practice_percent", score=format_score(practice)))
+        self.progress_label.setToolTip(self.progress_bar.toolTip())
         self.train_button.setText(tr("openings.train"))
         self.train_button.setToolTip(tr("openings.train_tip", name=self.opening.name))
 

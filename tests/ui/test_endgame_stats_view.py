@@ -83,7 +83,7 @@ def test_a_row_shows_the_aggregate_figures(view: EndgameStatsView, played: None)
     # name, task, attempts, completed, failed, accuracy, learned, avg time, best time, hints,
     # featured, last practiced
     assert win[2:5] == ["2", "2", "0"]
-    assert win[5] == format_score(8 / (9 + 0.5))
+    assert win[5] == format_score(8 / (9 + 1))  # the hint counts as a mistake
     assert win[7] == "0:08" and win[8] == "0:06"  # (10 + 6) / 2 s on average; best 6 s
     assert win[9] == "1" and win[10] == "0"
     defend = next(r for r in e_band if r[1] == "Hold the draw")

@@ -220,8 +220,9 @@ class _ModeRecorder:
         correct: bool,
         *,
         solves: bool = False,
+        hint: int | None = None,
     ) -> Sequence[Event]:
-        return self._store.record_move(shown_id, ply, move, correct, solves=solves)
+        return self._store.record_move(shown_id, ply, move, correct, solves=solves, hint=hint)
 
     def record_puzzle_shown(self, set_id: uuid.UUID, puzzle_index: int) -> Event:
         return self._store.record_puzzle_shown(

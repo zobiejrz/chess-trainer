@@ -47,6 +47,8 @@ PUZZLE_EVENT_TYPES = frozenset(
     {EventType.PUZZLE_SHOWN, EventType.MOVE_ATTEMPTED, EventType.PUZZLE_SOLVED}
 )
 SCHEDULE_EVENT_TYPES = frozenset({EventType.CYCLE_STARTED, EventType.SCHEDULE_CHANGED})
+HINT_LEVELS = (1, 2)
+"""The levels of a hint (§7 rule 9): the piece to move, then the piece and the move."""
 RUN_EVENT_TYPES = frozenset({EventType.CYCLE_STARTED, EventType.RUN_ARCHIVED})
 """The events that delimit runs (§5.4): a run starts at a `cycle_started` with program cycle 1
 and ends at the next one or at `run_archived`."""
@@ -385,18 +387,25 @@ class EventStore:
         correct: bool,
         *,
         solves: bool = False,
+        hint: int | None = None,
     ) -> tuple[Event, ...]:
         """Record a legal move in presentation `shown_id`; returns the appended events.
 
         With `solves=True` (the final correct move) `puzzle_solved` is written in the same
-        transaction. The presentation must belong to the set's current cycle and must not be
-        solved already.
+        transaction. `hint` records a hint of that level instead of a move: a wrong attempt
+        whose move is the one hinted, with `data = {"hint": level}` (§5.4, §7 rule 9). The
+        presentation must belong to the set's current cycle and must not be solved already.
         """
         uci = _uci(move)
         if isinstance(ply, bool) or ply < 0 or ply % 2:
             raise EventRejectedError(f"user moves are at even plies ≥ 0: {ply!r}")
         if solves and not correct:
             raise EventRejectedError("only a correct move can solve a puzzle")
+        extra: dict[str, object] = {}
+        if hint is not None:
+            if isinstance(hint, bool) or hint not in HINT_LEVELS or correct:
+                raise EventRejectedError(f"a hint is a wrong attempt of level 1 or 2: {hint!r}")
+            extra["data"] = _json({"hint": hint})
         with transaction(self._conn):
             shown = self.event(shown_id)
             if shown is None or shown.type is not EventType.PUZZLE_SHOWN:
@@ -426,6 +435,7 @@ class EventStore:
                     move_uci=uci,
                     correct=int(correct),
                     **common,
+                    **extra,
                 )
             ]
             if solves:

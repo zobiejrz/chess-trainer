@@ -370,7 +370,7 @@ def test_hints_highlight_a_piece_then_show_a_move_and_are_counted(
     assert view.session.user_moves == 1
 
 
-def test_a_featured_positions_own_text_is_shown_as_the_first_hint(
+def test_a_featured_positions_own_text_comes_with_the_first_hint(
     qtbot: QtBot, tb: TablebaseService
 ) -> None:
     key = "endgames.krpkr_lucena.hint_bridge"
@@ -384,7 +384,7 @@ def test_a_featured_positions_own_text_is_shown_as_the_first_hint(
     assert not view.hint_label.isVisible()
     view.hint_button.click()
     assert view.hint_label.isVisible() and view.hint_label.text().startswith("Build the bridge")
-    assert not view.board.annotations().highlights  # the text replaces the piece
+    assert view.board.annotations().highlights  # the piece is still shown
     view.hint_button.click()
     assert view.board.annotations().arrows  # level 2 is still a move
 
@@ -401,7 +401,7 @@ def test_success_shows_the_summary_and_the_three_buttons(
     play(view, "g1g8")  # mate
     assert page(view) is Page.RESULT
     assert view.result_title.text() == "Position solved"
-    assert view.accuracy_label.text() == "Accuracy: 50%"
+    assert view.accuracy_label.text() == "Accuracy: 33%"  # the hint counts as a mistake
     assert view.hints_label.text() == "Hints used: 1"
     assert view.time_label.text() == "Time: 0:00"
     assert view.result_moves_label.text() == "Moves: 1 (optimal: 1)"
@@ -451,7 +451,7 @@ def test_a_finished_position_is_recorded_once_with_its_figures(
     assert attempt.completed and (attempt.correct_moves, attempt.attempted_moves) == (1, 2)
     assert (attempt.hints_level1, attempt.hints_level2) == (1, 0)
     assert attempt.featured is None  # an ordinary position
-    assert attempt.accuracy == 1 / (2 + 0.5)
+    assert attempt.accuracy == 1 / (2 + 1)
 
 
 def test_resigning_and_running_out_of_moves_are_recorded_as_failures(

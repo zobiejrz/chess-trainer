@@ -109,6 +109,24 @@ def test_presentations_without_a_mode_count_as_learn(
     assert line.learn_attempts == 2 and line.learned and line.practice == ()
 
 
+def test_a_hint_is_a_mistake_in_both_modes(
+    store: EventStore, clock: ManualClock, pset: PuzzleSet
+) -> None:
+    trainer = make_trainer(store, pset, OpeningMode.LEARN)
+    for mode in OpeningMode:
+        trainer.set_mode(mode)
+        for _ in range(2):
+            solver = trainer.solver_for(0)
+            solver.mark_shown()
+            solver.hint()
+            solver.hint()  # level 2: a second mistake
+            assert solver.try_move(chess.Move.from_uci("c7c5")) is Verdict.SOLVED
+    done = attempts(store.events(pset.set_id))
+    assert [a.mistakes for a in done] == [2, 2, 2, 2]
+    line = trainer.progress().lines[0]
+    assert not line.learned and line.practice_score == 0.0
+
+
 # --- learn mode ------------------------------------------------------------------------------
 
 

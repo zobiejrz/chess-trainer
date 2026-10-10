@@ -15,7 +15,7 @@ from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.settings import BoardColours, Settings, SettingsStore
 from chess_trainer.solving import DailyGoal, ReviewSession, SolvePhase, Trainer, TrainingStatus
-from chess_trainer.storage import EventStore, EventType
+from chess_trainer.storage import EventStore, EventType, queries
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.board import SquareMark
 from chess_trainer.ui.formatting import format_elapsed
@@ -700,6 +700,78 @@ def test_new_puzzle_clears_annotations(view: SolvingView) -> None:
     annotate(view)
     view.load_next()  # presented afresh
     assert not view.board.annotations()
+
+
+# -- hints (§7 rule 9) ------------------------------------------------------------------------
+
+
+def hint_events(store: EventStore, puzzle_set: PuzzleSet) -> list[tuple[str, bool, object]]:
+    events = store.events(puzzle_set.set_id, types=[EventType.MOVE_ATTEMPTED])
+    return [(e.move_uci or "", bool(e.correct), e.data) for e in events]
+
+
+def test_hint_highlights_the_piece_then_draws_the_move_and_counts_as_a_mistake(
+    view: SolvingView, store: EventStore, puzzle_set: PuzzleSet
+) -> None:
+    assert not view.hint_button.isEnabled()  # nothing to solve
+    start(view)
+    assert view.hint_button.isVisible() and view.hint_button.isEnabled()
+    assert view.hint_button.text() == "Hint"
+    annotate(view)  # the hint replaces the user's annotations
+    view.hint_button.click()
+    annotations = view.board.annotations()
+    assert annotations.highlights == {chess.D7: AnnotationColor.YELLOW} and not annotations.arrows
+    view.hint_button.click()
+    annotations = view.board.annotations()
+    assert annotations.highlights == {chess.D7: AnnotationColor.YELLOW}
+    assert annotations.arrows == {(chess.D7, chess.D5): AnnotationColor.BLUE}
+    view.hint_button.click()  # again: shown again, not counted again
+    assert hint_events(store, puzzle_set) == [
+        ("d7d5", False, {"hint": 1}),
+        ("d7d5", False, {"hint": 2}),
+    ]
+    play(view, "d7d5")
+    assert not view.board.annotations()  # the user's move clears the hint
+    view.hint_button.click()  # the next move starts at level 1 again
+    assert view.board.annotations().highlights == {chess.D8: AnnotationColor.YELLOW}
+    assert not view.board.annotations().arrows
+    play(view, "d8d5")
+    assert view.status_text() == "Solved"
+    assert not view.hint_button.isEnabled()
+    stats = queries.puzzle_stats(store, puzzle_set.set_id)[0]
+    assert stats.solved and not stats.first_try and stats.wrong_attempts == 3
+
+
+def test_hint_is_only_offered_on_the_users_turn_at_the_live_position(
+    view: SolvingView, settings: SettingsStore
+) -> None:
+    settings.update(setup_move_delay_ms=10_000)
+    start(view)
+    assert not view.hint_button.isEnabled()  # before the setup move
+    settings.update(setup_move_delay_ms=0)
+    view.load_next()
+    assert view.hint_button.isEnabled()
+    view.previous_button.click()
+    assert not view.hint_button.isEnabled()  # browsing
+    view.hint_button.click()
+    assert not view.board.annotations()
+    view.last_button.click()
+    assert view.hint_button.isEnabled()
+
+
+def test_hint_in_review_records_nothing(
+    view: SolvingView, clock: ManualClock, store: EventStore, puzzle_set: PuzzleSet
+) -> None:
+    start(view)
+    before = all_events(store, puzzle_set)
+    review(view, clock)
+    assert view.hint_button.isVisible() and view.hint_button.isEnabled()
+    view.hint_button.click()
+    view.hint_button.click()
+    assert view.board.annotations().arrows == {(chess.D7, chess.D5): AnnotationColor.BLUE}
+    assert all_events(store, puzzle_set) == before
+    view.show_solution()
+    assert not view.hint_button.isEnabled()
 
 
 # -- review (§7.1) ---------------------------------------------------------------------------

@@ -29,6 +29,9 @@ and a line selector, numbers the line "Opening #n of N", writes the expected mov
 line ("Your move: Nf3"; in learn mode on every turn, in practice mode after a mistake) and never
 checks a daily goal.
 
+Hints (§7 rule 9): "Hint" highlights the piece to move, a second click adds an arrow for the
+move; each level is recorded as a mistake (in review nothing is recorded).
+
 Move navigation (§7.2): four arrow buttons above the controls step through the moves shown so
 far (a `MoveHistory`), in training and review alike. Away from the live position the board takes
 no input and no premoves; a move the controller has to play (setup, reply, revealed move) first
@@ -79,6 +82,7 @@ from chess_trainer.solving import (
     Verdict,
 )
 from chess_trainer.storage import StorageError
+from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.dual_progress import DualProgressBar
@@ -196,7 +200,7 @@ class SolvingView(QWidget):
         """The status line's message key, parameters and tone; empty key: no text."""
 
         self.board = ChessBoardWidget(board_theme(settings.current, piece_sets))
-        self._set_interactive(False)
+        self.board.set_interactive(False)
         self.board.move_made.connect(self._on_user_move)
         self.board.animation_finished.connect(self._on_animation_finished)
 
@@ -295,6 +299,11 @@ class SolvingView(QWidget):
         self.next_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.next_button.setShortcut(QKeySequence(Qt.Key.Key_Return))
         self.next_button.clicked.connect(self.load_next)
+        self.hint_button = QPushButton()
+        self._texts.bind(self.hint_button.setText, "solving.hint")
+        self._texts.bind(self.hint_button.setToolTip, "solving.hint_tip")
+        self.hint_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hint_button.clicked.connect(self.show_hint)
         self.start_cycle_button = QPushButton()
         self.start_cycle_button.setObjectName("primaryButton")
         self.start_cycle_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -374,6 +383,7 @@ class SolvingView(QWidget):
         layout.addWidget(self.timer_label, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addStretch(1)
         layout.addLayout(navigation)
+        layout.addWidget(self.hint_button)
         layout.addWidget(self.next_button)
         layout.addWidget(self.start_cycle_button)
         layout.addWidget(self.show_solution_button)
@@ -530,6 +540,24 @@ class SolvingView(QWidget):
         """Show the live position: the current ply, or the end of a solved puzzle (§7.2)."""
         if self._history is not None:
             self._navigate(self._history.live_ply)
+
+    def show_hint(self) -> None:
+        """Level 1 highlights the piece to move, level 2 adds the move as an arrow; each level
+        is recorded as a mistake (§7 rule 9). The board's other annotations are cleared."""
+        solver = self._solver
+        if solver is None or not self._can_hint():
+            return
+        try:
+            hint = solver.hint()
+        except StorageError as exc:
+            self._storage_failed(exc)
+            return
+        annotations = self.board.annotations()
+        annotations.clear()
+        annotations.toggle_highlight(hint.square, AnnotationColor.YELLOW)
+        if hint.level >= 2:
+            annotations.toggle_arrow(hint.square, hint.move.to_square, AnnotationColor.BLUE)
+        self.board.update()
 
     def show_solution(self) -> None:
         """In review: play the rest of the line, both sides, at the normal pace (§7.1)."""
@@ -950,6 +978,22 @@ class SolvingView(QWidget):
         self._live_interactive = interactive
         if not self._browsing():
             self.board.set_interactive(interactive)
+        self._update_hint()
+
+    def _can_hint(self) -> bool:
+        """A hint is offered while the user is to move at the live position (§7 rule 9)."""
+        solver = self._solver
+        return (
+            solver is not None
+            and solver.phase is SolvePhase.USER_TO_MOVE
+            and self._live_interactive
+            and not self._browsing()
+            and not self._halted
+            and not self._revealing
+        )
+
+    def _update_hint(self) -> None:
+        self.hint_button.setEnabled(self._can_hint())
 
     def _browsing(self) -> bool:
         """An earlier position than the live one is shown."""
@@ -1027,6 +1071,7 @@ class SolvingView(QWidget):
         self.previous_button.setEnabled(back)
         self.forward_button.setEnabled(forward)
         self.last_button.setEnabled(forward)
+        self._update_hint()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape and self.board.premove() is not None:

@@ -226,6 +226,27 @@ def test_record_move_validation(
         store.record_move(shown.id, *args)
 
 
+def test_a_hint_is_a_wrong_attempt_tagged_with_its_level(
+    store: EventStore, set_id: uuid.UUID, cycle: int
+) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    (hint,) = store.record_move(shown.id, 0, "d2d4", False, hint=1)
+    (again,) = store.record_move(shown.id, 0, "d2d4", False, hint=2)
+    assert (hint.move_uci, hint.correct, hint.data) == ("d2d4", False, {"hint": 1})
+    assert again.data == {"hint": 2}
+    (move,) = store.record_move(shown.id, 0, "d2d4", True)
+    assert move.data is None
+
+
+@pytest.mark.parametrize(("correct", "hint"), [(True, 1), (False, 0), (False, 3), (False, True)])
+def test_a_hint_must_be_a_wrong_attempt_of_level_one_or_two(
+    store: EventStore, set_id: uuid.UUID, cycle: int, correct: bool, hint: int
+) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    with pytest.raises(EventRejectedError, match="hint"):
+        store.record_move(shown.id, 0, "d2d4", correct, hint=hint)
+
+
 def test_only_a_correct_move_solves(store: EventStore, set_id: uuid.UUID, cycle: int) -> None:
     shown = store.record_puzzle_shown(set_id, 0)
     with pytest.raises(EventRejectedError, match="correct"):

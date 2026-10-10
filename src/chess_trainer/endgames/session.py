@@ -67,7 +67,8 @@ class MoveReport:
 
 @dataclass(frozen=True, slots=True)
 class Hint:
-    """Level 1: a text (a featured position's own) or a piece to look at; level 2: a move."""
+    """Level 1: the piece to move (with a featured position's own text, if it has one);
+    level 2: that piece and a move of it."""
 
     level: int
     text_key: str | None = None
@@ -111,8 +112,11 @@ class Summary:
 
     @property
     def accuracy(self) -> float | None:
-        """Share of the user's attempted moves that were correct; `None` if none was made."""
-        return None if self.attempts == 0 else self.correct_moves / self.attempts
+        """Correct moves over the attempted moves plus the hints, each hint level counting as a
+        mistake (§12.12); `None` if no move was made and no hint asked for."""
+        if self.attempts == 0 and self.hints_used == 0:
+            return None
+        return self.attempt().accuracy
 
 
 @dataclass(frozen=True, slots=True)
@@ -299,7 +303,7 @@ class EndgameSession:
 
     def hint(self) -> Hint | None:
         """The next hint for the user's move (§12.11): level 1 shows a piece that has a
-        result-preserving move (or, on a featured position with a text, that text), level 2 one
+        result-preserving move (and, on a featured position with a text, that text), level 2 one
         such move. Asking again repeats level 2. Each level revealed for a move counts once."""
         if self.phase is not Phase.USER_TO_MOVE:
             return None
@@ -315,10 +319,7 @@ class EndgameSession:
                 self.hints_level2 += 1
             self._hint_level = level
         if level == 1:
-            key = self.picked.hint_key
-            if key is not None:
-                return Hint(1, text_key=key)
-            return Hint(1, square=chosen.move.from_square)
+            return Hint(1, text_key=self.picked.hint_key, square=chosen.move.from_square)
         return Hint(2, square=chosen.move.from_square, move=chosen.move)
 
     def _quickest(self, saving: list[MoveEval]) -> MoveEval:

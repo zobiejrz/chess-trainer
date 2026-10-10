@@ -7,6 +7,7 @@ tells the solver when each step has happened.
 
 - AWAITING_SETUP → `mark_shown` → USER_TO_MOVE
 - USER_TO_MOVE → `try_move`: wrong stays; correct → OPPONENT_TO_MOVE; last move → SOLVED
+- USER_TO_MOVE → `hint`: stays (a hint is recorded as a mistake, §7 rule 9)
 - OPPONENT_TO_MOVE → `play_opponent_reply` → USER_TO_MOVE
 """
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
 
@@ -37,6 +39,7 @@ class SolveRecorder(Protocol):
         correct: bool,
         *,
         solves: bool = False,
+        hint: int | None = None,
     ) -> Sequence[Event]: ...
 
 
@@ -55,6 +58,23 @@ class Verdict(Enum):
     """Correct, and the line continues with an opponent reply."""
     SOLVED = auto()
     """Correct, and it was the last move of the line."""
+
+
+MAX_HINT_LEVEL = 2
+
+
+@dataclass(frozen=True, slots=True)
+class Hint:
+    """A hint for the user's move (§7 rule 9): level 1 shows the piece to move, level 2 the
+    piece and the move."""
+
+    level: int
+    move: chess.Move
+
+    @property
+    def square(self) -> chess.Square:
+        """The square of the piece to move."""
+        return self.move.from_square
 
 
 class SolverStateError(RuntimeError):
@@ -82,6 +102,9 @@ class PuzzleSolver:
         self._shown_at: Instant | None = None
         self._solved_at: Instant | None = None
         self._wrong_attempts = 0
+        self._hints = 0
+        self._hint_level = 0
+        """The hint level already revealed for the move due (0: none)."""
 
     # -- state ------------------------------------------------------------------------------
 
@@ -123,6 +146,11 @@ class PuzzleSolver:
         """Wrong moves in this presentation."""
         return self._wrong_attempts
 
+    @property
+    def hints_used(self) -> int:
+        """Hint levels revealed in this presentation; each was recorded as a mistake."""
+        return self._hints
+
     def elapsed_ms(self, now: Instant) -> int:
         """Time spent so far: 0 before shown, frozen at the solving move once solved."""
         if self._shown_at is None:
@@ -160,12 +188,27 @@ class PuzzleSolver:
             return Verdict.WRONG
         self._board.push(move)
         self._ply += 1
+        self._hint_level = 0
         if final:
             self._solved_at = events[-1].at
             self._phase = SolvePhase.SOLVED
             return Verdict.SOLVED
         self._phase = SolvePhase.OPPONENT_TO_MOVE
         return Verdict.CORRECT
+
+    def hint(self) -> Hint:
+        """The next hint for the move due (§7 rule 9): level 1 the piece, level 2 the piece and
+        the move. Each level revealed for a move is recorded once, as a wrong attempt with the
+        hinted move; asking again repeats level 2 and records nothing."""
+        self._require(SolvePhase.USER_TO_MOVE)
+        assert self._shown_id is not None
+        move = self.puzzle.solution[self._ply]
+        level = min(self._hint_level + 1, MAX_HINT_LEVEL)
+        if level > self._hint_level:
+            self._store.record_move(self._shown_id, self._ply, move, False, hint=level)
+            self._hint_level = level
+            self._hints += 1
+        return Hint(level, move)
 
     def play_opponent_reply(self) -> chess.Move:
         """Advance past the opponent's reply and return it, for the UI to animate."""

@@ -43,27 +43,25 @@ def test_a_perfect_attempt_without_hints_is_exactly_one() -> None:
     ("correct", "attempted", "h1", "h2", "expected"),
     [
         (4, 5, 0, 0, 4 / 5),  # a retry: the wrong move counts as attempted
-        (5, 5, 1, 0, 5 / 5.5),  # a level-1 hint costs half a move
-        (5, 5, 0, 1, 5 / 6),  # a level-2 hint costs a whole move
-        (5, 5, 2, 0, 5 / 6),  # two level-1 hints cost as much as one level-2
-        (5, 5, 3, 2, 5 / 8.5),
-        (4, 6, 1, 1, 4 / 7.5),  # mistakes and hints together
+        (5, 5, 1, 0, 5 / 6),  # a level-1 hint counts as a mistake
+        (5, 5, 0, 1, 5 / 6),  # so does a level-2 hint
+        (5, 5, 2, 0, 5 / 7),
+        (5, 5, 3, 2, 5 / 10),
+        (4, 6, 1, 1, 4 / 8),  # mistakes and hints together
         (0, 3, 0, 0, 0.0),  # all moves wrong
     ],
 )
-def test_attempt_accuracy_is_correct_over_attempted_plus_the_hint_penalties(
+def test_attempt_accuracy_is_correct_over_attempted_plus_the_hints(
     correct: int, attempted: int, h1: int, h2: int, expected: float
 ) -> None:
     assert attempt_accuracy(correct, attempted, h1, h2) == pytest.approx(expected)
 
 
-def test_hint_penalties_are_half_a_move_and_a_whole_move() -> None:
-    base = attempt_accuracy(8, 8, 0, 0)
-    one = attempt_accuracy(8, 8, 1, 0)
-    two = attempt_accuracy(8, 8, 0, 1)
-    assert base == 1.0 and 1 / one == pytest.approx(1 / base + 0.5 / 8)
-    assert 1 / two == pytest.approx(1 / base + 1 / 8)
-    assert two < one < base  # a level-2 hint costs more than a level-1 hint
+def test_each_hint_level_costs_as_much_as_a_wrong_move() -> None:
+    wrong = attempt_accuracy(8, 9, 0, 0)
+    assert attempt_accuracy(8, 8, 1, 0) == wrong
+    assert attempt_accuracy(8, 8, 0, 1) == wrong
+    assert attempt_accuracy(8, 8, 1, 1) == attempt_accuracy(8, 10, 0, 0)
 
 
 def test_hints_make_a_perfect_attempt_imperfect() -> None:

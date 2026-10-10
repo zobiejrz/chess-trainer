@@ -400,7 +400,7 @@ def test_a_finished_position_reports_its_attempt_for_the_statistics(
     assert (attempt.correct_moves, attempt.attempted_moves) == (1, 2)
     assert (attempt.hints_level1, attempt.hints_level2) == (1, 0)
     assert attempt.featured == "some-fen"
-    assert attempt.accuracy == 1 / (2 + 0.5)
+    assert attempt.accuracy == 1 / (2 + 1)  # the hint counts as a mistake
 
 
 def test_a_failed_position_reports_a_failed_attempt(
@@ -447,16 +447,18 @@ def test_no_hint_is_given_while_the_opponent_moves_or_after_the_end(
     assert s.hint() is None
 
 
-def test_a_featured_positions_own_text_is_the_level_one_hint(
+def test_a_featured_positions_own_text_comes_with_the_level_one_hint(
     tb: TablebaseService, clock: ManualClock
 ) -> None:
     s = session(
         tb, clock, picked(KPK_WIN, Role.ATTACK, PROMOTE, budget=9, hint_key="endgames.x.tip")
     )
     first = s.hint()
-    assert first is not None and first.text_key == "endgames.x.tip" and first.square is None
+    assert first is not None and first.text_key == "endgames.x.tip"
+    assert first.square is not None and first.move is None  # the piece is still shown
     second = s.hint()
     assert second is not None and second.move is not None  # level 2 is still a move
+    assert second.move.from_square == first.square
     assert s.hints_used == 2
 
 

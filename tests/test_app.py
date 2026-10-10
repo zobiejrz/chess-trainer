@@ -664,7 +664,7 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     assert window.current_view() is window.openings
     assert window.sidebar.current_page() is Page.OPENINGS and not window.sidebar.collapsed
     [card] = window.openings.cards
-    assert card.lines_label.text() == "Learned 0 / 2"
+    assert card.progress_label.text() == "0% / 0%"
 
     card.train_button.click()  # no run yet: a hidden one is started, a line comes at once
     solving = window.solving
@@ -737,4 +737,24 @@ def test_practice_shows_the_move_only_after_a_mistake_and_the_selector_picks_a_l
     solving.back_button.click()  # the mode is kept for the next time
     window.openings.cards[0].train_button.click()
     assert solving.mode_buttons[OpeningMode.PRACTICE].isChecked()
+    window.close()
+
+
+def test_a_hint_in_an_opening_counts_as_a_mistake(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = opening_window(qtbot, tmp_path, clock)
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.cards[0].train_button.click()
+    solving = window.solving
+    solving.mode_buttons[OpeningMode.PRACTICE].click()
+    solving.choose_line(1)
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    assert solving.hint_button.isVisible() and solving.hint_button.isEnabled()
+    solving.hint_button.click()
+    assert solving.board.annotations().highlights.keys() == {chess.D7}
+    assert solving.status_text() == "Your move"  # the move itself is not given away
+    make_move(window, "d7d5")
+    assert solving.status_text() == "Solved"
+    assert solving.opening_progress_label.text() == "Learned 0 / 2 · Practice 0%"  # a mistake
     window.close()

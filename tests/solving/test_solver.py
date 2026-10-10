@@ -4,6 +4,7 @@ import pytest
 from chess_trainer.clock import ManualClock
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.solving import (
+    Hint,
     IllegalMoveError,
     PuzzleSolver,
     SolvePhase,
@@ -93,6 +94,43 @@ def test_full_line_with_retry_solves(
     plies = [e.ply for e in store.events(puzzle_set.set_id, types=[EventType.MOVE_ATTEMPTED])]
     assert plies == [0, 0, 2]
     assert queries.cycle_progress(store, puzzle_set.set_id).next_index == 1
+
+
+def test_hints_show_the_piece_then_the_move_and_each_level_is_a_mistake(
+    solver: PuzzleSolver, store: EventStore, puzzle_set: PuzzleSet
+) -> None:
+    solver.mark_shown()
+    first = solver.hint()
+    assert (first.level, first.square, first.move) == (1, chess.D7, M("d7d5"))
+    second = solver.hint()
+    assert (second.level, second.move) == (2, M("d7d5"))
+    assert solver.hint() == second  # asking again repeats level 2 and records nothing
+    assert solver.hints_used == 2 and phase(solver) is SolvePhase.USER_TO_MOVE
+    assert solver.try_move(M("d7d5")) is Verdict.CORRECT
+    solver.play_opponent_reply()
+    assert solver.hint() == Hint(1, M("d8d5"))  # a new move starts again at level 1
+    assert solver.try_move(M("d8d5")) is Verdict.SOLVED
+    hints = [
+        (e.ply, e.move_uci, e.correct, e.data)
+        for e in store.events(puzzle_set.set_id, types=[EventType.MOVE_ATTEMPTED])
+        if e.data
+    ]
+    assert hints == [
+        (0, "d7d5", False, {"hint": 1}),
+        (0, "d7d5", False, {"hint": 2}),
+        (2, "d8d5", False, {"hint": 1}),
+    ]
+    stats = queries.puzzle_stats(store, puzzle_set.set_id)[0]
+    assert stats.wrong_attempts == 3 and not stats.first_try  # hints count as mistakes
+
+
+def test_a_hint_needs_the_users_turn(solver: PuzzleSolver) -> None:
+    with pytest.raises(SolverStateError):
+        solver.hint()
+    solver.mark_shown()
+    solver.try_move(M("d7d5"))
+    with pytest.raises(SolverStateError):
+        solver.hint()
 
 
 def test_illegal_move_raises_and_is_not_recorded(
