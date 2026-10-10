@@ -172,8 +172,8 @@ QSlider::groove:horizontal:disabled, QSlider::sub-page:horizontal:disabled
 QProgressBar {{ border: none; border-radius: 3px; background: {s.track}; }}
 QProgressBar::chunk {{ border-radius: 3px; background: {GREEN}; }}
 QScrollArea {{ background: transparent; }}
-#primaryButton {{ font-size: 14px; font-weight: 600; padding: 9px 18px; border: none;
-                 color: {on}; background: {accent}; }}
+#primaryButton {{ font-size: 14px; font-weight: 600; padding: 9px 18px;
+                 border: 2px solid transparent; color: {on}; background: {accent}; }}
 #primaryButton:hover {{ background: {hover}; }}
 #primaryButton:pressed {{ background: {pressed}; }}
 #primaryButton:disabled {{ color: {s.muted}; background: {s.card_alt}; }}

@@ -485,6 +485,23 @@ def test_goal_dialog_shows_todays_figures(qtbot: QtBot, trainer: Trainer) -> Non
     assert dialog.choice is GoalChoice.DONE
 
 
+def test_goal_dialog_cannot_be_shorter_than_its_wrapped_text(
+    qtbot: QtBot, trainer: Trainer
+) -> None:
+    trainer.start_cycle()
+    status = trainer.status()
+    goal = DailyGoal(status.quota.day, 3, 4, 3, 125_000, status)  # type: ignore[union-attr]
+    dialog = GoalDialog(goal, "A set with a rather long name that wraps")
+    qtbot.addWidget(dialog)
+    dialog.show()
+    layout = dialog.layout()
+    assert layout is not None
+    for width in (dialog.width(), 600):
+        dialog.resize(width, 100)
+        assert dialog.minimumHeight() == layout.totalHeightForWidth(width)
+        assert dialog.height() >= layout.totalHeightForWidth(width)
+
+
 # -- Premoves (§7 rule 3a) -------------------------------------------------------------------
 
 

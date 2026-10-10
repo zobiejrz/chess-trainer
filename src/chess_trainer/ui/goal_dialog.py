@@ -11,6 +11,7 @@ from collections.abc import Callable
 from enum import Enum
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
@@ -117,7 +118,7 @@ class GoalDialog(QDialog):
         buttons.addWidget(self.done_button)
         buttons.addWidget(self.keep_going_button)
 
-        layout = QVBoxLayout(self)
+        self._layout = layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 24, 28, 20)
         layout.setSpacing(10)
         layout.addWidget(self.heading_label, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -136,6 +137,21 @@ class GoalDialog(QDialog):
         layout.addLayout(buttons)
         self.setStyleSheet(_STYLE)
         self.setMinimumWidth(420)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        self._fit_height()
+        super().showEvent(event)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_height()
+
+    def _fit_height(self) -> None:
+        """Keep the wrapped text whole: Qt's minimum window height ignores height-for-width,
+        and some window systems (Wayland with fractional scaling) size the dialog down to it."""
+        needed = self._layout.totalHeightForWidth(self.width())
+        if needed > 0 and needed != self.minimumHeight():
+            self.setMinimumHeight(needed)
 
     def _done(self) -> None:
         self.choice = GoalChoice.DONE
