@@ -345,6 +345,7 @@ touched. Each move, or the error that stopped it, is logged.
 | Event database | `user_data_dir/trainer.sqlite3` |
 | User puzzle sets | `user_data_dir/sets/*.wpset` |
 | Openings (§14.2) | `user_data_dir/openings/*.wpset` |
+| Opening folders (§14.7) | `user_data_dir/openings/folders.json` |
 | Endgame tablebases (downloaded, §12.10) | `user_data_dir/tablebases/*.rtbw`, `*.rtbz` |
 | User piece sets | `user_data_dir/pieces/<id>/` |
 | Logs | `user_log_dir/trainer.log` (rotated at 1 MiB, 3 old files kept) |
@@ -2558,8 +2559,9 @@ Opening training drills the user's own opening repertoire with the puzzle machin
 *opening* is an ordinary `.wpset` file (§3) whose puzzles are the repertoire's *lines*, trained
 in the solving view with the puzzle events (§5, §7) in a learn and a practice mode (§14.3, §14.5). Nothing is
 bundled; the user builds the files (e.g. with `wpset`, §14.1) and drops them into the openings
-folder. The Qt-free code is the `openings` package; the UI is `ui/opening_view.py` and
-`ui/opening_stats_view.py`.
+folder; *opening folders* (§14.7) group openings that fit together. The Qt-free code is the
+`openings` package; the UI is `ui/opening_view.py`, `ui/opening_stats_view.py` and
+`ui/opening_folder_dialog.py`.
 
 ### 14.1 Opening files
 
@@ -2649,8 +2651,10 @@ the endgame page (§12.13), and the page scrolls vertically. A card shows:
   gone.
 
 To the right of the page's title, "Import Opening" opens the openings folder in the file
-manager (created if missing; the files are added there by hand, §14.2), and "Statistics" beside it
-opens the opening statistics (§14.6). Without any
+manager (created if missing; the files are added there by hand, §14.2), "Statistics" beside it
+opens the opening statistics (§14.6), and "New folder" to its right makes an opening folder
+(§14.7; disabled without any opening). Above the side headers, a "Folders" header lists the
+opening folders as cards (§14.7); it is hidden when there is none. Without any
 opening the page says so and names the openings folder, with "Open folder". Files that do not
 load are listed under "Not loaded" with their error. Progress is read again whenever the page is
 shown and after "Erase data".
@@ -2715,3 +2719,45 @@ statistics**, a page with a table of one row per line ("← Opening statistics" 
 
 Every column sorts. Figures are derived from the event log and read again whenever a page is
 shown and after "Erase data".
+
+### 14.7 Opening folders
+
+An *opening folder* is a named selection of openings, e.g. the repertoire for one tournament
+(`openings/folders.py`). Folders only refer to openings; they do not copy or change them, and
+progress stays per opening (§14.3).
+
+- **File**: every folder is kept in `folders.json` in the openings folder (§4.1), UTF-8 JSON
+  written atomically (a dot temp file, ignored by the scan of §14.2, then `os.replace`):
+  `{"format": 1, "folders": [{"name": NAME, "openings": [SET_ID, …]}, …]}`, the folders sorted
+  by name (case-folded), each folder's set ids (lower-case UUID strings) in the order they were
+  chosen. A missing file has no folders. The file may be edited by hand, so a file that cannot be
+  read or is not this format (another `format`, a name that is empty or has surrounding white
+  space, a bad or repeated set id, two names equal case-insensitively) has no folders and is
+  listed under "Not loaded" as `folders.json: error`; it is never overwritten: "New folder" then
+  shows the error instead of the dialog.
+- **Names**: white space around a name is removed; a name must be non-empty, at most 100
+  characters, and unlike every other folder's name compared case-insensitively.
+- **Conflicts**: two openings *conflict* when they are played by the same side and a position
+  with that side to move occurs in both (compared as EPD, so transpositions count) where they
+  play different moves (the sets of moves played there differ). A White line's first move counts:
+  it is played from the initial position (§14.1). A folder never holds two openings that conflict.
+- **New folder** opens a modal dialog: "Name" with a text field at the top, a table of every loaded
+  opening (sorted by side, White first, then name) with a check box at the left of each row, then
+  the name, side and number of lines; a click anywhere on a row toggles it. Checking an opening
+  disables and grays out every opening that conflicts with it (its tooltip names the checked
+  openings it conflicts with); unchecking enables them again unless another checked opening
+  conflicts with them. A status line says what is missing ("Name the folder.", the name is taken
+  or too long, "Check at least one opening.") or how many openings are checked; "Create" is
+  enabled only for a valid name with at least one opening, and saves the folder.
+- **Folder cards** (under "Folders", alphabetical) have the size of an opening card: the
+  representative position (§14.1) of a folder's only loaded opening, or a 2x2 mosaic of those of
+  its first four loaded openings (sorted as in the dialog; empty places drawn faintly), each
+  from the user's side; then the name, "*n* openings" (the loaded ones) and "Open"; clicking the
+  card does the same.
+- **The folder's page** has "← Opening training" (or the platform Back shortcut) back to the
+  opening page, the folder's name as its title, and the opening page's "Playing as White" and
+  "Playing as Black" sections and cards (§14.4) with only the folder's loaded openings. Openings of
+  the folder that are not loaded are left out and counted under the title ("*n* openings of this
+  folder are not loaded."); with none loaded the page says so. It is rescanned and watched like
+  the opening page, and training from it works the same, except that the solving view's back
+  button returns to the folder's page. The sidebar marks "Opening training".

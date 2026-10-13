@@ -38,9 +38,8 @@ from chess_trainer.openings import (
 from chess_trainer.settings import SettingsStore
 from chess_trainer.storage import StorageError
 from chess_trainer.ui.dual_progress import DualProgressBar
-from chess_trainer.ui.formatting import format_score
+from chess_trainer.ui.formatting import SIDE_NAMES, format_score
 from chess_trainer.ui.i18n import Texts, on_language_changed
-from chess_trainer.ui.opening_view import SIDE_NAMES
 from chess_trainer.ui.stats_view import format_time
 
 _log = logging.getLogger(__name__)

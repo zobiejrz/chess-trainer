@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
-from chess_trainer.i18n import tr
+from chess_trainer.i18n import tr, tr_key
 from chess_trainer.scheduling import CycleState
+
+SIDE_NAMES = {True: tr_key("openings.white"), False: tr_key("openings.black")}
+"""The headers of an opening side (`chess.WHITE`, `chess.BLACK`), §14.4."""
 
 
 def format_elapsed(milliseconds: int) -> str:

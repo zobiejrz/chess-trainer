@@ -52,7 +52,7 @@ src/chess_trainer/
   tablebase/   Syzygy tablebase service + one-time download of the tables (SPEC §12, §12.10)
   endgames/    endgame position files: reader, flip/swap, position selection, session logic,
                scoring, the endgame page's catalog (SPEC §12.9, §12.11-§12.13)
-  openings/    opening files (.wpset + opening.* metadata), progress, stats (SPEC §14)
+  openings/    opening files (.wpset + opening.* metadata), progress, stats, folders (SPEC §14)
   player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
   about.py     asset/library credits for the About dialog (SPEC §8, §9.3)
   settings/    settings.json + platformdirs    (SPEC §4.1, §9.1)

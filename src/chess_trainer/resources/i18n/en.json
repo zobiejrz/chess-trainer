@@ -110,7 +110,42 @@
       },
       "your_move": "Your move: {move}",
       "import": "Import Opening",
-      "import_tip": "Open the openings folder: put opening files (.wpset) there"
+      "import_tip": "Open the openings folder: put opening files (.wpset) there",
+      "new_folder": "New folder",
+      "new_folder_tip": "Make a folder of openings that fit together",
+      "new_folder_empty_tip": "Put opening files in the openings folder first",
+      "folders": "Folders",
+      "folder_count": {
+        "one": "{count} opening",
+        "other": "{count} openings"
+      },
+      "open_folder_card": "Open",
+      "open_folder_card_tip": "Show the openings in {name}",
+      "folder_save_failed_title": "Cannot create the folder",
+      "folder_save_failed": "The folder could not be saved: {error}",
+      "folder_dialog": {
+        "title": "New folder",
+        "name": "Name",
+        "name_placeholder": "e.g. Tournament repertoire",
+        "intro": "Check the openings to put in the folder. Openings that play a different move in a position of a checked one are grayed out.",
+        "create": "Create",
+        "name_empty": "Name the folder.",
+        "name_too_long": "The name is too long: at most {max} characters.",
+        "name_taken": "A folder named “{name}” already exists.",
+        "none_chosen": "Check at least one opening.",
+        "chosen": {
+          "one": "{count} opening checked",
+          "other": "{count} openings checked"
+        },
+        "conflict_tip": "Plays a different move than {names} in the same position"
+      },
+      "folder_page": {
+        "empty": "None of this folder's openings is loaded. Put their files back in the openings folder.",
+        "missing": {
+          "one": "{count} opening of this folder is not loaded.",
+          "other": "{count} openings of this folder are not loaded."
+        }
+      }
     },
     "endgames": {
       "title": "Endgame training",

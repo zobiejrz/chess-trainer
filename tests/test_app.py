@@ -22,7 +22,7 @@ from chess_trainer.app import (
 )
 from chess_trainer.clock import ManualClock
 from chess_trainer.endgames import Attempt, Role
-from chess_trainer.openings import OpeningMode
+from chess_trainer.openings import FolderStore, OpeningMode
 from chess_trainer.pieceset.folder import bundled_pieces_root
 from chess_trainer.scheduling import HalvingStrategy, Plan
 from chess_trainer.setfile import (
@@ -709,6 +709,33 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     assert solving.back_button.text() == "← Puzzle sets" and solving.cycle_label.isVisible()
     assert not solving.opening_box.isVisible() and solving.next_button.text() == "Next puzzle"
     assert window.sidebar.current_page() is Page.PUZZLE_SETS
+    window.close()
+
+
+def test_an_opening_folder_opens_its_page_and_training_returns_to_it(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """§14.7: a folder card opens the folder's page; an opening trained from there returns to
+    it, and its back button to the opening page."""
+    window = opening_window(qtbot, tmp_path, clock)
+    FolderStore(AppPaths.under(tmp_path).opening_folders_file).create("Weekend", [OPENING_ID])
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    [card] = window.openings.folder_cards
+    card.open_button.click()
+    folder_page = window.opening_folder
+    assert window.current_view() is folder_page
+    assert window.sidebar.current_page() is Page.OPENINGS
+    assert folder_page.title_label.text() == "Weekend"
+    [opening_card] = folder_page.cards
+    opening_card.train_button.click()
+    assert window.current_view() is window.solving
+    window.solving.back_button.click()
+    assert window.current_view() is folder_page
+    folder_page.back_button.click()
+    assert window.current_view() is window.openings
+    window.openings.cards[0].train_button.click()  # from the opening page: back to it
+    window.solving.back_button.click()
+    assert window.current_view() is window.openings
     window.close()
 
 

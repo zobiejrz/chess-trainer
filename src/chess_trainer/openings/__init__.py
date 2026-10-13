@@ -1,5 +1,16 @@
 """Opening training: opening files, learn and practice modes, progress. See SPEC.md §14."""
 
+from chess_trainer.openings.folders import (
+    FOLDERS_FILE,
+    FolderError,
+    FolderScan,
+    FolderStore,
+    NameProblem,
+    OpeningFolder,
+    conflicts,
+    name_problem,
+    repertoire,
+)
 from chess_trainer.openings.library import (
     FEN_KEY,
     SIDE_KEY,
@@ -31,13 +42,19 @@ from chess_trainer.openings.training import (
 
 __all__ = [
     "FEN_KEY",
+    "FOLDERS_FILE",
     "LEARN_ATTEMPTS",
     "LEARN_WINDOW",
     "PRACTICE_WINDOW",
     "SIDE_KEY",
     "Attempt",
+    "FolderError",
+    "FolderScan",
+    "FolderStore",
     "LineProgress",
+    "NameProblem",
     "Opening",
+    "OpeningFolder",
     "OpeningLibrary",
     "OpeningMode",
     "OpeningProgress",
@@ -47,11 +64,14 @@ __all__ = [
     "attempts",
     "by_side",
     "check_opening",
+    "conflicts",
     "line_san",
     "line_start",
+    "name_problem",
     "opening_progress",
     "opening_side",
     "read_progress",
+    "repertoire",
     "representative_board",
     "sort_key",
 ]

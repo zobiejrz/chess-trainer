@@ -89,6 +89,11 @@ class AppPaths:
         return self.data_dir / "openings"
 
     @property
+    def opening_folders_file(self) -> Path:
+        """The opening folders (SPEC §14.7), in the openings folder."""
+        return self.openings_dir / "folders.json"
+
+    @property
     def tablebases_dir(self) -> Path:
         """The downloaded endgame tablebases (SPEC §12.10), next to the puzzle sets."""
         return self.data_dir / "tablebases"

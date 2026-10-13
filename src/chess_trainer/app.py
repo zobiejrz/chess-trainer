@@ -45,7 +45,9 @@ from chess_trainer.clock import Clock, SystemClock
 from chess_trainer.endgames import PositionSelector, Role
 from chess_trainer.i18n import set_language, tr, tr_key
 from chess_trainer.openings import (
+    FolderStore,
     Opening,
+    OpeningFolder,
     OpeningLibrary,
     OpeningMode,
     OpeningProgress,
@@ -83,7 +85,7 @@ from chess_trainer.ui.i18n import on_language_changed
 from chess_trainer.ui.icons import app_icon
 from chess_trainer.ui.language_dialog import pick_language_on_first_launch
 from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
-from chess_trainer.ui.opening_view import OpeningView
+from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
 from chess_trainer.ui.pieces import scan_renderable
 from chess_trainer.ui.plan_dialog import PlanChooser
 from chess_trainer.ui.player_eval.page import PlayerEvalPage
@@ -124,6 +126,7 @@ class MainWindow(QMainWindow):
         openings: OpeningView,
         opening_stats: OpeningStatsView,
         opening_lines: OpeningLineStatsView,
+        opening_folder: OpeningFolderView,
         opening_trainer_for: Callable[[PuzzleSet, OpeningMode | None], OpeningTrainer],
         *,
         pieces_dir: Path | None = None,
@@ -150,6 +153,9 @@ class MainWindow(QMainWindow):
         self.openings = openings
         self.opening_stats = opening_stats
         self.opening_lines = opening_lines
+        self.opening_folder = opening_folder
+        self._opening_origin: QWidget = openings
+        """The page an opening was opened from, where the solving view's back returns."""
         self._opening_trainer_for = opening_trainer_for
         self._opening_modes: dict[uuid.UUID, OpeningMode] = {}
         """The mode each opening was last trained in, kept for the run of the app."""
@@ -176,6 +182,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(openings)
         self._stack.addWidget(opening_stats)
         self._stack.addWidget(opening_lines)
+        self._stack.addWidget(opening_folder)
         self._stack.addWidget(self.endgames)
         self._stack.addWidget(endgame_session)
         self._stack.addWidget(endgame_stats)
@@ -201,6 +208,9 @@ class MainWindow(QMainWindow):
         endgames.stats_requested.connect(self.open_endgame_stats)
         endgame_stats.back_requested.connect(self.show_endgames)
         openings.train_requested.connect(self.open_opening)
+        openings.folder_requested.connect(self.open_opening_folder)
+        opening_folder.train_requested.connect(self.open_opening)
+        opening_folder.back_requested.connect(self.show_openings)
         openings.stats_requested.connect(self.open_opening_stats)
         opening_stats.back_requested.connect(self.show_openings)
         opening_stats.opening_requested.connect(self.open_opening_lines)
@@ -250,6 +260,7 @@ class MainWindow(QMainWindow):
         self.endgame_session.set_piece_sets(scan)
         self.endgames.set_piece_sets(scan)
         self.openings.set_piece_sets(scan)
+        self.opening_folder.set_piece_sets(scan)
         return scan
 
     def open_settings(self) -> SettingsDialog:
@@ -304,6 +315,7 @@ class MainWindow(QMainWindow):
         self.endgames.update_scores()
         self.endgame_stats.refresh()
         self.openings.update_progress()
+        self.opening_folder.update_progress()
         self.opening_stats.refresh()
         self.opening_lines.refresh()
 
@@ -342,7 +354,10 @@ class MainWindow(QMainWindow):
         )
         if view in (self.endgames, self.endgame_session, self.endgame_stats):
             self.sidebar.set_current(Page.ENDGAMES)
-        elif view in (self.openings, self.opening_stats, self.opening_lines) or opening:
+        elif (
+            view in (self.openings, self.opening_stats, self.opening_lines, self.opening_folder)
+            or opening
+        ):
             self.sidebar.set_current(Page.OPENINGS)
         elif view is self.player_eval:
             self.sidebar.set_current(Page.PLAYER_EVAL)
@@ -386,6 +401,12 @@ class MainWindow(QMainWindow):
         self._show_view(self.openings)
         self._set_title(None)
 
+    def open_opening_folder(self, folder: OpeningFolder) -> None:
+        """Show `folder`'s page (§14.7)."""
+        self.opening_folder.show_folder(folder)
+        self._show_view(self.opening_folder)
+        self._set_title(None)
+
     def open_opening_stats(self) -> None:
         """Show the opening statistics (§14.6), read afresh."""
         self._show_view(self.opening_stats)
@@ -411,6 +432,8 @@ class MainWindow(QMainWindow):
             )
             return
         self.solving.set_opening(trainer)
+        origin = self.current_view()
+        self._opening_origin = origin if origin is self.opening_folder else self.openings
         self._show_view(self.solving)
         self._set_title(tr_key("app.title_set"), opening.name)
         self.solving.load_next()
@@ -423,7 +446,12 @@ class MainWindow(QMainWindow):
     def _solving_back(self) -> None:
         """The solving view's back: to the page its set came from."""
         if self.solving.opening is not None:
-            self.show_openings()
+            if self._opening_origin is self.opening_folder:
+                self._leave_solving()
+                self._show_view(self.opening_folder)
+                self._set_title(None)
+            else:
+                self.show_openings()
         else:
             self.show_home()
 
@@ -594,7 +622,15 @@ def create_main_window(
         def opening_trainer_for(pset: PuzzleSet, mode: OpeningMode | None) -> OpeningTrainer:
             return OpeningTrainer(store, cycles, pset, mode=mode)
 
-        openings = OpeningView(opening_library, opening_progress, settings, piece_sets)
+        openings = OpeningView(
+            opening_library,
+            opening_progress,
+            settings,
+            piece_sets,
+            folders=FolderStore(paths.opening_folders_file),
+            dialogs=dialogs,
+        )
+        opening_folder = OpeningFolderView(opening_library, opening_progress, settings, piece_sets)
         opening_stats = OpeningStatsView(lambda: opening_library.scan().openings, opening_progress)
         opening_lines = OpeningLineStatsView(opening_progress, settings)
         window = MainWindow(
@@ -611,6 +647,7 @@ def create_main_window(
             openings,
             opening_stats,
             opening_lines,
+            opening_folder,
             opening_trainer_for,
             pieces_dir=paths.pieces_dir,
             dialogs=dialogs,
