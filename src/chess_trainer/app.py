@@ -22,10 +22,11 @@ import os
 import sqlite3
 import sys
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import TracebackType
 
+import chess
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
@@ -52,6 +53,7 @@ from chess_trainer.openings import (
     OpeningMode,
     OpeningProgress,
     OpeningTrainer,
+    RepertoirePractice,
     read_progress,
 )
 from chess_trainer.pieceset import PieceSetScan
@@ -211,6 +213,7 @@ class MainWindow(QMainWindow):
         openings.folder_requested.connect(self.open_opening_folder)
         opening_folder.train_requested.connect(self.open_opening)
         opening_folder.back_requested.connect(self.show_openings)
+        opening_folder.practice_requested.connect(self.open_repertoire_practice)
         openings.stats_requested.connect(self.open_opening_stats)
         opening_stats.back_requested.connect(self.show_openings)
         opening_stats.opening_requested.connect(self.open_opening_lines)
@@ -303,13 +306,15 @@ class MainWindow(QMainWindow):
         """Re-read the event log into every view; the current view stays (a review too)."""
         self.home.refresh()
         review, opening = self.solving.review, self.solving.opening
-        if opening is not None:
+        if self.solving.practice is not None:
+            pass  # repertoire practice reads nothing from the log (§14.8): the game goes on
+        elif opening is not None:
             self.solving.set_opening(self._opening_trainer_for(opening.puzzle_set, opening.mode))
         else:
             self.solving.set_trainer(self._trainer_for(self.solving.trainer.puzzle_set))
         if review is not None:
             self.solving.start_review(review)
-        elif self.current_view() is self.solving:
+        elif self.current_view() is self.solving and self.solving.practice is None:
             self.solving.load_next()
         self.stats.refresh()
         self.endgames.update_scores()
@@ -350,7 +355,9 @@ class MainWindow(QMainWindow):
         on the board (§8 Navigation)."""
         self._stack.setCurrentWidget(view)
         opening = (
-            view is self.solving and self.solving.opening is not None and not self.solving.review
+            view is self.solving
+            and (self.solving.opening is not None or self.solving.practice is not None)
+            and not self.solving.review
         )
         if view in (self.endgames, self.endgame_session, self.endgame_stats):
             self.sidebar.set_current(Page.ENDGAMES)
@@ -438,6 +445,19 @@ class MainWindow(QMainWindow):
         self._set_title(tr_key("app.title_set"), opening.name)
         self.solving.load_next()
 
+    def open_repertoire_practice(
+        self, name: str, side: chess.Color, openings: Sequence[Opening]
+    ) -> None:
+        """Practise the repertoire of folder `name`'s `openings` (all played by `side`) from the
+        first move (§14.8); the solving view's back returns to the folder's page."""
+        self._leave_solving()
+        sets = [opening.puzzle_set for opening in openings]
+        self.solving.set_practice(RepertoirePractice(name, side, sets, self._store.clock))
+        self._opening_origin = self.opening_folder
+        self._show_view(self.solving)
+        self._set_title(tr_key("app.title_set"), name)
+        self.solving.load_next()
+
     def _remember_opening_mode(self) -> None:
         opening = self.solving.opening
         if opening is not None:
@@ -445,7 +465,7 @@ class MainWindow(QMainWindow):
 
     def _solving_back(self) -> None:
         """The solving view's back: to the page its set came from."""
-        if self.solving.opening is not None:
+        if self.solving.opening is not None or self.solving.practice is not None:
             if self._opening_origin is self.opening_folder:
                 self._leave_solving()
                 self._show_view(self.opening_folder)

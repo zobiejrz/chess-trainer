@@ -24,6 +24,7 @@ from chess_trainer.openings.library import (
     representative_board,
     sort_key,
 )
+from chess_trainer.openings.repertoire_practice import RepertoirePractice, RepertoireSolver
 from chess_trainer.openings.training import (
     LEARN_ATTEMPTS,
     LEARN_WINDOW,
@@ -60,6 +61,8 @@ __all__ = [
     "OpeningProgress",
     "OpeningScan",
     "OpeningTrainer",
+    "RepertoirePractice",
+    "RepertoireSolver",
     "SideGroup",
     "attempts",
     "by_side",

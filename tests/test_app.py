@@ -783,6 +783,75 @@ def test_an_opening_folder_is_renamed_and_deleted_from_its_page(
     window.close()
 
 
+def test_repertoire_practice_plays_a_folder_from_the_first_move_and_records_nothing(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """§14.8: "Play as Black" plays the folder's Black lines with the opponent's moves chosen at
+    random; "Play as White" lets the user move first; back returns to the folder's page, and
+    nothing reaches the event log or the openings' progress."""
+    window = opening_window(qtbot, tmp_path, clock)
+    paths = AppPaths.under(tmp_path)
+    white_id = uuid.UUID("09e70001-0000-4000-8000-000000000002")
+    after_e4 = chess.Board()
+    after_e4.push_uci("e2e4")
+    white_line = Puzzle(after_e4, chess.Move.from_uci("e7e5"), (chess.Move.from_uci("g1f3"),))
+    italian = PuzzleSet(
+        white_id,
+        "Italian",
+        ("All",),
+        (Section("All", 0, 1),),
+        (white_line,),
+        {"opening.side": "white"},
+    )
+    (paths.openings_dir / "italian.wpset").write_bytes(dumps(italian))
+    FolderStore(paths.opening_folders_file).create("Weekend", [OPENING_ID, white_id])
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.folder_cards[0].open_button.click()
+    folder_page = window.opening_folder
+    before = database_dump(paths.database)
+
+    folder_page.play_buttons[chess.BLACK].click()
+    solving = window.solving
+    assert window.current_view() is solving
+    assert window.sidebar.current_page() is Page.OPENINGS and window.sidebar.collapsed
+    assert window.windowTitle() == f"Weekend — {APP_NAME}"
+    assert solving.set_label.text() == "Weekend" and solving.next_button.text() == "Next line"
+    assert solving.practice_label.isVisible() and solving.practice_label.text() == (
+        "Repertoire as Black · 2 lines\nPractice only: nothing is recorded"
+    )
+    assert not solving.opening_box.isVisible() and not solving.puzzle_label.isVisible()
+    assert not solving.cycle_label.isVisible() and not solving.start_cycle_button.isVisible()
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    game = solving.practice_game
+    assert game is not None and game.setup_move is not None and solving.solver is None
+    answer, san = {"e2e4": ("e7e5", "e5"), "d2d4": ("d7d5", "d5")}[game.setup_move.uci()]
+    assert solving.status_text() == "Your move"  # no help up front
+    make_move(window, "a7a6")
+    assert solving.status_text() == f"Your move: {san}"  # shown after a mistake
+    make_move(window, answer)
+    assert solving.status_text() == "End of the line" and solving.next_button.isEnabled()
+    solving.next_button.click()
+    assert solving.practice_game is not game
+    solving.back_button.click()
+    assert window.current_view() is folder_page
+
+    folder_page.play_buttons[chess.WHITE].click()  # the user moves first: no setup move
+    game = solving.practice_game
+    assert game is not None and game.setup_move is None
+    assert solving.board.is_interactive() and solving.status_text() == "Your move"
+    make_move(window, "e2e4")
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    assert solving.board.board().peek() == chess.Move.from_uci("e7e5")
+    make_move(window, "g1f3")
+    assert solving.status_text() == "End of the line"
+    solving.back_button.click()
+    assert window.current_view() is folder_page
+
+    assert database_dump(paths.database) == before
+    assert [c.progress_label.text() for c in folder_page.cards] == ["0% / 0%", "0% / 0%"]
+    window.close()
+
+
 def test_practice_shows_the_move_only_after_a_mistake_and_the_selector_picks_a_line(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:

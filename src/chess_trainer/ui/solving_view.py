@@ -27,7 +27,9 @@ Openings (§14.5): `set_opening` trains an opening instead of a puzzle set: the 
 cycle and today's progress for a Learn / Practice toggle, the opening's two-layer progress bar
 and a line selector, numbers the line "Opening #n of N", writes the expected move in the status
 line ("Your move: Nf3"; in learn mode on every turn, in practice mode after a mistake) and never
-checks a daily goal.
+checks a daily goal. `set_practice` plays a folder's repertoire from the first move (§14.8): the
+opening's panel without the toggle, progress or selector, the move shown after a mistake, and
+nothing recorded.
 
 Hints (§7 rule 9): "Hint" highlights the piece to move, a second click adds an arrow for the
 move; each level is recorded as a mistake (in review nothing is recorded).
@@ -67,7 +69,12 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer.i18n import format_day_month, tr, tr_key
-from chess_trainer.openings import OpeningMode, OpeningTrainer
+from chess_trainer.openings import (
+    OpeningMode,
+    OpeningTrainer,
+    RepertoirePractice,
+    RepertoireSolver,
+)
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.scheduling import CycleInProgressError
 from chess_trainer.settings import Settings, SettingsStore
@@ -137,6 +144,12 @@ def _label(text: str = "", name: str | None = None) -> QLabel:
 
 BACK_HOME = (tr_key("common.back_home"), tr_key("common.back_home_tip"))
 BACK_OPENINGS = (tr_key("openings.back"), tr_key("openings.back_tip"))
+Solver = PuzzleSolver | RepertoireSolver
+"""What can be on the board: a puzzle or opening line, or a game of repertoire practice."""
+PRACTICE_CAPTIONS = {
+    chess.WHITE: tr_key("openings.repertoire.caption_white"),
+    chess.BLACK: tr_key("openings.repertoire.caption_black"),
+}
 MODE_NAMES = {
     OpeningMode.LEARN: tr_key("openings.mode.learn"),
     OpeningMode.PRACTICE: tr_key("openings.mode.practice"),
@@ -170,6 +183,8 @@ class SolvingView(QWidget):
         self._trainer = trainer
         self._opening: OpeningTrainer | None = None
         """The opening being trained (§14.5); `None` while training `_trainer`'s set."""
+        self._practice: RepertoirePractice | None = None
+        """The repertoire being practised (§14.8); then `_opening` is `None`."""
         self._back_keys = BACK_HOME
         """The back button's text and tooltip keys while training."""
         self._goal_popup = goal_popup or qt_goal_popup(self)
@@ -177,7 +192,7 @@ class SolvingView(QWidget):
         self._settings = settings
         self._sounds = sounds
         self._piece_sets = piece_sets
-        self._solver: PuzzleSolver | None = None
+        self._solver: Solver | None = None
         self._review: ReviewSession | None = None
         """The puzzle being reviewed; `None` while training."""
         self._revealing = False
@@ -243,6 +258,7 @@ class SolvingView(QWidget):
         self._texts.bind(self.review_note.setText, "review.note")
         self.set_label = _label(self._trainer.puzzle_set.name, "setName")
         self.cycle_label = _label(name="muted")
+        self.practice_label = _label(name="muted")
         self.today_label = _label(name="today")
         self.today_bar = QProgressBar()
         self.today_bar.setTextVisible(False)
@@ -360,6 +376,7 @@ class SolvingView(QWidget):
         layout.addWidget(self.review_note)
         layout.addWidget(self.set_label)
         layout.addWidget(self.cycle_label)
+        layout.addWidget(self.practice_label)
         layout.addWidget(self.opening_box)
         today_caption = _label(name="caption")
         self._texts.bind(today_caption.setText, "solving.today_caption")
@@ -442,6 +459,7 @@ class SolvingView(QWidget):
         self._set_interactive(False)
         self._trainer = trainer
         self._opening = None
+        self._practice = None
         self._solver = None
         self._set_history(None)
         self._leave_review()
@@ -462,6 +480,7 @@ class SolvingView(QWidget):
         self._cancel_pending()
         self._set_interactive(False)
         self._opening = opening
+        self._practice = None
         self._solver = None
         self._set_history(None)
         self._leave_review()
@@ -469,6 +488,27 @@ class SolvingView(QWidget):
         self.line_combo.clear()
         for _ in opening.line_names:
             self.line_combo.addItem("")
+        self._apply_mode()
+        self.refresh_status()
+
+    @property
+    def practice(self) -> RepertoirePractice | None:
+        """The repertoire being practised (§14.8), or `None`."""
+        return self._practice
+
+    def set_practice(
+        self, practice: RepertoirePractice, *, back: tuple[str, str] = BACK_OPENINGS
+    ) -> None:
+        """Practise `practice`'s repertoire (§14.8); call `load_next` to start a game."""
+        self._back_keys = back
+        self._cancel_pending()
+        self._set_interactive(False)
+        self._opening = None
+        self._practice = practice
+        self._solver = None
+        self._set_history(None)
+        self._leave_review()
+        self._update_premoves()
         self._apply_mode()
         self.refresh_status()
 
@@ -491,8 +531,14 @@ class SolvingView(QWidget):
 
     @property
     def solver(self) -> PuzzleSolver | None:
-        """The puzzle on the board, or `None` when there is nothing to solve."""
-        return self._solver
+        """The puzzle on the board, or `None` when there is nothing to solve (or a game of
+        repertoire practice is on the board: `practice_game`)."""
+        return self._solver if isinstance(self._solver, PuzzleSolver) else None
+
+    @property
+    def practice_game(self) -> RepertoireSolver | None:
+        """The game of repertoire practice on the board (§14.8), or `None`."""
+        return self._solver if isinstance(self._solver, RepertoireSolver) else None
 
     @property
     def review(self) -> ReviewSession | None:
@@ -603,7 +649,7 @@ class SolvingView(QWidget):
         key, params, tone = self._status
         self._set_status(key, tone, **params)
         if self._solver is not None:
-            self._show_location(self._solver.puzzle_index)
+            self._show_location()
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
@@ -619,10 +665,13 @@ class SolvingView(QWidget):
         """Present the next unsolved puzzle of the cycle in set order (§7 rules 1, 7); ends a
         review."""
         self._leave_review()
-        opening = self._opening
-        self._present(opening.next_solver() if opening else self._trainer.next_solver())
+        opening, practice = self._opening, self._practice
+        if practice is not None:
+            self._present(practice.next_solver())
+        else:
+            self._present(opening.next_solver() if opening else self._trainer.next_solver())
 
-    def _present(self, solver: PuzzleSolver | None) -> None:
+    def _present(self, solver: Solver | None) -> None:
         """Show `solver`'s puzzle from the pre-setup position and schedule its setup move."""
         self._cancel_pending()
         self._solver = solver
@@ -643,20 +692,25 @@ class SolvingView(QWidget):
                 self.rating_label.hide()
                 self._set_idle_status(status)
                 return
-            if self._opening is not None:
+            if self._opening is not None and isinstance(solver, PuzzleSolver):
                 self.line_combo.setCurrentIndex(solver.puzzle_index)
         assert solver is not None
-        self._show_location(solver.puzzle_index)
+        self._show_location()
         self.board.set_board(solver.board(), orientation=solver.user_side)
         self._set_interactive(False)
         white = solver.user_side == chess.WHITE
         side = tr_key("solving.you_play_white") if white else tr_key("solving.you_play_black")
         self._set_status(side)
-        self._schedule(self._settings.current.setup_move_delay_ms, self._play_setup)
+        # without a setup move (repertoire practice as White, §14.8) the user moves at once
+        delay = self._settings.current.setup_move_delay_ms if solver.setup_move else 0
+        self._schedule(delay, self._play_setup)
 
     def refresh_status(self) -> TrainingStatus | None:
         """Re-read cycle and daily progress from the event log and show them; for an opening
-        its progress instead (and `None`)."""
+        its progress instead (and `None`), for repertoire practice its lines (and `None`)."""
+        if self._practice is not None:
+            self._refresh_practice()
+            return None
         if self._opening is not None:
             self._refresh_opening()
             return None
@@ -708,10 +762,14 @@ class SolvingView(QWidget):
         solver = self._solver
         assert solver is not None
         self._go_live()
-        self._sounds.play(move_sound(solver.board(), solver.setup_move))
+        move = solver.setup_move
+        if move is None:  # the user moves first (§14.8)
+            self._setup_shown()
+            return
+        self._sounds.play(move_sound(solver.board(), move))
         self._after_animation = self._setup_shown
-        self._record_shown(solver.setup_move)
-        self.board.play_move(solver.setup_move)
+        self._record_shown(move)
+        self.board.play_move(move)
 
     def _setup_shown(self) -> None:
         solver = self._solver
@@ -742,7 +800,7 @@ class SolvingView(QWidget):
         settings = self._settings.current
         if verdict is Verdict.WRONG:
             self._sounds.play(Sound.WRONG)
-            if self._opening is not None:  # both modes show the move after a mistake (§14.5)
+            if self._opening is not None or self._practice is not None:  # §14.5, §14.8
                 self._show_your_move(mistake=True)
             else:
                 self._set_status(tr_key("solving.wrong"), Tone.BAD)
@@ -819,9 +877,11 @@ class SolvingView(QWidget):
             self._update_review_buttons()
             return
         self._sounds.play(Sound.SOLVED)
-        self._set_status(tr_key("solving.solved"), Tone.GOOD)
+        practice = self._practice is not None
+        done = tr_key("openings.repertoire.complete") if practice else tr_key("solving.solved")
+        self._set_status(done, Tone.GOOD)
         status = self.refresh_status()
-        if status is None:  # an opening: no cycle and no daily goal (§14.5)
+        if status is None:  # an opening or practice: no cycle and no daily goal (§14.5, §14.8)
             self.next_button.setEnabled(True)
             self._auto_advance()
             return
@@ -906,14 +966,17 @@ class SolvingView(QWidget):
     def _apply_mode(self) -> None:
         """Show the panel for training or for a review (§7.1)."""
         reviewing = self._review is not None
-        opening = self._opening is not None and not reviewing
+        practice = self._practice is not None and not reviewing
+        opening = (self._opening is not None and not reviewing) or practice
         # review never touches the cycle or the quota (§7.1); an opening has neither (§14.5)
         self.cycle_label.setVisible(not reviewing and not opening)
         self._today.setVisible(not reviewing and not opening)
         self.next_button.setVisible(not reviewing)
         self.puzzle_caption.setVisible(not opening)
+        self.puzzle_label.setVisible(not practice)
         self.section_label.setVisible(not opening)
-        self.opening_box.setVisible(opening)
+        self.opening_box.setVisible(opening and not practice)
+        self.practice_label.setVisible(practice)
         for widget in (self.review_label, self.review_note, self.reset_button):
             widget.setVisible(reviewing)
         if reviewing:
@@ -922,12 +985,14 @@ class SolvingView(QWidget):
             self.show_solution_button.hide()
             self.stats_button.hide()
         if self._review is not None:
-            puzzle_set = self._review.puzzle_set
+            name = self._review.puzzle_set.name
+        elif self._practice is not None:
+            name = self._practice.name
         elif self._opening is not None:
-            puzzle_set = self._opening.puzzle_set
+            name = self._opening.puzzle_set.name
         else:
-            puzzle_set = self._trainer.puzzle_set
-        self.set_label.setText(puzzle_set.name)
+            name = self._trainer.puzzle_set.name
+        self.set_label.setText(name)
         self._mode_texts()
         self._update_review_buttons()
 
@@ -938,7 +1003,7 @@ class SolvingView(QWidget):
             text, tip = self._back_keys
             self.back_button.setText(tr(text))
             self.back_button.setToolTip(tr(tip))
-            opening = self._opening is not None
+            opening = self._opening is not None or self._practice is not None
             self.next_button.setText(
                 tr(tr_key("openings.next") if opening else tr_key("solving.next"))
             )
@@ -1127,6 +1192,8 @@ class SolvingView(QWidget):
         if self._solver is not None:
             if self._review is not None:
                 clock = self._review.clock
+            elif self._practice is not None:
+                clock = self._practice.clock
             elif self._opening is not None:
                 clock = self._opening.clock
             else:
@@ -1134,8 +1201,14 @@ class SolvingView(QWidget):
             elapsed = self._solver.elapsed_ms(clock.now())
             self.timer_label.setText(format_elapsed(elapsed))
 
-    def _show_location(self, puzzle_index: int) -> None:
-        review, opening = self._review, self._opening
+    def _show_location(self) -> None:
+        """Where the puzzle on the board is in its set; nothing for repertoire practice."""
+        review, opening, solver = self._review, self._opening, self._solver
+        if not isinstance(solver, PuzzleSolver):
+            self.section_label.clear()
+            self.rating_label.hide()
+            return
+        puzzle_index = solver.puzzle_index
         if review is None and opening is not None:
             self.puzzle_label.setText(
                 tr("openings.position", number=puzzle_index + 1, count=opening.line_count)
@@ -1154,7 +1227,7 @@ class SolvingView(QWidget):
                 number=location.index_in_section + 1,
             )
         )
-        rating = None if self._solver is None else self._solver.puzzle.rating
+        rating = solver.puzzle.rating
         self.rating_label.setVisible(rating is not None)
         if rating is not None:
             self.rating_label.setText(tr("solving.rating", rating=rating))
@@ -1184,16 +1257,25 @@ class SolvingView(QWidget):
             )
             self.line_combo.setItemText(line.index, tr(key, number=line.index + 1, moves=name))
 
+    def _refresh_practice(self) -> None:
+        practice = self._practice
+        assert practice is not None
+        key = PRACTICE_CAPTIONS[practice.side]
+        caption = tr(key, count=practice.line_count)
+        self.practice_label.setText(f"{caption}\n{tr('openings.repertoire.note')}")
+
     def _show_opening_mode(self) -> None:
         if self._opening is not None:
             self.mode_buttons[self._opening.mode].setChecked(True)
 
     def _show_your_move(self, *, mistake: bool = False) -> None:
         """ "Your move", or for an opening "Your move: Nf3" when the move is shown (§14.5): in
-        learn mode on every turn, in practice mode after a mistake (kept in the wrong colour)."""
+        learn mode on every turn, in practice mode and repertoire practice after a mistake (kept
+        in the wrong colour)."""
         solver, opening = self._solver, self._opening
         move = None if solver is None else solver.expected_move
-        shown = opening is not None and (mistake or opening.mode is OpeningMode.LEARN)
+        learn = opening is not None and opening.mode is OpeningMode.LEARN
+        shown = learn or (mistake and (opening is not None or self._practice is not None))
         if self._review is None and shown and solver is not None and move is not None:
             san = solver.board().san(move)
             self._set_status(

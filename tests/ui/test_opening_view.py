@@ -551,6 +551,44 @@ def test_folder_page_shows_only_the_folders_openings(
     assert view.sections == [] and view.empty_label.isVisible()
 
 
+def test_play_as_a_side_asks_for_the_folders_openings_of_that_side(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """§14.8: "Play as White" and "Play as Black" sit left of "Edit folder"; each asks for the
+    folder's loaded openings of its side, and is disabled while there is none."""
+    ids = repertoire_folder(folder)
+    view = OpeningFolderView(
+        OpeningLibrary(folder, store),
+        lambda o: progress_of(store, o),
+        settings,
+        scan_renderable(None),
+    )
+    qtbot.addWidget(view)
+    view.resize(900, 700)
+    view.show()
+    view.show_folder(OpeningFolder("Tournament", (ids["London"], ids["Caro"], ids["Italian"])))
+    white, black = view.play_buttons[chess.WHITE], view.play_buttons[chess.BLACK]
+    assert (white.text(), black.text()) == ("Play as White", "Play as Black")
+    assert white.isEnabled() and black.isEnabled()
+    assert white.x() < black.x() < view.edit_button.x()
+    asked: list[tuple[str, bool, tuple[Opening, ...]]] = []
+    view.practice_requested.connect(lambda *args: asked.append(args))
+    white.click()
+    black.click()
+    assert [(name, side, [o.name for o in found]) for name, side, found in asked] == [
+        ("Tournament", chess.WHITE, ["Italian", "London"]),
+        ("Tournament", chess.BLACK, ["Caro"]),
+    ]
+
+    view.show_folder(OpeningFolder("Club", (ids["Caro"],)))
+    assert not white.isEnabled() and black.isEnabled()
+    assert white.toolTip() == "None of this folder's openings is played as White"
+    (folder / "Caro.wpset").unlink()  # gone before the click: the page is shown as it is
+    asked.clear()
+    black.click()
+    assert asked == [] and not black.isEnabled() and view.empty_label.isVisible()
+
+
 # --- editing a folder (§14.7) ----------------------------------------------------------------
 
 

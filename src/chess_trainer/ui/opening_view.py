@@ -7,8 +7,9 @@ from the user's side, the name, and the learn and practice progress as one two-l
 trained; beside the title, "Import Opening" opens the openings folder in the file manager,
 "Statistics" the opening statistics and "New folder" the dialog that makes an opening folder.
 The folders are cards under "Folders" at the top; a folder's page shows the same side sections
-with only the folder's openings, and "Edit folder" to rename it, change its openings or delete
-it. The folder is rescanned and the progress reread each time a page shows, while it is shown
+with only the folder's openings, "Play as White" and "Play as Black" to practise its repertoire
+from the first move (§14.8), and "Edit folder" to rename it, change its openings or delete it.
+The folder is rescanned and the progress reread each time a page shows, while it is shown
 when a file in the folder changes, and before an opening is trained, so a card never trains a
 version of its file that is gone (§14.2, §14.4).
 """
@@ -21,6 +22,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Protocol
 
+import chess
 from PySide6.QtCore import QFileSystemWatcher, QPointF, QRectF, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QMouseEvent, QPainter, QPalette, QPixmap, QShowEvent
 from PySide6.QtWidgets import (
@@ -31,7 +33,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer.i18n import tr
+from chess_trainer.i18n import tr, tr_key
 from chess_trainer.openings import (
     FOLDERS_FILE,
     FolderError,
@@ -78,6 +80,20 @@ _STYLE = """
 #statsButton { padding: 8px 12px; }
 #empty { font-size: 15px; color: palette(placeholder-text); }
 """
+
+PLAY_TEXTS = {
+    chess.WHITE: (
+        tr_key("openings.repertoire.play_white"),
+        tr_key("openings.repertoire.play_white_tip"),
+        tr_key("openings.repertoire.no_white_tip"),
+    ),
+    chess.BLACK: (
+        tr_key("openings.repertoire.play_black"),
+        tr_key("openings.repertoire.play_black_tip"),
+        tr_key("openings.repertoire.no_black_tip"),
+    ),
+}
+"""Each side's "Play as" button text, its tooltip, and its tooltip without an opening."""
 
 RESCAN_DELAY_MS = 250
 """A burst of file-system changes (a file written via a temporary file) rescans once."""
@@ -623,11 +639,14 @@ class OpeningView(_OpeningPage):
 
 
 class OpeningFolderView(_OpeningPage):
-    """An opening folder's page (§14.7): its name, "Edit folder" and its openings' cards by
-    side."""
+    """An opening folder's page (§14.7): its name, "Play as White", "Play as Black", "Edit
+    folder" and its openings' cards by side."""
 
     back_requested = Signal()
     """Back to the opening page; also after the folder was deleted."""
+    practice_requested = Signal(str, bool, object)
+    """Practise the repertoire (§14.8): the folder's name, the side and its openings of that side
+    (a non-empty tuple of `Opening`s)."""
 
     def __init__(
         self,
@@ -664,9 +683,18 @@ class OpeningFolderView(_OpeningPage):
         self._texts.bind(self.edit_button.setText, "openings.folder_page.edit")
         self._texts.bind(self.edit_button.setToolTip, "openings.folder_page.edit_tip")
         self.edit_button.clicked.connect(self.edit_folder)
+        self.play_buttons: dict[chess.Color, QPushButton] = {}
+        for side in (chess.WHITE, chess.BLACK):
+            button = QPushButton()
+            button.setObjectName("primaryButton")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, side=side: self.practise(side))
+            self.play_buttons[side] = button
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
         title_row.addWidget(self.title_label, 1)
+        for button in self.play_buttons.values():
+            title_row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
         title_row.addWidget(self.edit_button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.caption_label = QLabel()
         self.caption_label.setObjectName("muted")
@@ -696,6 +724,16 @@ class OpeningFolderView(_OpeningPage):
     def show_folder(self, folder: OpeningFolder) -> None:
         self._folder = folder
         self.refresh()
+
+    def practise(self, side: chess.Color) -> None:
+        """Practise the folder's openings of `side` from the first move, as their files are now
+        (§14.8); if none is loaded any more, the page shows the folder as it is instead."""
+        if self._folder is None:
+            return
+        self._show_scan(self._openings.scan())
+        openings = tuple(sorted((o for o in self._shown if o.side == side), key=sort_key))
+        if openings:
+            self.practice_requested.emit(self._folder.name, side, openings)
 
     def edit_folder(self) -> OpeningFolder | FolderAction | None:
         """Show the "Edit folder" dialog for the folder as it is saved now, then save the new
@@ -763,6 +801,12 @@ class OpeningFolderView(_OpeningPage):
         )
         self.caption_label.setVisible(bool(missing))
         self.empty_label.setVisible(not self._shown)
+        sides = {o.side for o in self._shown}
+        for side, button in self.play_buttons.items():
+            text, tip, none_tip = PLAY_TEXTS[side]
+            button.setText(tr(text))
+            button.setEnabled(side in sides)
+            button.setToolTip(tr(tip if side in sides else none_tip))
 
     def _select(self, scan: OpeningScan) -> tuple[Opening, ...]:
         ids = set() if self._folder is None else set(self._folder.set_ids)

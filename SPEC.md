@@ -2559,7 +2559,8 @@ Opening training drills the user's own opening repertoire with the puzzle machin
 *opening* is an ordinary `.wpset` file (§3) whose puzzles are the repertoire's *lines*, trained
 in the solving view with the puzzle events (§5, §7) in a learn and a practice mode (§14.3, §14.5). Nothing is
 bundled; the user builds the files (e.g. with `wpset`, §14.1) and drops them into the openings
-folder; *opening folders* (§14.7) group openings that fit together. The Qt-free code is the
+folder; *opening folders* (§14.7) group openings that fit together, and a folder's repertoire
+can be practised as a whole from the first move (§14.8). The Qt-free code is the
 `openings` package; the UI is `ui/opening_view.py`, `ui/opening_stats_view.py` and
 `ui/opening_folder_dialog.py`.
 
@@ -2761,8 +2762,9 @@ progress stays per opening (§14.3).
   the folder that are not loaded are left out and counted under the title ("*n* openings of this
   folder are not loaded."); with none loaded the page says so. It is rescanned and watched like
   the opening page, and training from it works the same, except that the solving view's back
-  button returns to the folder's page. The sidebar marks "Opening training". "Edit folder", to
-  the right of the title, opens the edit dialog for the folder as it is saved now (if the file
+  button returns to the folder's page. The sidebar marks "Opening training". "Play as White"
+  and "Play as Black", to the right of the title, start repertoire practice (§14.8); "Edit
+  folder", to their right, opens the edit dialog for the folder as it is saved now (if the file
   no longer has a folder of that name, an error says so and the page goes back to the opening
   page).
 - **Edit folder** is the "New folder" dialog titled "Edit folder", with the folder's name filled
@@ -2775,3 +2777,31 @@ progress stays per opening (§14.3).
   first ("Delete folder" or Cancel, Cancel by default) and then removes the folder from the file
   and goes back to the opening page. Renaming or deleting a folder never touches its openings,
   their files or their progress (§14.3).
+
+### 14.8 Repertoire practice
+
+"Play as White" and "Play as Black" on a folder's page (§14.7) play the folder's repertoire for
+that side as one game from the first move (`openings/repertoire_practice.py`). Each button is
+enabled only while the folder has a loaded opening of its side (its tooltip then says there is
+none). A click rescans the folder first, as training does (§14.4), and practises the openings of
+that side as their files are now; if none is loaded any more, the page is refreshed instead.
+
+- **Pool**: every line of those openings, from where it starts (§14.1: a White line from the
+  initial position, its first move included). Positions are compared as EPD, so lines that
+  transpose meet.
+- **A game** starts at the start of a random line (in practice the initial position). On the
+  opponent's turn, a random line through the position is chosen, each line with the same
+  chance, and its move is played; if the chosen line ends there, the game ends ("End of the
+  line"). As White the user moves first; as Black the opponent's first move is played like a
+  setup move (§7 rule 2).
+- **The user's move** is right if any line of the pool plays it in the position (strict
+  otherwise, §7 rule 5); a wrong move is taken back and the status line shows the move to play,
+  as in practice mode (§14.5): the one most lines play there (the first in pool order on a
+  tie). "Hint" works as in §7 rule 9.
+- **Nothing is recorded**: no event is written (no presentation, move or solve, and no hidden
+  run), so practice never changes a line's learn or practice progress (§14.3) or any statistics.
+- The solving view shows the folder's name, "Repertoire as White · *n* lines" (or Black) and
+  "Practice only: nothing is recorded" in place of the mode toggle, progress bar, line selector
+  and line number; "Next line" and auto-advance start a new game. The back button reads "←
+  Opening training" and returns to the folder's page (as does the platform Back shortcut); the
+  sidebar marks "Opening training". "Erase data" leaves a game in progress as it is.

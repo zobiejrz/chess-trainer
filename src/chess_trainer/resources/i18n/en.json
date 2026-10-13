@@ -155,6 +155,24 @@
         "delete_title": "Delete folder",
         "delete_text": "Delete the folder “{name}”?\n\nOnly the folder is removed: its openings and their progress are kept."
       },
+      "repertoire": {
+        "play_white": "Play as White",
+        "play_black": "Play as Black",
+        "play_white_tip": "Play this folder's White repertoire from the first move: the opponent answers with a random line. Nothing is recorded.",
+        "play_black_tip": "Play this folder's Black repertoire from the first move: the opponent plays a random line. Nothing is recorded.",
+        "no_white_tip": "None of this folder's openings is played as White",
+        "no_black_tip": "None of this folder's openings is played as Black",
+        "caption_white": {
+          "one": "Repertoire as White · {count} line",
+          "other": "Repertoire as White · {count} lines"
+        },
+        "caption_black": {
+          "one": "Repertoire as Black · {count} line",
+          "other": "Repertoire as Black · {count} lines"
+        },
+        "note": "Practice only: nothing is recorded",
+        "complete": "End of the line"
+      },
       "folder_page": {
         "edit": "Edit folder",
         "edit_tip": "Rename the folder, change its openings or delete it",
