@@ -7,9 +7,10 @@ from the user's side, the name, and the learn and practice progress as one two-l
 trained; beside the title, "Import Opening" opens the openings folder in the file manager,
 "Statistics" the opening statistics and "New folder" the dialog that makes an opening folder.
 The folders are cards under "Folders" at the top; a folder's page shows the same side sections
-with only the folder's openings. The folder is rescanned and the progress reread each time a page
-shows, while it is shown when a file in the folder changes, and before an opening is trained,
-so a card never trains a version of its file that is gone (§14.2, §14.4).
+with only the folder's openings, and "Edit folder" to rename it, change its openings or delete
+it. The folder is rescanned and the progress reread each time a page shows, while it is shown
+when a file in the folder changes, and before an opening is trained, so a card never trains a
+version of its file that is gone (§14.2, §14.4).
 """
 
 from __future__ import annotations
@@ -54,7 +55,14 @@ from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.formatting import SIDE_NAMES, format_score
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.mini_board import MiniBoards
-from chess_trainer.ui.opening_folder_dialog import FolderChooser, FolderRequest, qt_folder_chooser
+from chess_trainer.ui.opening_folder_dialog import (
+    FolderAction,
+    FolderChooser,
+    FolderEditor,
+    FolderRequest,
+    qt_folder_chooser,
+    qt_folder_editor,
+)
 from chess_trainer.ui.settings_dialog import open_in_file_manager
 from chess_trainer.ui.theme import board_theme
 from chess_trainer.ui.widgets import FlowLayout
@@ -414,7 +422,7 @@ class OpeningView(_OpeningPage):
         dialogs: Dialogs | None = None,
     ) -> None:
         """`folders` keeps the opening folders (default: `folders.json` in the openings folder);
-        `choose_folder` shows the "New folder" dialog (default: the modal `NewFolderDialog`)."""
+        `choose_folder` shows the "New folder" dialog (default: the modal `FolderDialog`)."""
         super().__init__(openings, progress, settings, piece_sets, parent)
         self._open_folder = open_folder
         self._folders = folders or FolderStore(openings.directory / FOLDERS_FILE)
@@ -615,9 +623,11 @@ class OpeningView(_OpeningPage):
 
 
 class OpeningFolderView(_OpeningPage):
-    """An opening folder's page (§14.7): its name and its openings' cards by side."""
+    """An opening folder's page (§14.7): its name, "Edit folder" and its openings' cards by
+    side."""
 
     back_requested = Signal()
+    """Back to the opening page; also after the folder was deleted."""
 
     def __init__(
         self,
@@ -626,9 +636,18 @@ class OpeningFolderView(_OpeningPage):
         settings: SettingsStore,
         piece_sets: PieceSetScan,
         parent: QWidget | None = None,
+        *,
+        folders: FolderStore | None = None,
+        edit_folder: FolderEditor | None = None,
+        dialogs: Dialogs | None = None,
     ) -> None:
+        """`folders` keeps the opening folders (default: `folders.json` in the openings folder);
+        `edit_folder` shows the "Edit folder" dialog (default: the modal `FolderDialog`)."""
         super().__init__(openings, progress, settings, piece_sets, parent)
         self._folder: OpeningFolder | None = None
+        self._folders = folders or FolderStore(openings.directory / FOLDERS_FILE)
+        self._dialogs: Dialogs = dialogs or QtDialogs(self)
+        self._edit_folder = edit_folder or qt_folder_editor(self, self._dialogs.confirm)
         self.back_button = QPushButton()
         self.back_button.setObjectName("backButton")
         self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -639,6 +658,16 @@ class OpeningFolderView(_OpeningPage):
         self.title_label = QLabel()
         self.title_label.setObjectName("title")
         self.title_label.setWordWrap(True)
+        self.edit_button = QPushButton()
+        self.edit_button.setObjectName("statsButton")
+        self.edit_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._texts.bind(self.edit_button.setText, "openings.folder_page.edit")
+        self._texts.bind(self.edit_button.setToolTip, "openings.folder_page.edit_tip")
+        self.edit_button.clicked.connect(self.edit_folder)
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.addWidget(self.title_label, 1)
+        title_row.addWidget(self.edit_button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.caption_label = QLabel()
         self.caption_label.setObjectName("muted")
         self.caption_label.setWordWrap(True)
@@ -649,7 +678,7 @@ class OpeningFolderView(_OpeningPage):
 
         self.scroll_area, column = card_page()
         column.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignLeft)
-        column.addWidget(self.title_label)
+        column.addLayout(title_row)
         column.addWidget(self.caption_label)
         column.addSpacing(12)
         column.addWidget(self.empty_label)
@@ -667,6 +696,62 @@ class OpeningFolderView(_OpeningPage):
     def show_folder(self, folder: OpeningFolder) -> None:
         self._folder = folder
         self.refresh()
+
+    def edit_folder(self) -> OpeningFolder | FolderAction | None:
+        """Show the "Edit folder" dialog for the folder as it is saved now, then save the new
+        name and openings or delete the folder (its openings and their progress stay) and go
+        back (§14.7). The saved folder, `FolderAction.DELETE`, or `None` if nothing changed."""
+        if self._folder is None:
+            return None
+        scan = self._openings.scan()
+        saved = self._folders.load()
+        if saved.problem is not None:
+            self._dialogs.error(
+                tr("openings.folder_edit_failed_title"),
+                tr(
+                    "openings.folder_save_failed",
+                    error=f"{self._folders.path.name}: {saved.problem}",
+                ),
+            )
+            return None
+        current = next((f for f in saved.folders if f.name == self._folder.name), None)
+        if current is None:  # the file was changed by hand
+            name = self._folder.name
+            self._dialogs.error(
+                tr("openings.folder_edit_failed_title"), tr("openings.folder_gone", name=name)
+            )
+            self.back_requested.emit()
+            return None
+        self._folder = current
+        self._show_scan(scan)
+        request = FolderRequest(scan.openings, saved.folders, conflicts(scan.openings), current)
+        result = self._edit_folder(request)
+        if result is None:
+            return None
+        if result is FolderAction.DELETE:
+            try:
+                self._folders.delete(current.name)
+            except FolderError as exc:
+                _log.warning("deleting the opening folder %r failed: %s", current.name, exc)
+                self._dialogs.error(
+                    tr("openings.folder_delete_failed_title"),
+                    tr("openings.folder_delete_failed", error=exc),
+                )
+                return None
+            self._folder = None
+            self.back_requested.emit()
+            return result
+        try:
+            folder = self._folders.update(current.name, result.name, result.set_ids)
+        except FolderError as exc:
+            _log.warning("saving the opening folder %r failed: %s", current.name, exc)
+            self._dialogs.error(
+                tr("openings.folder_edit_failed_title"),
+                tr("openings.folder_save_failed", error=exc),
+            )
+            return None
+        self.show_folder(folder)
+        return folder
 
     def retranslate(self) -> None:
         super().retranslate()

@@ -2733,10 +2733,11 @@ progress stays per opening (§14.3).
   chosen. A missing file has no folders. The file may be edited by hand, so a file that cannot be
   read or is not this format (another `format`, a name that is empty or has surrounding white
   space, a bad or repeated set id, two names equal case-insensitively) has no folders and is
-  listed under "Not loaded" as `folders.json: error`; it is never overwritten: "New folder" then
-  shows the error instead of the dialog.
+  listed under "Not loaded" as `folders.json: error`; it is never overwritten: "New folder" and
+  "Edit folder" then show the error instead of the dialog.
 - **Names**: white space around a name is removed; a name must be non-empty, at most 100
-  characters, and unlike every other folder's name compared case-insensitively.
+  characters, and unlike every other folder's name compared case-insensitively (a renamed
+  folder's own old name does not count, so its case can change).
 - **Conflicts**: two openings *conflict* when they are played by the same side and a position
   with that side to move occurs in both (compared as EPD, so transpositions count) where they
   play different moves (the sets of moves played there differ). A White line's first move counts:
@@ -2760,4 +2761,17 @@ progress stays per opening (§14.3).
   the folder that are not loaded are left out and counted under the title ("*n* openings of this
   folder are not loaded."); with none loaded the page says so. It is rescanned and watched like
   the opening page, and training from it works the same, except that the solving view's back
-  button returns to the folder's page. The sidebar marks "Opening training".
+  button returns to the folder's page. The sidebar marks "Opening training". "Edit folder", to
+  the right of the title, opens the edit dialog for the folder as it is saved now (if the file
+  no longer has a folder of that name, an error says so and the page goes back to the opening
+  page).
+- **Edit folder** is the "New folder" dialog titled "Edit folder", with the folder's name filled
+  in and its loaded openings checked (conflicts gray out rows as above). Openings of the folder
+  that are not loaded are not listed but kept, and a line under the intro counts them ("*n*
+  openings of this folder are not loaded; they stay in the folder."). "Save" (instead of
+  "Create") is enabled for a valid name and a folder that still holds an opening (checked or not
+  loaded); it saves the folder under its new name, its kept openings in their order followed by
+  the newly checked ones (sorted as in the dialog). At the bottom, a red "Delete folder" asks
+  first ("Delete folder" or Cancel, Cancel by default) and then removes the folder from the file
+  and goes back to the opening page. Renaming or deleting a folder never touches its openings,
+  their files or their progress (§14.3).

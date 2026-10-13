@@ -124,8 +124,6 @@ _STYLE = f"""
 #segment[position="last"] {{ border-top-right-radius: 6px; border-bottom-right-radius: 6px; }}
 #problems {{ color: {BAD}; }}
 #swatch {{ border: none; background: transparent; }}
-#dangerButton {{ color: {BAD}; border-color: {BAD}; }}
-#dangerButton:hover {{ color: #ffffff; background: {BAD}; }}
 """
 
 

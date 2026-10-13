@@ -181,6 +181,8 @@ QScrollArea {{ background: transparent; }}
 #backButton {{ text-align: left; padding: 4px 0; border: none; background: transparent;
               color: {s.link}; }}
 #backButton:hover {{ text-decoration: underline; }}
+#dangerButton {{ color: {BAD}; border-color: {BAD}; }}
+#dangerButton:hover {{ color: #ffffff; background: {BAD}; }}
 #iconButton {{ padding: 4px; border: none; border-radius: 6px; background: transparent; }}
 #iconButton:hover {{ background: {s.button_hover}; }}
 #iconButton:pressed {{ background: {s.button_pressed}; }}

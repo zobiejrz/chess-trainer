@@ -123,6 +123,10 @@
       "open_folder_card_tip": "Show the openings in {name}",
       "folder_save_failed_title": "Cannot create the folder",
       "folder_save_failed": "The folder could not be saved: {error}",
+      "folder_edit_failed_title": "Cannot save the folder",
+      "folder_delete_failed_title": "Cannot delete the folder",
+      "folder_delete_failed": "The folder could not be deleted: {error}",
+      "folder_gone": "The folder “{name}” no longer exists.",
       "folder_dialog": {
         "title": "New folder",
         "name": "Name",
@@ -139,7 +143,21 @@
         },
         "conflict_tip": "Plays a different move than {names} in the same position"
       },
+      "edit_dialog": {
+        "title": "Edit folder",
+        "save": "Save",
+        "unloaded": {
+          "one": "{count} opening of this folder is not loaded; it stays in the folder.",
+          "other": "{count} openings of this folder are not loaded; they stay in the folder."
+        },
+        "delete": "Delete folder",
+        "delete_tip": "Remove this folder. Its openings and their progress are kept.",
+        "delete_title": "Delete folder",
+        "delete_text": "Delete the folder “{name}”?\n\nOnly the folder is removed: its openings and their progress are kept."
+      },
       "folder_page": {
+        "edit": "Edit folder",
+        "edit_tip": "Rename the folder, change its openings or delete it",
         "empty": "None of this folder's openings is loaded. Put their files back in the openings folder.",
         "missing": {
           "one": "{count} opening of this folder is not loaded.",

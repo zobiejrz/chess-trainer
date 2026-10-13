@@ -622,15 +622,23 @@ def create_main_window(
         def opening_trainer_for(pset: PuzzleSet, mode: OpeningMode | None) -> OpeningTrainer:
             return OpeningTrainer(store, cycles, pset, mode=mode)
 
+        folder_store = FolderStore(paths.opening_folders_file)
         openings = OpeningView(
             opening_library,
             opening_progress,
             settings,
             piece_sets,
-            folders=FolderStore(paths.opening_folders_file),
+            folders=folder_store,
             dialogs=dialogs,
         )
-        opening_folder = OpeningFolderView(opening_library, opening_progress, settings, piece_sets)
+        opening_folder = OpeningFolderView(
+            opening_library,
+            opening_progress,
+            settings,
+            piece_sets,
+            folders=folder_store,
+            dialogs=dialogs,
+        )
         opening_stats = OpeningStatsView(lambda: opening_library.scan().openings, opening_progress)
         opening_lines = OpeningLineStatsView(opening_progress, settings)
         window = MainWindow(

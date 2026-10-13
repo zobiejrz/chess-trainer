@@ -99,6 +99,40 @@ def test_create_refuses_a_bad_name_or_no_opening(tmp_path: Path) -> None:
     assert store.load().folders == (OpeningFolder("Main", (A,)),)
 
 
+def test_update_renames_and_changes_the_openings(tmp_path: Path) -> None:
+    store = FolderStore(tmp_path / "folders.json")
+    store.create("Main", [A])
+    store.create("Blitz", [B])
+    assert store.update("Main", " Zeta ", [C, A]) == OpeningFolder("Zeta", (C, A))
+    assert store.load().folders == (OpeningFolder("Blitz", (B,)), OpeningFolder("Zeta", (C, A)))
+    assert store.update("Zeta", "ZETA", [A]) == OpeningFolder("ZETA", (A,))  # its own name
+
+
+def test_update_refuses_a_taken_name_no_opening_or_a_missing_folder(tmp_path: Path) -> None:
+    store = FolderStore(tmp_path / "folders.json")
+    store.create("Main", [A])
+    store.create("Blitz", [B])
+    with pytest.raises(FolderError, match="taken"):
+        store.update("Main", "blitz", [A])
+    with pytest.raises(FolderError, match="at least one"):
+        store.update("Main", "Main", [])
+    with pytest.raises(FolderError, match="no folder"):
+        store.update("Gone", "Gone", [A])
+    assert store.load().folders == (OpeningFolder("Blitz", (B,)), OpeningFolder("Main", (A,)))
+
+
+def test_delete_removes_only_that_folder(tmp_path: Path) -> None:
+    store = FolderStore(tmp_path / "folders.json")
+    store.create("Main", [A])
+    store.create("Blitz", [A, B])
+    store.delete("Main")
+    assert store.load().folders == (OpeningFolder("Blitz", (A, B)),)
+    with pytest.raises(FolderError, match="no folder"):
+        store.delete("Main")
+    store.delete("Blitz")
+    assert json.loads(store.path.read_text(encoding="utf-8")) == {"format": 1, "folders": []}
+
+
 @pytest.mark.parametrize(
     "content",
     [
@@ -121,6 +155,10 @@ def test_a_damaged_file_is_a_problem_and_is_never_overwritten(tmp_path: Path, co
     assert scan.folders == () and scan.problem
     with pytest.raises(FolderError):
         store.create("New", [A])
+    with pytest.raises(FolderError):
+        store.update("A", "B", [A])
+    with pytest.raises(FolderError):
+        store.delete("A")
     assert path.read_text(encoding="utf-8") == content
 
 

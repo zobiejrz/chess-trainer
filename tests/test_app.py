@@ -8,9 +8,9 @@ from pathlib import Path
 
 import chess
 import pytest
-from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
 from PySide6.QtGui import QImage, QMouseEvent
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import APP_NAME
@@ -43,6 +43,7 @@ from chess_trainer.ui import settings_dialog
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.goal_dialog import GoalChoice
+from chess_trainer.ui.opening_folder_dialog import FolderDialog
 from chess_trainer.ui.settings_dialog import CloseChoice
 from chess_trainer.ui.sidebar import Page
 from chess_trainer.ui.stats_view import PuzzleColumn
@@ -736,6 +737,49 @@ def test_an_opening_folder_opens_its_page_and_training_returns_to_it(
     window.openings.cards[0].train_button.click()  # from the opening page: back to it
     window.solving.back_button.click()
     assert window.current_view() is window.openings
+    window.close()
+
+
+def test_an_opening_folder_is_renamed_and_deleted_from_its_page(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """§14.7: "Edit folder" renames the folder; "Delete folder" asks, removes it and goes back
+    to the opening page, which no longer lists it; the opening stays."""
+    window = opening_window(qtbot, tmp_path, clock)
+    folders = FolderStore(AppPaths.under(tmp_path).opening_folders_file)
+    folders.create("Weekend", [OPENING_ID])
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.folder_cards[0].open_button.click()
+    folder_page = window.opening_folder
+
+    def rename() -> None:
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, FolderDialog)
+        dialog.name_edit.setText("Club")
+        dialog.accept_button.click()
+
+    QTimer.singleShot(0, rename)
+    folder_page.edit_button.click()
+    assert folder_page.title_label.text() == "Club"
+    assert [f.name for f in folders.load().folders] == ["Club"]
+
+    def confirm() -> None:
+        box = QApplication.activeModalWidget()
+        assert isinstance(box, QMessageBox)
+        [delete] = [b for b in box.buttons() if b.text() == "Delete folder"]
+        delete.click()
+
+    def delete() -> None:
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, FolderDialog)
+        QTimer.singleShot(0, confirm)
+        dialog.delete_button.click()
+
+    QTimer.singleShot(0, delete)
+    folder_page.edit_button.click()
+    assert folders.load().folders == ()
+    assert window.current_view() is window.openings
+    assert window.openings.folder_cards == [] and len(window.openings.cards) == 1
     window.close()
 
 

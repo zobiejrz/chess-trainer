@@ -119,6 +119,24 @@ def folders_to_json(folders: Iterable[OpeningFolder]) -> dict[str, object]:
     }
 
 
+def _named(name: str, folders: Iterable[OpeningFolder]) -> OpeningFolder:
+    found = next((f for f in folders if f.name == name), None)
+    if found is None:
+        raise FolderError(f"there is no folder named {name!r}")
+    return found
+
+
+def _valid_folder(
+    name: str, set_ids: Sequence[uuid.UUID], others: Iterable[OpeningFolder]
+) -> OpeningFolder:
+    """The folder as stored, or `FolderError` if its name or openings are not valid."""
+    if (problem := name_problem(name, others)) is not None:
+        raise FolderError(f"folder name {name!r}: {problem.value}")
+    if not set_ids:
+        raise FolderError("a folder needs at least one opening")
+    return OpeningFolder(clean_name(name), tuple(dict.fromkeys(set_ids)))
+
+
 class FolderStore:
     """The folders file (§14.7). User-editable, so anything wrong with it is a `problem`."""
 
@@ -141,17 +159,42 @@ class FolderStore:
     def create(self, name: str, set_ids: Sequence[uuid.UUID]) -> OpeningFolder:
         """Add a folder and save; raises `FolderError` if the name is not valid, no opening is
         chosen, or the file cannot be read (it is then left as it is) or written."""
+        folders = self._readable()
+        folder = _valid_folder(name, set_ids, folders)
+        self._save(sorted((*folders, folder), key=_by_name))
+        _log.info("opening folder %r created with %d openings", folder.name, len(folder.set_ids))
+        return folder
+
+    def update(self, name: str, new_name: str, set_ids: Sequence[uuid.UUID]) -> OpeningFolder:
+        """Rename the folder `name` and give it `set_ids`, and save; raises `FolderError` as
+        `create` does, and if there is no folder `name` (any more)."""
+        folders = self._readable()
+        old = _named(name, folders)
+        others = [f for f in folders if f is not old]
+        folder = _valid_folder(new_name, set_ids, others)
+        self._save(sorted((*others, folder), key=_by_name))
+        _log.info(
+            "opening folder %r saved as %r with %d openings",
+            old.name,
+            folder.name,
+            len(folder.set_ids),
+        )
+        return folder
+
+    def delete(self, name: str) -> None:
+        """Remove the folder `name` (its openings and their progress are untouched) and save;
+        raises `FolderError` if there is no such folder or the file cannot be read or written."""
+        folders = self._readable()
+        old = _named(name, folders)
+        self._save(f for f in folders if f is not old)
+        _log.info("opening folder %r deleted", old.name)
+
+    def _readable(self) -> tuple[OpeningFolder, ...]:
+        """The folders, or `FolderError` if the file cannot be read (it is never overwritten)."""
         scan = self.load()
         if scan.problem is not None:
             raise FolderError(f"{self.path.name}: {scan.problem}")
-        if (problem := name_problem(name, scan.folders)) is not None:
-            raise FolderError(f"folder name {name!r}: {problem.value}")
-        if not set_ids:
-            raise FolderError("a folder needs at least one opening")
-        folder = OpeningFolder(clean_name(name), tuple(dict.fromkeys(set_ids)))
-        self._save(sorted((*scan.folders, folder), key=_by_name))
-        _log.info("opening folder %r created with %d openings", folder.name, len(folder.set_ids))
-        return folder
+        return scan.folders
 
     def _save(self, folders: Iterable[OpeningFolder]) -> None:
         """Write the file atomically: a temp file (a dot file, which the scan ignores, §14.2)

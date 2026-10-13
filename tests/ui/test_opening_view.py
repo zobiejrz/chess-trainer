@@ -31,10 +31,12 @@ from chess_trainer.settings import SettingsStore
 from chess_trainer.storage import EventStore
 from chess_trainer.ui.dialogs import Dialogs
 from chess_trainer.ui.opening_folder_dialog import (
+    FolderAction,
     FolderChooser,
+    FolderDialog,
     FolderRequest,
-    NewFolderDialog,
     qt_folder_chooser,
+    qt_folder_editor,
 )
 from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
 from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
@@ -388,15 +390,15 @@ class Errors:
         self.errors.append(text)
 
 
-def make_dialog(qtbot: QtBot, folder: Path, store: EventStore) -> NewFolderDialog:
+def make_dialog(qtbot: QtBot, folder: Path, store: EventStore) -> FolderDialog:
     openings = OpeningLibrary(folder, store).scan().openings
     request = FolderRequest(openings, (OpeningFolder("Main", ()),), conflicts(openings))
-    dialog = NewFolderDialog(request)
+    dialog = FolderDialog(request)
     qtbot.addWidget(dialog)
     return dialog
 
 
-def row_of(dialog: NewFolderDialog, name: str) -> int:
+def row_of(dialog: FolderDialog, name: str) -> int:
     return [o.name for o in dialog.openings].index(name)
 
 
@@ -424,16 +426,16 @@ def test_dialog_needs_a_new_name_and_an_opening(
 ) -> None:
     ids = repertoire_folder(folder)
     dialog = make_dialog(qtbot, folder, store)
-    assert not dialog.create_button.isEnabled()
+    assert not dialog.accept_button.isEnabled()
     assert dialog.status_label.text() == "Name the folder."
     dialog.name_edit.setText(" main ")
     assert dialog.status_label.text() == "A folder named “main” already exists."
     dialog.name_edit.setText("Weekend")
     assert dialog.status_label.text() == "Check at least one opening."
-    assert not dialog.create_button.isEnabled()
+    assert not dialog.accept_button.isEnabled()
     dialog.set_checked(row_of(dialog, "London"), True)
     assert dialog.status_label.text() == "1 opening checked"
-    assert dialog.create_button.isEnabled()
+    assert dialog.accept_button.isEnabled()
     assert dialog.folder() == OpeningFolder("Weekend", (ids["London"],))
 
 
@@ -444,10 +446,10 @@ def test_qt_folder_chooser(qtbot: QtBot, folder: Path, store: EventStore, accept
 
     def answer() -> None:
         dialog = QApplication.activeModalWidget()
-        assert isinstance(dialog, NewFolderDialog)
+        assert isinstance(dialog, FolderDialog)
         dialog.name_edit.setText("Mine")
         dialog.set_checked(row_of(dialog, "Caro"), True)
-        (dialog.create_button if accept else dialog.cancel_button).click()
+        (dialog.accept_button if accept else dialog.cancel_button).click()
 
     QTimer.singleShot(0, answer)
     openings = OpeningLibrary(folder, store).scan().openings
@@ -547,3 +549,244 @@ def test_folder_page_shows_only_the_folders_openings(
 
     view.show_folder(OpeningFolder("Gone", (gone,)))
     assert view.sections == [] and view.empty_label.isVisible()
+
+
+# --- editing a folder (§14.7) ----------------------------------------------------------------
+
+
+class Editor:
+    """Stands in for the "Edit folder" dialog: records each request and answers `answer`."""
+
+    def __init__(self, answer: OpeningFolder | FolderAction | None) -> None:
+        self.answer = answer
+        self.requests: list[FolderRequest] = []
+
+    def __call__(self, request: FolderRequest) -> OpeningFolder | FolderAction | None:
+        self.requests.append(request)
+        return self.answer
+
+
+def make_edit_dialog(
+    qtbot: QtBot,
+    folder: Path,
+    store: EventStore,
+    editing: OpeningFolder,
+    confirm: list[bool] | None = None,
+) -> FolderDialog:
+    """`confirm` answers the delete question, one answer per question."""
+    openings = OpeningLibrary(folder, store).scan().openings
+    others = (OpeningFolder("Main", ()), editing)
+    request = FolderRequest(openings, others, conflicts(openings), editing)
+    answers = confirm if confirm is not None else []
+    dialog = FolderDialog(request, confirm=lambda title, text, action: answers.pop(0))
+    qtbot.addWidget(dialog)
+    return dialog
+
+
+def test_edit_dialog_starts_from_the_folder_and_keeps_openings_not_loaded(
+    qtbot: QtBot, folder: Path, store: EventStore
+) -> None:
+    ids = repertoire_folder(folder)
+    gone = uuid.uuid4()
+    editing = OpeningFolder("Tournament", (ids["Caro"], gone, ids["Italian"]))
+    dialog = make_edit_dialog(qtbot, folder, store, editing)
+    dialog.show()
+    assert dialog.windowTitle() == "Edit folder" and dialog.accept_button.text() == "Save"
+    assert dialog.name_edit.text() == "Tournament"
+    assert dialog.selected() == (ids["Italian"], ids["Caro"])
+    assert dialog.is_blocked(row_of(dialog, "Spanish")) and dialog.is_blocked(
+        row_of(dialog, "London")
+    )
+    assert dialog.unloaded_label.isVisible()
+    assert dialog.unloaded_label.text() == (
+        "1 opening of this folder is not loaded; it stays in the folder."
+    )
+    assert dialog.delete_button.isVisible() and dialog.delete_button.text() == "Delete folder"
+    assert dialog.delete_button.y() > dialog.accept_button.y()  # at the bottom
+    assert dialog.folder() == editing and dialog.accept_button.isEnabled()
+
+    dialog.name_edit.setText("main")
+    assert not dialog.accept_button.isEnabled()  # another folder's name
+    dialog.name_edit.setText("TOURNAMENT")  # its own name in another case
+    assert dialog.accept_button.isEnabled()
+    dialog.set_checked(row_of(dialog, "Italian"), False)
+    dialog.set_checked(row_of(dialog, "London"), True)
+    # kept openings in their order, then the newly checked ones
+    assert dialog.folder() == OpeningFolder("TOURNAMENT", (ids["Caro"], gone, ids["London"]))
+    dialog.set_checked(row_of(dialog, "London"), False)
+    dialog.set_checked(row_of(dialog, "Caro"), False)
+    assert dialog.folder() == OpeningFolder("TOURNAMENT", (gone,))  # still holds an opening
+    assert dialog.accept_button.isEnabled()
+
+
+def test_edit_dialog_needs_an_opening(qtbot: QtBot, folder: Path, store: EventStore) -> None:
+    ids = repertoire_folder(folder)
+    dialog = make_edit_dialog(qtbot, folder, store, OpeningFolder("Solo", (ids["Caro"],)))
+    assert not dialog.unloaded_label.isVisibleTo(dialog)
+    dialog.set_checked(row_of(dialog, "Caro"), False)
+    assert dialog.status_label.text() == "Check at least one opening."
+    assert not dialog.accept_button.isEnabled()
+
+
+def test_new_folder_dialog_has_no_delete_button(
+    qtbot: QtBot, folder: Path, store: EventStore
+) -> None:
+    repertoire_folder(folder)
+    dialog = make_dialog(qtbot, folder, store)
+    assert dialog.windowTitle() == "New folder" and dialog.accept_button.text() == "Create"
+    assert not dialog.delete_button.isVisibleTo(dialog)
+
+
+def test_delete_folder_asks_first(qtbot: QtBot, folder: Path, store: EventStore) -> None:
+    ids = repertoire_folder(folder)
+    answers = [False, True]
+    editing = OpeningFolder("Solo", (ids["Caro"],))
+    dialog = make_edit_dialog(qtbot, folder, store, editing, answers)
+    dialog.delete_button.click()
+    assert not dialog.deleted and dialog.result() != FolderDialog.DialogCode.Accepted
+    dialog.delete_button.click()
+    assert dialog.deleted and dialog.result() == FolderDialog.DialogCode.Accepted
+    assert answers == []
+
+
+@pytest.mark.parametrize("delete", [True, False])
+def test_qt_folder_editor(qtbot: QtBot, folder: Path, store: EventStore, delete: bool) -> None:
+    ids = repertoire_folder(folder)
+    parent = make_dialog(qtbot, folder, store)
+    asked: list[str] = []
+
+    def answer() -> None:
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, FolderDialog)
+        if delete:
+            dialog.delete_button.click()
+        else:
+            dialog.name_edit.setText("Renamed")
+            dialog.accept_button.click()
+
+    def confirm(title: str, text: str, action: str) -> bool:
+        asked.append(text)
+        return True
+
+    QTimer.singleShot(0, answer)
+    openings = OpeningLibrary(folder, store).scan().openings
+    editing = OpeningFolder("Solo", (ids["Caro"],))
+    request = FolderRequest(openings, (editing,), {}, editing)
+    result = qt_folder_editor(parent, confirm)(request)
+    if delete:
+        assert result is FolderAction.DELETE
+        assert asked == [
+            "Delete the folder “Solo”?\n\n"
+            "Only the folder is removed: its openings and their progress are kept."
+        ]
+    else:
+        assert result == OpeningFolder("Renamed", (ids["Caro"],)) and asked == []
+
+
+def make_folder_view(
+    qtbot: QtBot,
+    folder: Path,
+    store: EventStore,
+    settings: SettingsStore,
+    editor: Editor,
+    dialogs: Dialogs | None = None,
+) -> OpeningFolderView:
+    view = OpeningFolderView(
+        OpeningLibrary(folder, store),
+        lambda o: progress_of(store, o),
+        settings,
+        scan_renderable(None),
+        edit_folder=editor,
+        dialogs=dialogs,
+    )
+    qtbot.addWidget(view)
+    view.resize(900, 700)
+    view.show()
+    return view
+
+
+def test_edit_folder_saves_the_new_name_and_openings(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder / FOLDERS_FILE)
+    folders.create("Blitz", [ids["London"]])
+    shown = folders.create("Tournament", [ids["Italian"]])
+    editor = Editor(OpeningFolder(" Weekend ", (ids["Caro"], ids["London"])))
+    view = make_folder_view(qtbot, folder, store, settings, editor)
+    view.show_folder(shown)
+    assert view.edit_button.text() == "Edit folder"
+    assert view.edit_button.x() > view.title_label.x() + view.title_label.width() // 2  # right
+
+    view.edit_button.click()
+    [request] = editor.requests
+    assert request.folder == shown and [f.name for f in request.folders] == ["Blitz", "Tournament"]
+    assert request.conflicts[ids["Italian"]] == {ids["Spanish"], ids["London"]}
+    saved = OpeningFolder("Weekend", (ids["Caro"], ids["London"]))
+    assert folders.load().folders == (OpeningFolder("Blitz", (ids["London"],)), saved)
+    assert view.folder == saved and view.title_label.text() == "Weekend"
+    assert [[c.opening.name for c in s.cards] for s in view.sections] == [["London"], ["Caro"]]
+
+
+def test_delete_folder_goes_back_and_keeps_the_openings_and_progress(
+    qtbot: QtBot,
+    folder: Path,
+    store: EventStore,
+    clock: ManualClock,
+    settings: SettingsStore,
+) -> None:
+    ids = repertoire_folder(folder)
+    caro = next(o for o in OpeningLibrary(folder, store).scan().openings if o.name == "Caro")
+    play(store, clock, caro, OpeningMode.LEARN, 0)
+    before = progress_of(store, caro)
+    assert before.lines[0].learn_attempts == 1
+    folders = FolderStore(folder / FOLDERS_FILE)
+    folders.create("Other", [ids["Caro"]])
+    shown = folders.create("Tournament", [ids["Caro"], ids["Italian"]])
+    view = make_folder_view(qtbot, folder, store, settings, Editor(FolderAction.DELETE))
+    view.show_folder(shown)
+    back: list[bool] = []
+    view.back_requested.connect(lambda: back.append(True))
+
+    assert view.edit_folder() is FolderAction.DELETE
+    assert back == [True] and view.folder is None
+    assert folders.load().folders == (OpeningFolder("Other", (ids["Caro"],)),)
+    assert {p.stem for p in folder.glob("*.wpset")} == set(ids)
+    assert progress_of(store, caro) == before
+
+
+def test_a_cancelled_edit_changes_nothing(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder / FOLDERS_FILE)
+    shown = folders.create("Tournament", [ids["Caro"]])
+    content = folders.path.read_text(encoding="utf-8")
+    view = make_folder_view(qtbot, folder, store, settings, Editor(None))
+    view.show_folder(shown)
+    assert view.edit_folder() is None
+    assert folders.path.read_text(encoding="utf-8") == content and view.folder == shown
+
+
+def test_edit_folder_reports_a_damaged_file_or_a_folder_that_is_gone(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder / FOLDERS_FILE)
+    shown = folders.create("Tournament", [ids["Caro"]])
+    editor, errors = Editor(FolderAction.DELETE), Errors()
+    view = make_folder_view(qtbot, folder, store, settings, editor, errors)
+    view.show_folder(shown)
+    back: list[bool] = []
+    view.back_requested.connect(lambda: back.append(True))
+
+    folders.path.write_text("{oops", encoding="utf-8")
+    assert view.edit_folder() is None
+    assert editor.requests == [] and back == [] and len(errors.errors) == 1
+    assert folders.path.read_text(encoding="utf-8") == "{oops"
+
+    folders.path.unlink()
+    folders.create("Renamed by hand", [ids["Caro"]])
+    assert view.edit_folder() is None
+    assert editor.requests == [] and back == [True]
+    assert errors.errors[1] == "The folder “Tournament” no longer exists."
