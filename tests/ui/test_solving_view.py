@@ -162,6 +162,7 @@ def test_start_cycle_presents_first_puzzle(
     assert view.today_label.text() == "0 / 1"
     assert view.puzzle_label.text() == "#1 of 3"
     assert view.section_label.text() == "Easy 1 · #1"
+    assert view.rating_label.isVisible() and view.rating_label.text() == "rated 1500"
     assert sounds.played == [Sound.MOVE]
     shown = store.events(puzzle_set.set_id, types=[EventType.PUZZLE_SHOWN])
     assert [e.puzzle_index for e in shown] == [0]
@@ -223,6 +224,7 @@ def test_next_loads_the_following_puzzle(view: SolvingView) -> None:
     assert view.board.orientation() == chess.WHITE
     assert view.status_text() == "Your move"
     assert not view.next_button.isEnabled()
+    assert not view.rating_label.isVisible()  # an unrated puzzle shows no rating
 
 
 def test_auto_advance(

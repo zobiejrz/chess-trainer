@@ -1,5 +1,6 @@
 """The decoded-set cache (SPEC §4.2): exact round trips, misses, and use by the library."""
 
+import dataclasses
 import json
 import logging
 import uuid
@@ -42,11 +43,18 @@ EDGE_CASES = PuzzleSet(
         # an en passant square whose capture is illegal (it would expose the king to the
         # rook) is kept: the default FEN would drop it
         puzzle("8/8/8/8/k2pP2R/8/8/4K3 b - e3 0 1", "a4b5", "h4h8"),
-        # castling rights on both sides, and the castle itself
-        puzzle("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "a1b1", "e8g8"),
-        # an under-promotion
-        puzzle("k7/6P1/8/8/8/8/8/2K5 b - - 0 1", "a8b7", "g7g8n"),
-        puzzle(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"),
+        # castling rights on both sides, and the castle itself; a rating and themes
+        dataclasses.replace(
+            puzzle("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "a1b1", "e8g8"),
+            rating=1500,
+            themes=("castling", "quietMove"),
+        ),
+        # an under-promotion; themes without a rating
+        dataclasses.replace(
+            puzzle("k7/6P1/8/8/8/8/8/2K5 b - - 0 1", "a8b7", "g7g8n"),
+            themes=("castling", "quietMove"),
+        ),
+        dataclasses.replace(puzzle(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"), rating=0),
     ),
     {"source": "tests", "opening.side": "black"},
 )
@@ -76,6 +84,7 @@ def test_round_trip_is_exact(tmp_path: Path, source: str) -> None:
         assert mine.position.fen(en_passant="fen") == theirs.position.fen(en_passant="fen")
     if source == "edge cases":
         assert cached.puzzles[0].position.ep_square == chess.E3
+        assert cached.puzzles[1].themes is cached.puzzles[2].themes  # shared, like decoding
 
 
 @pytest.mark.parametrize(
@@ -84,7 +93,9 @@ def test_round_trip_is_exact(tmp_path: Path, source: str) -> None:
         "not json",
         '{"format": 1}',
         lambda d: {**d, "digest": "00" * 32},
-        lambda d: {**d, "format": 2},
+        lambda d: {**d, "format": 1},  # written before ratings and themes
+        lambda d: {**d, "format": 3},
+        lambda d: {**d, "puzzles": [[*d["puzzles"][0][:3], "x", []], *d["puzzles"][1:]]},
         lambda d: {**d, "puzzles": [["not a fen", "e2e4", []], *d["puzzles"][1:]]},
         lambda d: {**d, "puzzles": d["puzzles"][1:]},  # sections no longer cover them
         lambda d: {**d, "metadata": {"key": 1}},

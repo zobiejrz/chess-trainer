@@ -25,7 +25,6 @@ class SourcePuzzle:
     """Human-readable origin, e.g. ``puzzles.csv:12 (00sHx)``."""
     group: str
     """Grouping key for default sections: input file stem or study name."""
-    rating: int | None = None
     synthetic_setup: bool = False
 
 

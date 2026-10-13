@@ -11,7 +11,8 @@ import chess
 
 @dataclass(frozen=True, slots=True, eq=True)
 class Puzzle:
-    """One puzzle: pre-setup position, the opponent's setup move, and the solution line.
+    """One puzzle: pre-setup position, the opponent's setup move, the solution line, and the
+    rating and themes where the source has them.
 
     `position` is shared, not copied; callers must not mutate it (use `.copy()`).
     """
@@ -19,6 +20,10 @@ class Puzzle:
     position: chess.Board
     setup_move: chess.Move
     solution: tuple[chess.Move, ...]
+    rating: int | None = None
+    """Puzzle rating (e.g. Lichess's), `None` if unknown (§3.4)."""
+    themes: tuple[str, ...] = ()
+    """Theme names, sorted ascending and without duplicates (§3.3 `themes`)."""
 
     @property
     def user_side(self) -> chess.Color:

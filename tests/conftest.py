@@ -92,17 +92,18 @@ def set_id(store: EventStore) -> uuid.UUID:
     return set_id
 
 
-def _puzzle(fen: str, setup: str, *solution: str) -> Puzzle:
+def _puzzle(fen: str, setup: str, *solution: str, rating: int | None = None) -> Puzzle:
     return Puzzle(
         chess.Board(fen),
         chess.Move.from_uci(setup),
         tuple(chess.Move.from_uci(uci) for uci in solution),
+        rating,
     )
 
 
 @pytest.fixture
 def puzzle_set() -> PuzzleSet:
-    """Three puzzles: a line with captures, a quiet line, and a knight under-promotion."""
+    """Three puzzles: a line with captures (rated), a quiet line, and a knight under-promotion."""
     return PuzzleSet(
         set_id=uuid.UUID("5e7c0de5-0000-4000-8000-000000000003"),
         name="Three puzzles",
@@ -110,7 +111,7 @@ def puzzle_set() -> PuzzleSet:
         sections=(Section("Easy 1", 0, 2), Section("Hard 1", 1, 1)),
         puzzles=(
             # 1.e4 d5 2.exd5 Qxd5: the user plays Black.
-            _puzzle(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"),
+            _puzzle(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5", rating=1500),
             # 1.e4 e5 2.Nf3 Nc6 3.Bb5: the user plays White.
             _puzzle(
                 "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",

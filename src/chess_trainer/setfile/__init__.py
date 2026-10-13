@@ -11,6 +11,7 @@ from chess_trainer.setfile.codec import (
     loads,
     read_file,
     read_set,
+    theme_table,
     write_set,
 )
 from chess_trainer.setfile.errors import SetFileError
@@ -45,5 +46,6 @@ __all__ = [
     "read_file",
     "read_set",
     "sorted_legal_moves",
+    "theme_table",
     "write_set",
 ]

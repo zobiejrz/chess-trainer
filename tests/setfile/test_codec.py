@@ -1,4 +1,5 @@
 import contextlib
+import dataclasses
 import hashlib
 import random
 import uuid
@@ -25,6 +26,7 @@ from chess_trainer.setfile import (
     loads,
     normalize_board,
     read_set,
+    theme_table,
     write_set,
 )
 from chess_trainer.setfile.binary import write_str, write_varint
@@ -39,6 +41,10 @@ def make(fen: str, setup: str, *solution: str) -> Puzzle:
         chess.Move.from_uci(setup),
         tuple(chess.Move.from_uci(uci) for uci in solution),
     )
+
+
+def rated(puzzle: Puzzle, rating: int | None, *themes: str) -> Puzzle:
+    return dataclasses.replace(puzzle, rating=rating, themes=themes)
 
 
 # Each puzzle exercises a special move in the setup move or the solution line, for both
@@ -308,17 +314,148 @@ def test_build_payload_baseline_is_valid() -> None:
 
 
 def test_minor_version_extensions_are_ignored() -> None:
-    record = encode_record(LONG_LINE) + b"\x01\x02future"
+    # 1.7: rating 1500, themes "b" of ("a", "b"), then fields that 1.1 does not know
+    record = encode_record(LONG_LINE) + b"\xdd\x0b\x02\x02future"
     pset = decode_payload(
         build_payload(
             version=(1, 7),
-            metadata=[("author", "x"), ("zz-future-key", "y")],
-            records=[record],
+            metadata=[("author", "x"), ("themes", "a b"), ("zz-future-key", "y")],
+            sections=[("S", 0, 2)],
+            records=[record, encode_record(LONG_LINE) + b"\x00\x01more"],
         )
     )
     assert pset.version_minor == 7
-    assert pset.puzzles == (LONG_LINE,)
+    assert pset.puzzles == (rated(LONG_LINE, 1500, "b"), rated(LONG_LINE, None, "a"))
     assert pset.metadata == {"author": "x", "zz-future-key": "y"}
+
+
+def test_version_1_0_extensions_and_themes_key_are_ignored() -> None:
+    record = encode_record(LONG_LINE) + b"\xdd\x0b\x01"
+    pset = decode_payload(build_payload(metadata=[("themes", "a")], records=[record]))
+    assert pset.version_minor == 0
+    assert pset.puzzles == (LONG_LINE,)
+    assert pset.metadata == {"themes": "a"}
+
+
+# --- ratings and themes (v1.1) -------------------------------------------------------------
+
+
+RATED = (
+    rated(WHITE_CASTLES, 1500, "castling", "mate"),
+    rated(BLACK_CASTLES, 0, "castling"),
+    rated(WHITE_EN_PASSANT, None, "enPassant"),
+    rated(BLACK_EN_PASSANT, 2**32 - 2),
+    SETUP_EN_PASSANT,
+    rated(WHITE_UNDERPROMOTES, 1800, "mate", "underPromotion"),
+    rated(BLACK_CAPTURE_PROMOTES, 1800, "mate", "underPromotion"),
+    SETUP_PROMOTES,
+    rated(LONG_LINE, 1200, "Zugzwang", "a1", "mate", "é"),
+)
+
+
+def test_ratings_and_themes_round_trip() -> None:
+    pset = make_set(RATED)
+    payload = encode_payload(pset)
+    assert payload.startswith(b"WPST\x01\x01")
+    decoded = decode_payload(payload)
+    assert decoded == dataclasses.replace(pset, version_minor=1)
+    assert decoded.metadata == pset.metadata  # the theme list is not a metadata entry
+    assert encode_payload(decoded) == payload
+    # puzzles with the same themes share one tuple
+    assert decoded.puzzles[5].themes is decoded.puzzles[6].themes
+
+
+def test_theme_list_is_written_in_the_header() -> None:
+    payload = encode_payload(make_set(RATED))
+    names = "Zugzwang a1 castling enPassant mate underPromotion é".encode()
+    assert bytes([len(b"themes")]) + b"themes" + bytes([len(names)]) + names in payload
+    assert theme_table(RATED) == tuple(names.decode().split(" "))
+
+
+def test_record_extension_test_vector() -> None:
+    # §3.9: rating 1500 → varint 1501; themes ("fork", "mate") of ("fork", "mate", "pin")
+    puzzle = rated(LONG_LINE, 1500, "fork", "mate")
+    table = ("fork", "mate", "pin")
+    assert encode_record(puzzle, table) == encode_record(LONG_LINE) + bytes.fromhex("dd0b03")
+    themes_only = rated(LONG_LINE, None, "pin")
+    assert encode_record(themes_only, table) == encode_record(LONG_LINE) + bytes.fromhex("0004")
+    assert encode_record(rated(LONG_LINE, 1500), ()) == encode_record(LONG_LINE) + b"\xdd\x0b"
+
+
+def test_sets_without_ratings_or_themes_stay_version_1_0() -> None:
+    assert encode_payload(make_set()).startswith(b"WPST\x01\x00")
+    rating_only = _variant(puzzles=(rated(LONG_LINE, 1),))
+    themes_only = _variant(puzzles=(rated(LONG_LINE, None, "a"),))
+    assert encode_payload(rating_only).startswith(b"WPST\x01\x01")
+    assert encode_payload(themes_only).startswith(b"WPST\x01\x01")
+
+
+def test_lines_digest_ignores_ratings_and_themes() -> None:
+    assert lines_digest(RATED) == lines_digest(ALL_PUZZLES)
+    assert lines_digest(ALL_PUZZLES) == hashlib.sha256(records(ALL_PUZZLES)).digest()
+
+
+@pytest.mark.parametrize(
+    ("puzzle", "metadata", "message"),
+    [
+        (rated(LONG_LINE, -1), {}, "rating out of range"),
+        (rated(LONG_LINE, 2**32 - 1), {}, "rating out of range"),
+        (rated(LONG_LINE, None, "b", "a"), {}, "sorted and unique"),
+        (rated(LONG_LINE, None, "a", "a"), {}, "sorted and unique"),
+        (rated(LONG_LINE, None, "two words"), {}, "without spaces"),
+        (rated(LONG_LINE, None, ""), {}, "without spaces"),
+        (rated(LONG_LINE, None, "a\x00"), {}, "U\\+0000"),
+        (rated(LONG_LINE, None, "x" * 4097), {}, "longer than"),
+        (LONG_LINE, {"themes": "a"}, "written from the puzzles"),
+    ],
+)
+def test_encode_rejects_bad_ratings_and_themes(
+    puzzle: Puzzle, metadata: dict[str, str], message: str
+) -> None:
+    with pytest.raises(SetFileError, match=message):
+        encode_payload(_variant(puzzles=(puzzle,), metadata=metadata))
+
+
+def test_encode_record_rejects_a_theme_missing_from_the_list() -> None:
+    with pytest.raises(SetFileError, match="not in the set's theme list"):
+        encode_record(rated(LONG_LINE, None, "fork"), ("mate",))
+
+
+def _v11(themes: str | None, *extensions: bytes) -> bytes:
+    return build_payload(
+        version=(1, 1),
+        metadata=[] if themes is None else [("themes", themes)],
+        sections=[("S", 0, len(extensions))],
+        records=[encode_record(LONG_LINE) + extension for extension in extensions],
+    )
+
+
+def test_v11_baseline_is_valid() -> None:
+    pset = decode_payload(_v11("a b", b"\x01\x01", b"", b"\x00\x02"))
+    assert [(p.rating, p.themes) for p in pset.puzzles] == [(0, ("a",)), (None, ()), (None, ("b",))]
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        (_v11("b a", b"\x01\x03"), "unique and sorted"),
+        (_v11("a a", b"\x01\x03"), "unique and sorted"),
+        (_v11("a  b", b"\x01\x03"), "single spaces"),
+        (_v11(" a", b"\x01\x01"), "single spaces"),
+        (_v11("a ", b"\x01\x01"), "single spaces"),
+        (_v11("", b"\x01"), "single spaces"),
+        (_v11("a b", b"\x01\x01"), "'b' is listed but no puzzle has it"),
+        (_v11("a", b"\x01\x03"), "beyond the theme list"),
+        (_v11(None, b"\x00"), "must be empty"),
+        (_v11("a", b"\x00\x00", b"\x01\x01"), "must be empty"),
+        (_v11("a", b"\x01"), "end of data"),
+        (_v11(None, b"\x80"), "end of data"),
+        (_v11(None, b"\x81\x00"), "non-minimal"),
+    ],
+)
+def test_decode_rejects_bad_ratings_and_themes(payload: bytes, message: str) -> None:
+    with pytest.raises(SetFileError, match=message):
+        decode_payload(payload)
 
 
 def _record(fen: str, *indices: int) -> bytes:
@@ -484,7 +621,7 @@ def test_corrupt_data_only_ever_raises_set_file_error() -> None:
         (
             make(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"),
             make("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3", "e5f6", "e7f6"),
-            make("k7/6P1/8/8/8/8/8/2K5 b - - 0 1", "a8b7", "g7g8n"),
+            rated(make("k7/6P1/8/8/8/8/8/2K5 b - - 0 1", "a8b7", "g7g8n"), 1650, "mate", "pin"),
         ),
         {"license": "CC0-1.0"},
     )

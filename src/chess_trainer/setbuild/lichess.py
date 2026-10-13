@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import itertools
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from typing import TextIO
 
 import chess
@@ -32,8 +32,16 @@ LICHESS_COLUMNS = (
 )
 
 
-def puzzle_from_lichess(fen: str, moves: str, ref: str) -> Puzzle:
-    """Build a puzzle from a Lichess `FEN` (pre-setup) and `Moves` (setup move, solution)."""
+def puzzle_from_lichess(
+    fen: str,
+    moves: str,
+    ref: str,
+    *,
+    rating: int | None = None,
+    themes: Iterable[str] = (),
+) -> Puzzle:
+    """Build a puzzle from a Lichess `FEN` (pre-setup) and `Moves` (setup move, solution),
+    with its `Rating` and `Themes` where given."""
     try:
         board = chess.Board(fen)
     except ValueError as exc:
@@ -50,7 +58,8 @@ def puzzle_from_lichess(fen: str, moves: str, ref: str) -> Puzzle:
             raise ConversionError(ref, f"bad move {uci!r} in {board.fen()}: {exc}") from None
         board.push(move)
         line.append(move)
-    return checked(Puzzle(position, line[0], tuple(line[1:])), ref)
+    puzzle = Puzzle(position, line[0], tuple(line[1:]), rating, tuple(sorted(set(themes))))
+    return checked(puzzle, ref)
 
 
 def split_header(rows: Iterator[list[str]]) -> tuple[dict[str, int], Iterator[list[str]]]:
@@ -76,6 +85,7 @@ def read_lichess_csv(stream: TextIO, source: str, group: str) -> Iterator[Import
         return
     fen_col, moves_col = column["FEN"], column["Moves"]
     id_col, rating_col = column.get("PuzzleId"), column.get("Rating")
+    themes_col = column.get("Themes")
 
     for row in rows:
         if not row:
@@ -92,8 +102,13 @@ def read_lichess_csv(stream: TextIO, source: str, group: str) -> Iterator[Import
                     rating = int(row[rating_col])
                 except ValueError:
                     raise ConversionError(ref, f"bad rating {row[rating_col]!r}") from None
-            puzzle = puzzle_from_lichess(row[fen_col], row[moves_col], ref)
+            themes = ""
+            if themes_col is not None and themes_col < len(row):
+                themes = row[themes_col]
+            puzzle = puzzle_from_lichess(
+                row[fen_col], row[moves_col], ref, rating=rating, themes=themes.split()
+            )
         except ConversionError as exc:
             yield exc
             continue
-        yield SourcePuzzle(puzzle, ref, group, rating)
+        yield SourcePuzzle(puzzle, ref, group)

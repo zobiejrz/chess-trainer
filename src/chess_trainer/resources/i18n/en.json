@@ -558,6 +558,7 @@
       "record_failed": "Could not record: {error}",
       "position": "#{number} of {count}",
       "section": "{section} · #{number}",
+      "rating": "Rated {rating}",
       "starts": "starts {date}",
       "plan_first": "Plan your cycles on the home screen to begin",
       "nav_first": "First move (Home)",

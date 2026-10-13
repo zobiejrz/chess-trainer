@@ -37,10 +37,11 @@ def parse_rating_tiers(spec: str) -> list[RatingTier]:
 
 
 def rating_tier_index(tiers: Sequence[RatingTier], item: SourcePuzzle) -> int:
-    if item.rating is None:
+    rating = item.puzzle.rating
+    if rating is None:
         raise ValueError(f"{item.ref}: no rating, cannot assign a rating tier")
     for index, tier in enumerate(tiers):
-        if tier.below is None or item.rating < tier.below:
+        if tier.below is None or rating < tier.below:
             return index
     raise AssertionError("last tier is unbounded")
 

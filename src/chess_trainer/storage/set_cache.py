@@ -2,9 +2,10 @@
 
 Decoding a `.wpset` replays every move through python-chess's legal-move generator, which is
 slow (a quarter of a second for the bundled set). A set that decoded and validated once is
-written to `<user_cache_dir>/sets/<payload digest>.json` as plain positions (FEN) and moves
-(UCI), which read back several times faster. The key is the SHA-256 of the decompressed payload
-(§3.1), so a changed file is a different key and never reads a stale entry.
+written to `<user_cache_dir>/sets/<payload digest>.json` as plain positions (FEN), moves (UCI),
+ratings and themes, which read back several times faster. The key is the SHA-256 of the
+decompressed payload (§3.1), so a changed file is a different key and never reads a stale
+entry.
 
 A disposable cache: an entry that cannot be read or parsed is a miss (the set is decoded again
 and the entry rewritten); writing one that fails is logged. Nothing is raised to the caller.
@@ -26,7 +27,7 @@ from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 
 _log = logging.getLogger(__name__)
 
-FORMAT = 1
+FORMAT = 2
 SUFFIX = ".json"
 
 
@@ -45,6 +46,8 @@ def set_to_json(pset: PuzzleSet, digest: bytes) -> dict[str, object]:
                 p.position.fen(en_passant="fen"),
                 p.setup_move.uci(),
                 [move.uci() for move in p.solution],
+                p.rating,
+                list(p.themes),
             ]
             for p in pset.puzzles
         ],
@@ -60,13 +63,16 @@ def set_from_json(data: Any, digest: bytes) -> PuzzleSet:
         isinstance(k, str) and isinstance(v, str) for k, v in metadata.items()
     ):
         raise ValueError("bad metadata")
+    shared: dict[tuple[str, ...], tuple[str, ...]] = {}  # one tuple per combination of themes
     puzzles = tuple(
         Puzzle(
             chess.Board(fen),
             chess.Move.from_uci(setup),
             tuple(chess.Move.from_uci(move) for move in solution),
+            None if rating is None else int(rating),
+            shared.setdefault(names := tuple(str(theme) for theme in themes), names),
         )
-        for fen, setup, solution in data["puzzles"]
+        for fen, setup, solution, rating, themes in data["puzzles"]
     )
     sections = tuple(
         Section(str(label), int(tier), int(count)) for label, tier, count in data["sections"]

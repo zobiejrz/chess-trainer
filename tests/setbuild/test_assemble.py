@@ -1,3 +1,4 @@
+import dataclasses
 import uuid
 from functools import partial
 
@@ -22,7 +23,7 @@ PUZZLE = Puzzle(
 
 
 def item(ref: str, rating: int | None = None, group: str = "g") -> SourcePuzzle:
-    return SourcePuzzle(PUZZLE, ref, group, rating)
+    return SourcePuzzle(dataclasses.replace(PUZZLE, rating=rating), ref, group)
 
 
 def test_parse_rating_tiers() -> None:

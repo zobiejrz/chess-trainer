@@ -100,7 +100,7 @@ records  := record × puzzle_count        (puzzle_count = Σ section.count)
 |---|---|---|
 | `magic` | 4 bytes | ASCII `WPST`. |
 | `version_major` | `u8` | `1`. Readers MUST reject any other value. |
-| `version_minor` | `u8` | `0` for this spec. Readers MUST accept any minor value (see §3.8). |
+| `version_minor` | `u8` | `1` if a puzzle has a rating or themes, else `0` (§3.8). Readers MUST accept any minor value. |
 | `set_id` | `uuid` | Globally unique identity of the set (§3.7). |
 | `name` | `str` | Human-readable set name. Non-empty. |
 | `metadata` | `varint` n, then n × (`str` key, `str` value) | Keys unique, sorted ascending by UTF-8 bytes. |
@@ -123,6 +123,15 @@ Defined metadata keys (all optional; unknown keys MUST be ignored):
 | `source` | URL or citation of the upstream data. |
 | `created` | ISO 8601 date, e.g. `2026-10-03`. |
 | `opening.side`, `opening.fen` | Mark the set as an opening (§14.1). |
+| `themes` | From 1.1: the theme names of the set's puzzles, the bits of each record's theme mask (§3.4). |
+
+**`themes`** (1.1): names separated by single spaces (U+0020), each non-empty and
+without a space, unique and sorted ascending by UTF-8 bytes; exactly the themes that
+at least one puzzle has (a set without themes has no `themes` key). Writers derive it
+from the puzzles; it is not free metadata, so a writer MUST refuse a caller-supplied
+`themes` key. A 1.x reader (x ≥ 1) MUST reject a malformed list or a name that no
+puzzle has, and does not report the key as metadata. In a 1.0 file it is an ordinary
+unknown key.
 
 After the last record the payload MUST end; trailing bytes are an error.
 
@@ -139,7 +148,26 @@ record := varint length, then `length` bytes of:
 
 `solution[i]` is a move index into the position reached after the setup move
 and `solution[0..i)`. Even `i` are user moves, odd `i` are opponent replies; N
-is odd so the line always ends with a user move.
+is odd so the line always ends with a user move. Everything before the extension
+is the record's **line**.
+
+**Extension (1.1): rating and themes.** A 1.0 reader ignores it (§3.8).
+
+```
+extension := empty                       no rating and no themes
+           | rating themes [later]
+rating    := varint   the puzzle's rating + 1; 0 = no rating
+themes    := ceil(T / 8) bytes           theme mask, little-endian; T = names in `themes`
+later     := fields of later minor versions; a 1.1 reader ignores them
+```
+
+Bit *i* of the mask (byte *i* div 8, bit *i* mod 8, least significant first) is set
+iff the puzzle has the *i*-th name of `themes`; bits ≥ T MUST be 0, and without a
+`themes` key the mask is 0 bytes. A rating is in `[0, 2³² − 2]`. Writers MUST emit
+an empty extension for a puzzle with neither rating nor themes, and readers MUST
+reject an extension that is only a 0 rating and a zero mask, so the encoding stays
+canonical. A puzzle's themes are a set; in memory they are the names in `themes`
+order.
 
 Readers MUST verify that every move index is in range, i.e. that the whole line
 replays legally. A record that fails any check makes the whole file invalid.
@@ -229,13 +257,15 @@ of legal moves in any chess position is 218, so a byte always suffices.
   the same set from the same source SHOULD keep its id (`wpset` keeps the id of
   the file it overwrites, §10).
 - A set's **lines are immutable**: puzzle `(set_id, index)` is a permanent key
-  in the event log (§5). The *lines digest* is the SHA-256 of the `records`
-  part of the payload (§3.3: each record with its `varint` length, in order).
-  A later version of a set MAY keep its `set_id` if its records are exactly
+  in the event log (§5). The *lines digest* is the SHA-256 of the records'
+  lines, in order, each as a record with an empty extension (its line's byte
+  length as a `varint`, then the line, §3.4). For a 1.0 set this is exactly
+  the `records` part of the payload, so digests recorded before 1.1 still hold.
+  A later version of a set MAY keep its `set_id` if its lines are exactly
   the earlier version's (only the header — name, metadata, tiers, sections —
-  changed), or, for an opening only (§14.2), if they begin with exactly the
-  earlier version's records (lines appended at the end). Any other change to
-  puzzles or their order MUST get a new `set_id`.
+  or the ratings and themes changed), or, for an opening only (§14.2), if they
+  begin with exactly the earlier version's lines (lines appended at the end).
+  Any other change to puzzles or their order MUST get a new `set_id`.
 - The app records each set's content digest, lines digest, name and puzzle
   count when it first loads it (`known_sets`, §5.3). A later load with the
   same `set_id` and the same content digest is the same set. A different
@@ -252,8 +282,14 @@ of legal moves in any chess position is 218, so a byte always suffices.
 
 - Incompatible changes bump `version_major`.
 - Compatible additions bump `version_minor` and may only add: new metadata
-  keys, and trailing `extension` bytes in records. v1.x readers MUST ignore
-  both. v1.0 writers MUST emit empty extensions.
+  keys, and trailing `extension` bytes in records. Readers MUST ignore the keys
+  and extension fields of minor versions newer than theirs. v1.0 writers MUST
+  emit empty extensions.
+- **1.1** adds the rating and theme mask to the extension (§3.4) and the
+  `themes` key (§3.3). Writers emit the lowest minor version that holds the
+  set: `0` when no puzzle has a rating or themes (the payload is then
+  byte-for-byte a 1.0 one), else `1`. A 1.1 reader reads extensions only in
+  files of minor ≥ 1.
 - Exception: keys under the `opening.` prefix (§14.1) are conventions of the
   app, not of the format. Every v1.0 reader already ignores them and the
   payload layout is unchanged, so they need no minor bump.
@@ -281,6 +317,10 @@ ff ef 00 00 38 00 d7 ff 24 53 36 42 11 11 11 91 91 99 99 99 ac db be ca 5e
 ```
 
 There are 31 legal moves; `e5f6` (en passant) is index 30.
+
+Extension (1.1), with `themes` = `fork mate pin`: rating 1500 with themes `fork`
+and `mate` is `dd 0b 03` (varint 1501, mask `0b011`); no rating with theme `pin`
+is `00 04`; rating 1500 in a set without themes is `dd 0b`.
 
 These vectors MUST be covered by unit tests.
 
@@ -371,8 +411,9 @@ to change the icon.
   generation, which is slow, so a payload that decoded and validated once (the
   default set, user sets, openings) is kept as
   `user_cache_dir/sets/<SHA-256 of the payload, hex>.json`: JSON with `format`
-  (1), `digest`, the header fields, and per puzzle the position's FEN (en
-  passant square always written) with the setup and solution moves in UCI. A
+  (2), `digest`, the header fields, and per puzzle the position's FEN (en
+  passant square always written), the setup and solution moves in UCI, the
+  rating (`null` if none) and the theme names. A
   file whose payload has this digest is read from its entry instead of being
   decoded. The cache is disposable: an entry that cannot be read or parsed is
   logged and the file decoded (and the entry written) again; a failed write is
@@ -900,7 +941,7 @@ display only; nothing is recorded and the solver is not affected.
   Narrow windows MAY stack the panel below the board.
 - **Panel**: a card; back to the home screen; set name; cycle ("Cycle *n* of
   *planned*") with its due date (or planned start); today's quota and progress; puzzle number (overall and "section
-  label #n"); status line ("Your move", "Wrong — try again", "Solved");
+  label #n") and, below it, the puzzle's rating ("rated *r*") if it has one (§3.4); status line ("Your move", "Wrong — try again", "Solved");
   elapsed-time display; a centred row of four arrow buttons painted in code
   (first, previous, next, live; §7.2; keys Home, ←, →, End) directly above
   the controls; controls (Hint, §7 rule 9; Next, start the next cycle of the
@@ -1315,6 +1356,8 @@ exclusive.
 Rows of the Lichess puzzle database (`PuzzleId,FEN,Moves,Rating,…`; the header
 row is optional). `FEN` is the pre-setup position and `Moves` is UCI: the first
 move is the setup move, the rest the solution. This matches §3.4 directly.
+`Rating` and `Themes` (space-separated), where present, become the puzzle's
+rating and themes (§3.4), so a Lichess set is written as version 1.1.
 `--rating-tiers "Easy:1500,Intermediate:2000,Advanced"` assigns tiers by
 `Rating` (exclusive upper bounds; the last tier is unbounded).
 
@@ -1371,10 +1414,16 @@ script:
   shows the same position. Failures are skipped and reported.
 - **Order and sections**: within a tier, ascending rating, then `PuzzleId`;
   sections of 50 labelled "<tier> <n>". Metadata records `license`, `source`,
-  and `source_sha256` (SHA-256 of the input file).
-- The script verifies the encoded set against the CSV rows and refuses to
-  replace a bundled file holding the same `set_id` with a different payload
-  (§3.7): a new Lichess dump or recipe change needs a new `set_id`.
+  and `source_sha256` (SHA-256 of the input file). Every puzzle carries its
+  `Rating` and all its `Themes` (§3.4).
+- The script verifies the encoded set against the CSV rows (position, moves,
+  rating, themes) and refuses to replace a bundled file holding the same
+  `set_id` with different lines (§3.7): a new Lichess dump or recipe change
+  that picks other puzzles needs a new `set_id`.
+- History: first published 2026-10-03 as version 1.0 without ratings or
+  themes; republished as 1.1 with them, from the same CSV (same
+  `source_sha256`) and the same lines (lines digest `d3dd6dea…`), so progress
+  carries over.
 
 ---
 

@@ -36,6 +36,7 @@ from chess_trainer.setfile import (
     lines_digest,
     read_file,
     read_set,
+    theme_table,
     write_set,
 )
 
@@ -221,6 +222,11 @@ def _cmd_info(args: argparse.Namespace) -> int:
         print(f"  payload   {_per_puzzle(len(payload), count)}")
         for key, value in pset.metadata.items():
             print(f"  meta      {key} = {value}")
+        ratings = [p.rating for p in pset.puzzles if p.rating is not None]
+        if ratings:
+            print(f"  ratings   {min(ratings)}-{max(ratings)} ({len(ratings):,} puzzles rated)")
+        if themes := theme_table(pset.puzzles):
+            print(f"  themes    {len(themes)}: {' '.join(themes)}")
         index = 0
         for section in pset.sections:
             tier = pset.tiers[section.tier_index]
@@ -228,9 +234,12 @@ def _cmd_info(args: argparse.Namespace) -> int:
             if args.list:
                 for puzzle in pset.puzzles[index : index + section.count]:
                     line = " ".join(move.uci() for move in puzzle.solution)
+                    extra = "" if puzzle.rating is None else f"  [{puzzle.rating}]"
+                    if puzzle.themes:
+                        extra += f"  {' '.join(puzzle.themes)}"
                     print(
                         f"    {index + 1:>6}  {puzzle.position.fen()}  "
-                        f"{puzzle.setup_move.uci()} | {line}"
+                        f"{puzzle.setup_move.uci()} | {line}{extra}"
                     )
                     index += 1
             else:

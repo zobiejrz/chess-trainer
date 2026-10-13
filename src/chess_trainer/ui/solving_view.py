@@ -290,6 +290,7 @@ class SolvingView(QWidget):
         opening_layout.addWidget(self.line_combo)
         self.puzzle_label = _label()
         self.section_label = _label(name="muted")
+        self.rating_label = _label(name="muted")
         self.status_label = _label(name="status")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.timer_label = _label(format_elapsed(0), "timer")
@@ -377,6 +378,7 @@ class SolvingView(QWidget):
         layout.addWidget(self.puzzle_caption)
         layout.addWidget(self.puzzle_label)
         layout.addWidget(self.section_label)
+        layout.addWidget(self.rating_label)
         layout.addSpacing(16)
         layout.addWidget(self.status_label)
         layout.addSpacing(8)
@@ -638,6 +640,7 @@ class SolvingView(QWidget):
                 self._set_interactive(False)
                 self.puzzle_label.setText("—")
                 self.section_label.clear()
+                self.rating_label.hide()
                 self._set_idle_status(status)
                 return
             if self._opening is not None:
@@ -1138,6 +1141,7 @@ class SolvingView(QWidget):
                 tr("openings.position", number=puzzle_index + 1, count=opening.line_count)
             )
             self.section_label.clear()
+            self.rating_label.hide()
             return
         location = review.locate() if review is not None else self._trainer.locate(puzzle_index)
         self.puzzle_label.setText(
@@ -1150,6 +1154,10 @@ class SolvingView(QWidget):
                 number=location.index_in_section + 1,
             )
         )
+        rating = None if self._solver is None else self._solver.puzzle.rating
+        self.rating_label.setVisible(rating is not None)
+        if rating is not None:
+            self.rating_label.setText(tr("solving.rating", rating=rating))
 
     # -- openings (§14.5) -------------------------------------------------------------------
 

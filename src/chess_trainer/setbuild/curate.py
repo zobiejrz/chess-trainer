@@ -257,7 +257,9 @@ def _fill_tier(
             rejected.append((row, Rejection.SAME_GAME, row.game_id))
             continue
         try:
-            puzzle = puzzle_from_lichess(row.fen, row.moves, row.ref)
+            puzzle = puzzle_from_lichess(
+                row.fen, row.moves, row.ref, rating=row.rating, themes=row.themes
+            )
         except ConversionError as exc:
             rejected.append((row, Rejection.INVALID, exc.message))
             continue
@@ -299,7 +301,7 @@ def assemble_curated(
     tier_of_ref: dict[str, int] = {}
     for index, result in enumerate(results):
         for pick in result.picks:
-            items.append(SourcePuzzle(pick.puzzle, pick.row.ref, "", pick.row.rating))
+            items.append(SourcePuzzle(pick.puzzle, pick.row.ref, ""))
             tier_of_ref[pick.row.ref] = index
     return assemble_set(
         items,

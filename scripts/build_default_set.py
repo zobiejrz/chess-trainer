@@ -6,9 +6,9 @@ First download https://database.lichess.org/lichess_db_puzzle.csv.zst (CC0-1.0) 
 
 The selection is deterministic: the same CSV and recipe always give the same payload. The
 Lichess DB changes monthly (new puzzles, updated ratings), so a newer download usually picks
-different puzzles. A published set is immutable (SPEC §3.7), so this script refuses to
-overwrite the bundled file with different content under the same SET_ID; to publish a new
-version, change SET_ID (and CREATED) below.
+different puzzles. A published set's lines are immutable (SPEC §3.7), so this script refuses
+to overwrite the bundled file with different lines under the same SET_ID (a changed header,
+ratings or themes keep it); to publish different puzzles, change SET_ID (and CREATED) below.
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ from chess_trainer.setfile import (
     decode_payload,
     decompress,
     encode_payload,
+    lines_digest,
     write_set,
 )
 
@@ -148,14 +149,20 @@ def _sha256_file(path: Path) -> str:
 
 
 def _verify(pset: PuzzleSet, payload: bytes, results: Sequence[TierResult]) -> None:
-    """Replay the decoded payload against the source CSV rows (position and every move)."""
+    """Replay the decoded payload against the source CSV rows (position, every move, rating
+    and themes)."""
     decoded = decode_payload(payload)  # validates structure and replays every line
     rows = [pick.row for result in results for pick in result.picks]
     if decoded.set_id != pset.set_id or len(decoded.puzzles) != len(rows):
         raise SetFileError("decoded set does not match what was encoded")
     for index, (puzzle, row) in enumerate(zip(decoded.puzzles, rows, strict=True)):
         line = " ".join(move.uci() for move in (puzzle.setup_move, *puzzle.solution))
-        if puzzle.position.epd() != chess.Board(row.fen).epd() or line != row.moves:
+        if (
+            puzzle.position.epd() != chess.Board(row.fen).epd()
+            or line != row.moves
+            or puzzle.rating != row.rating
+            or puzzle.themes != tuple(sorted(row.themes))
+        ):
             raise SetFileError(f"puzzle {index} does not round-trip: {row.ref}")
 
 
@@ -234,11 +241,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     out: Path = args.output
     if out.exists():
         old_payload = decompress(out.read_bytes())
-        if decode_payload(old_payload).set_id == SET_ID and old_payload != payload:
+        old = decode_payload(old_payload)
+        if old.set_id == SET_ID and lines_digest(old.puzzles) != lines_digest(pset.puzzles):
             print(
-                f"error: {out} already holds set {SET_ID} with different content. A published"
-                " set is immutable (SPEC §3.7): change SET_ID and CREATED in this script to"
-                " publish a new version.",
+                f"error: {out} already holds set {SET_ID} with different lines. A published"
+                " set's lines are immutable (SPEC §3.7): change SET_ID and CREATED in this"
+                " script to publish different puzzles.",
                 file=sys.stderr,
             )
             return 1

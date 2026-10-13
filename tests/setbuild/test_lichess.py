@@ -14,7 +14,7 @@ HEADER = (
 # with the opponent's setup move.
 ROWS = [
     "t0001,4k3/8/8/8/8/8/8/4K2R b K - 0 1,e8d8 e1g1 d8e8 f1f8,1200,75,90,100,castling,,,",
-    "t0002,r3k3/8/8/8/8/8/8/4K3 w q - 3 40,e1d1 e8c8,1650,75,90,100,castling,,,",
+    "t0002,r3k3/8/8/8/8/8/8/4K3 w q - 3 40,e1d1 e8c8,1650,75,90,100,short mate castling,,,",
     "t0003,4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1,d7d5 e5d6,1900,75,90,100,enPassant,,,",
     "t0004,4k3/8/8/8/5p2/8/4P3/4K3 w - - 0 1,e2e4 f4e3,2300,75,90,100,enPassant,,,",
     "t0005,8/8/8/8/k6K/8/1p6/2N5 w - - 0 1,h4h5 b2c1r,2600,75,90,100,promotion,,,",
@@ -29,7 +29,9 @@ def test_reads_rows_with_header() -> None:
     results = _results("\n".join([HEADER, *ROWS]) + "\n")
     assert all(isinstance(r, SourcePuzzle) for r in results)
     items = [r for r in results if isinstance(r, SourcePuzzle)]
-    assert [item.rating for item in items] == [1200, 1650, 1900, 2300, 2600]
+    assert [item.puzzle.rating for item in items] == [1200, 1650, 1900, 2300, 2600]
+    assert items[0].puzzle.themes == ("castling",)
+    assert items[1].puzzle.themes == ("castling", "mate", "short")  # sorted
     assert items[0].ref == "p.csv:2 (t0001)"
     assert items[0].group == "p"
     first = items[0].puzzle

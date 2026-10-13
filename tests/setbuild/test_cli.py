@@ -69,6 +69,14 @@ def test_from_lichess(csv_file: Path, tmp_path: Path, capsys: pytest.CaptureFixt
     assert pset.tiers == ("Easy", "Hard")
     assert [(s.label, s.count) for s in pset.sections] == [("Easy", 2), ("Hard", 2)]
     assert [p.setup_move.uci() for p in pset.puzzles] == ["e1d1", "h4h5", "e8d8", "d7d5"]
+    assert [p.rating for p in pset.puzzles] == [1200, 1300, 2100, 1600]
+    assert [p.themes for p in pset.puzzles] == [
+        ("castling",),
+        ("promotion",),
+        ("castling",),
+        ("enPassant",),
+    ]
+    assert pset.version_minor == 1
     assert pset.metadata == {"license": "CC0-1.0", "x-note": "hello"}
     captured = capsys.readouterr()
     assert "4 puzzles" in captured.out
@@ -119,8 +127,11 @@ def test_info(csv_file: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert main(["info", str(out), "--list"]) == 0
     text = capsys.readouterr().out
     assert "puzzles   4 in 1 sections, 1 tiers" in text
+    assert "version   1.1" in text
     assert "meta      author = Me" in text
-    assert "e8d8 | e1g1 d8e8 f1f8" in text
+    assert "ratings   1200-2100 (4 puzzles rated)" in text
+    assert "themes    3: castling enPassant promotion" in text
+    assert "e8d8 | e1g1 d8e8 f1f8  [2100]  castling" in text
 
     broken = tmp_path / "broken.wpset"
     broken.write_bytes(b"nope")
@@ -166,6 +177,22 @@ def test_unreadable_input(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
 
 def build(csv_file: Path, out: Path, *extra: str) -> int:
     return main(["from-lichess", str(csv_file), "-o", str(out), *extra])
+
+
+def test_rebuild_with_ratings_keeps_the_set_id_of_a_file_without(
+    csv_file: Path, tmp_path: Path
+) -> None:
+    unrated = tmp_path / "unrated.csv"
+    rows = [line.split(",") for line in CSV.splitlines()]
+    unrated.write_text("\n".join(",".join(r[:3]) for r in rows) + "\n", encoding="utf-8")
+    out = tmp_path / "out.wpset"
+    assert build(unrated, out) == 0
+    first = read_set(out)
+    assert first.version_minor == 0 and all(p.rating is None for p in first.puzzles)
+    assert build(csv_file, out) == 0
+    rebuilt = read_set(out)
+    assert rebuilt.set_id == first.set_id and rebuilt.version_minor == 1
+    assert [p.rating for p in rebuilt.puzzles] == [2100, 1200, 1600, 1300]
 
 
 def test_rebuild_keeps_the_set_id_of_the_existing_file(
