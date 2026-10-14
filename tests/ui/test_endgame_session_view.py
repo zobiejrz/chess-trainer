@@ -13,6 +13,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
+from chess_trainer.analysis import Opened
 from chess_trainer.clock import ManualClock
 from chess_trainer.endgames import (
     Attempt,
@@ -426,6 +427,22 @@ def test_next_position_asks_the_selector_and_retry_replays_the_same_one(
     play(view, "g1g8")
     view.next_button.click()
     assert page(view) is Page.PLAY and view.session is not None and view.session.outcome is None
+
+
+def test_the_position_opens_in_the_analysis_board(
+    qtbot: QtBot, start: Callable[..., EndgameSessionView]
+) -> None:
+    view = start(1)
+    session = view.session
+    assert session is not None
+    play(view, "g1g8")  # mate: the summary has the button too
+    with qtbot.waitSignal(view.analysis_requested, timeout=1000) as blocker:
+        view.result_analysis_button.click()
+    opened = blocker.args[0]
+    assert isinstance(opened, Opened)
+    assert opened.game.board() == session.picked.board
+    assert [m.uci() for m in opened.game.mainline_moves()] == ["g1g8"]
+    assert opened.node == (0,) and opened.orientation == view.board.orientation()
 
 
 def test_back_leaves_the_session(qtbot: QtBot, start: Callable[..., EndgameSessionView]) -> None:

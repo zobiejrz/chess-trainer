@@ -1,7 +1,7 @@
 """Application bootstrap: data, event log, set library, main window. See SPEC.md §4, §8.
 
 A sidebar on the left lists the pages (puzzle sets, opening training, endgame training, player
-evaluation) and holds the settings
+evaluation, the analysis board) and holds the settings
 and help buttons; it collapses to its icons while a puzzle is on the board. The window starts
 on the home screen (every set with its progress); opening a set switches to the solving view
 and a set's statistics to the statistics view; both have a back button home. A puzzle's play
@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 
 from chess_trainer import APP_ID, APP_NAME, __version__
 from chess_trainer.about import asset_credits, library_credits
+from chess_trainer.analysis import Opened
 from chess_trainer.audio import BackgroundPlayer
 from chess_trainer.audio.loader import Player
 from chess_trainer.clock import Clock, SystemClock
@@ -76,6 +77,7 @@ from chess_trainer.storage import (
 from chess_trainer.storage.set_cache import DecodedSetCache
 from chess_trainer.tablebase import ManifestError, TablebaseService, TablebaseStore
 from chess_trainer.ui.about_dialog import AboutDialog
+from chess_trainer.ui.analysis.page import AnalysisPage
 from chess_trainer.ui.appearance import Appearance
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_trainer.ui.endgame_session_view import EndgameSessionView
@@ -130,6 +132,7 @@ class MainWindow(QMainWindow):
         opening_lines: OpeningLineStatsView,
         opening_folder: OpeningFolderView,
         opening_trainer_for: Callable[[PuzzleSet, OpeningMode | None], OpeningTrainer],
+        analysis: AnalysisPage,
         *,
         pieces_dir: Path | None = None,
         dialogs: Dialogs | None = None,
@@ -152,6 +155,7 @@ class MainWindow(QMainWindow):
         self.endgame_session = endgame_session
         self.endgame_stats = endgame_stats
         self.player_eval = player_eval
+        self.analysis = analysis
         self.openings = openings
         self.opening_stats = opening_stats
         self.opening_lines = opening_lines
@@ -189,6 +193,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(endgame_session)
         self._stack.addWidget(endgame_stats)
         self._stack.addWidget(player_eval)
+        self._stack.addWidget(analysis)
         central = QWidget()
         central_layout = QHBoxLayout(central)
         central_layout.setContentsMargins(0, 0, 0, 0)
@@ -219,6 +224,8 @@ class MainWindow(QMainWindow):
         opening_stats.opening_requested.connect(self.open_opening_lines)
         opening_lines.back_requested.connect(self.open_opening_stats)
         player_eval.manage_players_requested.connect(self.manage_players)
+        for source in (solving, endgame_session, player_eval):
+            source.analysis_requested.connect(self.open_in_analysis)
         self.settings_action = QAction(self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
         self.settings_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
@@ -265,6 +272,7 @@ class MainWindow(QMainWindow):
         self.openings.set_piece_sets(scan)
         self.opening_folder.set_piece_sets(scan)
         self.player_eval.set_piece_sets(scan)
+        self.analysis.set_piece_sets(scan)
         return scan
 
     def open_settings(self) -> SettingsDialog:
@@ -369,6 +377,8 @@ class MainWindow(QMainWindow):
             self.sidebar.set_current(Page.OPENINGS)
         elif view is self.player_eval:
             self.sidebar.set_current(Page.PLAYER_EVAL)
+        elif view is self.analysis:
+            self.sidebar.set_current(Page.ANALYSIS)
         else:
             self.sidebar.set_current(Page.PUZZLE_SETS)
         self.sidebar.set_collapsed(view is self.solving or view is self.endgame_session)
@@ -383,13 +393,15 @@ class MainWindow(QMainWindow):
 
     def show_page(self, page: Page) -> None:
         """Show a sidebar page from its start: the home screen, endgame training or player
-        evaluation."""
+        evaluation; the analysis board as it was left."""
         if page is Page.ENDGAMES:
             self.show_endgames()
         elif page is Page.OPENINGS:
             self.show_openings()
         elif page is Page.PLAYER_EVAL:
             self.show_player_eval()
+        elif page is Page.ANALYSIS:
+            self.show_analysis()
         else:
             self.show_home()
 
@@ -397,6 +409,18 @@ class MainWindow(QMainWindow):
         self._leave_solving()
         self._show_view(self.player_eval)
         self._set_title(None)
+
+    def show_analysis(self) -> None:
+        """The analysis board as it was left (§15.3)."""
+        self._leave_solving()
+        self._show_view(self.analysis)
+        self._set_title(None)
+
+    def open_in_analysis(self, opened: Opened) -> None:
+        """Open `opened` on the analysis board (§15.6), unless the user keeps the current
+        analysis; the view it came from is left as by its back button."""
+        if self.analysis.open_opened(opened):
+            self.show_analysis()
 
     def manage_players(self) -> SettingsDialog:
         """Open the settings at the player list (the player page's "Manage players…")."""
@@ -544,6 +568,7 @@ class MainWindow(QMainWindow):
         self.endgames.shutdown()
         self.endgame_session.shutdown()
         self.player_eval.shutdown()
+        self.analysis.shutdown()
         self._store.close()
         super().closeEvent(event)
 
@@ -684,6 +709,7 @@ def create_main_window(
             opening_lines,
             opening_folder,
             opening_trainer_for,
+            AnalysisPage(paths.analysis_dir, settings, sounds, piece_sets),
             pieces_dir=paths.pieces_dir,
             dialogs=dialogs,
             players=players,

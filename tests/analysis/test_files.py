@@ -1,0 +1,145 @@
+"""Analysis files: reading untrusted PGN, names, the autosave (SPEC.md §15.1)."""
+
+import json
+from pathlib import Path
+
+import chess
+import pytest
+
+from chess_trainer.analysis import (
+    AnalysisTree,
+    AutosaveState,
+    PgnError,
+    existing_file,
+    fen_game,
+    file_name,
+    file_stem,
+    files,
+    list_games,
+    load_game,
+    looks_like_pgn,
+    read_autosave,
+    read_pgn_file,
+    save_pgn,
+    write_autosave,
+)
+
+TWO_GAMES = (
+    '[Event "One"]\n[White "A"]\n[Black "B"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n\n'
+    '[Event "Two"]\n[White "C"]\n[Black "D"]\n\n1. d4 d5 2. c4 *\n'
+)
+
+
+def test_text_is_utf8_else_latin1() -> None:
+    assert files.decode('﻿[White "Réti"]'.encode()) == '[White "Réti"]'
+    assert files.decode('[White "Réti"]'.encode("latin-1")) == '[White "Réti"]'
+
+
+def test_games_are_listed_and_loaded_by_offset() -> None:
+    games = list_games(TWO_GAMES)
+    assert [(g.event, g.white, g.black, g.result) for g in games] == [
+        ("One", "A", "B", "1-0"),
+        ("Two", "C", "D", "*"),
+    ]
+    second = load_game(TWO_GAMES, games[1].offset).game
+    assert [m.uci() for m in second.mainline_moves()] == ["d2d4", "d7d5", "c2c4"]
+    assert list_games("") == []
+
+
+def test_unusable_games_are_refused() -> None:
+    with pytest.raises(PgnError, match="no game"):
+        load_game("")
+    with pytest.raises(PgnError, match="not standard chess"):
+        load_game('[Variant "Atomic"]\n\n1. e4 *')
+    with pytest.raises(PgnError, match="invalid FEN"):
+        load_game('[FEN "nonsense"]\n[SetUp "1"]\n\n*')
+    assert not load_game('[Variant "From Position"]\n\n1. e4 *').dropped
+
+
+def test_illegal_moves_are_left_out() -> None:
+    loaded = load_game("1. e4 e5 2. Qxe7 Nc6 *")
+    assert loaded.dropped
+    assert len(list(loaded.game.mainline_moves())) == 2
+
+
+def test_a_fen_is_one_valid_position() -> None:
+    fen = "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"
+    game = fen_game(f"  {fen}\n")
+    assert game is not None and game.headers["FEN"] == fen and game.headers["SetUp"] == "1"
+    assert fen_game(f"{fen}\n{fen}") is None
+    assert fen_game("not a fen") is None
+    assert fen_game("8/8/8/8/8/8/8/8 w - - 0 1") is None  # no kings
+
+
+def test_pgn_is_recognised_by_headers_or_moves() -> None:
+    assert looks_like_pgn('[Event "x"]')
+    assert looks_like_pgn("1. e4 e5")
+    assert not looks_like_pgn("hello world")
+
+
+def test_file_names_are_made_safe() -> None:
+    assert file_name("  My: game? ") == "My_ game_.pgn"
+    assert file_name("game.PGN") == "game.pgn"
+    assert file_name("x" * 150) == "x" * 100 + ".pgn"
+    with pytest.raises(ValueError):
+        file_name(" ... ")
+    assert file_stem("Ruy.pgn") == "Ruy"
+
+
+def test_existing_files_are_found_ignoring_case(tmp_path: Path) -> None:
+    save_pgn(tmp_path / "Ruy.pgn", "*\n")
+    found = existing_file(tmp_path, "ruy.PGN")
+    assert found is not None and found.name == "Ruy.pgn"
+    assert existing_file(tmp_path, "other.pgn") is None
+    assert existing_file(tmp_path / "missing", "x.pgn") is None
+
+
+def test_large_or_missing_files_are_problems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(PgnError):
+        read_pgn_file(tmp_path / "missing.pgn")
+    path = tmp_path / "big.pgn"
+    path.write_bytes(b"1. e4 *")
+    monkeypatch.setattr(files, "MAX_FILE_BYTES", 3)
+    with pytest.raises(PgnError, match="larger"):
+        read_pgn_file(path)
+
+
+def test_autosave_round_trip(tmp_path: Path) -> None:
+    assert read_autosave(tmp_path) is None
+    tree = AnalysisTree()
+    tree.play_line((), [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")])
+    state = AutosaveState("Ruy.pgn", True, (0, 0), chess.BLACK)
+    write_autosave(tmp_path, tree.pgn(), state)
+    found = read_autosave(tmp_path)
+    assert found is not None
+    game, read = found
+    assert read == state
+    assert len(list(game.mainline_moves())) == 2
+    assert (tmp_path / ".autosave.pgn").read_text(encoding="utf-8").endswith("*\n")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"version": 2},
+        {"file": "../escape.pgn"},
+        {"changed": "yes"},
+        {"node": [0, -1]},
+        {"node": [True]},
+        {"orientation": "red"},
+    ],
+)
+def test_a_damaged_autosave_is_ignored(tmp_path: Path, change: dict[str, object]) -> None:
+    write_autosave(tmp_path, "*\n", AutosaveState(None, False, (), chess.WHITE))
+    path = tmp_path / ".autosave.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**data, **change}), encoding="utf-8")
+    assert read_autosave(tmp_path) is None
+
+
+def test_an_autosave_without_its_pgn_is_ignored(tmp_path: Path) -> None:
+    write_autosave(tmp_path, "*\n", AutosaveState(None, False, (), chess.WHITE))
+    (tmp_path / ".autosave.pgn").unlink()
+    assert read_autosave(tmp_path) is None

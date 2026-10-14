@@ -18,6 +18,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget, QWidgetAction
 from pytestqt.qtbot import QtBot
 
+from chess_trainer.analysis import Opened
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.i18n import tr
 from chess_trainer.openings import Opening as RepertoireOpening
@@ -996,3 +997,17 @@ def test_each_game_starts_without_a_book(
     from chess_trainer.ui.annotations import AnnotationColor
 
     assert (chess.C7, chess.C6, AnnotationColor.BROWN) in view.board.fixed_arrows()
+
+
+def test_the_game_opens_in_the_analysis_board(
+    qtbot: QtBot, store: SettingsStore, tmp_path: Path
+) -> None:
+    page, view = open_first_game(qtbot, store, tmp_path)
+    view.go_to(3)
+    with qtbot.waitSignal(page.analysis_requested, timeout=1000) as blocker:
+        view.analysis_button.click()
+    opened = blocker.args[0]
+    assert isinstance(opened, Opened)
+    board = opened.game.board()
+    assert [board.san_and_push(m) for m in opened.game.mainline_moves()] == list(GAME_MOVES)
+    assert opened.node == (0, 0, 0) and opened.game.headers["White"] == "Me"

@@ -68,6 +68,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer.analysis import from_line
 from chess_trainer.i18n import format_day_month, tr, tr_key
 from chess_trainer.openings import (
     MOVE_NUMBER,
@@ -99,7 +100,7 @@ from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.formatting import cycle_name, format_elapsed, format_score
 from chess_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_trainer.ui.i18n import Texts, on_language_changed
-from chess_trainer.ui.icons import NavButton, NavIcon
+from chess_trainer.ui.icons import AnalysisButton, NavButton, NavIcon
 from chess_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_trainer.ui.theme import board_theme
 from chess_trainer.ui.widgets import GroupedComboBox
@@ -170,6 +171,8 @@ class SolvingView(QWidget):
     """The user asked to go back to the home screen."""
     stats_requested = Signal()
     """In review: the user asked to go back to the statistics."""
+    analysis_requested = Signal(object)
+    """In review: the puzzle's moves so far, to open on the analysis board (an `Opened`)."""
 
     def __init__(
         self,
@@ -371,10 +374,13 @@ class SolvingView(QWidget):
             navigation.addWidget(button)
         navigation.addStretch(1)
 
+        self.analysis_button = AnalysisButton()
+        self.analysis_button.clicked.connect(self._request_analysis)
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignLeft)
         header.addStretch(1)
+        header.addWidget(self.analysis_button)
 
         layout = QVBoxLayout(self.panel)
         layout.setContentsMargins(20, 14, 14, 20)
@@ -1007,7 +1013,12 @@ class SolvingView(QWidget):
         self.section_label.setVisible(not opening)
         self.opening_box.setVisible(opening and not practice)
         self.practice_label.setVisible(practice)
-        for widget in (self.review_label, self.review_note, self.reset_button):
+        for widget in (
+            self.review_label,
+            self.review_note,
+            self.reset_button,
+            self.analysis_button,
+        ):
             widget.setVisible(reviewing)
         if reviewing:
             self.start_cycle_button.hide()
@@ -1042,6 +1053,25 @@ class SolvingView(QWidget):
         self.back_button.setToolTip(tr("review.back_tip"))
         self.review_label.setText(
             tr("review.label", number=review.puzzle_index + 1, set=review.puzzle_set.name)
+        )
+
+    def _request_analysis(self) -> None:
+        """In review: the moves shown so far (§7.2) from the pre-setup position (§15.6)."""
+        review, history = self._review, self._history
+        if review is None or history is None:
+            return
+        number = review.puzzle_index + 1
+        name = tr("analysis.puzzle_name", set=review.puzzle_set.name, number=number)
+        self.analysis_requested.emit(
+            from_line(
+                history.board(0),
+                history.moves,
+                history.shown_ply,
+                self.board.orientation(),
+                name,
+                event=review.puzzle_set.name,
+                round_number=number,
+            )
         )
 
     def _update_review_buttons(self) -> None:

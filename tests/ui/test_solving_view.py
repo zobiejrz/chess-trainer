@@ -8,6 +8,7 @@ from PySide6.QtGui import QKeyEvent, QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
+from chess_trainer.analysis import Opened
 from chess_trainer.clock import ManualClock
 from chess_trainer.pieceset import scan_piece_sets
 from chess_trainer.pieceset.folder import bundled_pieces_root
@@ -806,6 +807,24 @@ def test_review_panel(view: SolvingView, clock: ManualClock) -> None:
     assert view.board.premove_color() == chess.WHITE
     view.retranslate()
     assert view.back_button.text() == "← Statistics"
+
+
+def test_review_opens_the_puzzle_in_the_analysis_board(
+    qtbot: QtBot, view: SolvingView, clock: ManualClock
+) -> None:
+    start(view)
+    assert not view.analysis_button.isVisible()  # not while training
+    review(view, clock, 1)
+    assert view.analysis_button.isVisible()
+    history = view.history
+    assert history is not None
+    with qtbot.waitSignal(view.analysis_requested, timeout=1000) as blocker:
+        view.analysis_button.click()
+    opened = blocker.args[0]
+    assert isinstance(opened, Opened)
+    assert list(opened.game.mainline_moves()) == list(history.moves)
+    assert opened.node == (0,) * history.shown_ply
+    assert opened.name == "Three puzzles 2" and opened.game.headers["Round"] == "2"
 
 
 def test_review_records_nothing_and_stays_on_the_puzzle(

@@ -32,6 +32,7 @@ MAX_ENGINE_DEPTH = 30
 MAX_ENGINE_MULTIPV = 10
 MAX_PATH_CHARS = 4096
 MAX_SOUND_VOLUME = 100
+MAX_ANALYSIS_LINES = 5
 
 _log = logging.getLogger(__name__)
 _COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -108,6 +109,12 @@ class Settings:
     """`player_eval.engine_threads`: CPU threads the engines share; 0 = all (§13.10)."""
     engine_depth: int = 14
     engine_multipv: int = 3
+    analysis_lines: int = 3
+    """`analysis.lines`: the analysis board's engine lines (§15.4)."""
+    analysis_engine: bool = True
+    """`analysis.engine`: the analysis board's engine toggle."""
+    analysis_best_arrow: bool = True
+    """`analysis.best_arrow`: the analysis board's best-move arrow."""
     extra: Mapping[str, object] = field(default_factory=dict, compare=False)
     """Keys this version does not model, preserved on save."""
 
@@ -230,9 +237,13 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "engine_threads": _int_in(0, MAX_ENGINE_THREADS),
     "engine_depth": _int_in(1, MAX_ENGINE_DEPTH),
     "engine_multipv": _int_in(1, MAX_ENGINE_MULTIPV),
+    "analysis_lines": _int_in(1, MAX_ANALYSIS_LINES),
+    "analysis_engine": _bool,
+    "analysis_best_arrow": _bool,
 }
 
 PLAYER_EVAL = "player_eval"
+ANALYSIS = "analysis"
 _NESTED: dict[str, tuple[str, str]] = {
     "player_eval_download": (PLAYER_EVAL, "download"),
     "engine_path": (PLAYER_EVAL, "engine_path"),
@@ -240,6 +251,9 @@ _NESTED: dict[str, tuple[str, str]] = {
     "engine_threads": (PLAYER_EVAL, "engine_threads"),
     "engine_depth": (PLAYER_EVAL, "engine_depth"),
     "engine_multipv": (PLAYER_EVAL, "engine_multipv"),
+    "analysis_lines": (ANALYSIS, "lines"),
+    "analysis_engine": (ANALYSIS, "engine"),
+    "analysis_best_arrow": (ANALYSIS, "best_arrow"),
 }
 """Settings stored inside an object of the file (`{"player_eval": {"download": …}}`); the
 object's other keys (the players list, §13.3) stay in `extra`."""

@@ -58,6 +58,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer.analysis import from_eval_game
 from chess_trainer.clock import Clock
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.openings import Opening
@@ -90,7 +91,7 @@ from chess_trainer.solving import MoveHistory
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.i18n import Texts, on_language_changed
-from chess_trainer.ui.icons import NavButton, NavIcon, SidebarIcon, sidebar_icon
+from chess_trainer.ui.icons import AnalysisButton, NavButton, NavIcon, SidebarIcon, sidebar_icon
 from chess_trainer.ui.player_eval.eval_widgets import (
     REVIEW_COLORS,
     REVIEW_SYMBOLS,
@@ -272,6 +273,8 @@ class GameView(QWidget):
     """One game on a board that only replays it."""
 
     back_requested = Signal()
+    analysis_requested = Signal(object)
+    """The game at the shown position, to open on the analysis board (an `Opened`)."""
 
     def __init__(
         self,
@@ -420,10 +423,13 @@ class GameView(QWidget):
             navigation.addWidget(button)
         navigation.addStretch(1)
 
+        self.analysis_button = AnalysisButton()
+        self.analysis_button.clicked.connect(self._request_analysis)
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignLeft)
         header.addStretch(1)
+        header.addWidget(self.analysis_button)
 
         layout = QVBoxLayout(self.panel)
         layout.setContentsMargins(20, 14, 14, 20)
@@ -543,6 +549,14 @@ class GameView(QWidget):
         """Count the moves of `opening` (one of the box's) as book; `None`: no book."""
         index = 0 if opening is None else 1 + self._book_choices.index(opening)
         self.book_box.setCurrentIndex(index)
+
+    def _request_analysis(self) -> None:
+        game = self._game
+        if game is not None:
+            offset = self._clock.now().utc_offset_s
+            self.analysis_requested.emit(
+                from_eval_game(game, self.shown_ply, self._orientation(), offset)
+            )
 
     def stop_evaluation(self) -> None:
         """Cancel the running evaluation (leaving the game); what it searched stays cached."""

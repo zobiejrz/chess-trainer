@@ -24,6 +24,7 @@ def test_pages_on_top_with_labels_and_icon_buttons_below(qtbot: QtBot) -> None:
         "Opening training",
         "Endgame training",
         "Evaluation",
+        "Analysis",
         "Settings",
         "About",
     ]
@@ -32,10 +33,12 @@ def test_pages_on_top_with_labels_and_icon_buttons_below(qtbot: QtBot) -> None:
     assert sidebar.help_button.toolTip() == "About"
     openings = sidebar.page_buttons[Page.OPENINGS]
     assert puzzles.geometry().top() < openings.geometry().top() < endgames.geometry().top()
-    (divider,) = sidebar.dividers  # sets Evaluation apart from the training pages
+    (divider,) = sidebar.dividers  # sets Evaluation and Analysis apart from the training pages
     evaluation = sidebar.page_buttons[Page.PLAYER_EVAL]
+    analysis = sidebar.page_buttons[Page.ANALYSIS]
     assert endgames.geometry().bottom() < divider.geometry().top()
     assert divider.geometry().bottom() < evaluation.geometry().top()
+    assert evaluation.geometry().bottom() <= analysis.geometry().top()
     bottom = sidebar.settings_button.mapTo(sidebar, sidebar.settings_button.rect().topLeft())
     assert bottom.y() > sidebar.height() / 2  # bottom-aligned
     assert not sidebar.grab().isNull()

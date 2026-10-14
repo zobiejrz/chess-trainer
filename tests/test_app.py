@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import uuid
 from pathlib import Path
+from unittest.mock import Mock
 
 import chess
 import pytest
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import APP_NAME
+from chess_trainer.analysis import from_line
 from chess_trainer.app import (
     MainWindow,
     configure_logging,
@@ -40,6 +42,7 @@ from chess_trainer.storage import DigestMismatchError, SchemaVersionError
 from chess_trainer.tablebase import ManifestError, TableFile
 from chess_trainer.tablebase import store as store_module
 from chess_trainer.ui import settings_dialog
+from chess_trainer.ui.analysis.dialogs import Unsaved
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.goal_dialog import GoalChoice
@@ -629,6 +632,32 @@ def test_player_evaluation_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock
     dialog.close()
     window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
     assert window.current_view() is window.home
+
+
+def test_analysis_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
+    paths = AppPaths.under(tmp_path)
+    SettingsStore(paths.settings_file).update(engine_path=str(tmp_path / "no-engine"))
+    window = open_window(qtbot, paths, clock)
+    assert paths.analysis_dir.is_dir()
+    window.sidebar.page_buttons[Page.ANALYSIS].click()
+    analysis = window.analysis
+    assert window.current_view() is analysis and window.sidebar.current_page() is Page.ANALYSIS
+    analysis.board.play_move(chess.Move.from_uci("e2e4"), animate=False)
+    analysis.board.move_made.emit(chess.Move.from_uci("e2e4"))
+    window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
+    window.sidebar.page_buttons[Page.ANALYSIS].click()
+    assert analysis.path == (0,)  # kept while other pages showed (§15.3)
+
+    opened = from_line(chess.Board(), [chess.Move.from_uci("d2d4")], 1, chess.BLACK, "x")
+    analysis._dialogs = Mock(ask_unsaved=Mock(return_value=Unsaved.CANCEL))
+    window.show_home()
+    window.open_in_analysis(opened)  # the user keeps the changed analysis
+    assert window.current_view() is window.home
+    analysis._dialogs = Mock(ask_unsaved=Mock(return_value=Unsaved.DISCARD))
+    window.open_in_analysis(opened)
+    assert window.current_view() is analysis and analysis.board.orientation() == chess.BLACK
+    window.close()
+    assert (paths.analysis_dir / ".autosave.pgn").read_text(encoding="utf-8").endswith("1. d4 *\n")
 
 
 OPENING_ID = uuid.UUID("09e70001-0000-4000-8000-000000000001")

@@ -30,7 +30,8 @@ method**: solve the same fixed, ordered set of tactics puzzles repeatedly in
 
 ### 1.2 Non-goals (v1)
 
-- Engine analysis, "show solution" (outside review, §7.1), skipping puzzles.
+- Engine analysis in training (it belongs to the Evaluation page, §13, and the analysis
+  board, §15), "show solution" (outside review, §7.1), skipping puzzles.
 - Accepting alternative solutions (including alternative mates).
 - Chess960 / variants.
 - Online accounts, sync, or network access of any kind, except the one-time,
@@ -351,6 +352,7 @@ touched. Each move, or the error that stopped it, is logged.
 | Logs | `user_log_dir/trainer.log` (rotated at 1 MiB, 3 old files kept) |
 | Player-evaluation reports (§13.1) | `user_data_dir/player_eval/reports/<uuid>.json` |
 | Player-evaluation cache (§13.1, disposable) | `user_cache_dir/player_eval/` |
+| Analyses and their autosave (§15.1) | `user_data_dir/analysis/*.pgn`, `.autosave.pgn`, `.autosave.json` |
 | Decoded puzzle sets (§4.2, disposable) | `user_cache_dir/sets/<digest>.json` |
 
 Directories are created on startup if missing. The log receives INFO and above
@@ -367,6 +369,7 @@ chess_trainer/resources/
   sounds/move.ogg, capture.ogg, wrong.ogg, solved.ogg, goal.wav, LICENSE.md
   icons/app.png, LICENSE.md
   i18n/<code>.json            (language files, §8.1)
+  eco/eco.tsv                 (opening names, §15.5)
 ```
 
 `icons/app.png` is the app icon (window icon, About dialog, and the packaged
@@ -766,7 +769,7 @@ no change to statistics, quota, cycles or the daily goal (§6.4, §8), and no
    wrong move shown and taken back); moves are judged but not recorded.
 2. Solving it neither loads another puzzle nor checks the daily goal. The
    panel offers **Reset** (replay from the pre-setup position, available
-   throughout) and **Back to statistics**.
+   throughout), **Back to statistics** and *Open in analysis board* (§15.6).
 3. **Show solution** (while unsolved) plays the rest of the line, both
    sides, at the normal pace: each move animated with `animation_ms`,
    `opponent_reply_delay_ms` between moves. Input is blocked meanwhile and a
@@ -804,7 +807,7 @@ display only; nothing is recorded and the solver is not affected.
   current screen beside it. The screens are the *home screen*, the *solving
   view*, the *statistics view*, the *opening training* page and the *opening
   statistics* page (§14.4, §14.6), the *endgame training* page, the *endgame
-  statistics* page and the *player evaluation* page (§13.12). The app
+  statistics* page, the *player evaluation* page (§13.12) and the *analysis board* (§15). The app
   starts on the home screen; opening a set switches to the solving view, and
   a card's "Statistics" button to that set's statistics view. Both have a
   "← Puzzle sets" button (or the platform Back shortcut) that returns home. Leaving a puzzle unfinished is
@@ -828,10 +831,12 @@ display only; nothing is recorded and the solver is not affected.
   until the tablebases are downloaded, only the prompt to download them, §12.10;
   also marked while an endgame session or the endgame statistics show) and,
   below a thin horizontal divider that sets it apart from the three training pages,
-  "Evaluation" (§13.12; a bar chart with a rising line). The current page's item is marked with a
+  "Evaluation" (§13.12; a bar chart with a rising line) and "Analysis" (§15.3; a magnifying
+  glass). The current page's item is marked with a
   filled background, an accent bar on its left edge and a bold label.
   Activating an item shows that page from its start (the home screen, not
-  the statistics), also when it is already marked; leaving the solving view
+  the statistics), also when it is already marked (except Analysis, which keeps its
+  analysis and shown position, §15.3); leaving the solving view
   this way leaves the puzzle unfinished and ends a review. At the bottom,
   two icon buttons with tooltips: the settings gear ("Settings") and a
   question mark ("About"). The sidebar is always shown; while the solving
@@ -1256,6 +1261,7 @@ warning too: the change still applies until the app quits.
     "engine_depth": 14,
     "engine_multipv": 3
   },
+  "analysis": {"lines": 3, "engine": true, "best_arrow": true},
   "window": {"geometry": "<base64 QByteArray>", "state": "<base64>"}
 }
 ```
@@ -1282,7 +1288,11 @@ string of at most 4096 characters or `null`; `engine_count` 0–64; `engine_thre
 `engine_depth` 1–30;
 `engine_multipv` 1–10). An invalid value inside it falls back to its default like any other
 setting; its unknown keys are kept; a `player_eval` that is not an object is replaced on the
-next save. `window` belongs to the UI and is kept as-is. An unknown or
+next save. `analysis` is an object (§15.4): `lines` 1–5 (default 3), the engine lines shown;
+`engine` (default `true`), the engine toggle; `best_arrow` (default `true`), the best-move
+arrow; invalid values and a non-object `analysis` are handled as in `player_eval`. The
+settings dialog's engine settings apply to both boards; `lines` is set in the analysis board's
+engine box, `best_arrow` in its menu. `window` belongs to the UI and is kept as-is. An unknown or
 unavailable `active_set_id`, `piece_set` or `language` falls back to the default at
 load time without rewriting the setting.
 
@@ -1870,6 +1880,7 @@ there, but too slow."); resigning fails. The summary shows the outcome, accuracy
 accuracy, §12.12: hints count as mistakes), hints used, the time (from the start of the position to its end) and the moves made
 against the optimal length (against N for a hold goal), with "Next position" (the selector again),
 "Retry this position" (the same position, flip and colours as shown, fresh counters) and "Back".
+The panel also has *Open in analysis board* (§15.6) throughout.
 
 **Robustness.** A position the service reports as unsupported (a tablebase gap, which
 `select_tablebases` should make impossible), a failing worker, or unreadable endgame data ends the
@@ -2498,7 +2509,8 @@ The sidebar's "Evaluation" page (§8 Navigation).
 - **Analysis board**: clicking a game replaces the page with a board and a panel laid out
   like the puzzle-solving view (§8). The board shows the game from its first position,
   oriented with the player at the bottom and the opponent at the top, and takes no moves.
-  The panel: **← Summary** (back to the Summary), the opponent then the player (name and
+  The panel: **← Summary** (back to the Summary) and, at the right of that row, *Open in
+  analysis board* (§15.6), the opponent then the player (name and
   rating), the time control and date, "{result} · {how it ended}", the book box (below),
   then one scrolling area — the evaluation graph, the move review's class and accuracy
   tables (below), then the moves in SAN, numbered, the current move highlighted and kept in
@@ -3020,3 +3032,205 @@ that side as their files are now; if none is loaded any more, the page is refres
   and line number; "Next line" and auto-advance start a new game. The back button reads "←
   Opening training" and returns to the folder's page (as does the platform Back shortcut); the
   sidebar marks "Opening training". "Erase data" leaves a game in progress as it is.
+
+---
+
+## 15. Analysis board
+
+A PGN editor with continuous engine analysis: a game tree with variations, comments and
+annotations, edited on a board and saved as PGN files. The Qt-free code is the `analysis`
+package (tree, edits, PGN files, autosave, engine analysis, opening names); the UI is
+`ui/analysis/`. The evaluation bar and the engine pool are those of §13.12, shared with the
+Evaluation page's analysis board (which keeps its own review machinery; this board has no
+graph, move review or book).
+
+### 15.1 Analysis files
+
+- **Folder**: every analysis is a `.pgn` file in `user_data_dir/analysis/` (§4.1), created
+  when missing; dot files there are the app's own (below). An analysis is one PGN game.
+- **Open** (a file dialog starting in the folder, `*.pgn`): a file with one game opens it; a
+  file with several lists them ("n. White – Black, Event, Date (Result)") to pick one; the
+  unsaved-changes question (below) comes once a game is chosen. A game opened from the folder
+  is *bound* to its file. A game from a
+  file elsewhere, or one of several in a file, is opened unbound (an import): its first Save
+  asks for a name in the folder (the file's base name suggested).
+- **Save** writes the bound file; unbound, it acts as **Save as**: a name (trimmed, at most
+  100 characters, path separators and `<>:"/\|?*` and control characters replaced by `_`,
+  `.pgn` appended unless present) in the folder; an existing name (compared
+  case-insensitively) asks before replacing. Saving binds the analysis to the file. Files are
+  written atomically (temp file + `os.replace`), UTF-8 without BOM, `\n` line ends.
+- **New** starts an unbound analysis from the initial position.
+- **Unsaved changes**: an edit (§15.2) marks the analysis changed (a dot before its name);
+  saving clears it. New, Open, a paste (below) or *Open in analysis board* (§15.6) while it
+  is changed first asks Save / Discard / Cancel.
+- **Paste** (Ctrl+V on the page while no text field has focus, and in the menu): clipboard
+  text that is one valid FEN starts an unbound analysis from that position; else text that
+  parses as PGN opens its game (several: the picker); else the status says "The clipboard
+  holds no FEN or PGN." A pasted analysis is unbound and changed, its board oriented for the
+  side to move at its root. **Copy PGN** and **Copy FEN** (the shown position) put text on the
+  clipboard.
+- **Reading** (files and pastes are untrusted, CLAUDE.md: any failure is a reported problem,
+  never an exception): bytes decoded as UTF-8 (a BOM dropped), else as Latin-1; a file over
+  16 MiB is refused. A game is refused if its `Variant` is not standard chess (absent,
+  `Standard`, `Chess` or `From Position`, case-insensitively) or its `FEN` is invalid. A move
+  that is not legal is left out with the rest of its line; the status then says "Some moves
+  were not legal and were left out." and the analysis is marked changed.
+- **Writing**: the Seven Tag Roster always (`?` / `????.??.??` / `*` for missing values), then
+  the other headers as read; the tree with its variations, comments, NAGs and the comment
+  commands it holds (§15.2). Reading what was written gives the same tree.
+- **Autosave**: ≤ 1 s after any change to the tree or to the shown node, when the page is
+  left and when the window closes, the analysis is written to `.autosave.pgn` and its state to
+  `.autosave.json` (`{"version": 1, "file": <file name in the folder> | null, "changed": bool,
+  "node": [variation indices from the root], "orientation": "white" | "black"}`), both
+  atomically. The first time the page is shown in a run they are read back: the same analysis,
+  bound (unless its file is gone), changed or not, at the same node and orientation. An
+  unreadable autosave is logged and gives a new analysis.
+
+### 15.2 The game tree
+
+The tree is a `chess.pgn.Game`: a root (the start position: the initial one, or the `FEN`
+header's) and, per node, its child moves, the first being the main continuation and the
+others its variations, in order. A node is addressed by its *path*, the child indices from
+the root. Per node: a comment (after the move; the root's is the game's comment), NAGs, and
+comment commands: `[%cal]` / `[%csl]` (the node's arrows and highlights, below), and any
+others (`[%clk]`, `[%eval]`, …) kept as read but not shown.
+
+**Edits** (each one undo step, the shown node restored with it):
+- *Move*: a move made on the board at the shown node goes to the child that plays it, if any
+  (not an edit); else it is added as the node's last child (its main continuation if it had
+  none) and shown.
+- *Promote variation*: the variation the node lies in moves one place up among its siblings.
+- *Make main line*: every node on the path from the root becomes the first of its siblings.
+- *Delete from here*: the node and everything after it are removed; its parent is shown.
+- *Comment*: the text box's edit, one step per edit (committed when the box loses focus or
+  another node is shown).
+- *NAGs*: a move-assessment glyph (`!` 1, `?` 2, `!!` 3, `??` 4, `!?` 5, `?!` 6) and a
+  position-assessment glyph (`=` 10, `∞` 13, `⩲` 14, `⩱` 15, `±` 16, `∓` 17, `+−` 18,
+  `−+` 19), at most one of each group per move; choosing the set one clears it. Other NAGs
+  are kept as read and shown after them.
+- *Arrows and highlights*: the user's arrows and highlights (§8) on the board are the shown
+  node's, stored as `[%cal]` / `[%csl]` (green G, red R, blue B, yellow Y); drawing or
+  clearing them edits the node.
+- *Game info*: the headers' dialog (White, Black, WhiteElo, BlackElo, Event, Site, Date,
+  Round, Result, TimeControl; an unknown value shows empty). An emptied header is removed, one
+  of the Seven Tag Roster set to its unknown value; other headers are kept.
+
+**Undo** / **Redo** (the platform's shortcuts) go through the analysis's steps, at most 500;
+undo shows the node the edit was made at, redo the node shown when it was undone; opening
+another analysis clears them. Showing a node is never a step.
+
+### 15.3 The page
+
+The sidebar's "Analysis" page (§8; a magnifying glass): the board and a panel of the same
+height, laid out like the Evaluation analysis board (§13.12), with the evaluation bar left of
+the board. The sidebar does not collapse. The page keeps its analysis and shown node while
+other pages show (§8: activating its item does not reset it).
+
+- **Board**: the shown node's position; takes moves for the side to move (no premoves; the
+  promotion picker as §8), each animated with its move or capture sound, as do single steps
+  of navigation (jumps are instant). **Flip** turns the board and the bar (F).
+- **Panel**, top to bottom; everything but the move text stays in view:
+  - the analysis's name (the file name without `.pgn`; unbound: "Untitled analysis"), with
+    the changed dot; **New**, **Open**, **Save** and a menu: Save as…, Copy PGN, Copy FEN,
+    Paste PGN or FEN, Game info…, Flip board, Show the engine's best move (a check item,
+    `analysis.best_arrow`), Undo, Redo;
+  - "White (WhiteElo) – Black (BlackElo)" from the headers (an unknown name as `?`, Elo left
+    out unless a number, the line left out when both names are unknown; a configured
+    player's name masked in streamer mode as §13.3), then the opening name (§15.5);
+  - a status line, only while there is something to say (a paste or a file that gave
+    nothing or dropped moves; cleared by the next edit);
+  - the engine box (§15.4);
+  - the move text (scrolling, below);
+  - the comment box of the shown node and the two NAG groups as buttons (disabled at the
+    root, whose box edits the game's comment);
+  - the four navigation buttons of §7.2.
+- **Move text** (chess.com style): the main line flows as text with move numbers
+  (`1. e4 e5 2. Nf3`). A move with one variation is followed by that variation inline, in
+  parentheses (`3. Bb5 (3. Bc4 Nf6) 3… a6`). A move with two or more variations ends the row;
+  each variation is then its own row, indented one level below it, and the main line resumes
+  on a new row (a Black move after a break starts with `n…`). Variations inside variations
+  follow the same rule one level deeper. After a move: its NAG glyphs, then its comment in
+  muted text (comment commands never shown). The shown node is highlighted and kept in view;
+  clicking a move shows it; its context menu offers Promote variation, Make main line,
+  Delete from here and Copy PGN from here (the moves from the root to the end of its line).
+- **Keys** (while no text field has focus): ← / → one ply back / along the main continuation;
+  Home the root; End the end of the shown node's line; ↑ / ↓ the previous / next sibling of
+  the shown node; Delete deletes from here; F flips; E toggles the engine; Ctrl+N, Ctrl+O,
+  Ctrl+S, Ctrl+Shift+S, Ctrl+V (Cmd on macOS) New, Open, Save, Save as, Paste.
+
+### 15.4 Engine analysis
+
+Uses the engine settings of §13.10 (`engine_path`, `engine_threads`, `engine_count`); its own
+settings are `analysis.lines`, `analysis.engine` and `analysis.best_arrow` (§9.1).
+
+- **Quick pass**: when an analysis is opened (Open, New, a paste, the autosave, §15.6) while
+  the engine is on — or once the page shows, or the engine is turned on — every position of
+  the tree that is not known yet (below) is searched to depth 12 at multipv 1 by the engine
+  pool of §13.12 (warm engines kept for the page's life): the main line first, from the root,
+  then the variations depth first, each position once, so the bar has a score wherever the
+  user steps. Opening another analysis cancels it. Checkmate, stalemate and insufficient
+  material are scored without the engine. Moves added later are covered by the live search
+  when shown; the pass's own failures are not reported (the live search reports the
+  engine's).
+- **Live search**: while the page shows, the engine is on and the shown position is not over,
+  one engine searches the shown position with no limit at `analysis.lines` lines (fewer when
+  fewer moves are legal), sent with the root and the moves that lead to it (repetitions
+  count). Showing another node stops it and starts on the new position at once. It pauses while
+  the window is minimised and when the page is left, and goes on when it shows again.
+- **Known results**: per position (EPD, as §13.6) the deepest result found is kept in memory
+  for the run of the app (50,000 positions, least recently used out): the quick pass's, and
+  the live search's lines at each depth it completes for every line (a result as deep with
+  more lines replaces one with fewer). Until a new search goes deeper than the known result,
+  the known result is shown. Nothing is stored on disk.
+- **Threads**: the live engine always has the whole thread budget (§13.10); a quick pass uses
+  half of it (at least one thread), split between up to `engine_count` engines, for the
+  second or so it runs. The live engine's `Threads` is only sent when it changes; its `Hash`
+  is 128 MiB.
+- **Engine box**: a toggle (`analysis.engine`, remembered), the engine's name and the depth
+  of the shown lines ("Depth 31"), and the number of lines (`analysis.lines`, 1–5); then one
+  row per line: the score (White-relative, as the
+  bar: `+0.32`, `-1.10`, `#5`, `#-3`) and the line in SAN from the shown position with move
+  numbers, cut to one row (whole in its tooltip). Updated at most ten times a second.
+  Clicking a move of a line plays the line up to it from the shown node (following moves the
+  tree has, adding the rest as one new variation; one undo step) and shows it. In a finished
+  position the box says "Checkmate", "Stalemate" or "Insufficient material". Without an engine
+  it says so as §13.12 does; an engine that fails says "The engine stopped. Turn it on to try
+  again." and turns the toggle off (turning it on tries again). A change of the engine
+  settings restarts the search.
+- **Evaluation bar**: as §13.12, from the shown position's best known score (the first line).
+- **Best-move arrow**: while the engine is on and `analysis.best_arrow` is true, the first
+  line's first move as a blue fixed arrow (§8).
+
+### 15.5 Opening names
+
+`resources/eco/eco.tsv` maps positions to their ECO code and name: one row per position,
+`EPD<TAB>ECO<TAB>Name`, sorted by EPD, UTF-8. It is built by `scripts/build_eco.py` from
+the lichess-org/chess-openings tables (CC0; `a.tsv` … `e.tsv` at a pinned commit, fetched by
+the script at build time): each row's moves played from the initial position, its final
+position's EPD; when two rows reach one position, the one with the longer move list (then the
+lower ECO, then the name) wins. The output is deterministic. The panel shows the entry of the
+deepest position on the path from the root to the shown node that the table holds
+("C65 Ruy Lopez: Berlin Defense"), so a line that leaves theory keeps its last name; none: no
+line. The names are not written to the PGN.
+
+### 15.6 Open in analysis board
+
+A magnifying-glass button ("Open in analysis board" as tooltip and accessible name) in the
+puzzle review panel (§7.1), the Evaluation analysis board's panel (§13.12) and the endgame
+session's panel (§12.11). It asks about unsaved changes first (§15.1), then shows the Analysis
+page (marked in the sidebar) with a new unbound analysis, oriented as the source board and
+showing the node of the source's shown position; the source is left as by its back button (an
+endgame position unfinished, §12.12; a review ended).
+
+- *Puzzle review*: the root is the pre-setup position (`FEN`, `SetUp "1"` headers), the main
+  line the moves of §7.2's navigation (the setup move, the correct moves and replies, revealed
+  moves); `Event` the set's name, `Round` the puzzle number. Suggested name: "{set} {n}".
+- *Evaluation*: the game from the initial position with `Event` ("Rated blitz game" or
+  "Casual … game"), `Site` (the platform: `lichess`, `chess.com`), `Date` (the end, local),
+  `White`, `Black`, `Result`, `TimeControl`, `WhiteElo` and `BlackElo`, `ECO` and `Opening`
+  (when the platform gave them), and each move's clock as `[%clk]`. Suggested name: "{White}
+  vs {Black} {date}".
+- *Endgame session* (the button is in the playing panel and on the summary): the root is the
+  position as it was presented (flip and colour swap applied), the main line the correct moves
+  and replies played (wrong moves were taken back), the last one shown. Suggested name: the
+  endgame type's name.

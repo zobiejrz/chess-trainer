@@ -409,6 +409,8 @@ def _totals(rows: Iterable[TimeClassStats]) -> dict[str, int]:
 class PlayerEvalPage(QWidget):
     manage_players_requested = Signal()
     """"Manage players…" was chosen: open the settings' player section."""
+    analysis_requested = Signal(object)
+    """The analysis board's "Open in analysis board" (an `Opened`, §15.6)."""
 
     ONBOARDING, MAIN, GAME = 0, 1, 2
 
@@ -524,6 +526,7 @@ class PlayerEvalPage(QWidget):
             openings,
         )
         self.game_view.back_requested.connect(self.close_game)
+        self.game_view.analysis_requested.connect(self.analysis_requested)
 
         self.stack = QStackedWidget()
         self.stack.addWidget(onboarding)

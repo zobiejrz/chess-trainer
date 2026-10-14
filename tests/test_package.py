@@ -9,6 +9,7 @@ import chess_trainer
 
 CORE_PACKAGES = [
     "chess_trainer.about",
+    "chess_trainer.analysis",
     "chess_trainer.audio",
     "chess_trainer.clock",
     "chess_trainer.endgames",

@@ -214,6 +214,8 @@ class ChessBoardWidget(QWidget):
     premove)."""
     animation_finished = Signal()
     """The animation queue drained."""
+    annotations_changed = Signal()
+    """The user drew, removed or (by a left-click) cleared arrows or highlights."""
 
     def __init__(self, theme: BoardTheme, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -649,7 +651,9 @@ class ChessBoardWidget(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
         self._drawing = None
-        self.clear_annotations()
+        if self._annotations.clear():
+            self.update()
+            self.annotations_changed.emit()
         if self._promotion is not None:
             self._click_promotion(pos)
             return
@@ -721,6 +725,7 @@ class ChessBoardWidget(QWidget):
         else:
             self._annotations.toggle_arrow(drawing.start, square, drawing.color)
         self.update()
+        self.annotations_changed.emit()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape and (

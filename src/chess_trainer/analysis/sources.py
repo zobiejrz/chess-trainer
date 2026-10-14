@@ -1,0 +1,99 @@
+"""What "Open in analysis board" hands the analysis page. SPEC.md §15.6.
+
+Nothing here imports Qt.
+"""
+
+from __future__ import annotations
+
+import datetime
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+import chess
+import chess.pgn
+
+from chess_trainer.analysis.tree import NodePath
+from chess_trainer.player_eval.models import Game, Outcome
+
+
+@dataclass(frozen=True, slots=True)
+class Opened:
+    """A new, unbound analysis: its game, the node to show, the board's orientation and the
+    name suggested on its first save."""
+
+    game: chess.pgn.Game
+    node: NodePath
+    orientation: chess.Color
+    name: str
+
+
+def line_game(
+    start: chess.Board, moves: Sequence[chess.Move], headers: Mapping[str, str] = {}
+) -> chess.pgn.Game:
+    """A game of `moves` from `start` (with `FEN` and `SetUp` unless it is the initial
+    position)."""
+    game = chess.pgn.Game()
+    board = start.copy(stack=False)
+    if board != chess.Board():
+        game.setup(board)
+    for key, value in headers.items():
+        game.headers[key] = value
+    node: chess.pgn.GameNode = game
+    for move in moves:
+        node = node.add_variation(move)
+    return game
+
+
+def from_line(
+    start: chess.Board,
+    moves: Sequence[chess.Move],
+    shown_ply: int,
+    orientation: chess.Color,
+    name: str,
+    *,
+    event: str = "",
+    round_number: int | None = None,
+) -> Opened:
+    """A puzzle's or an endgame position's moves so far, showing the position after
+    `shown_ply` of them; `event` and `round_number` (a puzzle's set and number) as headers."""
+    shown = max(0, min(shown_ply, len(moves)))
+    headers = {"Event": event} if event else {}
+    if round_number is not None:
+        headers["Round"] = str(round_number)
+    return Opened(line_game(start, moves, headers), (0,) * shown, orientation, name)
+
+
+RESULTS = {Outcome.WIN: "1-0", Outcome.LOSS: "0-1", Outcome.DRAW: "1/2-1/2"}
+
+
+def from_eval_game(
+    game: Game, shown_ply: int, orientation: chess.Color, utc_offset_s: int
+) -> Opened:
+    """A downloaded game (§13.12) with its players, result, time control and clocks."""
+    ended = datetime.datetime.fromtimestamp(
+        game.end_time / 1000, datetime.timezone(datetime.timedelta(seconds=utc_offset_s))
+    )
+    headers = {
+        "Event": f"{'Rated' if game.rated else 'Casual'} {game.time_class.value} game",
+        "Site": game.platform.value,
+        "Date": ended.strftime("%Y.%m.%d"),
+        "White": game.white.name,
+        "Black": game.black.name,
+        "Result": RESULTS[game.outcome],
+        "TimeControl": game.time_control,
+    }
+    if game.white.rating is not None:
+        headers["WhiteElo"] = str(game.white.rating)
+    if game.black.rating is not None:
+        headers["BlackElo"] = str(game.black.rating)
+    if game.opening.eco:
+        headers["ECO"] = game.opening.eco
+    if game.opening.name:
+        headers["Opening"] = game.opening.name
+    pgn = line_game(chess.Board(), game.moves, headers)
+    for node, clock in zip(pgn.mainline(), game.clocks, strict=False):
+        if clock is not None:
+            node.set_clock(clock / 100)
+    name = f"{game.white.name} vs {game.black.name} {ended.strftime('%Y-%m-%d')}"
+    shown = max(0, min(shown_ply, len(game.moves)))
+    return Opened(pgn, (0,) * shown, orientation, name)

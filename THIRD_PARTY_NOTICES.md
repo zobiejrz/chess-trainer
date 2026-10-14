@@ -70,6 +70,16 @@ licence text and SHA-1 checksums of each set are in
 - **Licence**: CC0-1.0 (public domain dedication)
 - **Notes**: see `resources/icons/LICENSE.md`.
 
+## Opening names
+
+- **Files**: `src/chess_trainer/resources/eco/eco.tsv`
+- **Author**: lichess.org contributors
+- **Source**: https://github.com/lichess-org/chess-openings (`a.tsv` … `e.tsv` at commit
+  `a6189a30dc273ccb21fc2536a9a2fefd5592a67a`, turned into positions by
+  `scripts/build_eco.py`)
+- **Licence**: CC0-1.0 (public domain dedication)
+- **Notes**: see `resources/eco/LICENSE.md`.
+
 ## Libraries in packaged builds
 
 The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries; the

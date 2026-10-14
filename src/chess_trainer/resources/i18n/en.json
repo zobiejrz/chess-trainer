@@ -19,7 +19,8 @@
       "openings": "Opening training",
       "endgames": "Endgame training",
       "about": "About",
-      "player_eval": "Evaluation"
+      "player_eval": "Evaluation",
+      "analysis": "Analysis"
     },
     "openings": {
       "title": "Opening training",
@@ -873,7 +874,9 @@
       "icon_detail": "Knight icon",
       "version_unknown": "version unknown",
       "goal_sound": "Daily-goal chime",
-      "goal_sound_detail": "Sound for reaching the daily goal, synthesised for this app"
+      "goal_sound_detail": "Sound for reaching the daily goal, synthesised for this app",
+      "eco": "Opening names",
+      "eco_detail": "ECO codes and names on the analysis board"
     },
     "date": {
       "day_month": "{day} {month}",
@@ -1497,6 +1500,94 @@
         "caption_mistakes": "Average number of engine-flagged inaccuracies (yellow), mistakes (orange) and blunders (red) per game, for the player (solid) and the opponents (hatched), overall and by phase, each segment labeled with its own value and the total on top. The y-axis is log-scaled so phases with far fewer mistakes stay readable next to larger bars; read segment heights by their labels, not by eye. The black whisker on each total is a 95% confidence interval on that bar's overall mistake rate (all three classes combined).",
         "caption_time": "Average seconds spent per move, for the player (solid) and the opponents (hatched), overall and by phase. Built from each game's clock times rather than engine analysis, so games without real-time clock data (correspondence, or games without clock times) are left out. The black whisker on each bar is a 95% confidence interval on that average.",
         "caption_schedule": "Each bar is 100% stacked: green is the win rate, grey the draw rate, red the loss rate, with the number of games in that bucket above it. Day and time are taken from each game's end, in the report's time zone. The black whisker at the win/draw boundary is a 95% Wilson confidence interval on the win rate: buckets with few games (n=) get a wide whisker, flagging that percentage as noisy rather than meaningful."
+      }
+    },
+    "analysis": {
+      "untitled": "Untitled analysis",
+      "new": "New",
+      "open": "Open…",
+      "save": "Save",
+      "save_as": "Save as…",
+      "menu_tip": "More",
+      "copy_pgn": "Copy PGN",
+      "copy_fen": "Copy FEN",
+      "paste": "Paste PGN or FEN",
+      "game_info": "Game info…",
+      "flip": "Flip board",
+      "best_arrow": "Show the engine's best move",
+      "undo": "Undo",
+      "redo": "Redo",
+      "players": "{white} – {black}",
+      "side": "{name} ({elo})",
+      "comment_placeholder": "Comment on this move",
+      "promote": "Promote variation",
+      "make_main_line": "Make main line",
+      "delete_from_here": "Delete from here",
+      "copy_line": "Copy PGN of this line",
+      "open_in_analysis": "Open in analysis board",
+      "puzzle_name": "{set} {number}",
+      "open_title": "Open a PGN file",
+      "pgn_filter": "PGN files (*.pgn);;All files (*)",
+      "open_failed_title": "Could not open the file",
+      "open_failed": "The file has no game that can be opened: {error}",
+      "pick_title": "Choose a game",
+      "pick_text": "The file holds several games. Which one do you want to analyse?",
+      "pick_item": "{number}. {white} – {black}, {event}, {date} ({result})",
+      "dropped": "Some moves were not legal and were left out.",
+      "paste_nothing": "The clipboard holds no FEN or PGN.",
+      "paste_failed": "The clipboard's PGN could not be read: {error}",
+      "save_title": "Save analysis",
+      "save_text": "Name:",
+      "bad_name": "Enter a name for the analysis.",
+      "save_failed_title": "Could not save",
+      "save_failed": "The analysis was not saved: {error}",
+      "replace_title": "Replace file?",
+      "replace_text": "{name} already exists. Replace it?",
+      "unsaved": {
+        "title": "Unsaved changes",
+        "text": "Save the changes to {name} first?",
+        "save": "Save",
+        "discard": "Discard"
+      },
+      "engine": {
+        "toggle": "Engine",
+        "toggle_tip": "Analyse the position with the engine (E)",
+        "lines_tip": "Lines shown",
+        "depth": "Depth {depth}",
+        "checkmate": "Checkmate",
+        "stalemate": "Stalemate",
+        "insufficient": "Insufficient material",
+        "no_engine": "No engine to analyse with. Install Stockfish or choose it in Settings → Evaluation.",
+        "stopped": "The engine stopped. Turn it on to try again."
+      },
+      "info": {
+        "title": "Game info",
+        "white": "White",
+        "black": "Black",
+        "white_elo": "White's rating",
+        "black_elo": "Black's rating",
+        "event": "Event",
+        "site": "Site",
+        "date": "Date",
+        "round": "Round",
+        "result": "Result",
+        "time_control": "Time control"
+      },
+      "nag": {
+        "good": "Good move",
+        "mistake": "Mistake",
+        "brilliant": "Brilliant move",
+        "blunder": "Blunder",
+        "interesting": "Interesting move",
+        "dubious": "Dubious move",
+        "equal": "Equal position",
+        "unclear": "Unclear position",
+        "white_slightly": "White is slightly better",
+        "black_slightly": "Black is slightly better",
+        "white_moderately": "White is better",
+        "black_moderately": "Black is better",
+        "white_decisive": "White is winning",
+        "black_decisive": "Black is winning"
       }
     }
   }

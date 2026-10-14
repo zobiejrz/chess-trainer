@@ -108,6 +108,11 @@ class AppPaths:
         return self.data_dir / "player_eval" / "reports"
 
     @property
+    def analysis_dir(self) -> Path:
+        """The analysis board's PGN files and autosave (SPEC §15.1)."""
+        return self.data_dir / "analysis"
+
+    @property
     def decoded_sets_dir(self) -> Path:
         """Decoded puzzle sets and openings, kept between runs (SPEC §4.2); disposable."""
         return self.cache_dir / "sets"
@@ -131,5 +136,6 @@ class AppPaths:
             self.openings_dir,
             self.tablebases_dir,
             self.pieces_dir,
+            self.analysis_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)

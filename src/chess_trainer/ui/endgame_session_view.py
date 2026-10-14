@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer.analysis import from_line
 from chess_trainer.clock import Clock, SystemClock
 from chess_trainer.endgames import (
     Attempt,
@@ -77,6 +78,7 @@ from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.formatting import format_elapsed
 from chess_trainer.ui.i18n import Texts, on_language_changed
+from chess_trainer.ui.icons import AnalysisButton
 from chess_trainer.ui.solving_view import GAP, MARGIN, PANEL_WIDTH, Tone
 from chess_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_trainer.ui.theme import board_theme
@@ -177,6 +179,8 @@ class EndgameSessionView(QWidget):
 
     back_requested = Signal()
     """The user asked to leave the session."""
+    analysis_requested = Signal(object)
+    """The position and the moves played, to open on the analysis board (an `Opened`)."""
 
     def __init__(
         self,
@@ -284,9 +288,12 @@ class EndgameSessionView(QWidget):
         play_layout = QVBoxLayout(play)
         play_layout.setContentsMargins(0, 0, 0, 0)
         play_layout.setSpacing(6)
+        self.analysis_button = AnalysisButton()
+        self.analysis_button.clicked.connect(self._request_analysis)
         header = QHBoxLayout()
         header.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignLeft)
         header.addStretch(1)
+        header.addWidget(self.analysis_button)
         play_layout.addLayout(header)
         play_layout.addSpacing(4)
         for widget in (self.name_label, self.task_label, self.goal_label, self.moves_label):
@@ -317,8 +324,13 @@ class EndgameSessionView(QWidget):
         result_layout = QVBoxLayout(result)
         result_layout.setContentsMargins(0, 0, 0, 0)
         result_layout.setSpacing(6)
+        self.result_analysis_button = AnalysisButton()
+        self.result_analysis_button.clicked.connect(self._request_analysis)
+        result_header = QHBoxLayout()
+        result_header.addWidget(self.result_title, 1)
+        result_header.addWidget(self.result_analysis_button, 0, Qt.AlignmentFlag.AlignTop)
+        result_layout.addLayout(result_header)
         for widget in (
-            self.result_title,
             self.result_text,
             self.accuracy_label,
             self.hints_label,
@@ -381,6 +393,22 @@ class EndgameSessionView(QWidget):
         panel = self.panel.minimumSizeHint().height()
         side = self.board.minimumWidth()
         return QSize(2 * MARGIN + side + GAP + PANEL_WIDTH, 2 * MARGIN + max(side, panel))
+
+    def _request_analysis(self) -> None:
+        """The position as presented and the moves played in it (§15.6)."""
+        session, entry = self.session, self._entry
+        if session is None:
+            return
+        name = tr(entry.name_key) if entry is not None else ""
+        self.analysis_requested.emit(
+            from_line(
+                session.picked.board,
+                session.history,
+                len(session.history),
+                self.board.orientation(),
+                name,
+            )
+        )
 
     @property
     def entry(self) -> EndgameEntry | None:

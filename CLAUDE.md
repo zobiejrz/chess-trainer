@@ -27,6 +27,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
 .venv/bin/python scripts/board_demo.py                           # board widget demo (SPEC §7, §8)
 .venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.svg
 .venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
+.venv/bin/python scripts/build_eco.py                            # rebuild opening-name table (SPEC §15.5)
 .venv/bin/pip install -e ".[build]"                              # PyInstaller + Pillow
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec  # app (SPEC §11)
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec  # wpset CLI executable
@@ -54,6 +55,7 @@ src/chess_trainer/
                scoring, the endgame page's catalog (SPEC §12.9, §12.11-§12.13)
   openings/    opening files (.wpset + opening.* metadata), progress, stats, folders (SPEC §14)
   player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
+  analysis/    analysis board: game tree + undo, PGN files + autosave, engine, opening names (SPEC §15)
   about.py     asset/library credits for the About dialog (SPEC §8, §9.3)
   settings/    settings.json + platformdirs    (SPEC §4.1, §9.1)
   pieceset/    piece-set folders + manifests   (SPEC §9.2)

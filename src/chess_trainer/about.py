@@ -16,6 +16,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from importlib import metadata
 
+from chess_trainer.analysis.eco import ECO_AUTHOR, ECO_LICENSE, ECO_SOURCE
 from chess_trainer.audio.sounds import (
     GOAL_SOUND_AUTHOR,
     GOAL_SOUND_LICENSE,
@@ -117,7 +118,8 @@ def _sources(source: str | None) -> tuple[str, ...]:
 
 
 def asset_credits(default_set: PuzzleSet, piece_sets: Iterable[PieceSet]) -> list[Credit]:
-    """The bundled default set, the given piece sets, the sounds and the icon (§9.3)."""
+    """The bundled default set, the given piece sets, the sounds, the icon and the opening
+    names (§9.3)."""
     meta = default_set.metadata
     credits = [
         Credit(
@@ -158,6 +160,9 @@ def asset_credits(default_set: PuzzleSet, piece_sets: Iterable[PieceSet]) -> lis
         )
     )
     credits.append(Credit(tr("about.icon"), tr("about.icon_detail"), ICON_LICENSE, ICON_AUTHOR))
+    credits.append(
+        Credit(tr("about.eco"), tr("about.eco_detail"), ECO_LICENSE, ECO_AUTHOR, (ECO_SOURCE,))
+    )
     return credits
 
 

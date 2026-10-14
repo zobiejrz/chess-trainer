@@ -63,6 +63,7 @@ class SidebarIcon(Enum):
     OPENINGS = "openings"
     ENDGAMES = "endgames"
     PLAYER_EVAL = "player_eval"
+    ANALYSIS = "analysis"
     SETTINGS = "settings"
     HELP = "help"
 
@@ -109,6 +110,9 @@ SIDEBAR_SVG: dict[SidebarIcon, bytes] = {
     SidebarIcon.PLAYER_EVAL: _SVG_HEAD + b'<path d="M3.5 20.5H20.5"/>'
     b'<path d="M6.5 20.5V14.5M11 20.5V11M15.5 20.5V13M20 20.5V8.5"/>'
     b'<path d="M4.5 10.5L9.5 6L13.5 8.5L19.5 3.5M16.2 3.5H19.5V6.8"/></svg>',
+    # A magnifying glass: the analysis board.
+    SidebarIcon.ANALYSIS: _SVG_HEAD + b'<circle cx="10.5" cy="10.5" r="6.5"/>'
+    b'<path d="M15.3 15.3L20.5 20.5"/></svg>',
     SidebarIcon.SETTINGS: _SVG_HEAD
     + b'<path d="'
     + _gear_outline()
@@ -222,6 +226,41 @@ class NavButton(QToolButton):
         centre = QRectF(self.rect()).center()
         rect = QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side)
         painter.drawPath(nav_path(self.icon_kind, rect))
+        painter.end()
+
+
+class AnalysisButton(QToolButton):
+    """A flat magnifying-glass button: "Open in analysis board" (§15.6)."""
+
+    ICON_SIZE = 18
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("iconButton")
+        self._texts = Texts()
+        self._texts.bind(self.setToolTip, "analysis.open_in_analysis")
+        self._texts.bind(self.setAccessibleName, "analysis.open_in_analysis")
+        on_language_changed(self, self._texts.apply)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAutoRaise(True)
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.ICON_SIZE + 12, self.ICON_SIZE + 12)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        option = QStyleOptionToolButton()
+        self.initStyleOption(option)
+        painter = QPainter(self)
+        self.style().drawPrimitive(
+            QStyle.PrimitiveElement.PE_PanelButtonTool, option, painter, self
+        )
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        side = float(self.ICON_SIZE)
+        centre = QRectF(self.rect()).center()
+        rect = QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side)
+        colour = self.palette().color(QPalette.ColorRole.ButtonText)
+        draw_sidebar_icon(painter, SidebarIcon.ANALYSIS, rect, colour)
         painter.end()
 
 

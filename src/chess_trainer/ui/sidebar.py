@@ -36,6 +36,7 @@ class Page(Enum):
     OPENINGS = "openings"
     ENDGAMES = "endgames"
     PLAYER_EVAL = "player_eval"
+    ANALYSIS = "analysis"
 
 
 PAGE_ICONS = {
@@ -43,6 +44,7 @@ PAGE_ICONS = {
     Page.OPENINGS: SidebarIcon.OPENINGS,
     Page.ENDGAMES: SidebarIcon.ENDGAMES,
     Page.PLAYER_EVAL: SidebarIcon.PLAYER_EVAL,
+    Page.ANALYSIS: SidebarIcon.ANALYSIS,
 }
 DIVIDER_BEFORE = frozenset({Page.PLAYER_EVAL})
 """Pages with a divider above them, separating them from the training pages."""
@@ -51,6 +53,7 @@ PAGE_LABELS = {
     Page.OPENINGS: tr_key("sidebar.openings"),
     Page.ENDGAMES: tr_key("sidebar.endgames"),
     Page.PLAYER_EVAL: tr_key("sidebar.player_eval"),
+    Page.ANALYSIS: tr_key("sidebar.analysis"),
 }
 
 
