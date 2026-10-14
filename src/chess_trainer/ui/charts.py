@@ -1,7 +1,8 @@
 """Small custom-painted charts for the statistics view. See SPEC.md §8.
 
 Charts are painted with `QPainter` (QtCharts is not part of PySide6-Essentials): one-series
-column charts with a hover tooltip per column, and a sparkline item delegate for table cells.
+column charts with a hover tooltip per column and an optional reference marker per column, and a
+sparkline item delegate for table cells.
 Text uses the palette's text colours; only marks wear the accent colour.
 """
 
@@ -49,6 +50,8 @@ SLOWER = BAD
 
 BAR_MAX_WIDTH = 24
 BAR_RADIUS = 4
+MARKER_OVERHANG = 4
+"""How far a column's marker reaches past each side of the column."""
 GAP = 8
 TICK_COUNT = 4
 
@@ -84,6 +87,10 @@ class Bar:
     """Category label under the column."""
     value: float
     tooltip: str = ""
+    marker: float | None = None
+    """A reference value (e.g. the previous cycle's), drawn as a line across the column."""
+    cap: str | None = None
+    """The text on the column's cap; default the formatted value."""
 
 
 def _muted(palette: QPalette) -> QColor:
@@ -99,8 +106,8 @@ def _grid(palette: QPalette) -> QColor:
 class BarChart(QWidget):
     """A one-series column chart; clicking a column emits `bar_clicked(index)`.
 
-    The highlighted column (or the last one) gets a value label on its cap; the other columns
-    are drawn lighter while a column is highlighted.
+    The highlighted column (or the last one, or every column with `label_all`) gets a value
+    label on its cap; the other columns are drawn lighter while a column is highlighted.
     """
 
     bar_clicked = Signal(int)
@@ -111,6 +118,7 @@ class BarChart(QWidget):
         self._format: Callable[[float], str] = lambda value: f"{value:,.0f}"
         self._steps: Sequence[float] | None = None
         self._highlight: int | None = None
+        self._label_all = False
         self._hover: int | None = None
         self._empty_text: str | None = None
         """`None`: the generic "no data" message, in the current language."""
@@ -128,10 +136,12 @@ class BarChart(QWidget):
         format_value: Callable[[float], str] | None = None,
         tick_steps: Sequence[float] | None = None,
         highlight: int | None = None,
+        label_all: bool = False,
     ) -> None:
         """Show `bars`; `format_value` and `tick_steps` (see `nice_ticks`) persist until
-        replaced."""
+        replaced. `label_all` labels every column's cap, not only the highlighted one."""
         self._bars = list(bars)
+        self._label_all = label_all
         if format_value is not None:
             self._format = format_value
         if tick_steps is not None:
@@ -157,7 +167,9 @@ class BarChart(QWidget):
     # -- geometry ---------------------------------------------------------------------------
 
     def _ticks(self) -> list[float]:
-        return nice_ticks(max((bar.value for bar in self._bars), default=0.0), steps=self._steps)
+        values = [bar.value for bar in self._bars]
+        values += [bar.marker for bar in self._bars if bar.marker is not None]
+        return nice_ticks(max(values, default=0.0), steps=self._steps)
 
     def plot_rect(self) -> QRectF:
         """The area columns are drawn in (inside the axis labels)."""
@@ -183,6 +195,14 @@ class BarChart(QWidget):
         height = plot.height() * max(0.0, self._bars[index].value) / top_value
         x = plot.left() + slot * index + (slot - width) / 2
         return QRectF(x, plot.bottom() - height, width, height)
+
+    def marker_y(self, index: int) -> float | None:
+        """The height of column `index`'s marker line; `None` without a marker."""
+        marker = self._bars[index].marker
+        if marker is None:
+            return None
+        plot = self.plot_rect()
+        return plot.bottom() - plot.height() * max(0.0, marker) / self._ticks()[-1]
 
     def bar_at(self, pos: QPoint | QPointF) -> int | None:
         """The column whose slot (full plot height) contains `pos`."""
@@ -257,6 +277,18 @@ class BarChart(QWidget):
             painter.setBrush(accent if emphasised else faded)
             painter.drawPath(_column_path(self.bar_rect(index)))
 
+        marker_colour = QColor(palette.color(QPalette.ColorRole.WindowText))
+        marker_colour.setAlphaF(0.75)
+        pen = QPen(marker_colour, 2)
+        pen.setCapStyle(Qt.PenCapStyle.FlatCap)
+        painter.setPen(pen)
+        for index in range(len(self._bars)):
+            marker = self.marker_y(index)
+            if marker is not None:
+                column = self.bar_rect(index)
+                left, right = column.left() - MARKER_OVERHANG, column.right() + MARKER_OVERHANG
+                painter.drawLine(QPointF(left, marker), QPointF(right, marker))
+
         self._paint_labels(painter, plot)
 
     def _paint_labels(self, painter: QPainter, plot: QRectF) -> None:
@@ -276,18 +308,24 @@ class BarChart(QWidget):
             rect = QRectF(centre - widest / 2, plot.bottom() + 4, widest, metrics.height())
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, bar.label)
 
-        labelled = self._highlight if self._highlight is not None else len(self._bars) - 1
-        column = self.bar_rect(labelled)
-        text = self._format(self._bars[labelled].value)
-        width = metrics.horizontalAdvance(text) + GAP
-        rect = QRectF(
-            column.center().x() - width / 2,
-            column.top() - metrics.height() - 2,
-            width,
-            metrics.height(),
-        )
+        if self._label_all:
+            labelled = list(range(len(self._bars)))
+        else:
+            labelled = [self._highlight if self._highlight is not None else len(self._bars) - 1]
         painter.setPen(palette.color(QPalette.ColorRole.WindowText))
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+        for index in labelled:
+            bar = self._bars[index]
+            column = self.bar_rect(index)
+            top = column.top()
+            marker = self.marker_y(index)
+            if marker is not None:
+                top = min(top, marker - 1)
+            text = bar.cap if bar.cap is not None else self._format(bar.value)
+            width = metrics.horizontalAdvance(text) + GAP
+            rect = QRectF(
+                column.center().x() - width / 2, top - metrics.height() - 2, width, metrics.height()
+            )
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
 
 def _column_path(rect: QRectF) -> QPainterPath:

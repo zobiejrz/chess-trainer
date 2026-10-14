@@ -1,3 +1,4 @@
+import dataclasses
 import uuid
 from collections.abc import Sequence
 
@@ -10,12 +11,15 @@ from chess_trainer.stats import (
     CycleStatus,
     PuzzleFilter,
     PuzzleRow,
+    RatingBand,
     build_report,
     cycle_detail,
+    rating_band,
+    set_bands,
     weakest,
 )
 from chess_trainer.storage import EventStore
-from chess_trainer.storage.queries import PuzzleCycleStats
+from chess_trainer.storage.queries import Accuracy, PuzzleCycleStats
 
 HALVING = {"kind": "halving"}
 SET_ID = uuid.UUID("5e7c0de5-0000-4000-8000-000000000006")
@@ -261,3 +265,86 @@ def test_cycle_detail_compares_only_within_a_run(
     assert cycle_detail(store, SET_ID, 3, previous=None).comparison is None
     detail = cycle_detail(store, SET_ID, 2, previous=1)
     assert detail.comparison is not None and detail.comparison.earlier.cycle == 1
+
+
+@pytest.mark.parametrize(
+    ("rating", "band"),
+    [
+        (None, RatingBand.UNRATED),
+        (0, RatingBand.E),
+        (600, RatingBand.E),
+        (1199, RatingBand.E),
+        (1200, RatingBand.D),
+        (1399, RatingBand.D),
+        (1400, RatingBand.C),
+        (1600, RatingBand.B),
+        (1800, RatingBand.A),
+        (1999, RatingBand.A),
+        (2000, RatingBand.EXPERT),
+        (2199, RatingBand.EXPERT),
+        (2200, RatingBand.MASTER),
+        (3100, RatingBand.MASTER),
+    ],
+)
+def test_rating_band(rating: int | None, band: RatingBand) -> None:
+    assert rating_band(rating) is band
+
+
+def rated(puzzle_set: PuzzleSet, *ratings: int | None) -> PuzzleSet:
+    puzzles = tuple(dataclasses.replace(PUZZLE, rating=rating) for rating in ratings)
+    return dataclasses.replace(puzzle_set, puzzles=puzzles)
+
+
+def test_set_bands(puzzle_set: PuzzleSet) -> None:
+    assert set_bands(puzzle_set) == ()  # no ratings: no bands, not even "unrated"
+    mixed = rated(puzzle_set, 2300, None, 1250, 1100, 1250, 1850)
+    assert set_bands(mixed) == (
+        RatingBand.E,
+        RatingBand.D,
+        RatingBand.A,
+        RatingBand.MASTER,
+        RatingBand.UNRATED,
+    )
+    assert set_bands(rated(puzzle_set, *[1500] * 6)) == (RatingBand.C,)
+
+
+def test_band_accuracy(store: EventStore, puzzle_set: PuzzleSet, clock: ManualClock) -> None:
+    puzzle_set = rated(puzzle_set, 1100, 1250, 1250, 2300, None, 1850)
+    store.record_cycle_started(SET_ID, 1, HALVING)
+    play(store, clock, 0)
+    play(store, clock, 1, wrong=["h2h3"])
+    play(store, clock, 2)
+    play(store, clock, 3, wrong=["h2h3"], solve=False)  # presented, not solved: not counted
+    play(store, clock, 4)
+    store.record_cycle_started(SET_ID, 2, HALVING)
+    play(store, clock, 1)
+
+    report = build_report(store, puzzle_set)
+    assert report.bands == set_bands(puzzle_set)
+    assert [row.band for row in report.puzzles] == [
+        RatingBand.E,
+        RatingBand.D,
+        RatingBand.D,
+        RatingBand.MASTER,
+        RatingBand.UNRATED,
+    ]
+    assert report.band_accuracy(1) == {
+        RatingBand.E: Accuracy(1, 1),
+        RatingBand.D: Accuracy(1, 2),
+        RatingBand.A: Accuracy(0, 0),
+        RatingBand.MASTER: Accuracy(0, 0),
+        RatingBand.UNRATED: Accuracy(1, 1),
+    }
+    assert report.band_accuracy(2)[RatingBand.D] == Accuracy(1, 1)
+    assert report.band_accuracy(2)[RatingBand.E] == Accuracy(0, 0)
+    # The bands add up to the cycle's accuracy (§5.5).
+    accuracy = report.cycles[0].summary.accuracy
+    by_band = report.band_accuracy(1).values()
+    assert sum(a.first_try for a in by_band) == accuracy.first_try
+    assert sum(a.solved for a in by_band) == accuracy.solved
+
+
+def test_band_accuracy_without_ratings(store: EventStore, puzzle_set: PuzzleSet) -> None:
+    store.record_cycle_started(SET_ID, 1, HALVING)
+    report = build_report(store, puzzle_set)
+    assert report.bands == () and report.band_accuracy(1) == {}

@@ -1,11 +1,12 @@
 """The statistics view: cycles compared, and puzzles ranked by weakness. See SPEC.md §8.
 
 A thin view over the Qt-free `stats` report. The *Cycles* tab summarises the selected cycle
-(tiles), lists every cycle, charts average time, accuracy and daily activity, and compares the
-selected cycle with the one before. The *Puzzles* tab is a sortable, filterable table, weakest
-puzzles first; each row's play button emits `review_requested` to replay the puzzle without
-recording anything (§7.1). Leaving the view for a review keeps its tab, scroll position, sort
-and filter. Every text is rebuilt after a language switch (§8.1).
+(tiles), lists every cycle, charts average time, accuracy, daily activity and accuracy by
+rating band (against the cycle before), and compares the selected cycle with the one before.
+The *Puzzles* tab is a sortable, filterable table, weakest puzzles first; each row's play
+button emits `review_requested` to replay the puzzle without recording anything (§7.1).
+Leaving the view for a review keeps its tab, scroll position, sort and filter. Every text is
+rebuilt after a language switch (§8.1).
 """
 
 from __future__ import annotations
@@ -58,11 +59,13 @@ from chess_trainer.stats import (
     CycleStatus,
     PuzzleFilter,
     PuzzleRow,
+    RatingBand,
     StatsReport,
     build_report,
     cycle_detail,
 )
 from chess_trainer.storage import EventStore
+from chess_trainer.storage.queries import Accuracy
 from chess_trainer.ui.charts import (
     SECOND_STEPS,
     SPARKLINE_ROLE,
@@ -92,6 +95,17 @@ STATUS_KEYS = {
     CycleStatus.COMPLETE: tr_key("stats.status.complete"),
     CycleStatus.ABANDONED: tr_key("stats.status.abandoned"),
 }
+BAND_KEYS = {
+    RatingBand.E: (tr_key("stats.band.E"), tr_key("stats.band_range.E")),
+    RatingBand.D: (tr_key("stats.band.D"), tr_key("stats.band_range.D")),
+    RatingBand.C: (tr_key("stats.band.C"), tr_key("stats.band_range.C")),
+    RatingBand.B: (tr_key("stats.band.B"), tr_key("stats.band_range.B")),
+    RatingBand.A: (tr_key("stats.band.A"), tr_key("stats.band_range.A")),
+    RatingBand.EXPERT: (tr_key("stats.band.expert"), tr_key("stats.band_range.expert")),
+    RatingBand.MASTER: (tr_key("stats.band.master"), tr_key("stats.band_range.master")),
+    RatingBand.UNRATED: (tr_key("stats.band.unrated"), tr_key("stats.band_range.unrated")),
+}
+"""Per rating band: its name under the column and its rating range in the tooltip."""
 
 
 # --- formatting (pure, so it is easy to test) ----------------------------------------------
@@ -479,6 +493,46 @@ def comparison_lines(detail: CycleDetail) -> list[str]:
     ]
 
 
+def band_bars(report: StatsReport, cycle: CycleRow, previous: CycleRow | None) -> list[Bar]:
+    """One column per rating band: `cycle`'s first-try accuracy in percent, with `previous`'s
+    as the marker. A band with nothing solved has an empty column and a dash on its cap."""
+    accuracy = report.band_accuracy(cycle.cycle)
+    before = report.band_accuracy(previous.cycle) if previous is not None else {}
+
+    def line(number: int, figures: Accuracy) -> str:
+        if figures.ratio is None:
+            return tr("stats.band_tip_none", cycle=number)
+        return tr(
+            "stats.band_tip_cycle",
+            cycle=number,
+            percent=format_percent(figures.ratio),
+            first_try=figures.first_try,
+            solved=figures.solved,
+        )
+
+    bars = []
+    for band in report.bands:
+        name, rating_range = BAND_KEYS[band]
+        lines = [tr("stats.band_tip_name", band=tr(name), range=tr(rating_range))]
+        lines.append(line(cycle.number, accuracy[band]))
+        ratio = accuracy[band].ratio
+        marker = None
+        if previous is not None:
+            lines.append(line(previous.number, before[band]))
+            before_ratio = before[band].ratio
+            marker = None if before_ratio is None else 100 * before_ratio
+        bars.append(
+            Bar(
+                tr(name),
+                100 * (ratio or 0),
+                "\n".join(lines),
+                marker=marker,
+                cap=format_percent(ratio),
+            )
+        )
+    return bars
+
+
 class StatsView(QWidget):
     """Statistics of one set (§8); the back button emits `home_requested`."""
 
@@ -579,6 +633,8 @@ class StatsView(QWidget):
         charts.addWidget(self.accuracy_chart, 1, 1)
 
         self.daily_caption = _label("", "caption")
+        self.band_caption = _label("", "caption")
+        self.band_chart = BarChart()
         self.comparison_caption = _label("", "caption")
         self.comparison_label = _label()
         self.comparison_label.setTextFormat(Qt.TextFormat.PlainText)
@@ -598,6 +654,11 @@ class StatsView(QWidget):
         layout.addSpacing(8)
         layout.addWidget(self.daily_caption)
         layout.addWidget(self.daily_chart)
+        self.band_spacer = QWidget()
+        self.band_spacer.setFixedHeight(8)
+        layout.addWidget(self.band_spacer)
+        layout.addWidget(self.band_caption)
+        layout.addWidget(self.band_chart)
         layout.addSpacing(8)
         layout.addWidget(self.comparison_caption)
         layout.addWidget(self.comparison_label)
@@ -798,6 +859,7 @@ class StatsView(QWidget):
             ],
             format_value=lambda value: f"{value:,.0f}",
         )
+        self._fill_band_chart(row, report.cycles[position - 1] if position > 0 else None)
         lines = comparison_lines(detail)
         self.comparison_caption.setVisible(bool(lines))
         self.comparison_label.setVisible(bool(lines))
@@ -849,6 +911,27 @@ class StatsView(QWidget):
         self.time_tile.set(
             format_time(summary.solve_time_ms),
             "" if days is None else tr("stats.over_days", count=days),
+        )
+
+    def _fill_band_chart(self, row: CycleRow, previous: CycleRow | None) -> None:
+        """Accuracy by rating band in `row`'s cycle against `previous`'s; hidden for a set
+        without ratings."""
+        report = self._report
+        assert report is not None
+        shown = bool(report.bands)
+        for widget in (self.band_spacer, self.band_caption, self.band_chart):
+            widget.setVisible(shown)
+        if not shown:
+            return
+        if previous is None:
+            caption = tr("stats.band_caption", cycle=row.number)
+        else:
+            caption = tr("stats.band_caption_vs", cycle=row.number, earlier=previous.number)
+        self.band_caption.setText(caption)
+        self.band_chart.set_bars(
+            band_bars(report, row, previous),
+            format_value=lambda value: f"{value:.0f}%",
+            label_all=True,
         )
 
     def _set_cycle_headers(self) -> None:

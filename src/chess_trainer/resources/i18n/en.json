@@ -808,6 +808,31 @@
       "bar_cycle_tip": "Cycle {cycle}: {text}",
       "per_puzzle": "{time} per puzzle",
       "first_try_percent": "{percent} first try",
+      "band_caption": "FIRST-TRY ACCURACY BY PUZZLE RATING, CYCLE {cycle}",
+      "band_caption_vs": "FIRST-TRY ACCURACY BY PUZZLE RATING, CYCLE {cycle} (LINES: CYCLE {earlier})",
+      "band": {
+        "E": "Class E",
+        "D": "Class D",
+        "C": "Class C",
+        "B": "Class B",
+        "A": "Class A",
+        "expert": "Expert",
+        "master": "Master",
+        "unrated": "Unrated"
+      },
+      "band_range": {
+        "E": "under 1200",
+        "D": "1200–1399",
+        "C": "1400–1599",
+        "B": "1600–1799",
+        "A": "1800–1999",
+        "expert": "2000–2199",
+        "master": "2200 and up",
+        "unrated": "no rating"
+      },
+      "band_tip_name": "{band} · {range}",
+      "band_tip_cycle": "Cycle {cycle}: {percent} first try ({first_try:,} of {solved:,} solved)",
+      "band_tip_none": "Cycle {cycle}: nothing solved yet",
       "count": {
         "one": "{count:,} puzzle",
         "other": "{count:,} puzzles"

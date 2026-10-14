@@ -100,6 +100,20 @@ def test_paints_many_bars(qtbot: QtBot, chart: BarChart) -> None:
     assert not image.isNull()
 
 
+def test_markers_and_labels_on_every_column(qtbot: QtBot, chart: BarChart) -> None:
+    chart.set_bars(
+        [Bar("a", 50, marker=100), Bar("b", 20), Bar("c", 0, marker=0, cap="—")],
+        format_value=lambda value: f"{value:.0f}%",
+        label_all=True,
+    )
+    plot = chart.plot_rect()
+    assert chart.marker_y(0) == pytest.approx(plot.top())  # the marker sets the top tick
+    assert chart.bar_rect(0).height() == pytest.approx(plot.height() / 2)
+    assert chart.marker_y(1) is None
+    assert chart.marker_y(2) == pytest.approx(plot.bottom())
+    assert not chart.grab().toImage().isNull()
+
+
 def test_sparkline_points() -> None:
     rect = QRectF(0, 0, 60, 20)
     assert sparkline_points([], rect) == []

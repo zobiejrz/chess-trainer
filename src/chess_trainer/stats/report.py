@@ -1,4 +1,5 @@
-"""Statistics report: cycles compared and puzzles ranked by weakness. See SPEC.md §5.5, §8.
+"""Statistics report: cycles compared, accuracy by rating band and puzzles ranked by weakness.
+See SPEC.md §5.5, §8.
 
 Everything is derived from `storage.queries`; nothing is stored. The report is what the
 statistics view shows, so the view only formats it.
@@ -17,6 +18,7 @@ from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.storage import EventStore, queries
 from chess_trainer.storage.queries import (
+    Accuracy,
     CycleComparison,
     CycleSummary,
     DayProgress,
@@ -68,6 +70,46 @@ class CycleRow:
         return CycleStatus.ABANDONED if self.summary.abandoned else CycleStatus.IN_PROGRESS
 
 
+class RatingBand(StrEnum):
+    """A puzzle rating band (§5.5), in display order: by rating, then unrated."""
+
+    E = "E"
+    """Class E and below: under 1200."""
+    D = "D"
+    C = "C"
+    B = "B"
+    A = "A"
+    EXPERT = "expert"
+    MASTER = "master"
+    """2200 and up."""
+    UNRATED = "unrated"
+
+
+_BAND_FLOORS = (
+    (2200, RatingBand.MASTER),
+    (2000, RatingBand.EXPERT),
+    (1800, RatingBand.A),
+    (1600, RatingBand.B),
+    (1400, RatingBand.C),
+    (1200, RatingBand.D),
+)
+
+
+def rating_band(rating: int | None) -> RatingBand:
+    """The band of a puzzle rating; `None` (no rating) is `UNRATED`."""
+    if rating is None:
+        return RatingBand.UNRATED
+    return next((band for floor, band in _BAND_FLOORS if rating >= floor), RatingBand.E)
+
+
+def set_bands(puzzle_set: PuzzleSet) -> tuple[RatingBand, ...]:
+    """The bands with at least one puzzle of the set, in order; empty if no puzzle is rated."""
+    present = {rating_band(puzzle.rating) for puzzle in puzzle_set.puzzles}
+    if present <= {RatingBand.UNRATED}:
+        return ()
+    return tuple(band for band in RatingBand if band in present)
+
+
 class PuzzleFilter(StrEnum):
     """Which puzzles the puzzle table lists (§8)."""
 
@@ -89,6 +131,11 @@ class PuzzleRow:
     tier: str
     history: tuple[PuzzleCycleStats, ...]
     """Per cycle, oldest first; never empty."""
+    rating: int | None = None
+
+    @property
+    def band(self) -> RatingBand:
+        return rating_band(self.rating)
 
     @property
     def attempts(self) -> int:
@@ -174,9 +221,24 @@ class StatsReport:
     """Every run of the set, oldest first (§5.4)."""
     run: int | None = None
     """The selected run's number; `None` before cycle 1 is started."""
+    bands: tuple[RatingBand, ...] = ()
+    """The set's rating bands (`set_bands`); empty if no puzzle is rated."""
 
     def cycle(self, cycle: int) -> CycleRow | None:
         return next((row for row in self.cycles if row.cycle == cycle), None)
+
+    def band_accuracy(self, cycle: int) -> dict[RatingBand, Accuracy]:
+        """First-try accuracy of `cycle` per band of `bands`, over the puzzles of the band
+        solved in the cycle (§5.5)."""
+        first_try = dict.fromkeys(self.bands, 0)
+        solved = dict.fromkeys(self.bands, 0)
+        for puzzle in self.puzzles:
+            band = puzzle.band
+            stats = next((s for s in puzzle.history if s.cycle == cycle), None)
+            if band in solved and stats is not None and stats.solved:
+                solved[band] += 1
+                first_try[band] += stats.first_try
+        return {band: Accuracy(first_try[band], solved[band]) for band in self.bands}
 
     def number(self, cycle: int) -> int:
         """The number shown for a cycle of the selected run (its place in the run)."""
@@ -243,9 +305,9 @@ def build_report(
             if stats.solved:
                 times[stats.cycle].append(stats.solve_time_ms)
         section, _ = puzzle_set.section_of(index)
-        puzzles.append(
-            PuzzleRow(index, section.label, puzzle_set.tiers[section.tier_index], tuple(history))
-        )
+        tier = puzzle_set.tiers[section.tier_index]
+        rating = puzzle_set.puzzles[index].rating
+        puzzles.append(PuzzleRow(index, section.label, tier, tuple(history), rating))
     return StatsReport(
         set_id=set_id,
         puzzle_count=len(puzzle_set.puzzles),
@@ -254,6 +316,7 @@ def build_report(
         puzzles=tuple(puzzles),
         runs=tuple(runs),
         run=run,
+        bands=set_bands(puzzle_set),
     )
 
 

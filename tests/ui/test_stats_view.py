@@ -1,3 +1,4 @@
+import dataclasses
 import uuid
 from collections.abc import Sequence
 from datetime import date
@@ -153,6 +154,38 @@ def test_cycles_tab(view: StatsView, puzzle_set: PuzzleSet) -> None:
     assert view.comparison_label.isVisible()
     assert view.comparison_caption.text() == "CYCLE 2 COMPARED WITH CYCLE 1"
     assert "faster on 3, slower on 1" in view.comparison_label.text()
+    assert not view.band_chart.isVisible()  # no puzzle is rated
+
+
+@pytest.mark.usefixtures("history")
+def test_accuracy_by_rating_band(view: StatsView, puzzle_set: PuzzleSet) -> None:
+    ratings = (1300, 1350, 1700, 1750, 2250, None)
+    puzzles = tuple(dataclasses.replace(PUZZLE, rating=rating) for rating in ratings)
+    view.show_set(dataclasses.replace(puzzle_set, puzzles=puzzles))
+    assert view.band_chart.isVisible()
+    assert view.band_caption.text() == (
+        "FIRST-TRY ACCURACY BY PUZZLE RATING, CYCLE 2 (LINES: CYCLE 1)"
+    )
+    bars = view.band_chart.bars()
+    assert [b.label for b in bars] == ["Class D", "Class B", "Master", "Unrated"]
+    assert [b.value for b in bars] == pytest.approx([100, 50, 0, 0])
+    assert [b.marker for b in bars] == pytest.approx([50, 100, 0, 100])
+    assert [b.cap for b in bars] == ["100%", "50%", "—", "—"]
+    assert bars[2].tooltip.splitlines() == [
+        "Master · 2200 and up",
+        "Cycle 2: nothing solved yet",
+        "Cycle 1: 0% first try (0 of 1 solved)",
+    ]
+
+    view.select_cycle(1)
+    assert view.band_caption.text() == "FIRST-TRY ACCURACY BY PUZZLE RATING, CYCLE 1"
+    bars = view.band_chart.bars()
+    assert [b.value for b in bars] == pytest.approx([50, 100, 0, 100])
+    assert [b.marker for b in bars] == [None] * 4
+    assert bars[0].tooltip.splitlines() == [
+        "Class D · 1200\u20131399",
+        "Cycle 1: 50% first try (1 of 2 solved)",
+    ]
 
 
 @pytest.mark.usefixtures("history")

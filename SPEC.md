@@ -584,6 +584,12 @@ All per set and cycle unless stated. "First" and "last" follow event order
 - **First-try correct**: solved, and no `move_attempted` with `correct = 0` for
   that puzzle in any presentation of the cycle (a hint is one, §7 rule 9).
   **Accuracy** = first-try correct / solved.
+- **Accuracy by rating band**: accuracy over the puzzles of one band solved in
+  the cycle. A puzzle's band follows its rating (§3.4): Class E and below
+  (under 1200), Class D (1200–1399), C (1400–1599), B (1600–1799), A
+  (1800–1999), Expert (2000–2199), Master (2200 and up), and Unrated for a
+  puzzle without one. A set's bands are those with at least one of its
+  puzzles, in that order; a set with no rated puzzle has none.
 - **Wrong attempts**: count of `correct = 0` events per puzzle / cycle / day,
   hints included.
 - **Solve time** of a puzzle: Σ over its presentations in the cycle of
@@ -901,7 +907,13 @@ display only; nothing is recorded and the solver is not affected.
     accuracy and average time (each with that change), time spent, duration
     and wrong attempts. Column charts show average time and accuracy per
     cycle (the selected cycle emphasised) and puzzles solved per local day
-    in the selected cycle. Below, the selected cycle is compared with the
+    in the selected cycle. A column chart shows the selected cycle's accuracy
+    by rating band (§5.5), one column per band of the set, each labelled with
+    its percentage ("—" with nothing solved in the band) and crossed by a line
+    at the previous cycle's accuracy in that band (none for the run's first
+    cycle or a band with nothing solved then); the tooltip names the band's
+    range and both cycles' first-try and solved counts. It is left out for a
+    set with no rated puzzle. Below, the selected cycle is compared with the
     previous one on the puzzles solved in both (§5.5 cycle-over-cycle):
     how many got faster and slower, their summed solve time in each, and
     how many became or stopped being first-try correct.

@@ -13,9 +13,12 @@ from chess_trainer.stats.report import (
     CycleStatus,
     PuzzleFilter,
     PuzzleRow,
+    RatingBand,
     StatsReport,
     build_report,
     cycle_detail,
+    rating_band,
+    set_bands,
     weakest,
 )
 
@@ -28,10 +31,13 @@ __all__ = [
     "EndgameRow",
     "PuzzleFilter",
     "PuzzleRow",
+    "RatingBand",
     "StatsReport",
     "build_report",
     "build_rows",
     "cycle_detail",
     "group_by_band",
+    "rating_band",
+    "set_bands",
     "weakest",
 ]
