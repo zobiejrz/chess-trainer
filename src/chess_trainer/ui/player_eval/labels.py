@@ -1,14 +1,22 @@
 """Texts and small widgets shared by the player-evaluation views. See SPEC.md §13.12, §13.13.
 
-Time-class and error names, number, date and age formatting, and the panel shown while the
-developer constants are unusable (§13.7): the same message on every page, naming the
-expected file and the rule broken, never the value.
+Time-class and error names, number, date and age formatting, rows of segmented buttons, and
+the panel shown while the developer constants are unusable (§13.7): the same message on every
+page, naming the expected file and the rule broken, never the value.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QButtonGroup,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from chess_trainer.clock import Instant
 from chess_trainer.i18n import format_day_month_year, tr, tr_key
@@ -127,6 +135,37 @@ class BlockedPanel(QFrame):
         )
 
 
+def segments(
+    texts: Texts, choices: list[tuple[object, str]], parent: QWidget
+) -> tuple[QButtonGroup, dict[object, QPushButton], QHBoxLayout]:
+    """A row of exclusive toggle buttons, one per `(choice, key)`: `key` an i18n key bound in
+    `texts`, or a number shown as is. Styled by the page's `#segment` rules."""
+    group = QButtonGroup(parent)
+    group.setExclusive(True)
+    buttons: dict[object, QPushButton] = {}
+    row = QHBoxLayout()
+    row.setSpacing(0)
+    for index, (choice, key) in enumerate(choices):
+        button = QPushButton()
+        if key.startswith("player_eval."):
+            texts.bind(button.setText, key)
+        else:
+            button.setText(key)  # a number
+        button.setObjectName("segment")
+        button.setCheckable(True)
+        button.setAutoDefault(False)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        if index == 0:
+            button.setProperty("position", "first")
+        elif index == len(choices) - 1:
+            button.setProperty("position", "last")
+        group.addButton(button)
+        buttons[choice] = button
+        row.addWidget(button)
+    row.addStretch(1)
+    return group, buttons, row
+
+
 __all__ = [
     "BLOCKED_STYLE",
     "TIME_CLASS_KEYS",
@@ -143,4 +182,5 @@ __all__ = [
     "games_text",
     "missing",
     "report_title",
+    "segments",
 ]

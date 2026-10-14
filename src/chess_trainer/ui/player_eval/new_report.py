@@ -86,6 +86,7 @@ from chess_trainer.ui.player_eval.labels import (
     format_age,
     format_moment,
     missing,
+    segments,
 )
 from chess_trainer.ui.player_eval.report_job_worker import ReportJobTask
 from chess_trainer.ui.widgets import Toggle
@@ -112,35 +113,6 @@ def _qdate(day: date) -> QDate:
 
 def _pydate(day: QDate) -> date:
     return date(day.year(), day.month(), day.day())
-
-
-def _segments(
-    texts: Texts, choices: list[tuple[object, str]], parent: QWidget
-) -> tuple[QButtonGroup, dict[object, QPushButton], QHBoxLayout]:
-    group = QButtonGroup(parent)
-    group.setExclusive(True)
-    buttons: dict[object, QPushButton] = {}
-    row = QHBoxLayout()
-    row.setSpacing(0)
-    for index, (choice, key) in enumerate(choices):
-        button = QPushButton()
-        if key.startswith("player_eval."):
-            texts.bind(button.setText, key)
-        else:
-            button.setText(key)  # a number
-        button.setObjectName("segment")
-        button.setCheckable(True)
-        button.setAutoDefault(False)
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        if index == 0:
-            button.setProperty("position", "first")
-        elif index == len(choices) - 1:
-            button.setProperty("position", "last")
-        group.addButton(button)
-        buttons[choice] = button
-        row.addWidget(button)
-    row.addStretch(1)
-    return group, buttons, row
 
 
 class StageRow(QWidget):
@@ -209,7 +181,7 @@ class NewReportView(QWidget):
         self._building = True  # no previews while the controls are set up
 
         # --- the form ---
-        self.time_group, self.time_buttons, time_row = _segments(
+        self.time_group, self.time_buttons, time_row = segments(
             self._texts, [(tc, TIME_CLASS_KEYS[tc]) for tc in TimeClass], self
         )
         self.time_buttons[TimeClass.BLITZ].setChecked(True)
@@ -226,7 +198,7 @@ class NewReportView(QWidget):
         mode_group.addButton(self.last_radio)
         mode_group.addButton(self.window_radio)
 
-        self.last_group, self.last_buttons, last_row = _segments(
+        self.last_group, self.last_buttons, last_row = segments(
             self._texts,
             [
                 *((n, str(n)) for n in LAST_GAMES_PRESETS),
@@ -241,7 +213,7 @@ class NewReportView(QWidget):
         self._texts.bind(self.last_spin.setToolTip, "player_eval.new.last_bounds")
         last_row.insertWidget(last_row.count() - 1, self.last_spin)
 
-        self.window_group, self.window_buttons, window_row = _segments(
+        self.window_group, self.window_buttons, window_row = segments(
             self._texts, list(WINDOW_KEYS.items()), self
         )
         self.window_buttons[WindowKind.MONTH].setChecked(True)

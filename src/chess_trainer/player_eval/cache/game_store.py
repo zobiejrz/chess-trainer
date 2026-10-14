@@ -708,15 +708,26 @@ class GameStore:
                 break
         return tuple(found[-n:]) if n > 0 else ()
 
-    def newest_heads(self, account: Account, offset: int, limit: int) -> tuple[GameHead, ...]:
+    def newest_heads(
+        self,
+        account: Account,
+        offset: int,
+        limit: int,
+        *,
+        time_class: TimeClass | None = None,
+    ) -> tuple[GameHead, ...]:
         """The heads of the cached games `offset` to `offset + limit` counted from the newest,
-        newest first (§13.12's game list). Reads heads only, newest month first, and stops once
-        it has enough."""
+        newest first (§13.12's game list), only those of `time_class` if given. Reads heads
+        only, newest month first, and stops once it has enough."""
         if limit <= 0 or offset < 0:
             return ()
         found: list[GameHead] = []
         for month in reversed(self.months(account)):
-            found += reversed(self._month_heads(account, month))
+            found += (
+                h
+                for h in reversed(self._month_heads(account, month))
+                if time_class is None or h.time_class is time_class
+            )
             if len(found) >= offset + limit:
                 break
         return tuple(found[offset : offset + limit])

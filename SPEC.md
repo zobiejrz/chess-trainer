@@ -2471,13 +2471,18 @@ The sidebar's "Evaluation" page (§8 Navigation).
   are kept). While the developer constants are unusable Update cache is disabled.
 - **Games** (below *Downloaded games*): every cached game of the player (§13.4), newest
   first, 20 to a page with **‹ Newer** / **Older ›** and "Page n of m" (the pager only with
-  more than one page) and the number of games. Columns: time control (bullet … daily), "White
-  vs. Black" (the player's name masked in streamer mode), the player's result (Won in green,
-  Lost in red, Draw) and the end date and time. No filters and no sorting. The rows are read
-  from the records' heads, without replaying moves; the list is read again when the Summary
-  is shown and after a cache update, a clear or a report job. "No games downloaded yet"
-  without games. A game that is no longer cached when clicked says so and the list is read
-  again.
+  more than one page) and the number of games. A time-control filter above the table —
+  **All** (the default) / **Rapid** / **Blitz** / **Bullet** — limits the list, the pages and
+  the count to that time class (classical and daily games appear under All only); choosing
+  one goes back to the first page, and the choice is kept while the page is open (also
+  across players) but not saved. The filter is hidden while the player has no cached games.
+  Columns: time control (bullet … daily), "White vs. Black" (the player's name masked in
+  streamer mode), the player's result (Won in green, Lost in red, Draw) and the end date and
+  time. No sorting. The rows are read from the records' heads, without replaying moves; the
+  list is read again when the Summary is shown and after a cache update, a clear or a report
+  job. "No games downloaded yet" without games; "No cached games of this time control" when
+  only the filter leaves none. A game that is no longer cached when clicked says so and the
+  list is read again.
 - **Analysis board**: clicking a game replaces the page with a board and a panel laid out
   like the puzzle-solving view (§8). The board shows the game from its first position,
   oriented with the player at the bottom and the opponent at the top, and takes no moves.

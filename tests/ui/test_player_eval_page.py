@@ -462,12 +462,40 @@ def test_games_are_listed_newest_first_a_page_at_a_time(
     assert games.newer_button.isEnabled() and not games.older_button.isEnabled()
 
 
+def test_games_are_filtered_by_time_control(
+    qtbot: QtBot, store: SettingsStore, tmp_path: Path
+) -> None:
+    with_players(store, ME)
+    cache_games(tmp_path, [game(i) for i in range(2 * PAGE_SIZE + 6)])  # odd: rapid, even: blitz
+    page, _fetcher, _cache = make_page(qtbot, store, tmp_path)
+    games = page.games_list
+    assert games.filters.isVisible() and games.time_class is None
+    assert [b.text() for b in games.filter_buttons.values()] == ["All", "Rapid", "Blitz", "Bullet"]
+    assert games.filter_buttons[None].isChecked()
+    games.older_button.click()
+    assert games.page == 1
+    games.filter_buttons[TimeClass.RAPID].click()
+    assert games.time_class is TimeClass.RAPID and games.page == 0
+    assert [h.id for h in games.heads] == [f"g{i:02d}" for i in range(45, 5, -2)]
+    assert {games.cell(r, 0) for r in range(len(games.heads))} == {"Rapid"}
+    assert games.count_label.text() == tr("player_eval.games.count", count=PAGE_SIZE + 3)
+    games.older_button.click()
+    assert [h.id for h in games.heads] == ["g05", "g03", "g01"]
+    games.filter_buttons[TimeClass.BULLET].click()
+    assert games.heads == () and not games.table.isVisible() and games.filters.isVisible()
+    assert games.empty_label.isVisible()
+    assert games.empty_label.text() == tr("player_eval.games.empty_filtered")
+    games.filter_buttons[None].click()
+    assert len(games.heads) == PAGE_SIZE and games.heads[0].id == f"g{2 * PAGE_SIZE + 5:02d}"
+
+
 def test_no_games_says_so(qtbot: QtBot, store: SettingsStore, tmp_path: Path) -> None:
     with_players(store, ME)
     page, _fetcher, _cache = make_page(qtbot, store, tmp_path)
     games = page.games_list
     assert games.empty_label.isVisible() and not games.table.isVisible()
-    assert not games.pager.isVisible()
+    assert games.empty_label.text() == tr("player_eval.games.empty")
+    assert not games.pager.isVisible() and not games.filters.isVisible()
 
 
 def test_a_clicked_game_opens_on_the_analysis_board(

@@ -2,8 +2,9 @@
 
 A card below *Downloaded games*: one row per cached game, newest first — time control, "White
 vs. Black", the player's result and the date — a page of `PAGE_SIZE` at a time with Newer /
-Older. No filters and no sorting. Rows come from the records' heads (§13.4), so a page is read
-without replaying a move. Clicking a row emits `game_chosen` with the row's `GameHead`.
+Older, filtered by time control (All / Rapid / Blitz / Bullet). No sorting. Rows come from the
+records' heads (§13.4), so a page is read without replaying a move. Clicking a row emits
+`game_chosen` with the row's `GameHead`.
 """
 
 from __future__ import annotations
@@ -28,12 +29,14 @@ from PySide6.QtWidgets import (
 from chess_trainer.clock import Clock
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.player_eval.cache.game_store import GameHead, GameStore
-from chess_trainer.player_eval.models import Account, Outcome
+from chess_trainer.player_eval.models import Account, Outcome, TimeClass
 from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.i18n import Texts, on_language_changed
-from chess_trainer.ui.player_eval.labels import TIME_CLASS_KEYS, format_moment
+from chess_trainer.ui.player_eval.labels import TIME_CLASS_KEYS, format_moment, segments
 
 PAGE_SIZE = 20
+FILTERS: tuple[TimeClass | None, ...] = (None, TimeClass.RAPID, TimeClass.BLITZ, TimeClass.BULLET)
+"""The time-control filter's choices, left to right; `None` is All."""
 COLUMN_KEYS = (
     tr_key("player_eval.games.time_class"),
     tr_key("player_eval.games.players"),
@@ -57,7 +60,7 @@ def outcome_for(head: GameHead, player: Account) -> Outcome:
 
 
 class GamesListView(QFrame):
-    """The card: title and count, the table, the pager."""
+    """The card: title and count, the time-control filter, the table, the pager."""
 
     game_chosen = Signal(object)
     """The clicked row's `GameHead`."""
@@ -77,8 +80,10 @@ class GamesListView(QFrame):
         self._shown = shown
         self._texts = Texts()
         self._account: Account | None = None
+        self._time_class: TimeClass | None = None
         self._page = 0
         self._total = 0
+        self._any_games = False
         self._heads: tuple[GameHead, ...] = ()
 
         title = QLabel()
@@ -90,6 +95,21 @@ class GamesListView(QFrame):
         header.addWidget(title)
         header.addStretch(1)
         header.addWidget(self.count_label)
+
+        self.filter_group, self.filter_buttons, filter_row = segments(
+            self._texts,
+            [
+                (tc, tr_key("player_eval.games.all") if tc is None else TIME_CLASS_KEYS[tc])
+                for tc in FILTERS
+            ],
+            self,
+        )
+        self.filter_buttons[None].setChecked(True)
+        for choice, button in self.filter_buttons.items():
+            button.clicked.connect(lambda _checked=False, tc=choice: self.set_time_class(tc))
+        self.filters = QWidget()
+        self.filters.setLayout(filter_row)
+        filter_row.setContentsMargins(0, 0, 0, 0)
 
         self.table = QTableWidget(0, len(COLUMN_KEYS))
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -119,7 +139,6 @@ class GamesListView(QFrame):
         self.empty_label = QLabel()
         self.empty_label.setObjectName("muted")
         self.empty_label.setWordWrap(True)
-        self._texts.bind(self.empty_label.setText, "player_eval.games.empty")
 
         self.newer_button = QPushButton()
         self._texts.bind(self.newer_button.setText, "player_eval.games.previous")
@@ -143,6 +162,7 @@ class GamesListView(QFrame):
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(8)
         layout.addLayout(header)
+        layout.addWidget(self.filters)
         layout.addWidget(self.missing_label)
         layout.addWidget(self.table)
         layout.addWidget(self.empty_label)
@@ -166,6 +186,18 @@ class GamesListView(QFrame):
         """The rows shown, top to bottom."""
         return self._heads
 
+    @property
+    def time_class(self) -> TimeClass | None:
+        """The games shown: those of this time class; `None` is all of them."""
+        return self._time_class
+
+    def set_time_class(self, time_class: TimeClass | None) -> None:
+        """Filter by time control, back on the first page."""
+        self._time_class = time_class
+        self.filter_buttons[time_class].setChecked(True)
+        self._page = 0
+        self.refresh()
+
     def set_player(self, account: Account | None) -> None:
         self._account = account
         self._page = 0
@@ -187,12 +219,20 @@ class GamesListView(QFrame):
     def show_page(self, page: int) -> None:
         self.missing_label.setVisible(False)
         account = self._account
-        self._total = 0 if account is None else self._games.count_games(account)
+        time_class = self._time_class
+        self._total = (
+            0 if account is None else self._games.count_games(account, time_class=time_class)
+        )
+        self._any_games = self._total > 0 or (
+            account is not None and time_class is not None and self._games.count_games(account) > 0
+        )
         self._page = max(0, min(page, self.pages - 1))
         self._heads = (
             ()
             if account is None
-            else self._games.newest_heads(account, self._page * PAGE_SIZE, PAGE_SIZE)
+            else self._games.newest_heads(
+                account, self._page * PAGE_SIZE, PAGE_SIZE, time_class=time_class
+            )
         )
         self._fill()
 
@@ -234,6 +274,12 @@ class GamesListView(QFrame):
         self._fit_height()
         has_games = self._total > 0
         self.table.setVisible(has_games)
+        self.filters.setVisible(self._any_games)
+        self.empty_label.setText(
+            tr("player_eval.games.empty_filtered")
+            if self._any_games
+            else tr("player_eval.games.empty")
+        )
         self.empty_label.setVisible(account is not None and not has_games)
         self.pager.setVisible(self.pages > 1)
         self.newer_button.setEnabled(self._page > 0)

@@ -1128,6 +1128,8 @@
         "lost": "Lost",
         "draw": "Draw",
         "empty": "No games downloaded yet. Update the cache to list them.",
+        "empty_filtered": "No cached games of this time control.",
+        "all": "All",
         "previous": "‹ Newer",
         "next": "Older ›",
         "page": "Page {page} of {pages}",

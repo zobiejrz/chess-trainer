@@ -371,6 +371,9 @@ def test_newest_heads_page_through_the_months_newest_first(
         [],
     ]
     assert fresh.newest_heads(ME, 0, 0) == () and fresh.newest_heads(ME, -1, 3) == ()
+    rapid = [g.id for g in newest_first if g.time_class is TimeClass.RAPID]
+    assert [h.id for h in fresh.newest_heads(ME, 1, 2, time_class=TimeClass.RAPID)] == rapid[1:3]
+    assert fresh.newest_heads(ME, 0, 4, time_class=TimeClass.BULLET) == ()
 
 
 def test_game_by_its_head(store: GameStore) -> None:
