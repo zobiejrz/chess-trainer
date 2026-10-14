@@ -663,6 +663,9 @@ def test_a_deep_evaluation_shows_the_preview_graph_while_deepening(
         wait_evaluated(qtbot, view)  # the preview's evals
         assert view.eval_graph.isVisible() and view.eval_progress.isVisible()
         assert view.eval_progress.height() < view.eval_graph.height()  # compact, under it
+        progress = view.eval_progress
+        assert not progress.bar.isVisible()  # one line of text, no bar
+        assert progress.height() < 2 * progress.label.fontMetrics().height()
         assert view.reviews  # the moves are classified already
         qtbot.waitUntil(
             lambda: view.eval_progress.label.text().startswith(

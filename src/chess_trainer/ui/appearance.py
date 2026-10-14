@@ -188,6 +188,7 @@ QScrollArea {{ background: transparent; }}
 #iconButton:pressed {{ background: {s.button_pressed}; }}
 #caption {{ font-size: 11px; font-weight: 700; color: {s.muted}; }}
 #muted {{ color: {s.muted}; }}
+#muted[compact="true"] {{ font-size: 11px; }}
 """
 
 

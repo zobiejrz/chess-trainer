@@ -2514,9 +2514,9 @@ The sidebar's "Evaluation" page (§8 Navigation).
   - *Preview*: at a depth of 18 or more, every position still to search is first searched to
     depth 12 (about a second for a game), so the graph, the bar and the move review stand
     almost at once; the full-depth searches then replace the preview's scores one by one (the
-    shown position first), and the review follows. Meanwhile a compact progress under the
-    graph shows the full-depth searches done and "Deepening the evaluation: about N seconds
-    left" (the time left counts the full-depth searches only; "Deepening the evaluation…"
+    shown position first), and the review follows. Meanwhile one small line of text under the
+    graph (no bar; cut short, whole in its tooltip, if the panel is too narrow) says
+    "Deepening the evaluation: about N seconds left" (the time left counts the full-depth searches only; "Deepening the evaluation…"
     before the first). Preview scores are kept in memory at depth 12, never stored.
   - *Speed*: up to the settings' engine count of engines search side by side, sharing the
     settings' threads (§13.10: a game with fewer positions to search than engines splits the

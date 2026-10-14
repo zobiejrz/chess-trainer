@@ -6,8 +6,8 @@ end; it slides to a new value. `EvalGraph` plots White's winning chances against
 area under the curve light, above it dark, the shown ply marked. Hovering marks the ply under
 the pointer and shows its score at once as a tooltip; clicking emits `ply_chosen`; reviewed
 moves can be marked with coloured dots on the curve (`set_markers`). `EvalProgress` takes the
-graph's place while the positions are being searched, and stands compact under it while the
-quick preview's evals are deepened. `ReviewTable` counts each side's moves
+graph's place while the positions are being searched, and stands under it as one small line
+of text while the quick preview's evals are deepened. `ReviewTable` counts each side's moves
 by class (`player_eval.move_review`), in the classes' colours (the *book* row only while a
 book is chosen); `AccuracyTable` gives each side's
 accuracy per phase and over the game, its columns lined up with the review table's.
@@ -28,11 +28,13 @@ from PySide6.QtGui import (
     QPainterPath,
     QPaintEvent,
     QPen,
+    QResizeEvent,
 )
 from PySide6.QtWidgets import (
     QGridLayout,
     QLabel,
     QProgressBar,
+    QSizePolicy,
     QToolTip,
     QVBoxLayout,
     QWidget,
@@ -45,7 +47,8 @@ from chess_trainer.player_eval.positions import PositionEval
 
 BAR_WIDTH = 22
 GRAPH_HEIGHT = 110
-COMPACT_PROGRESS_HEIGHT = 40
+COMPACT_PROGRESS_PADDING = 4
+"""Above and below the compact progress's one line, together."""
 WHITE_SIDE = QColor("#f4f3f1")
 BLACK_SIDE = QColor("#403d39")
 MIDLINE = QColor(128, 128, 128, 140)
@@ -347,10 +350,14 @@ class EvalGraph(QWidget):
 
 class EvalProgress(QWidget):
     """The graph's place while searching: a bar of the positions done and the time left; or,
-    if the engine cannot run, why. Compact (`set_compact`) under the graph."""
+    if the engine cannot run, why. Compact (`set_compact`) under the graph: one small line of
+    text, no bar, cut short (whole in its tooltip) if the panel is too narrow."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._text = ""
+        self._compact = False
+        self._bar_wanted = True
         self.setFixedHeight(GRAPH_HEIGHT)
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
@@ -367,13 +374,30 @@ class EvalProgress(QWidget):
         layout.addStretch(1)
 
     def set_compact(self, compact: bool) -> None:
-        self.setFixedHeight(COMPACT_PROGRESS_HEIGHT if compact else GRAPH_HEIGHT)
+        if compact == self._compact:
+            return
+        self._compact = compact
+        label = self.label
+        label.setProperty("compact", compact)
+        label.setWordWrap(not compact)
+        # Ignored: a long line never widens the panel; it is cut short instead.
+        horizontal = QSizePolicy.Policy.Ignored if compact else QSizePolicy.Policy.Preferred
+        label.setSizePolicy(horizontal, QSizePolicy.Policy.Preferred)
+        style = label.style()
+        style.unpolish(label)
+        style.polish(label)
+        label.ensurePolished()
+        self.bar.setVisible(self._bar_wanted and not compact)
+        height = label.fontMetrics().height() + COMPACT_PROGRESS_PADDING
+        self.setFixedHeight(height if compact else GRAPH_HEIGHT)
+        self._show_text()
 
     def show_progress(
         self, done: int, total: int, seconds_left: float | None, *, deepening: bool = False
     ) -> None:
         """`deepening`: the preview's evals stand, the full-depth searches go on."""
-        self.bar.setVisible(True)
+        self._bar_wanted = True
+        self.bar.setVisible(not self._compact)
         if total <= 0:
             self.bar.setRange(0, 0)
         else:
@@ -385,18 +409,36 @@ class EvalProgress(QWidget):
                 if deepening
                 else tr_key("player_eval.eval.starting")
             )
-            self.label.setText(tr(key))
+            self._set_text(tr(key))
         else:
             key = (
                 tr_key("player_eval.eval.deepening_left")
                 if deepening
                 else tr_key("player_eval.eval.seconds_left")
             )
-            self.label.setText(tr(key, count=max(1, round(seconds_left))))
+            self._set_text(tr(key, count=max(1, round(seconds_left))))
 
     def show_problem(self, text: str) -> None:
+        self._bar_wanted = False
         self.bar.setVisible(False)
+        self._set_text(text)
+
+    def _set_text(self, text: str) -> None:
+        self._text = text
+        self._show_text()
+
+    def _show_text(self) -> None:
+        text = self._text
+        if self._compact and self.label.width() > 0:
+            text = self.label.fontMetrics().elidedText(
+                text, Qt.TextElideMode.ElideRight, self.label.width()
+            )
         self.label.setText(text)
+        self.label.setToolTip(self._text if text != self._text else "")
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._show_text()
 
 
 class _Dot(QWidget):
