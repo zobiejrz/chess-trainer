@@ -27,7 +27,7 @@ from chess_trainer.player_eval.models import (
 )
 
 SCHEMA_VERSION = 1
-ALGORITHM_VERSION = 1
+ALGORITHM_VERSION = 2
 
 _SECTION_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 

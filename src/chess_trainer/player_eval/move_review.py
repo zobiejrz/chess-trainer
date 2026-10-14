@@ -1,7 +1,7 @@
 """The analysis board's move review: every move's class from the positions' evals. SPEC.md
 §13.12 (Move review).
 
-Works on what the board's evaluation knows (`live_eval.PositionEval`: a White-relative score
+Works on what the board's evaluation knows (`positions.PositionEval`: a White-relative score
 and the engine's best move per position), so a game read from the analysis cache is reviewed
 as one just searched, and nothing is searched again. The classes are chess.com's names; how a
 move earns one is this module's approximation (chess.com's rules are not published):
@@ -39,7 +39,8 @@ from enum import StrEnum
 
 import chess
 
-from chess_trainer.player_eval.live_eval import PositionEval, mate_in
+from chess_trainer.player_eval.live_eval import mate_in
+from chess_trainer.player_eval.positions import PositionEval
 from chess_trainer.player_eval.stats.move_quality import (
     BOOK_ACCURACY,
     CLASSIFICATION_THRESHOLDS,

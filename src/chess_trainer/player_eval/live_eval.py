@@ -3,17 +3,23 @@
 Every position of the game (the start and the one after each ply) is searched once to the
 configured depth at multipv 1, by up to `EngineConfig.workers` Stockfish processes side by
 side that share the settings' thread budget (`EngineConfig.thread_budget`, split into their
-`Threads`). What keeps the board responsive and the wait short:
+`Threads`; by default one engine per thread, each on one). What keeps the board responsive
+and the wait short:
 
 - **Warm engines** (`EnginePool`): the processes stay running between games and evaluations,
   so only the first evaluation pays for starting them (and for loading the network).
+- **A quick preview** (from `PREVIEW_FROM_DEPTH`): every pending position is first searched
+  to `PREVIEW_DEPTH`, a second or so for a whole game, so the graph and the review stand at
+  once; the full-depth results then replace the preview's one by one.
 - **The shown position first** (`PlyScheduler`): a free engine always takes the position on
   the board if it is still pending; then each engine carries on with the position after its
   last one, which reuses its hash table; an idle engine starts in the middle of the largest
-  stretch nobody is working through.
-- **A position cache** (`EvalCache`, in memory, least recently used out): positions are keyed
-  without move counters, so the openings shared by many games are searched once per session,
-  and a game opened again is shown at once.
+  stretch nobody is working through. Fewer positions than engines: fewer engines, sharing
+  the whole thread budget.
+- **Position caches** (`EvalCache` in memory, least recently used out, and the analysis
+  cache's position table on disk, §13.6): positions are keyed without move counters, so the
+  openings shared by many games are searched once, and a game opened again is shown at once.
+  Positions the report pass searched are found there too.
 - **The analysis cache** (§13.6): a finished game is stored as a multipv-1 analysis; a game
   already analysed for a report (at the settings' multipv) or for the board is read from it
   instead of searched.
@@ -29,8 +35,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import chess
@@ -50,11 +55,19 @@ from chess_trainer.player_eval.engine_pass import (
     analysis_fits,
     close_engine,
     popen_engine,
-    search_position,
+    search_eval,
     split_threads,
     start_engine,
 )
 from chess_trainer.player_eval.models import Game
+from chess_trainer.player_eval.positions import (
+    POSITION_CACHE_SIZE,
+    EvalCache,
+    PositionEval,
+    load_positions,
+    position_key,
+    save_positions,
+)
 from chess_trainer.player_eval.stats.move_quality import (
     centipawns_to_win_percent,
     classify_move,
@@ -62,11 +75,14 @@ from chess_trainer.player_eval.stats.move_quality import (
 
 _log = logging.getLogger(__name__)
 
-POSITION_CACHE_SIZE = 50_000
-"""Positions kept in memory (a few MB)."""
 MATE_THRESHOLD = MATE_SCORE_CP - 1_000
 """Scores at least this far from 0 are mates: ±(`MATE_SCORE_CP` - moves to mate)."""
 LIVE_MULTIPV = 1
+PREVIEW_DEPTH = 12
+"""The quick preview's depth: a whole game in about a second on a few threads."""
+PREVIEW_FROM_DEPTH = 18
+"""The shallowest configured depth that gets a preview first (below it the full depth is
+quick already)."""
 
 
 class NoEngineError(EngineError):
@@ -74,16 +90,6 @@ class NoEngineError(EngineError):
 
 
 # --- one position ------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True, slots=True)
-class PositionEval:
-    white_cp: int
-    """White-relative centipawns; a mate is ±(`MATE_SCORE_CP` - moves), the mated side to
-    move `-MATE_SCORE_CP` from its own side (as `analysis_store`)."""
-    best_uci: str | None = None
-    """The engine's best move; `None` in a finished position (or one read from a cache that
-    does not know it)."""
 
 
 def mate_in(white_cp: int) -> int | None:
@@ -98,11 +104,6 @@ def mate_in(white_cp: int) -> int | None:
 def white_win_percent(white_cp: int) -> float:
     """White's winning chances, 0..100 (the report's curve, §13.10)."""
     return centipawns_to_win_percent(white_cp)
-
-
-def position_key(board: chess.Board) -> str:
-    """The position without the move counters (a legal en-passant square only)."""
-    return board.epd()
 
 
 def terminal_eval(board: chess.Board) -> PositionEval | None:
@@ -151,33 +152,6 @@ def evals_from_analysis(analysis: GameAnalysis) -> list[PositionEval]:
 
 
 # --- caches and engines ------------------------------------------------------------------------
-
-
-class EvalCache:
-    """Searched positions in memory, keyed by engine, depth and position; thread-safe."""
-
-    def __init__(self, size: int = POSITION_CACHE_SIZE) -> None:
-        self._size = size
-        self._items: OrderedDict[tuple[str, int, str], PositionEval] = OrderedDict()
-        self._lock = threading.Lock()
-
-    def get(self, engine_id: str, depth: int, key: str) -> PositionEval | None:
-        with self._lock:
-            found = self._items.get((engine_id, depth, key))
-            if found is not None:
-                self._items.move_to_end((engine_id, depth, key))
-            return found
-
-    def put(self, engine_id: str, depth: int, key: str, value: PositionEval) -> None:
-        with self._lock:
-            self._items[(engine_id, depth, key)] = value
-            self._items.move_to_end((engine_id, depth, key))
-            while len(self._items) > self._size:
-                self._items.popitem(last=False)
-
-    def __len__(self) -> int:
-        with self._lock:
-            return len(self._items)
 
 
 class EnginePool:
@@ -301,17 +275,20 @@ class PlyScheduler:
 @dataclass(frozen=True, slots=True)
 class EvalUpdate:
     """Where an evaluation stands. `evals` has one entry per position, `None` while it is
-    not known yet."""
+    not known yet (or only the preview's while `provisional` counts it)."""
 
     evals: tuple[PositionEval | None, ...]
     searched: int
-    """Positions searched by the engine so far in this evaluation."""
+    """Positions searched to the full depth so far in this evaluation."""
     to_search: int
-    """Positions the engine has to search in all (not from a cache or the rules)."""
+    """Positions the engine has to search to the full depth in all (not from a cache or the
+    rules)."""
     seconds_left: float | None
-    """An estimate of the time left; `None` until a search has finished."""
+    """An estimate of the time left; `None` until a full-depth search has finished."""
     finished: bool = False
     error: EngineError | None = None
+    provisional: int = 0
+    """Positions whose eval is still the quick preview's (§13.12)."""
 
     @property
     def done(self) -> int:
@@ -319,11 +296,23 @@ class EvalUpdate:
 
     @property
     def complete(self) -> bool:
+        """Every position has an eval (some perhaps still the preview's)."""
         return all(e is not None for e in self.evals)
 
 
 Lookup = Callable[[EngineSetting], GameAnalysis | None]
 Save = Callable[[EngineSetting, GameAnalysis], None]
+LoadPositions = Callable[[str, int, Sequence[str]], dict[str, PositionEval]]
+"""`(engine_id, depth, keys)` → the stored positions among `keys`."""
+SavePositions = Callable[[str, int, Mapping[str, PositionEval]], None]
+
+
+@dataclass(frozen=True, slots=True)
+class _Task:
+    ply: int
+    depth: int
+    final: bool
+    """A full-depth search (else the preview's)."""
 
 
 class GameEvaluator:
@@ -340,6 +329,8 @@ class GameEvaluator:
         *,
         lookup: Lookup | None = None,
         save: Save | None = None,
+        load_positions: LoadPositions | None = None,
+        save_positions: SavePositions | None = None,
         focus: int = 0,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -350,12 +341,18 @@ class GameEvaluator:
         self._on_update = on_update
         self._lookup = lookup
         self._save = save
+        self._load_positions = load_positions
+        self._save_positions = save_positions
         self._monotonic = monotonic
         self._positions = game_positions(game)
         self._keys = [position_key(b) for b in self._positions]
         self._evals: list[PositionEval | None] = [None] * len(self._positions)
+        self._final = [False] * len(self._positions)
+        self._found: dict[str, PositionEval] = {}
+        """Positions searched to the full depth by this evaluation (to store)."""
         self._lock = threading.Lock()
         self._cancel = threading.Event()
+        self._preview: PlyScheduler | None = None
         self._scheduler = PlyScheduler((), focus)
         self._focus = focus
         self._searched = 0
@@ -373,6 +370,9 @@ class GameEvaluator:
 
     def focus(self, ply: int) -> None:
         self._focus = ply
+        preview = self._preview
+        if preview is not None:
+            preview.set_focus(ply)
         self._scheduler.set_focus(ply)
 
     def cancel(self) -> None:
@@ -405,15 +405,20 @@ class GameEvaluator:
         depth = self.config.depth
         for ply, board in enumerate(self._positions):
             found = terminal_eval(board) or self._cache.get(engine_id, depth, self._keys[ply])
-            self._evals[ply] = found
+            self._set_final(ply, found)
         stored = False
-        if not all(e is not None for e in self._evals) and self._lookup is not None:
+        if not all(self._final) and self._lookup is not None:
             stored = self._read_stored(engine_id)
-        pending = [ply for ply, e in enumerate(self._evals) if e is None]
+        if not all(self._final):
+            self._read_positions(engine_id)
+        pending = [ply for ply, final in enumerate(self._final) if not final]
         self._to_search = len(pending)
         self._report()
-        if pending and not self._cancel.is_set():
-            self._search_all(path, engine_id, pending)
+        try:
+            if pending and not self._cancel.is_set():
+                self._search_all(path, engine_id, pending)
+        finally:
+            self._write_positions(engine_id)
         if self._cancel.is_set():
             return
         evals = [e for e in self._evals if e is not None]
@@ -424,6 +429,11 @@ class GameEvaluator:
             except Exception:  # a cache: the board has its evals all the same
                 _log.warning("could not store the board's analysis", exc_info=True)
         self._report(finished=True)
+
+    def _set_final(self, ply: int, value: PositionEval | None) -> None:
+        if value is not None:
+            self._evals[ply] = value
+            self._final[ply] = True
 
     def _read_stored(self, engine_id: str) -> bool:
         """Fill the evals from the analysis cache (a report's first); whether it had them."""
@@ -437,15 +447,52 @@ class GameEvaluator:
                 return False
             if analysis is not None and analysis_fits(self.game, analysis):
                 for ply, value in enumerate(evals_from_analysis(analysis)):
-                    if self._evals[ply] is None:
-                        self._evals[ply] = value
+                    if not self._final[ply]:
+                        self._set_final(ply, value)
                     self._cache.put(engine_id, depth, self._keys[ply], value)
                 return True
         return False
 
+    def _read_positions(self, engine_id: str) -> None:
+        """Fill the evals from the stored positions (any game's, the report pass's too)."""
+        if self._load_positions is None:
+            return
+        depth = self.config.depth
+        missing = [self._keys[ply] for ply, final in enumerate(self._final) if not final]
+        try:
+            known = self._load_positions(engine_id, depth, missing)
+        except Exception:
+            _log.warning("could not read the stored positions", exc_info=True)
+            return
+        for ply, key in enumerate(self._keys):
+            value = known.get(key)
+            if value is not None and not self._final[ply]:
+                self._set_final(ply, value)
+                self._cache.put(engine_id, depth, key, value)
+
+    def _write_positions(self, engine_id: str) -> None:
+        """Store what this evaluation searched to the full depth (also when cancelled)."""
+        with self._lock:
+            found = dict(self._found)
+        if not found or self._save_positions is None:
+            return
+        try:
+            self._save_positions(engine_id, self.config.depth, found)
+        except Exception:  # a cache: nothing is lost but a later search
+            _log.warning("could not store the searched positions", exc_info=True)
+
     def _search_all(self, path: str, engine_id: str, pending: list[int]) -> None:
+        depth = self.config.depth
+        if depth >= PREVIEW_FROM_DEPTH:
+            unseen = []
+            for ply in pending:
+                known = self._cache.get(engine_id, PREVIEW_DEPTH, self._keys[ply])
+                if known is None:
+                    unseen.append(ply)
+                else:
+                    self._evals[ply] = known
+            self._preview = PlyScheduler(unseen, self._focus)
         self._scheduler = PlyScheduler(pending, self._focus)
-        self._started_at = self._monotonic()
         failures: list[EngineError] = []
         # the whole budget, however few engines the positions need
         shares = split_threads(self.config.thread_budget, min(self.config.workers, len(pending)))
@@ -465,6 +512,21 @@ class GameEvaluator:
         if failures and not self._cancel.is_set():
             raise failures[0]
 
+    def _take(self, worker: int) -> _Task | None:
+        """The preview's positions first, then the full depth's."""
+        preview = self._preview
+        if preview is not None:
+            ply = preview.take(worker)
+            if ply is not None:
+                return _Task(ply, PREVIEW_DEPTH, final=False)
+        ply = self._scheduler.take(worker)
+        if ply is None:
+            return None
+        with self._lock:
+            if self._started_at is None:
+                self._started_at = self._monotonic()
+        return _Task(ply, self.config.depth, final=True)
+
     def _work(
         self, index: int, threads: int, path: str, engine_id: str, failures: list[EngineError]
     ) -> None:
@@ -475,20 +537,23 @@ class GameEvaluator:
             self._cancel_searches()
             return
         broken = False
-        depth = self.config.depth
         try:
             while not self._cancel.is_set():
-                ply = self._scheduler.take(index)
-                if ply is None:
+                task = self._take(index)
+                if task is None:
                     return
-                board = self._positions[ply]
-                score, top = search_position(engine, board, depth, LIVE_MULTIPV)
-                white = score if board.turn == chess.WHITE else -score
-                value = PositionEval(white, top[0] if top else None)
-                self._cache.put(engine_id, depth, self._keys[ply], value)
+                board = self._positions[task.ply]
+                value = search_eval(engine, board, task.depth)
+                key = self._keys[task.ply]
+                self._cache.put(engine_id, task.depth, key, value)
                 with self._lock:
-                    self._evals[ply] = value
-                    self._searched += 1
+                    if task.final:
+                        self._evals[task.ply] = value
+                        self._final[task.ply] = True
+                        self._found[key] = value
+                        self._searched += 1
+                    elif not self._final[task.ply]:
+                        self._evals[task.ply] = value
                 self._report()
         except Exception as exc:
             broken = True
@@ -499,25 +564,31 @@ class GameEvaluator:
 
     def _cancel_searches(self) -> None:
         """Another engine failed: the others stop taking positions (not a user cancel)."""
+        self._preview = None
         self._scheduler = PlyScheduler(())
 
     def _report(self, *, finished: bool = False, error: EngineError | None = None) -> None:
         with self._lock:
             evals = tuple(self._evals)
             searched, to_search = self._searched, self._to_search
+            provisional = sum(
+                value is not None and not final
+                for value, final in zip(self._evals, self._final, strict=True)
+            )
+            started_at = self._started_at
         seconds_left: float | None = None
-        if self._started_at is not None and searched:
-            elapsed = self._monotonic() - self._started_at
+        if started_at is not None and searched:
+            elapsed = self._monotonic() - started_at
             seconds_left = elapsed / searched * (to_search - searched)
         if self._cancel.is_set() and not finished:
             return
         self._on_update(
-            EvalUpdate(evals, searched, to_search, seconds_left, finished, error),
+            EvalUpdate(evals, searched, to_search, seconds_left, finished, error, provisional),
         )
 
 
 class LiveEvaluations:
-    """What the analysis board's evaluations share: the warm engines, the position cache and
+    """What the analysis board's evaluations share: the warm engines, the position caches and
     the analysis cache. One per page; `close` when the page goes."""
 
     def __init__(
@@ -550,6 +621,8 @@ class LiveEvaluations:
             on_update,
             lookup=self._lookup(game),
             save=self._saver(game),
+            load_positions=self._position_loader(),
+            save_positions=self._position_saver(),
             focus=focus,
         )
         if start:
@@ -579,6 +652,34 @@ class LiveEvaluations:
             store = open_analyses()
             try:
                 store.put(game.platform, game.id, setting, analysis)
+            finally:
+                store.close()
+
+        return save
+
+    def _position_loader(self) -> LoadPositions | None:
+        open_analyses = self._open_analyses
+        if open_analyses is None:
+            return None
+
+        def load(engine_id: str, depth: int, keys: Sequence[str]) -> dict[str, PositionEval]:
+            store = open_analyses()
+            try:
+                return load_positions(store, engine_id, depth, keys)
+            finally:
+                store.close()
+
+        return load
+
+    def _position_saver(self) -> SavePositions | None:
+        open_analyses = self._open_analyses
+        if open_analyses is None:
+            return None
+
+        def save(engine_id: str, depth: int, positions: Mapping[str, PositionEval]) -> None:
+            store = open_analyses()
+            try:
+                save_positions(store, engine_id, depth, positions)
             finally:
                 store.close()
 

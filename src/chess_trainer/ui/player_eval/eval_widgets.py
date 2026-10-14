@@ -6,7 +6,8 @@ end; it slides to a new value. `EvalGraph` plots White's winning chances against
 area under the curve light, above it dark, the shown ply marked. Hovering marks the ply under
 the pointer and shows its score at once as a tooltip; clicking emits `ply_chosen`; reviewed
 moves can be marked with coloured dots on the curve (`set_markers`). `EvalProgress` takes the
-graph's place while the positions are being searched. `ReviewTable` counts each side's moves
+graph's place while the positions are being searched, and stands compact under it while the
+quick preview's evals are deepened. `ReviewTable` counts each side's moves
 by class (`player_eval.move_review`), in the classes' colours (the *book* row only while a
 book is chosen); `AccuracyTable` gives each side's
 accuracy per phase and over the game, its columns lined up with the review table's.
@@ -38,11 +39,13 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer.i18n import tr, tr_key
-from chess_trainer.player_eval.live_eval import PositionEval, mate_in, white_win_percent
+from chess_trainer.player_eval.live_eval import mate_in, white_win_percent
 from chess_trainer.player_eval.move_review import Accuracies, MoveKind, Phase, ReviewCounts
+from chess_trainer.player_eval.positions import PositionEval
 
 BAR_WIDTH = 22
 GRAPH_HEIGHT = 110
+COMPACT_PROGRESS_HEIGHT = 40
 WHITE_SIDE = QColor("#f4f3f1")
 BLACK_SIDE = QColor("#403d39")
 MIDLINE = QColor(128, 128, 128, 140)
@@ -344,7 +347,7 @@ class EvalGraph(QWidget):
 
 class EvalProgress(QWidget):
     """The graph's place while searching: a bar of the positions done and the time left; or,
-    if the engine cannot run, why."""
+    if the engine cannot run, why. Compact (`set_compact`) under the graph."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -363,7 +366,13 @@ class EvalProgress(QWidget):
         layout.addWidget(self.bar)
         layout.addStretch(1)
 
-    def show_progress(self, done: int, total: int, seconds_left: float | None) -> None:
+    def set_compact(self, compact: bool) -> None:
+        self.setFixedHeight(COMPACT_PROGRESS_HEIGHT if compact else GRAPH_HEIGHT)
+
+    def show_progress(
+        self, done: int, total: int, seconds_left: float | None, *, deepening: bool = False
+    ) -> None:
+        """`deepening`: the preview's evals stand, the full-depth searches go on."""
         self.bar.setVisible(True)
         if total <= 0:
             self.bar.setRange(0, 0)
@@ -371,11 +380,19 @@ class EvalProgress(QWidget):
             self.bar.setRange(0, total)
             self.bar.setValue(min(done, total))
         if seconds_left is None:
-            self.label.setText(tr("player_eval.eval.starting"))
-        else:
-            self.label.setText(
-                tr("player_eval.eval.seconds_left", count=max(1, round(seconds_left)))
+            key = (
+                tr_key("player_eval.eval.deepening")
+                if deepening
+                else tr_key("player_eval.eval.starting")
             )
+            self.label.setText(tr(key))
+        else:
+            key = (
+                tr_key("player_eval.eval.deepening_left")
+                if deepening
+                else tr_key("player_eval.eval.seconds_left")
+            )
+            self.label.setText(tr(key, count=max(1, round(seconds_left))))
 
     def show_problem(self, text: str) -> None:
         self.bar.setVisible(False)

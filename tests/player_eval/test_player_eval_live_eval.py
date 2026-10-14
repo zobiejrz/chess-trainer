@@ -10,9 +10,12 @@ import pytest
 from test_player_eval_engine import (
     LONG,
     SCHOLAR,
+    WALK,
     Factory,
     HashEngine,
+    SearchLog,
     ThreadsEngine,
+    game_boards,
     make_game,
     stub_config,
 )
@@ -24,22 +27,21 @@ from chess_trainer.player_eval.cache.analysis_store import (
 )
 from chess_trainer.player_eval.engine_pass import EngineConfig, analyze_game
 from chess_trainer.player_eval.live_eval import (
+    PREVIEW_DEPTH,
     EnginePool,
-    EvalCache,
     EvalUpdate,
     GameEvaluator,
     LiveEvaluations,
     NoEngineError,
     PlyScheduler,
-    PositionEval,
     analysis_from_evals,
     evals_from_analysis,
     mate_in,
-    position_key,
     terminal_eval,
     white_win_percent,
 )
 from chess_trainer.player_eval.models import Game
+from chess_trainer.player_eval.positions import EvalCache, PositionEval, position_key
 
 # --- scores -------------------------------------------------------------------------------------
 
@@ -314,3 +316,79 @@ def test_cancel_stops_the_searches() -> None:
     assert not any(u.finished for u in recorder.updates)
     assert factory.calls <= 1
     assert live.pool.idle == 1  # the engine went back to the pool
+
+
+def test_a_deep_evaluation_shows_a_quick_preview_first() -> None:
+    game = make_game("walk", WALK[:30])
+    factory = Factory(SearchLog)
+    recorder = Recorder()
+    live = LiveEvaluations(None, factory)
+    live.evaluate(game, stub_config(engines=2, depth=24, multipv=1), recorder)
+    last = recorder.last
+    assert last.complete and last.provisional == 0 and last.searched == last.to_search == 31
+    searches = [s for e in factory.made if isinstance(e, SearchLog) for s in e.searches]
+    assert sorted(s[0] for s in searches if s[1] == PREVIEW_DEPTH) == list(range(31))
+    assert sorted(s[0] for s in searches if s[1] == 24) == list(range(31))
+    # every position had the preview's eval before the full depth's came in
+    previewed = next(u for u in recorder.updates if u.complete)
+    assert previewed.provisional > 0 and previewed.searched < 31
+    assert [u.provisional for u in recorder.updates if u.complete] == sorted(
+        (u.provisional for u in recorder.updates if u.complete), reverse=True
+    )
+    assert last.evals == tuple(
+        PositionEval(*_white(board)) for board in game_boards(game)
+    )  # the full depth's (the stub ignores the depth: equal to the preview's here)
+
+
+def _white(board: chess.Board) -> tuple[int, str]:
+    line = HashEngine().analyse(board, chess.engine.Limit(depth=1), multipv=1)[0]
+    score = line["score"].white().score(mate_score=MATE_SCORE_CP)
+    return score, line["pv"][0].uci()
+
+
+def test_a_shallow_evaluation_has_no_preview() -> None:
+    factory = Factory(SearchLog)
+    update, _live = evaluate(make_game("long", LONG), factory=factory)
+    searches = [s for e in factory.made if isinstance(e, SearchLog) for s in e.searches]
+    assert {s[1] for s in searches} == {14}
+    assert update.provisional == 0
+
+
+def test_searched_positions_are_stored_and_read_by_other_games() -> None:
+    store = KeptStore(None)
+    game = make_game("long", LONG)
+    first, _live = evaluate(game, store=store)
+    keys = [position_key(b) for b in game_boards(game)]
+    assert len(store.get_positions("HashEngine 1", 14, keys)) == len(keys)
+    # a new session (empty memory) and another game sharing the opening
+    factory = Factory()
+    other = make_game("other", [*LONG[:9], "h7h6"])
+    second, _live = evaluate(other, factory=factory, store=store)
+    assert second.complete and factory.calls == 1  # only the position after ...h6
+    assert second.evals[:10] == first.evals[:10]
+
+
+def test_a_cancelled_evaluation_keeps_what_it_searched() -> None:
+    gate = threading.Event()
+    searched = threading.Event()
+
+    class Gated(HashEngine):
+        def analyse(
+            self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+        ) -> Any:
+            if self.calls >= 3:
+                searched.set()
+                gate.wait(5)
+            return super().analyse(board, limit, multipv=multipv)
+
+    store = KeptStore(None)
+    game = make_game("long", LONG)
+    live = LiveEvaluations(lambda: store, Factory(Gated))
+    evaluator = live.evaluate(game, stub_config(engines=1), Recorder())
+    assert searched.wait(5)
+    evaluator.cancel()
+    gate.set()
+    assert evaluator.wait(5)
+    keys = [position_key(b) for b in game_boards(game)]
+    assert 3 <= len(store.get_positions("HashEngine 1", 14, keys)) < len(keys)
+    assert store.count() == 0  # not a whole game

@@ -19,7 +19,7 @@
       "openings": "Opening training",
       "endgames": "Endgame training",
       "about": "About",
-      "player_eval": "Player evaluation"
+      "player_eval": "Evaluation"
     },
     "openings": {
       "title": "Opening training",
@@ -968,7 +968,7 @@
         "remove_delete": "Remove and delete data"
       },
       "settings": {
-        "title": "Player evaluation",
+        "title": "Evaluation",
         "note": "Reports on your own Chess.com and Lichess games. Players are saved at once; the other options when you apply them.",
         "players": "Players",
         "streamer": "Streamer mode",
@@ -990,7 +990,7 @@
         "engine_missing_file": "This file does not exist.",
         "auto": "Automatic",
         "engines": "Engines",
-        "engines_tip": "How many engines search side by side, each on its own game or position (never more than the threads)",
+        "engines_tip": "How many engines search side by side, each on its own game or position (never more than the threads); Automatic runs one per thread, which is fastest",
         "threads": "Threads",
         "threads_tip": "How many CPU threads the engines share; Automatic uses every thread of this computer",
         "depth": "Search depth",
@@ -1179,7 +1179,12 @@
           "one": "Evaluating: about {count} second left",
           "other": "Evaluating: about {count} seconds left"
         },
-        "no_engine": "No engine to evaluate with. Install Stockfish or choose it in Settings → Player evaluation.",
+        "deepening": "Deepening the evaluation…",
+        "deepening_left": {
+          "one": "Deepening the evaluation: about {count} second left",
+          "other": "Deepening the evaluation: about {count} seconds left"
+        },
+        "no_engine": "No engine to evaluate with. Install Stockfish or choose it in Settings → Evaluation.",
         "failed": "The engine stopped: the positions could not all be evaluated."
       },
       "review": {

@@ -820,8 +820,9 @@ display only; nothing is recorded and the solver is not affected.
   also marked while the solving view shows an opening or the opening
   statistics show), "Endgame training" (the endgame page, §12.13, or,
   until the tablebases are downloaded, only the prompt to download them, §12.10;
-  also marked while an endgame session or the endgame statistics show) and
-  "Player evaluation" (§13.12; a bar chart with a rising line). The current page's item is marked with a
+  also marked while an endgame session or the endgame statistics show) and,
+  below a thin horizontal divider that sets it apart from the three training pages,
+  "Evaluation" (§13.12; a bar chart with a rising line). The current page's item is marked with a
   filled background, an accent bar on its left edge and a bold label.
   Activating an item shows that page from its start (the home screen, not
   the statistics), also when it is already marked; leaving the solving view
@@ -1095,7 +1096,7 @@ display only; nothing is recorded and the solver is not affected.
     While sound is off the slider looks disabled but stays usable: grabbing
     or moving it turns `sound_enabled` back on, and setting a volume plays
     the *move* sound at that volume as a sample (even before Apply).
-  - *Player evaluation* (§13):
+  - *Evaluation* (§13):
     - *Players*: the user's accounts (§13.3), each with a platform badge (a
       coloured square with a pawn, drawn in code; not the sites' logos), the
       first marked "(default)". Reorder by dragging or with Move up / Move
@@ -1983,7 +1984,7 @@ language.
 ```json
 {
   "schema_version": 1,
-  "algorithm_version": 1,
+  "algorithm_version": 2,
   "meta": {
     "player": {"platform": "chess.com", "id": "123456", "name": "Somebody"},
     "time_class": "blitz",
@@ -2018,7 +2019,8 @@ Rules (a file breaking any of them is *invalid*):
   when it has a migration for every step; a newer version, a version it cannot migrate, or a
   non-integer is *unsupported*;
 - `algorithm_version` is the statistics code (thresholds, engine depth, …). A report with
-  another version still opens; the difference is shown;
+  another version still opens; the difference is shown. Version 2: a weak move's candidate
+  moves come from a search no deeper than 16 (§13.10);
 - `player.platform` is `"chess.com"` or `"lichess"`; `player.id` is the account's platform
   id and `player.name` its username (§13.3 rules); `time_class` is one of `bullet`, `blitz`,
   `rapid`, `classical`, `daily`. One report covers one time class;
@@ -2139,9 +2141,10 @@ whose header does not match its folder and name, or with trailing bytes after th
 
 ### 13.6 Analysis cache
 
-`analysis.sqlite3` (WAL, `user_version` 1; another version is dropped and rebuilt, a damaged
-file replaced), table `analysis` keyed `(platform, game_id, engine_id, depth, multipv)` where
-`engine_id` is the engine's UCI `id name`. `data` is a zstd frame (§3.1) of compact JSON with
+`analysis.sqlite3` (WAL, `user_version` 2; version 1, which lacks the `positions` table, is
+kept and the table added; another version is dropped and rebuilt, a damaged file replaced),
+table `analysis` keyed `(platform, game_id, engine_id, depth, multipv)` where `engine_id` is
+the engine's UCI `id name`. `data` is a zstd frame (§3.1) of compact JSON with
 sorted keys:
 
 ```json
@@ -2151,9 +2154,18 @@ sorted keys:
 
 `evals` are integer centipawns, mate as ±100000; `class` is `[a-z][a-z_]{0,31}`; `win_loss`
 is in `[0, 1]`; `top_uci` are UCI strings (`[a-h][1-8][a-h][1-8][qrbn]?`). A row that does
-not decode is treated as missing. "Clear" deletes every row. The analysis board (§13.12)
-reads rows at the settings' depth and writes the games it evaluated at multipv 1; a report
-reads only its own multipv.
+not decode is treated as missing. "Clear" deletes every row of both tables. The analysis
+board (§13.12) reads rows at the settings' depth and writes the games it evaluated at
+multipv 1; a report reads only its own multipv.
+
+Table `positions` keyed `(engine_id, depth, position)` holds every position searched to the
+full depth at multipv 1, by the engine pass (§13.10) or the analysis board: `position` is
+the position's EPD (FEN without the move counters, a legal en-passant square only), so a
+position reached in many games is one row; `white_cp` its White-relative score (as `evals`);
+`best` the engine's best move as UCI, or null. A row whose score is out of range or whose move
+is not UCI is treated as missing. The pass and the board search a position only if neither
+memory nor this table has it for the same engine and depth (a cached score ignores the
+moves that led to the position, as for the board's memory cache).
 
 ### 13.7 Network access and the User-Agent
 
@@ -2307,10 +2319,15 @@ Intervals are `[lower, upper]` or `null` (also when infinite). `low_sample_warni
 
 **Settings** (in the `player_eval` object of settings.json, §9.1 rules: an invalid value falls
 back to its default with a warning): `engine_path` (string or `null` = `stockfish` on `PATH`;
-Stockfish is not bundled), `engine_count` (0–64; the engines that run side by side; 0 = 5, the
-notebook's `STOCKFISH_THREADS`), `engine_threads` (0–256; the CPU threads the engines share; 0 =
-the CPU count), `engine_depth` (1–30, default 14) and `engine_multipv` (1–10, default 3). At most
-`engine_threads` engines run (the engine count is capped by the threads).
+Stockfish is not bundled), `engine_count` (0–64; the engines that run side by side; 0 = one
+per thread of the budget, at most 64), `engine_threads` (0–256; the CPU threads the engines
+share; 0 = the CPU threads this process may run on: its CPU affinity where the system has one,
+else the CPU count), `engine_depth` (1–30, default 14) and `engine_multipv` (1–10, default 3).
+At most `engine_threads` engines run (the engine count is capped by the threads). The defaults
+suit any computer: Stockfish's threads shorten a search to a fixed depth far less than the
+same threads spent on separate positions do (on 12 threads, a game's positions took 3.5× less
+time on 12 one-thread engines than on one 12-thread engine), so each thread runs its own
+engine.
 
 **Threads**: wherever engines run (the pass, the analysis board of §13.12), the whole thread
 budget is split between the engines at work as evenly as possible (each gets at least one; 12
@@ -2322,12 +2339,18 @@ them.
 of engines each take one game at a time, sharing the threads as above; when the games run out,
 an engine that stops leaves its threads to those still at work, which take them before their
 next search (a change of `Threads` clears Stockfish's hash table, so it is only made when an
-engine's share changes). Each game is searched to
-`engine_depth` once per position: positions whose next move lies after the opening phase
-(§13.9) at `engine_multipv` lines, the others at 1. Per position the White-relative eval is
-stored (centipawns, mate = ±(100000 − moves)); per ply the class of the move played, its win%
-lost / 100, and the engine's top moves in the position before it as UCI strings (§13.6, keyed
-by engine name, depth, multipv). Win% = 50 + 50·(2/(1 + e^(−0.00368208·cp)) − 1) for the
+engine's share changes). Each game's positions are searched to `engine_depth` at multipv 1,
+once each: a position already in the position cache (§13.6) for the same engine and depth, or
+searched by another engine of the same pass, is not searched again, and the positions a game
+searched are stored with its analysis. A move worse than `good` whose ply lies after the
+opening phase (§13.9) also needs the engine's other candidates there (the tactics' "missed",
+below): the position before it is searched again at `engine_multipv` lines, to
+min(`engine_depth`, 16) (multipv N costs several times multipv 1: 4.8× at 3 lines), and its
+top moves are the full-depth best move followed by that search's other moves, `engine_multipv`
+in all. Every other ply keeps the full-depth best move alone. Per position the White-relative
+eval is stored (centipawns, mate = ±(100000 − moves)); per ply the class of the move played,
+its win% lost / 100, and the engine's top moves in the position before it as UCI strings
+(§13.6, keyed by engine name, depth, multipv). Win% = 50 + 50·(2/(1 + e^(−0.00368208·cp)) − 1) for the
 mover; accuracy = clamp(103.1668·e^(−0.04354·loss) − 3.1669, 0, 100) (lichess's formulas);
 classes by win% lost: ≤ 0.5 `best`, ≤ 2 `excellent`, ≤ 5 `good`, ≤ 10 `inaccuracy`, ≤ 20
 `mistake`, else `blunder`. A game already cached for the same engine, depth and multipv (with
@@ -2336,10 +2359,13 @@ Progress is reported per ply (sized by the games' total plies, cached ones count
 cancellation is checked between plies and games, and every engine is closed on every exit. No
 engine, one that cannot start, or one that fails raises `EngineError`.
 
-The notebook ran two passes (opening at multipv 1, the rest at multipv N); with a real engine
-the single pass can differ from it only where the search's result depends on its multipv or
-hash history. A golden test runs both on the notebook's cached games with the same
-deterministic stub engine and requires equal results.
+The notebook ran two passes (opening at multipv 1, the rest at multipv N at the full depth);
+with a real engine the single pass can differ from it where the search's result depends on its
+multipv, depth (a weak move's candidates) or hash history, or on the moves that led to a
+cached position. A golden test runs both on the notebook's cached games with the same
+deterministic stub engine (its result a function of the position alone) and requires equal
+results: equal top moves wherever the statistics read them (a move worse than `good`), the
+best move elsewhere.
 
 **Statistics** (only games with an analysis count; `n` = analysed games; minimum 1):
 - *Opening quality* per (colour, family): the player's and the opponent's moves of the
@@ -2419,7 +2445,7 @@ the analysis; it raises `FetchCancelled`, and what was stored in the caches stay
 
 ### 13.12 The player evaluation page
 
-The sidebar's "Player evaluation" page (§8 Navigation).
+The sidebar's "Evaluation" page (§8 Navigation).
 
 - **Onboarding**: with no players (§13.3), a title, one sentence and the add-player widget
   of the settings dialog (§8), nothing else. Adding the first player shows the summary.
@@ -2479,7 +2505,14 @@ The sidebar's "Player evaluation" page (§8 Navigation).
     searched and "Evaluating: about N seconds left" (the time so far per position times the
     positions left; "Evaluating the positions…" before the first). Without an engine it says
     so (install Stockfish or choose it in the settings); if the engine stops, that the
-    positions could not all be evaluated.
+    positions could not all be evaluated (under the graph if the preview's evals stand).
+  - *Preview*: at a depth of 18 or more, every position still to search is first searched to
+    depth 12 (about a second for a game), so the graph, the bar and the move review stand
+    almost at once; the full-depth searches then replace the preview's scores one by one (the
+    shown position first), and the review follows. Meanwhile a compact progress under the
+    graph shows the full-depth searches done and "Deepening the evaluation: about N seconds
+    left" (the time left counts the full-depth searches only; "Deepening the evaluation…"
+    before the first). Preview scores are kept in memory at depth 12, never stored.
   - *Speed*: up to the settings' engine count of engines search side by side, sharing the
     settings' threads (§13.10: a game with fewer positions to search than engines splits the
     whole budget between the engines it uses), kept running between games for the page's life
@@ -2488,14 +2521,17 @@ The sidebar's "Player evaluation" page (§8 Navigation).
     on with the position after its last one, an idle one starts in the middle of the
     largest stretch no engine is working through. Searched positions are kept in memory
     (50,000, least recently used out) keyed by engine, depth and position without the move
-    counters, so positions shared by games (openings) are searched once per run. A game whose
+    counters, and stored in the analysis cache's `positions` table (§13.6), which is read
+    for the positions memory lacks, so positions shared by games (openings), or searched by
+    the engine pass, are searched once. A game whose
     analysis is in the analysis cache (§13.6) at the settings' depth — a report's at the
     settings' multipv first, else the board's at multipv 1 — is not searched; a game the
     board evaluated completely is stored there at multipv 1 (its moves classified as the
     engine pass does). Checkmate, stalemate and insufficient material are scored without
     the engine. Each position is sent with the moves that led to it (repetitions count).
   - Leaving the game or opening another cancels the evaluation after the searches under way
-    (what was searched stays in memory); a change of the engine settings starts it again.
+    (what was searched to the full depth stays in memory and is stored); a change of the
+    engine settings starts it again.
 - **Move review** (`player_eval/move_review.py`): once every position is known, each move
   gets one class from the positions' scores and the engine's best move in each (so a game
   read from the analysis cache is reviewed alike, and nothing more is searched). With *win%*

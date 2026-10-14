@@ -1,7 +1,8 @@
 """The main window's left sidebar: the pages, and the settings and help buttons. See SPEC.md §8.
 
 The pages are listed at the top as icon + label items, the current one marked with a filled
-background, an accent bar and a bold label; the settings gear and the question mark (About)
+background, an accent bar and a bold label; a thin divider sets Evaluation apart from the
+training pages above it; the settings gear and the question mark (About)
 sit at the bottom. The sidebar collapses to its icons (labels move to the tooltips) while a
 puzzle is on the board. Tab reaches the items, the arrow keys move between them and Space,
 Return or Enter activate one; activating a page only asks for it (`page_requested`), the
@@ -43,6 +44,8 @@ PAGE_ICONS = {
     Page.ENDGAMES: SidebarIcon.ENDGAMES,
     Page.PLAYER_EVAL: SidebarIcon.PLAYER_EVAL,
 }
+DIVIDER_BEFORE = frozenset({Page.PLAYER_EVAL})
+"""Pages with a divider above them, separating them from the training pages."""
 PAGE_LABELS = {
     Page.PUZZLE_SETS: tr_key("sidebar.puzzle_sets"),
     Page.OPENINGS: tr_key("sidebar.openings"),
@@ -175,6 +178,24 @@ class SidebarButton(QAbstractButton):
         painter.end()
 
 
+class SidebarDivider(QWidget):
+    """A thin horizontal line between groups of page items."""
+
+    HEIGHT = 9
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(self.HEIGHT)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(QPalette.ColorRole.Mid))
+        y = self.height() // 2
+        painter.drawLine(6, y, self.width() - 7, y)
+        painter.end()
+
+
 class Sidebar(QWidget):
     """The page list and the settings and help buttons, down the window's left edge."""
 
@@ -212,7 +233,12 @@ class Sidebar(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(8, 12, 8, 12)
         layout.setSpacing(4)
-        for button in self.page_buttons.values():
+        self.dividers: list[SidebarDivider] = []
+        for page, button in self.page_buttons.items():
+            if page in DIVIDER_BEFORE:
+                divider = SidebarDivider()
+                self.dividers.append(divider)
+                layout.addWidget(divider)
             layout.addWidget(button)
         layout.addStretch(1)
         self._bottom = QWidget()

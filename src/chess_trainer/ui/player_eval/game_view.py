@@ -13,7 +13,8 @@ Evaluation: with `LiveEvaluations`, showing a game starts a background evaluatio
 positions (`player_eval.live_eval`) at the settings' depth, with the shown position first. An
 `EvalBar` left of the board shows the shown position's score as soon as it is known; above
 the moves an `EvalProgress` (positions done, time left) stands until every position is
-known, then the `EvalGraph`, whose clicks seek. Updates come from worker threads through
+known, then the `EvalGraph`, whose clicks seek; while the quick preview's evals are still being
+deepened, a compact `EvalProgress` stays under the graph. Updates come from worker threads through
 `_EvalSignals` to a slot of the view; one from an evaluation no longer current is dropped.
 Leaving the game, or showing another, cancels the evaluation (what it searched stays cached);
 a change of the engine settings starts it again.
@@ -68,7 +69,6 @@ from chess_trainer.player_eval.live_eval import (
     GameEvaluator,
     LiveEvaluations,
     NoEngineError,
-    PositionEval,
 )
 from chess_trainer.player_eval.models import Account, Game, Side, Termination
 from chess_trainer.player_eval.move_review import (
@@ -80,6 +80,7 @@ from chess_trainer.player_eval.move_review import (
     game_accuracies,
     review_game,
 )
+from chess_trainer.player_eval.positions import PositionEval
 from chess_trainer.player_eval.stats.stats import (
     capitalization_window_end_ply,
     opening_phase_end_ply,
@@ -303,6 +304,8 @@ class GameView(QWidget):
         self._evals: tuple[PositionEval | None, ...] = ()
         self._reviews: tuple[MoveReview, ...] = ()
         self._reviewed: tuple[PositionEval | None, ...] = ()
+        self._eval_note = False
+        """The progress stays under the graph (deepening the preview, or a problem)."""
         """The evals `_reviews` were made from."""
         self._openings = openings
         self._book_choices: tuple[Opening, ...] = ()
@@ -619,6 +622,7 @@ class GameView(QWidget):
     def _start_evaluation(self) -> None:
         self.stop_evaluation()
         self._evals = ()
+        self._eval_note = False
         self.eval_bar.reset()
         self.eval_graph.set_evals(())
         self._update_review()
@@ -651,6 +655,9 @@ class GameView(QWidget):
         if evaluator is not self._evaluator or not isinstance(update, EvalUpdate):
             return  # from an evaluation no longer shown
         self._evals = update.evals
+        self._eval_note = update.error is not None or (
+            update.provisional > 0 and not update.finished
+        )
         if update.error is not None:
             missing = isinstance(update.error, NoEngineError)
             key = (
@@ -659,8 +666,10 @@ class GameView(QWidget):
                 else tr_key("player_eval.eval.failed")
             )
             self.eval_progress.show_problem(tr(key))
-        elif not update.complete:
-            self.eval_progress.show_progress(update.searched, update.to_search, update.seconds_left)
+        elif not update.complete or update.provisional:
+            self.eval_progress.show_progress(
+                update.searched, update.to_search, update.seconds_left, deepening=update.complete
+            )
         self._show_evals()
         self._update_review()
 
@@ -668,7 +677,8 @@ class GameView(QWidget):
         evals = self._evals
         complete = bool(evals) and all(e is not None for e in evals)
         self.eval_graph.setVisible(complete)
-        self.eval_progress.setVisible(not complete)
+        self.eval_progress.setVisible(not complete or self._eval_note)
+        self.eval_progress.set_compact(complete)
         if complete:
             self.eval_graph.set_evals(evals, self._position_label)
             self.eval_graph.set_current(self.shown_ply)

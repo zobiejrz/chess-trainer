@@ -618,6 +618,36 @@ def test_progress_stands_in_for_the_graph_while_searching(
     assert view.eval_graph.isVisible() and not view.eval_progress.isVisible()
 
 
+def test_a_deep_evaluation_shows_the_preview_graph_while_deepening(
+    qtbot: QtBot, store: SettingsStore, tmp_path: Path
+) -> None:
+    gate = threading.Event()
+
+    class Gated(StubEngine):
+        def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+            if limit.depth == 20 and len(board.move_stack) > 2:
+                gate.wait(5)  # the preview runs, the full depth waits
+            return super().analyse(board, limit, multipv=multipv)
+
+    store.update(engine_depth=20)
+    _page, view = open_first_game(qtbot, store, tmp_path, engine=Gated)
+    try:
+        wait_evaluated(qtbot, view)  # the preview's evals
+        assert view.eval_graph.isVisible() and view.eval_progress.isVisible()
+        assert view.eval_progress.height() < view.eval_graph.height()  # compact, under it
+        assert view.reviews  # the moves are classified already
+        qtbot.waitUntil(
+            lambda: view.eval_progress.label.text().startswith(
+                tr("player_eval.eval.deepening")[:9]
+            ),
+            timeout=5000,
+        )
+    finally:
+        gate.set()
+    qtbot.waitUntil(lambda: not view.eval_progress.isVisible(), timeout=5000)
+    assert view.eval_graph.isVisible()
+
+
 def test_without_an_engine_the_board_says_so(
     qtbot: QtBot, store: SettingsStore, tmp_path: Path
 ) -> None:

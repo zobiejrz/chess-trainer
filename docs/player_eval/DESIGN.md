@@ -65,7 +65,9 @@ games to download, games/plies to analyse and a rough time; the UI shows it.
 game_id, engine_id, depth, multipv)`; `engine_id` = UCI `id name` (Stockfish version changes
 invalidate). Value: zstd JSON `{evals[], plies: [{class, win_loss, top_uci[]}]}` with evals as
 cp ints (mate as ±100000, notebook's `MATE_SCORE_CP`). Lookup before analysing; overlapping
-reports reuse rows. A `clear` action drops the table.
+reports reuse rows. A second table, `positions`, keeps every searched position (EPD, engine,
+depth → eval, best move) for the pass and the analysis board alike, so positions shared by
+games are searched once (SPEC §13.6). A `clear` action empties both.
 
 ## 6. Report JSON
 

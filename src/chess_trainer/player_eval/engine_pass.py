@@ -2,18 +2,20 @@
 
 Ported from the report notebook's `chess_report/engine.py` (`StockfishAnalyzer`,
 `StockfishPool`). The notebook ran two passes per game (the opening at multipv 1, the rest at
-multipv N); here one pass evaluates every position once, at multipv N where the move played
-from it is scored for tactics (after the opening phase) and at multipv 1 before that, and
+multipv N); here one pass searches every position once to the full depth at multipv 1, and
 stores per position the White-relative eval and per ply the class, win% lost and the
-engine's top moves as UCI strings (§13.6). Games already in the cache for the same engine,
-depth and multipv are not analysed again.
+engine's top moves as UCI strings (§13.6). Only a move worse than good after the opening phase
+needs the engine's other candidates (the tactics' "missed"): its position is searched again
+at multipv N, but no deeper than `TOP_MOVES_DEPTH` (multipv N costs several times multipv 1).
+Games already in the cache for the same engine, depth and multipv are not analysed again, and
+positions already searched to that depth (in any game, by the pass or the analysis board) are
+taken from the position cache (`positions`).
 
 Stockfish is not bundled: the path comes from the settings, else `stockfish` on `PATH`.
-Several engines run side by side, one game each (at these depths a game per engine scales
-better than splitting a search over threads), and share the settings' thread budget through
-Stockfish's `Threads`: when the games run out, the engines still at work take over the threads
-of those that stopped. Cancellation is checked between plies and games; engines are closed on
-every exit.
+By default one engine runs per CPU thread, one game each, each on one thread: Stockfish's
+threads speed up a search to a fixed depth far less than separate searches do. When the games
+run out, the engines still at work take over the threads of those that stopped (Stockfish's
+`Threads`). Cancellation is checked between plies and games; engines are closed on every exit.
 """
 
 from __future__ import annotations
@@ -39,7 +41,18 @@ from chess_trainer.player_eval.cache.analysis_store import (
 )
 from chess_trainer.player_eval.http import FetchCancelled
 from chess_trainer.player_eval.models import Game, Platform
+from chess_trainer.player_eval.positions import (
+    POSITION_CACHE_SIZE,
+    EvalCache,
+    PositionEval,
+    PositionMemo,
+    load_positions,
+    position_key,
+    save_positions,
+    white_eval,
+)
 from chess_trainer.player_eval.stats.move_quality import (
+    GOOD_CLASSIFICATIONS,
     MATE_SCORE_CP,
     centipawns_to_win_percent,
     classify_move,
@@ -57,8 +70,9 @@ _log = logging.getLogger(__name__)
 
 DEFAULT_DEPTH = 14
 DEFAULT_MULTIPV = 3
-DEFAULT_MAX_ENGINES = 5
-"""The notebook's `STOCKFISH_THREADS` (engines side by side); capped by the thread budget."""
+TOP_MOVES_DEPTH = 16
+"""The deepest multipv-N search for a weak move's candidates: enough to name the strong ideas,
+at a fraction of the cost of the full depth."""
 MAX_DEPTH = MAX_ENGINE_DEPTH
 MAX_MULTIPV = MAX_ENGINE_MULTIPV
 MAX_ENGINES = MAX_ENGINE_COUNT
@@ -75,9 +89,20 @@ class EngineError(Exception):
 # --- configuration -------------------------------------------------------------------------
 
 
+def available_cpus() -> int | None:
+    """The CPU threads this process may run on (its affinity where the system has one, e.g. in
+    a container), else every one of the computer; `None` if unknown."""
+    if hasattr(os, "sched_getaffinity"):
+        try:
+            return len(os.sched_getaffinity(0)) or None
+        except OSError:
+            pass
+    return os.cpu_count()
+
+
 def default_threads() -> int:
-    """Every CPU thread of this computer."""
-    return max(1, os.cpu_count() or 1)
+    """Every CPU thread this process may use."""
+    return max(1, available_cpus() or 1)
 
 
 def split_threads(total: int, engines: int) -> list[int]:
@@ -91,7 +116,7 @@ class EngineConfig:
     path: str | None = None
     """`None`: `stockfish` on `PATH`."""
     engines: int = 0
-    """Engines run side by side; 0 = `DEFAULT_MAX_ENGINES`; never more than the threads."""
+    """Engines run side by side; 0 = one per thread; never more than the threads."""
     threads: int = 0
     """CPU threads the engines share (split into their `Threads`); 0 = `default_threads()`."""
     depth: int = DEFAULT_DEPTH
@@ -115,7 +140,7 @@ class EngineConfig:
     @property
     def workers(self) -> int:
         """The most engines that run side by side."""
-        return min(self.engines or DEFAULT_MAX_ENGINES, self.thread_budget)
+        return min(self.engines or MAX_ENGINES, self.thread_budget)
 
     def engine_path(self) -> str | None:
         """The configured engine if it is a file, else `stockfish` on `PATH`, else `None`."""
@@ -180,10 +205,24 @@ def search_position(
     return int(score), [line["pv"][0].uci() for line in lines if line.get("pv")]
 
 
+def search_eval(engine: Engine, board: chess.Board, depth: int) -> PositionEval:
+    """One multipv-1 search of `board`, from White's side."""
+    score, top = search_position(engine, board, depth, 1)
+    return white_eval(board, score, top[0] if top else None)
+
+
 def scored_from_ply(game: Game) -> int:
-    """The first ply whose position is searched at full multipv: the one after the opening
-    phase (as the notebook's tactics pass)."""
+    """The first ply whose move is scored for tactics: the one after the opening phase (as the
+    notebook's tactics pass)."""
     return opening_phase_end_ply(game) + 1
+
+
+def top_moves(best: str | None, candidates: Sequence[str], multipv: int) -> tuple[str, ...]:
+    """The full-depth best move first, then the shallower search's other candidates, up to
+    `multipv` in all."""
+    ordered = dict.fromkeys([best] if best else [])
+    ordered.update(dict.fromkeys(candidates))
+    return tuple(ordered)[:multipv]
 
 
 def analyze_game(
@@ -194,39 +233,54 @@ def analyze_game(
     multipv: int,
     cancel: threading.Event | None = None,
     on_ply: Callable[[], None] | None = None,
+    memo: PositionMemo | None = None,
 ) -> GameAnalysis:
     """Evaluate every position of `game` once (the notebook's `analyze_game_multipv`).
 
     `evals` are White-relative centipawns of the start and of every position after a ply;
     ply `i` gets the class of the move played, its win% lost (as a fraction), and the
-    engine's top moves in the position before it.
+    engine's top moves in the position before it: the best one, and for a move worse than
+    good after the opening phase up to `multipv` (§13.10). Positions in `memo` are not
+    searched; the ones searched are added to it.
     """
     start_ply = scored_from_ply(game)
+    top_depth = min(depth, TOP_MOVES_DEPTH)
 
-    def multipv_for(ply: int) -> int:
-        # the "before" search of a ply needs multipv only if that ply is scored for tactics
-        return multipv if ply >= start_ply else 1
+    def evaluate(board: chess.Board) -> PositionEval:
+        key = position_key(board)
+        known = memo.get(key) if memo is not None else None
+        if known is not None:
+            return known
+        value = search_eval(engine, board, depth)
+        if memo is not None:
+            memo.put(key, value)
+        return value
 
     board = chess.Board()
-    eval_before, top_before = search_position(engine, board, depth, multipv_for(1))
-    evals = [eval_before]
+    before = evaluate(board)
+    evals = [before.white_cp]
     plies = []
     for ply, move in enumerate(game.moves, start=1):
         if cancel is not None and cancel.is_set():
             raise FetchCancelled
+        mover = 1 if board.turn == chess.WHITE else -1
         board.push(move)
-        eval_after_raw, top_after = search_position(engine, board, depth, multipv_for(ply + 1))
-        # relative to the side to move next; White's view when Black is to move is negated
-        evals.append(eval_after_raw if board.turn == chess.WHITE else -eval_after_raw)
+        after = evaluate(board)
+        evals.append(after.white_cp)
 
-        win_pct_before = centipawns_to_win_percent(eval_before)
-        win_pct_after = centipawns_to_win_percent(-eval_after_raw)
+        win_pct_before = centipawns_to_win_percent(mover * before.white_cp)
+        win_pct_after = centipawns_to_win_percent(mover * after.white_cp)
         win_percent_loss = max(win_pct_before - win_pct_after, 0.0)
-        plies.append(
-            PlyAnalysis(classify_move(win_percent_loss), win_percent_loss / 100, tuple(top_before))
-        )
+        move_class = classify_move(win_percent_loss)
+        top = top_moves(before.best_uci, (), 1)
+        if ply >= start_ply and multipv > 1 and move_class not in GOOD_CLASSIFICATIONS:
+            board.pop()
+            _score, candidates = search_position(engine, board, top_depth, multipv)
+            board.push(move)
+            top = top_moves(before.best_uci, candidates, multipv)
+        plies.append(PlyAnalysis(move_class, win_percent_loss / 100, top))
         # the position after this move is the next mover's own: its eval is the next "before"
-        eval_before, top_before = eval_after_raw, top_after
+        before = after
         if on_ply is not None:
             on_ply()
     return GameAnalysis(tuple(evals), tuple(plies))
@@ -291,9 +345,11 @@ def analyze_games(
     progress: Callable[[EngineProgress], None] | None = None,
     engine_factory: EngineFactory = popen_engine,
 ) -> EnginePassResult:
-    """Analyse `games` (or take them from `store`), writing new analyses to `store` as each
-    game finishes, so a cancelled pass keeps what it did. Progress is reported per ply from
-    the calling thread. Raises `EngineError` or `FetchCancelled`."""
+    """Analyse `games` (or take them from `store`), writing new analyses and searched positions
+    to `store` as each game finishes, so a cancelled pass keeps what it did. Positions `store`
+    knows at this depth, or another engine of the pass searched already, are not searched.
+    Progress is reported per ply from the calling thread. Raises `EngineError` or
+    `FetchCancelled`."""
     cancel = cancel or threading.Event()
     path = config.engine_path()
     if path is None:
@@ -329,6 +385,10 @@ def analyze_games(
         report()
         if not todo:
             return EnginePassResult(engine_id, setting, analyses, cached)
+        keys = {position_key(board) for game in todo for board in _positions(game)}
+        positions = EvalCache(max(POSITION_CACHE_SIZE, len(keys)))
+        for key, value in load_positions(store, engine_id, config.depth, keys).items():
+            positions.put(engine_id, config.depth, key, value)
         while len(engines) < min(config.workers, len(todo)):
             engines.append(start_engine(engine_factory, path))
 
@@ -360,6 +420,7 @@ def analyze_games(
                     except queue.Empty:
                         return
                     fit_threads()
+                    memo = PositionMemo(positions, engine_id, config.depth)
                     analysis = analyze_game(
                         engine,
                         game,
@@ -367,8 +428,9 @@ def analyze_games(
                         multipv=config.multipv,
                         cancel=stop,
                         on_ply=on_ply,
+                        memo=memo,
                     )
-                    events.put(("game", (game, analysis)))
+                    events.put(("game", (game, analysis, memo.searched)))
             except FetchCancelled:
                 pass
             except Exception as exc:
@@ -397,8 +459,9 @@ def analyze_games(
                     done_plies += 1
                     report()
                 elif kind == "game":
-                    game, analysis = value
+                    game, analysis, searched = value
                     store.put(game.platform, game.id, setting, analysis)
+                    save_positions(store, engine_id, config.depth, searched)
                     analyses[game.key] = analysis
                     done_games += 1
                     report()
@@ -419,6 +482,15 @@ def analyze_games(
     finally:
         for engine in engines:
             close_engine(engine)
+
+
+def _positions(game: Game) -> list[chess.Board]:
+    board = chess.Board()
+    boards = [board.copy(stack=False)]
+    for move in game.moves:
+        board.push(move)
+        boards.append(board.copy(stack=False))
+    return boards
 
 
 def start_engine(factory: EngineFactory, path: str, threads: int = 1) -> Engine:

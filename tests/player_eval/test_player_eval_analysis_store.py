@@ -117,3 +117,69 @@ def test_other_schema_version_is_rebuilt(tmp_path: Path) -> None:
     store.put(Platform.LICHESS, "abc", SF, ANALYSIS)
     assert store.count() == 1
     store.close()
+
+
+# --- positions ----------------------------------------------------------------------------------
+
+START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"
+AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -"
+
+
+def test_positions_round_trip_keyed_by_engine_and_depth() -> None:
+    store = AnalysisStore(None)
+    store.put_positions("Stockfish 19", 20, {START: (25, "e2e4"), AFTER_E4: (-MATE_SCORE_CP, None)})
+    assert store.get_positions("Stockfish 19", 20, [START, AFTER_E4, "unknown", START]) == {
+        START: (25, "e2e4"),
+        AFTER_E4: (-MATE_SCORE_CP, None),
+    }
+    assert store.get_positions("Stockfish 19", 22, [START]) == {}
+    assert store.get_positions("Stockfish 18", 20, [START]) == {}
+    store.put_positions("Stockfish 19", 20, {START: (30, "d2d4")})  # replaces
+    assert store.get_positions("Stockfish 19", 20, [START]) == {START: (30, "d2d4")}
+    store.put(Platform.LICHESS, "abc", SF, ANALYSIS)
+    store.clear()
+    assert store.get_positions("Stockfish 19", 20, [START]) == {} and store.count() == 0
+
+
+def test_many_positions_are_looked_up_in_chunks() -> None:
+    store = AnalysisStore(None)
+    keys = {f"position {n}": (n, None) for n in range(1_200)}
+    store.put_positions("sf", 14, keys)
+    assert store.get_positions("sf", 14, list(keys)) == keys
+
+
+@pytest.mark.parametrize(
+    "position",
+    [("", (0, None)), (START, (MATE_SCORE_CP + 1, None)), (START, (0, "O-O"))],
+)
+def test_invalid_positions_are_refused(position: tuple[str, tuple[int, str | None]]) -> None:
+    key, value = position
+    with pytest.raises(ValueError):
+        AnalysisStore(None).put_positions("sf", 14, {key: value})
+    with pytest.raises(ValueError):
+        AnalysisStore(None).put_positions("sf", 0, {START: (0, None)})
+
+
+def test_damaged_position_row_is_ignored(caplog: pytest.LogCaptureFixture) -> None:
+    store = AnalysisStore(None)
+    store.put_positions("sf", 14, {START: (25, "e2e4"), AFTER_E4: (10, "e7e5")})
+    store._conn.execute("UPDATE positions SET best = 'nonsense' WHERE position = ?", (START,))
+    with caplog.at_level(logging.WARNING):
+        assert store.get_positions("sf", 14, [START, AFTER_E4]) == {AFTER_E4: (10, "e7e5")}
+    assert "damaged" in caplog.text
+
+
+def test_a_version_1_cache_keeps_its_analyses(tmp_path: Path) -> None:
+    path = tmp_path / "analysis.sqlite3"
+    store = AnalysisStore(path)
+    store.put(Platform.LICHESS, "abc", SF, ANALYSIS)
+    store._conn.execute("DROP TABLE positions")
+    store._conn.execute("PRAGMA user_version = 1")
+    store._conn.commit()
+    store.close()
+    reopened = AnalysisStore(path)
+    assert reopened.get(Platform.LICHESS, "abc", SF) == ANALYSIS
+    reopened.put_positions("sf", 14, {START: (25, None)})
+    assert reopened.get_positions("sf", 14, [START]) == {START: (25, None)}
+    assert reopened._conn.execute("PRAGMA user_version").fetchone()[0] == 2
+    reopened.close()

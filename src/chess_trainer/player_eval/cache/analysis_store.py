@@ -1,4 +1,5 @@
-"""Engine analysis cache: one row per analysed game and engine setting. See SPEC.md §13.6.
+"""Engine analysis cache: one row per analysed game and engine setting, and one per searched
+position and engine depth. See SPEC.md §13.6.
 
 A rebuildable cache, separate from reports. Moves are UCI strings, never `chess.Move`, so a row
 can be read without the game. Values are a zstd frame (§3.1, via `setfile`) of canonical JSON.
@@ -25,7 +26,11 @@ _log = logging.getLogger(__name__)
 MATE_SCORE_CP = 100_000
 """A mate is stored as ±this many centipawns (the notebook's `MATE_SCORE_CP`)."""
 DB_FILE = "analysis.sqlite3"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+"""2 added the `positions` table; a version-1 cache keeps its analyses."""
+_COMPATIBLE_VERSIONS = (0, 1, SCHEMA_VERSION)
+_KEYS_PER_QUERY = 500
+"""Positions looked up per statement (well under SQLite's limit on parameters)."""
 
 _UCI = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
 _CLASS = re.compile(r"[a-z][a-z_]{0,31}")
@@ -40,7 +45,19 @@ CREATE TABLE IF NOT EXISTS analysis (
     data      BLOB    NOT NULL,
     PRIMARY KEY (platform, game_id, engine_id, depth, multipv)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS positions (
+    engine_id TEXT    NOT NULL,
+    depth     INTEGER NOT NULL CHECK (depth >= 1),
+    position  TEXT    NOT NULL,
+    white_cp  INTEGER NOT NULL,
+    best      TEXT,
+    PRIMARY KEY (engine_id, depth, position)
+) WITHOUT ROWID;
 """
+
+StoredPosition = tuple[int, str | None]
+"""A searched position: White-relative centipawns (mate as in `GameAnalysis.evals`) and the
+engine's best move as UCI (`None` if it had none)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,8 +179,9 @@ class AnalysisStore:
     def _init(conn: sqlite3.Connection) -> sqlite3.Connection:
         try:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, SCHEMA_VERSION):
-                conn.execute("DROP TABLE IF EXISTS analysis")  # a cache: rebuild, never migrate
+            if version not in _COMPATIBLE_VERSIONS:  # a cache: rebuild, never migrate
+                conn.execute("DROP TABLE IF EXISTS analysis")
+                conn.execute("DROP TABLE IF EXISTS positions")
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")  # a rebuildable cache
             conn.executescript(_SCHEMA)
@@ -221,10 +239,52 @@ class AnalysisStore:
                 ),
             )
 
+    def get_positions(
+        self, engine_id: str, depth: int, keys: Iterable[str]
+    ) -> dict[str, StoredPosition]:
+        """The stored positions of `keys` (`position_key`s) searched by this engine to this
+        depth; missing or damaged ones left out."""
+        wanted = list(dict.fromkeys(keys))
+        found: dict[str, StoredPosition] = {}
+        for start in range(0, len(wanted), _KEYS_PER_QUERY):
+            chunk = wanted[start : start + _KEYS_PER_QUERY]
+            rows = self._conn.execute(
+                "SELECT position, white_cp, best FROM positions WHERE engine_id = ? AND depth = ?"
+                f" AND position IN ({','.join('?' * len(chunk))})",
+                (engine_id, depth, *chunk),
+            )
+            for key, white_cp, best in rows:
+                valid_cp = isinstance(white_cp, int) and abs(white_cp) <= MATE_SCORE_CP
+                valid_best = best is None or (isinstance(best, str) and _UCI.fullmatch(best))
+                if valid_cp and valid_best:
+                    found[key] = (white_cp, best)
+                else:
+                    _log.warning("damaged position row %r; ignoring it", key)
+        return found
+
+    def put_positions(
+        self, engine_id: str, depth: int, positions: Mapping[str, StoredPosition]
+    ) -> None:
+        """Store (or replace) searched positions, keyed by `position_key`."""
+        if not engine_id or depth < 1:
+            raise ValueError(f"invalid engine setting {engine_id!r}, depth {depth}")
+        for key, (white_cp, best) in positions.items():
+            if not key or abs(white_cp) > MATE_SCORE_CP:
+                raise ValueError(f"invalid position {key!r}: {white_cp}")
+            if best is not None and not _UCI.fullmatch(best):
+                raise ValueError(f"not a UCI move: {best!r}")
+        with self._conn:
+            self._conn.executemany(
+                "INSERT OR REPLACE INTO positions (engine_id, depth, position, white_cp, best)"
+                " VALUES (?, ?, ?, ?, ?)",
+                [(engine_id, depth, key, cp, best) for key, (cp, best) in positions.items()],
+            )
+
     def count(self) -> int:
         return int(self._conn.execute("SELECT count(*) FROM analysis").fetchone()[0])
 
     def clear(self) -> None:
-        """Drop every cached analysis (the user's "clear" action)."""
+        """Drop every cached analysis and position (the user's "clear" action)."""
         with self._conn:
             self._conn.execute("DELETE FROM analysis")
+            self._conn.execute("DELETE FROM positions")

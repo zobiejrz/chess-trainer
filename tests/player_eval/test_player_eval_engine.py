@@ -30,6 +30,7 @@ import chess
 import chess.engine
 import pytest
 
+from chess_trainer.player_eval import engine_pass
 from chess_trainer.player_eval.adapters.chesscom import parse_game
 from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
@@ -37,17 +38,20 @@ from chess_trainer.player_eval.cache.analysis_store import (
     GameAnalysis,
 )
 from chess_trainer.player_eval.engine_pass import (
+    TOP_MOVES_DEPTH,
     EngineConfig,
     EngineError,
     EngineProgress,
     ThreadShares,
     analyze_game,
     analyze_games,
+    available_cpus,
     default_threads,
     engine_config_from_settings,
     estimate_total_plies,
     settings_with_engine_config,
     split_threads,
+    top_moves,
 )
 from chess_trainer.player_eval.http import FetchCancelled
 from chess_trainer.player_eval.models import (
@@ -83,9 +87,10 @@ from chess_trainer.settings import Settings, settings_from_json, settings_to_jso
 
 def hash_lines(board: chess.Board, n: int) -> list[dict[str, Any]]:
     """Deterministic "analysis" of a position: a score and up to `n` legal moves, all derived
-    from a hash of the position alone (no search history)."""
-    fen = board.fen()
-    h = zlib.crc32(fen.encode())
+    from a hash of the position alone (no search history, no move counters: as the position
+    caches key it)."""
+    epd = board.epd()
+    h = zlib.crc32(epd.encode())
     score: chess.engine.Score
     if h % 61 == 0:
         score = chess.engine.Mate(1 + h % 5)
@@ -94,7 +99,7 @@ def hash_lines(board: chess.Board, n: int) -> list[dict[str, Any]]:
     else:
         score = chess.engine.Cp(h % 1201 - 600)
     pov = chess.engine.PovScore(score, board.turn)
-    legal = sorted(board.legal_moves, key=lambda m: zlib.crc32((fen + m.uci()).encode()))
+    legal = sorted(board.legal_moves, key=lambda m: zlib.crc32((epd + m.uci()).encode()))
     return [{"score": pov, "pv": [move]} for move in legal[:n]] or [{"score": pov}]
 
 
@@ -298,6 +303,12 @@ def test_golden_tactics_pass(golden: dict[str, Any]) -> None:
         }
         for g in tactics
     ]
+    # the notebook kept every scored ply's top moves; the port keeps only a weak move's
+    # candidates (the only ones the statistics read) and the best move otherwise (§13.10)
+    for game in expected["tactics"]:
+        for ply in game["plies"]:
+            if ply[3] in {"Best", "Excellent", "Good"}:
+                ply[6] = ply[6][:1]
     assert_close(actual, expected["tactics"], "tactics")
     progress: list[EngineProgress] = golden["progress"]
     assert progress[-1].plies_done == progress[-1].plies_total == expected["plies"]
@@ -438,6 +449,34 @@ SCHOLAR = ["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"]
 LONG = SCHOLAR[:6] + ["b1c3", "f8c5", "g1f3", "d7d6", "e1g1", "c8g4", "d2d3", "d8d7"] * 1
 
 
+def walk(plies: int, salt: str = "") -> list[str]:
+    """A game of `plies` moves that never reaches a position twice (deterministic; another
+    `salt`, another game)."""
+    board, seen, moves = chess.Board(), {chess.Board().epd()}, list[str]()
+    while len(moves) < plies:
+        for move in sorted(board.legal_moves, key=lambda m: zlib.crc32((salt + m.uci()).encode())):
+            board.push(move)
+            if board.epd() not in seen and not board.is_game_over():
+                seen.add(board.epd())
+                moves.append(move.uci())
+                break
+            board.pop()
+        else:
+            raise AssertionError("the walk ran into a corner")
+    return moves
+
+
+WALK = walk(60)
+
+
+def game_boards(game: Game) -> list[chess.Board]:
+    boards = [chess.Board()]
+    for move in game.moves:
+        boards.append(boards[-1].copy())
+        boards[-1].push(move)
+    return boards
+
+
 def make_game(game_id: str, ucis: list[str], *, day: int = 0, white: bool = True) -> Game:
     board = chess.Board()
     moves = []
@@ -502,8 +541,15 @@ def test_cached_games_are_not_analysed_again() -> None:
     store = AnalysisStore(None)
     games = [make_game("a", SCHOLAR), make_game("b", LONG, day=1)]
     first = Factory()
-    run = analyze_games(games, store, stub_config(engines=2), engine_factory=first)
-    assert run.cached == 0 and first.calls == len(SCHOLAR) + 1 + len(LONG) + 1
+    run = analyze_games(games, store, stub_config(engines=1), engine_factory=first)
+    # each position once (the games share an opening), and a weak move's candidates
+    unique = {b.epd() for g in games for b in game_boards(g)}
+    weak = sum(
+        ply >= engine_pass.scored_from_ply(g) and p.move_class not in GOOD
+        for g in games
+        for ply, p in enumerate(run.analyses[g.key].plies, start=1)
+    )
+    assert run.cached == 0 and first.calls == len(unique) + weak
     assert run.setting == EngineSetting("HashEngine 1", 14, 3)
     assert store.count() == 2
 
@@ -520,11 +566,12 @@ def test_cached_games_are_not_analysed_again() -> None:
     analyze_games(games, store, stub_config(depth=10), engine_factory=other_depth)
     assert other_depth.calls > 0 and store.count() == 4
 
-    # a cached row that does not fit the game is analysed again
+    # a cached row that does not fit the game is analysed again (from the stored positions)
     store.put(Platform.LICHESS, "a", run.setting, GameAnalysis((0,), ()))
     refit = Factory()
     result = analyze_games(games, store, stub_config(), engine_factory=refit)
-    assert result.cached == 1 and refit.calls == len(SCHOLAR) + 1
+    assert result.cached == 1 and refit.calls == 0
+    assert result.analyses[games[0].key] == run.analyses[games[0].key]
     assert all(e.closed for f in (first, again, other_depth, refit) for e in f.made)
 
 
@@ -546,7 +593,7 @@ def test_progress_is_per_ply() -> None:
 
 
 def test_cancel_between_games_keeps_finished_ones() -> None:
-    games = [make_game(str(i), SCHOLAR, day=i) for i in range(5)]
+    games = [make_game(str(i), walk(12, str(i)), day=i) for i in range(5)]  # no shared positions
     store = AnalysisStore(None)
     cancel = threading.Event()
 
@@ -621,8 +668,8 @@ def test_engine_that_cannot_be_configured_is_stopped() -> None:
 def test_engine_settings() -> None:
     config = engine_config_from_settings(Settings())
     assert (config.path, config.depth, config.multipv) == (None, 14, 3)
-    assert 1 <= config.workers <= 5
     assert config.thread_budget == default_threads()
+    assert config.workers == min(default_threads(), 64)  # one engine per thread
     settings = settings_with_engine_config(
         Settings(extra={"player_eval": {"players": []}}),
         EngineConfig(path="/opt/sf", engines=2, threads=8, depth=18, multipv=2),
@@ -663,12 +710,14 @@ def test_split_threads() -> None:
 
 
 def test_engines_and_threads(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(os, "cpu_count", lambda: 16)
-    assert EngineConfig().thread_budget == 16 and EngineConfig().workers == 5
+    monkeypatch.setattr(engine_pass, "available_cpus", lambda: 16)
+    assert EngineConfig().thread_budget == 16 and EngineConfig().workers == 16
     assert EngineConfig(threads=3).workers == 3  # never more engines than threads
     assert EngineConfig(engines=8).workers == 8
     assert EngineConfig(engines=8, threads=6).workers == 6
-    monkeypatch.setattr(os, "cpu_count", lambda: None)
+    monkeypatch.setattr(engine_pass, "available_cpus", lambda: 200)
+    assert EngineConfig().workers == 64  # at most `MAX_ENGINES`
+    monkeypatch.setattr(engine_pass, "available_cpus", lambda: None)
     assert EngineConfig().thread_budget == 1 and EngineConfig().workers == 1
     with pytest.raises(ValueError, match="engines"):
         EngineConfig(engines=65)
@@ -705,8 +754,7 @@ class ThreadsEngine(HashEngine):
 def test_the_pass_uses_every_thread() -> None:
     """The engines share the budget; the one still at work takes the threads of the one that
     ran out of games."""
-    shuffle = ["g1f3", "g8f6", "f3g1", "f6g8"] * 10
-    games = [make_game("long", shuffle), make_game("short", SCHOLAR, day=1)]
+    games = [make_game("long", WALK), make_game("short", SCHOLAR, day=1)]
     factory = Factory(ThreadsEngine)
     analyze_games(
         games, AnalysisStore(None), stub_config(engines=2, threads=5), engine_factory=factory
@@ -716,6 +764,87 @@ def test_the_pass_uses_every_thread() -> None:
     assert sorted(e.threads[1] for e in engines) == [2, 3]  # the budget split
     long_one = max(engines, key=lambda e: e.calls)
     assert long_one.threads[-1] == 5  # alone at the end: the whole budget
+
+
+class SearchLog(HashEngine):
+    """Records each search as (plies played, depth, multipv)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.searches: list[tuple[int, int, int]] = []
+
+    def analyse(
+        self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+    ) -> Any:
+        self.searches.append((len(board.move_stack), limit.depth or 0, multipv or 1))
+        return super().analyse(board, limit, multipv=multipv)
+
+
+GOOD = {"best", "excellent", "good"}
+
+
+def test_top_moves_put_the_full_depth_best_first() -> None:
+    assert top_moves("e2e4", ["d2d4", "e2e4", "g1f3"], 3) == ("e2e4", "d2d4", "g1f3")
+    assert top_moves("e2e4", ["d2d4", "g1f3"], 2) == ("e2e4", "d2d4")
+    assert top_moves(None, ["d2d4", "g1f3"], 1) == ("d2d4",)
+    assert top_moves("e2e4", [], 3) == ("e2e4",)
+
+
+def test_only_weak_moves_get_candidates_from_a_shallower_multipv_search() -> None:
+    game = make_game("walk", WALK)
+    engine = SearchLog()
+    analysis = analyze_game(engine, game, depth=24, multipv=3)
+    full = [s for s in engine.searches if s[2] == 1]
+    wide = [s for s in engine.searches if s[2] == 3]
+    assert [s[0] for s in full] == list(range(len(WALK) + 1))  # every position once
+    assert {s[1] for s in full} == {24} and {s[1] for s in wide} == {TOP_MOVES_DEPTH}
+    start = engine_pass.scored_from_ply(game)
+    weak = [
+        ply
+        for ply, p in enumerate(analysis.plies, start=1)
+        if ply >= start and p.move_class not in GOOD
+    ]
+    assert weak and [s[0] for s in wide] == [ply - 1 for ply in weak]  # the position before
+    board = chess.Board()
+    for ply, (move, p) in enumerate(zip(game.moves, analysis.plies, strict=True), start=1):
+        best = hash_lines(board, 1)[0]["pv"][0].uci()
+        if ply in weak:
+            assert p.top_uci == tuple(m["pv"][0].uci() for m in hash_lines(board, 3))
+        else:
+            assert p.top_uci == (best,)
+        board.push(move)
+    # no deeper than the full depth
+    shallow = SearchLog()
+    analyze_game(shallow, game, depth=10, multipv=3)
+    assert {s[1] for s in shallow.searches} == {10}
+
+
+def test_available_cpus_follow_the_affinity(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {0, 2, 5}, raising=False)
+    assert available_cpus() == 3 and default_threads() == 3
+    monkeypatch.delattr(os, "sched_getaffinity", raising=False)
+    monkeypatch.setattr(os, "cpu_count", lambda: 8)
+    assert available_cpus() == 8
+
+
+def test_positions_are_shared_between_games_and_stored() -> None:
+    store = AnalysisStore(None)
+    factory = Factory(SearchLog)
+    games = [make_game("a", LONG), make_game("b", LONG[:8], day=1)]
+    run = analyze_games(games, store, stub_config(engines=1, multipv=1), engine_factory=factory)
+    searched = [s for e in factory.made if isinstance(e, SearchLog) for s in e.searches]
+    assert len(searched) == len(LONG) + 1  # "b" is all "a"'s positions
+    b = run.analyses[(Platform.LICHESS, "b")]
+    assert b == analyze_game(HashEngine(), games[1], depth=14, multipv=1)
+    boards = game_boards(games[0])
+    stored = store.get_positions("HashEngine 1", 14, [b.epd() for b in boards])
+    assert len(stored) == len(LONG) + 1
+    # another game later: its positions come from the store, nothing is searched
+    later = Factory(SearchLog)
+    third = make_game("c", LONG[:10], day=2)
+    run = analyze_games([third], store, stub_config(engines=1, multipv=1), engine_factory=later)
+    assert all(not e.searches for e in later.made if isinstance(e, SearchLog))
+    assert run.analyses[third.key] == analyze_game(HashEngine(), third, depth=14, multipv=1)
 
 
 @pytest.mark.skipif(shutil.which("stockfish") is None, reason="no stockfish on PATH")

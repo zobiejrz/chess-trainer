@@ -7,7 +7,6 @@ import chess
 import pytest
 
 from chess_trainer.player_eval.cache.analysis_store import MATE_SCORE_CP
-from chess_trainer.player_eval.live_eval import PositionEval
 from chess_trainer.player_eval.move_review import (
     MoveKind,
     MoveReview,
@@ -23,6 +22,7 @@ from chess_trainer.player_eval.move_review import (
     sacrificed,
     volatility_weights,
 )
+from chess_trainer.player_eval.positions import PositionEval
 from chess_trainer.player_eval.stats.move_quality import centipawns_to_win_percent, move_accuracy
 
 
