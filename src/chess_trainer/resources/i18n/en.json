@@ -988,9 +988,11 @@
         "engine_found": "Using {path}",
         "engine_missing": "Stockfish was not found. Install it, or choose its program file. Without it, reports have no engine analysis.",
         "engine_missing_file": "This file does not exist.",
-        "threads": "Engines",
-        "threads_auto": "Automatic",
-        "threads_tip": "How many games are analysed at the same time, one engine each",
+        "auto": "Automatic",
+        "engines": "Engines",
+        "engines_tip": "How many engines search side by side, each on its own game or position (never more than the threads)",
+        "threads": "Threads",
+        "threads_tip": "How many CPU threads the engines share; Automatic uses every thread of this computer",
         "depth": "Search depth",
         "depth_tip": "Deeper is more accurate but slower; 14 is a good balance"
       },
@@ -1114,6 +1116,93 @@
         "clear_title": "Clear cache",
         "clear_text": "Delete all games downloaded for {name}?\n\nYour reports are kept. The games are downloaded again when a report needs them.",
         "cleared": "The cache was cleared."
+      },
+      "games": {
+        "title": "Games",
+        "time_class": "Time control",
+        "players": "Players",
+        "result": "Result",
+        "date": "Date",
+        "versus": "{white} vs. {black}",
+        "won": "Won",
+        "lost": "Lost",
+        "draw": "Draw",
+        "empty": "No games downloaded yet. Update the cache to list them.",
+        "previous": "‹ Newer",
+        "next": "Older ›",
+        "page": "Page {page} of {pages}",
+        "count": {
+          "one": "{count} game",
+          "other": "{count:,} games"
+        },
+        "row_tip": "Show this game on the board",
+        "missing": "That game is no longer in the cache."
+      },
+      "game": {
+        "back": "← Summary",
+        "back_tip": "Back to the player's summary",
+        "side": "{name} ({rating})",
+        "side_unrated": "{name}",
+        "details": "{time_class} · {date}",
+        "result": "{result} · {termination}",
+        "moves": "Moves",
+        "no_moves": "No moves were played.",
+        "unknown_opening": "Unknown opening",
+        "book_tip": "Choose one of your openings as the book: its moves count as book moves",
+        "no_book_white": "None of your openings is played as White",
+        "no_book_black": "None of your openings is played as Black",
+        "move_number": "{number}.",
+        "termination": {
+          "checkmate": "checkmate",
+          "resignation": "resignation",
+          "timeout": "time out",
+          "timeout_vs_insufficient": "time out vs. insufficient material",
+          "abandoned": "abandoned",
+          "stalemate": "stalemate",
+          "insufficient_material": "insufficient material",
+          "repetition": "repetition",
+          "fifty_moves": "fifty-move rule",
+          "agreement": "agreement",
+          "other": "other"
+        }
+      },
+      "eval": {
+        "pawns": "{pawns:+.1f}",
+        "mate": "#{moves}",
+        "mated": "#",
+        "tooltip": "{position}: {score}",
+        "start": "Start",
+        "white_move": "{number}. {san}",
+        "black_move": "{number}… {san}",
+        "starting": "Evaluating the positions…",
+        "seconds_left": {
+          "one": "Evaluating: about {count} second left",
+          "other": "Evaluating: about {count} seconds left"
+        },
+        "no_engine": "No engine to evaluate with. Install Stockfish or choose it in Settings → Player evaluation.",
+        "failed": "The engine stopped: the positions could not all be evaluated."
+      },
+      "review": {
+        "brilliant": "Brilliant",
+        "great": "Great",
+        "best": "Best",
+        "excellent": "Excellent",
+        "good": "Good",
+        "book": "Book",
+        "inaccuracy": "Inaccuracy",
+        "mistake": "Mistake",
+        "miss": "Miss",
+        "blunder": "Blunder",
+        "count": "{count}"
+      },
+      "accuracy": {
+        "title": "Accuracy",
+        "opening": "Opening",
+        "middlegame": "Middlegame",
+        "endgame": "Endgame",
+        "overall": "Overall",
+        "value": "{accuracy:.1f}",
+        "none": "—"
       },
       "estimate": {
         "requests": {

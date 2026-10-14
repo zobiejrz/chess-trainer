@@ -72,7 +72,12 @@ from chess_trainer.settings import (
     SettingsStore,
     preset_for,
 )
-from chess_trainer.settings.model import MAX_ENGINE_DEPTH, MAX_ENGINE_THREADS, MAX_SOUND_VOLUME
+from chess_trainer.settings.model import (
+    MAX_ENGINE_COUNT,
+    MAX_ENGINE_DEPTH,
+    MAX_ENGINE_THREADS,
+    MAX_SOUND_VOLUME,
+)
 from chess_trainer.ui.appearance import BAD
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.dialogs import QtDialogs
@@ -872,11 +877,14 @@ class SettingsDialog(QDialog):
         engine.addWidget(self.engine_status)
         self._row(form, tr_key("player_eval.settings.engine"), engine)
 
+        self.engine_count_spin = QSpinBox()
+        self.engine_count_spin.setRange(0, MAX_ENGINE_COUNT)
+        self._texts.bind(self.engine_count_spin.setSpecialValueText, "player_eval.settings.auto")
+        self._texts.bind(self.engine_count_spin.setToolTip, "player_eval.settings.engines_tip")
+        self.engine_count_spin.valueChanged.connect(lambda n: self._edit(engine_count=n))
         self.engine_threads_spin = QSpinBox()
         self.engine_threads_spin.setRange(0, MAX_ENGINE_THREADS)
-        self._texts.bind(
-            self.engine_threads_spin.setSpecialValueText, "player_eval.settings.threads_auto"
-        )
+        self._texts.bind(self.engine_threads_spin.setSpecialValueText, "player_eval.settings.auto")
         self._texts.bind(self.engine_threads_spin.setToolTip, "player_eval.settings.threads_tip")
         self.engine_threads_spin.valueChanged.connect(lambda n: self._edit(engine_threads=n))
         self.engine_depth_spin = QSpinBox()
@@ -884,6 +892,7 @@ class SettingsDialog(QDialog):
         self._texts.bind(self.engine_depth_spin.setToolTip, "player_eval.settings.depth_tip")
         self.engine_depth_spin.valueChanged.connect(lambda n: self._edit(engine_depth=n))
         for key, spin in (
+            (tr_key("player_eval.settings.engines"), self.engine_count_spin),
             (tr_key("player_eval.settings.threads"), self.engine_threads_spin),
             (tr_key("player_eval.settings.depth"), self.engine_depth_spin),
         ):
@@ -1049,6 +1058,7 @@ class SettingsDialog(QDialog):
             typing = self.engine_path_edit.isModified()
             if not typing and self.engine_path_edit.text() != (values.engine_path or ""):
                 self.engine_path_edit.setText(values.engine_path or "")
+            self.engine_count_spin.setValue(values.engine_count)
             self.engine_threads_spin.setValue(values.engine_threads)
             self.engine_depth_spin.setValue(values.engine_depth)
             self._show_engine_status(values)

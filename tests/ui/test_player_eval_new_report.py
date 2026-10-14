@@ -165,7 +165,7 @@ class Env:
         self.settings.update(
             extra=settings_with_players(self.settings.current, [ME]).extra,
             engine_path=sys.executable,
-            engine_threads=1,
+            engine_count=1,
             engine_depth=4,
             engine_multipv=2,
         )
@@ -400,10 +400,12 @@ def test_progress_has_two_stages(qtbot: QtBot, tmp_path: Path) -> None:
 def test_update_cache(qtbot: QtBot, tmp_path: Path) -> None:
     env = Env(tmp_path, FakeAdapter(hourly(45, NOW_MS - HOUR_MS), 45))
     view = make_view(qtbot, env)  # no consent popup: the user asked
+    view.cache_card.show()  # the page shows it on the summary
     view.update_button.click()
     assert view.cache_cancel_button.isVisible() and not view.update_button.isVisible()
     wait_idle(qtbot, view)
-    assert view.message.text() == tr("player_eval.cache.updated_count", count=40)
+    assert view.cache_message.text() == tr("player_eval.cache.updated_count", count=40)
+    assert not view.message.isVisible()
     assert env.games.coverage(ME).probe_count == 45
     assert view.cache_games.text() == tr(
         "player_eval.cache.games", count=40, matching=40, time_class="Blitz"

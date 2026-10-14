@@ -327,11 +327,14 @@ def test_dialog_download_policy_and_engine_go_through_apply(qtbot: QtBot, tmp_pa
     dialog = make_dialog(qtbot, store, PlayerRegistry(store), tmp_path, chosen=str(engine))
     assert dialog.download_buttons[DownloadPolicy.ASK].isChecked()
     assert dialog.engine_depth_spin.value() == 14 and dialog.engine_threads_spin.value() == 0
-    assert dialog.engine_threads_spin.text() == tr("player_eval.settings.threads_auto")
+    assert dialog.engine_count_spin.value() == 0
+    assert dialog.engine_threads_spin.text() == tr("player_eval.settings.auto")
+    assert dialog.engine_count_spin.text() == tr("player_eval.settings.auto")
 
     dialog.download_buttons[DownloadPolicy.NEVER].click()
     dialog.engine_depth_spin.setValue(18)
     dialog.engine_threads_spin.setValue(3)
+    dialog.engine_count_spin.setValue(2)
     dialog.engine_browse_button.click()
     assert dialog.pending and dialog.engine_path_edit.text() == str(engine)
     assert dialog.engine_status.text() == tr("player_eval.settings.engine_found", path=str(engine))
@@ -340,6 +343,7 @@ def test_dialog_download_policy_and_engine_go_through_apply(qtbot: QtBot, tmp_pa
     saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))["player_eval"]
     assert saved["download"] == "never" and saved["engine_depth"] == 18
     assert saved["engine_threads"] == 3 and saved["engine_path"] == str(engine)
+    assert saved["engine_count"] == 2
 
     dialog.engine_path_edit.setText(str(tmp_path / "missing"))
     dialog.engine_path_edit.editingFinished.emit()

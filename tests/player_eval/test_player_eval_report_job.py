@@ -229,7 +229,7 @@ def make_job(
         clock=ManualClock(NOW),
         rollover_hour=4,
         analyses=AnalysisStore(None) if engine else None,
-        engine=EngineConfig(path=sys.executable, threads=1, depth=6, multipv=2) if engine else None,
+        engine=EngineConfig(path=sys.executable, engines=1, depth=6, multipv=2) if engine else None,
         engine_factory=lambda path: StubEngine(),
         download_mode=mode,
         consent=recorder.consent,

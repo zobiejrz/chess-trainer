@@ -995,7 +995,10 @@ display only; nothing is recorded and the solver is not affected.
   user move (an executed premove included, a wrong one too) and a new or
   re-presented puzzle clear them all; the setup move, opponent replies,
   take-backs and move navigation (§7.2) do not. A right-click while a premove is pending only cancels the
-  premove (§7 rule 3a) and starts no annotation.
+  premove (§7 rule 3a) and starts no annotation. A view may also put *fixed arrows* on the
+  board (the analysis board's move review, §13.12): drawn as arrows in the annotation
+  colours or a brown only they use (the book's move, §13.12), below the user's, and untouched by the user's clicks and drawing; they go with a
+  new position.
 - **Premove input** (§7 rule 3a): the user's pieces are selected, dragged and
   dropped as for a move, with the premove candidates as targets (dots, rings
   on squares held by the opponent); clicking another of the user's own pieces
@@ -1113,7 +1116,7 @@ display only; nothing is recorded and the solver is not affected.
     - *Downloads*: Ask, Always or Never (`player_eval.download`).
     - *Stockfish*: the engine's path (empty: `stockfish` on `PATH`) with
       Browse…, and below it the engine that would be used or why there is
-      none; *Engines* (0 = Automatic) and *Search depth*.
+      none; *Engines* and *Threads* (each 0 = Automatic) and *Search depth*.
   - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
     progress history, cycles and endgame statistics will be permanently
     deleted while settings and puzzle sets are kept; Cancel is the default.
@@ -1235,6 +1238,7 @@ warning too: the change still applies until the app quits.
     "players": [{"platform": "lichess", "username": "Me", "platform_id": "me"}],
     "download": "ask",
     "engine_path": null,
+    "engine_count": 0,
     "engine_threads": 0,
     "engine_depth": 14,
     "engine_multipv": 3
@@ -1261,7 +1265,8 @@ integer percentage in `[0, 100]`, kept while `sound_enabled` is false; `app_them
 `board_theme`, the user's custom colours kept while a preset is in use (§8).
 `player_eval` is an object: `players` (§13.3), `download` one of `"ask"` (default),
 `"always"`, `"never"` (§13.11), and the engine settings of §13.10 (`engine_path` a non-empty
-string of at most 4096 characters or `null`; `engine_threads` 0–64; `engine_depth` 1–30;
+string of at most 4096 characters or `null`; `engine_count` 0–64; `engine_threads` 0–256;
+`engine_depth` 1–30;
 `engine_multipv` 1–10). An invalid value inside it falls back to its default like any other
 setting; its unknown keys are kept; a `player_eval` that is not an object is replaced on the
 next save. `window` belongs to the UI and is kept as-is. An unknown or
@@ -2146,7 +2151,9 @@ sorted keys:
 
 `evals` are integer centipawns, mate as ±100000; `class` is `[a-z][a-z_]{0,31}`; `win_loss`
 is in `[0, 1]`; `top_uci` are UCI strings (`[a-h][1-8][a-h][1-8][qrbn]?`). A row that does
-not decode is treated as missing. "Clear" deletes every row.
+not decode is treated as missing. "Clear" deletes every row. The analysis board (§13.12)
+reads rows at the settings' depth and writes the games it evaluated at multipv 1; a report
+reads only its own multipv.
 
 ### 13.7 Network access and the User-Agent
 
@@ -2300,11 +2307,22 @@ Intervals are `[lower, upper]` or `null` (also when infinite). `low_sample_warni
 
 **Settings** (in the `player_eval` object of settings.json, §9.1 rules: an invalid value falls
 back to its default with a warning): `engine_path` (string or `null` = `stockfish` on `PATH`;
-Stockfish is not bundled), `engine_threads` (0–64; 0 = min(5, CPU count), the notebook's 5),
-`engine_depth` (1–30, default 14) and `engine_multipv` (1–10, default 3).
+Stockfish is not bundled), `engine_count` (0–64; the engines that run side by side; 0 = 5, the
+notebook's `STOCKFISH_THREADS`), `engine_threads` (0–256; the CPU threads the engines share; 0 =
+the CPU count), `engine_depth` (1–30, default 14) and `engine_multipv` (1–10, default 3). At most
+`engine_threads` engines run (the engine count is capped by the threads).
 
-**The pass** (`engine_pass.py`, ported from the notebook's `engine.py`). `engine_threads`
-single-threaded engines (`Threads` = 1) each take one game at a time. Each game is searched to
+**Threads**: wherever engines run (the pass, the analysis board of §13.12), the whole thread
+budget is split between the engines at work as evenly as possible (each gets at least one; 12
+threads over 5 engines: 3, 3, 2, 2, 2) and set as each engine's `Threads` option. Fewer engines
+than the engine count (fewer games or positions left than engines) take the whole budget between
+them.
+
+**The pass** (`engine_pass.py`, ported from the notebook's `engine.py`). Up to the engine count
+of engines each take one game at a time, sharing the threads as above; when the games run out,
+an engine that stops leaves its threads to those still at work, which take them before their
+next search (a change of `Threads` clears Stockfish's hash table, so it is only made when an
+engine's share changes). Each game is searched to
 `engine_depth` once per position: positions whose next move lies after the opening phase
 (§13.9) at `engine_multipv` lines, the others at 1. Per position the White-relative eval is
 stored (centipawns, mate = ±(100000 − moves)); per ply the class of the move played, its win%
@@ -2418,6 +2436,139 @@ The sidebar's "Player evaluation" page (§8 Navigation).
   daily) the rating, best rating, games, wins, draws and losses, then a total of games,
   wins, draws and losses over the known values. "—" stands for anything the platform does
   not give. Counts use thousands separators; ratings never do (1523, also in reports).
+  Below the table, a *Downloaded games* card: the games cached (all, and of the time control
+  chosen in New report, §13.13), the newest game's date and time, when the cache was last
+  updated and how long ago ("Never updated" without a cache). **Update cache** runs the
+  job's Update cache (§13.11) for New report's criteria in a worker thread, with its count
+  of games and requests and a Cancel button, and reports the new games in the card.
+  **Clear cache** asks first, then deletes the player's cached games and coverage (reports
+  are kept). While the developer constants are unusable Update cache is disabled.
+- **Games** (below *Downloaded games*): every cached game of the player (§13.4), newest
+  first, 20 to a page with **‹ Newer** / **Older ›** and "Page n of m" (the pager only with
+  more than one page) and the number of games. Columns: time control (bullet … daily), "White
+  vs. Black" (the player's name masked in streamer mode), the player's result (Won in green,
+  Lost in red, Draw) and the end date and time. No filters and no sorting. The rows are read
+  from the records' heads, without replaying moves; the list is read again when the Summary
+  is shown and after a cache update, a clear or a report job. "No games downloaded yet"
+  without games. A game that is no longer cached when clicked says so and the list is read
+  again.
+- **Analysis board**: clicking a game replaces the page with a board and a panel laid out
+  like the puzzle-solving view (§8). The board shows the game from its first position,
+  oriented with the player at the bottom and the opponent at the top, and takes no moves.
+  The panel: **← Summary** (back to the Summary), the opponent then the player (name and
+  rating), the time control and date, "{result} · {how it ended}", the book box (below),
+  then one scrolling area — the evaluation graph, the move review's class and accuracy
+  tables (below), then the moves in SAN, numbered, the current move highlighted and kept in
+  view (the start of the game scrolls the area to its top) — and at the bottom the four
+  move-navigation buttons of §7.2 (keys Home, Left, Right, End); everything above and below
+  the scrolling area stays in view. Clicking a move shows the position after it. A single
+  step is animated and plays its move or capture sound; a jump is instant.
+- **Evaluation on the board** (`player_eval/live_eval.py`): opening a game evaluates every
+  position (the start and after each ply) with the engine of §13.10 at the settings' depth,
+  multipv 1, in the background; the board stays usable throughout.
+  - *Evaluation bar*, left of the board and as tall as it: White's winning chances (§13.10's
+    curve) as White's share, White's part on White's side of the board; the score at the
+    leading side's end (`+1.3`, `-0.4`; `#3` White mates in 3, `#-2`, `#` mate on the
+    board). It shows the shown position's score as soon as it is known and slides to a new
+    one; until then it stays where it was, without a score.
+  - *Graph*, above the moves: White's winning chances against the ply, the area under the
+    curve light and above it dark, a midline at 50% and a line at the shown ply. Hovering
+    draws a line at the ply under the pointer and shows a tooltip at once ("12. Nf3: +0.8",
+    "12… Nc6: …", "Start: …"); clicking shows that ply's position.
+  - *Progress*: until every position is known, the graph's place shows a bar of the positions
+    searched and "Evaluating: about N seconds left" (the time so far per position times the
+    positions left; "Evaluating the positions…" before the first). Without an engine it says
+    so (install Stockfish or choose it in the settings); if the engine stops, that the
+    positions could not all be evaluated.
+  - *Speed*: up to the settings' engine count of engines search side by side, sharing the
+    settings' threads (§13.10: a game with fewer positions to search than engines splits the
+    whole budget between the engines it uses), kept running between games for the page's life
+    (stopped when the window closes); a warm engine lent again is set to its new share.
+    The shown position is searched first whenever it is still pending; each engine then goes
+    on with the position after its last one, an idle one starts in the middle of the
+    largest stretch no engine is working through. Searched positions are kept in memory
+    (50,000, least recently used out) keyed by engine, depth and position without the move
+    counters, so positions shared by games (openings) are searched once per run. A game whose
+    analysis is in the analysis cache (§13.6) at the settings' depth — a report's at the
+    settings' multipv first, else the board's at multipv 1 — is not searched; a game the
+    board evaluated completely is stored there at multipv 1 (its moves classified as the
+    engine pass does). Checkmate, stalemate and insufficient material are scored without
+    the engine. Each position is sent with the moves that led to it (repetitions count).
+  - Leaving the game or opening another cancels the evaluation after the searches under way
+    (what was searched stays in memory); a change of the engine settings starts it again.
+- **Move review** (`player_eval/move_review.py`): once every position is known, each move
+  gets one class from the positions' scores and the engine's best move in each (so a game
+  read from the analysis cache is reviewed alike, and nothing more is searched). With *win%*
+  the mover's winning chances (§13.10's curve) and *outcome* the mover's standing — mated,
+  losing (win% < 30), equal, winning (> 70), mating (a mate score):
+  - *Best*, *Excellent*, *Good*, *Inaccuracy*, *Mistake*, *Blunder*: by the win% the move
+    lost, with §13.10's thresholds; the engine's best move is always at least *Best*.
+  - A *chance*: the opponent's previous move gave the mover more than 10 win% and raised
+    the mover's outcome.
+  - *Brilliant*: a *Best* move that sacrifices material — after it the opponent wins at
+    least 2 pawns more than the move took by exchanging (legal captures, least valuable
+    attacker first; P1 N3 B3 R5 Q9) on one of the mover's knights, bishops, rooks or queen
+    — from a position below 90 win%, ending at least equal.
+  - *Great*: any other *Best* move that takes a chance (its outcome is better than before
+    the opponent's error), unless obvious: the only legal move, checkmate, or a capture
+    that wins material by exchange.
+  - *Miss*: a move worse than *Good* that wastes a chance (its outcome is worse than the
+    one the chance gave); it replaces the inaccuracy, mistake or blunder.
+
+  Shown (each class in its colour: brilliant teal, great blue, best green, excellent and
+  good lighter greens, inaccuracy yellow, mistake orange, miss light red, blunder red):
+  - *Table*, under the graph: a row per class (Brilliant, Great, Best, Excellent, Good,
+    Inaccuracy, Mistake, Miss, Blunder, each with its coloured dot), a column per side
+    (White's name, then Black's; the player's masked in streamer mode) with the counts.
+  - *Accuracy*, under the class table, its columns lined up with it: "Accuracy" and the same
+    two columns, rows Opening, Middlegame, Endgame and Overall (bold): each side's accuracy
+    over its moves in that phase (§13.9's phases: the opening to
+    `min(max(book_ply + 6, 10), 30)`, the middlegame to that ply + 40, the endgame after),
+    Overall over all its moves; one decimal ("87.3"), "—" where the side made no move in the
+    phase. As lichess's game accuracy: each move's accuracy is §13.10's formula on the win% it
+    lost, its weight the population standard deviation of White's win% over a window of
+    `clamp(plies / 10, 2, 8)` positions ending just after it (the first moves, whose window
+    would start before the game, share the first window), clamped to 0.5..12; the accuracy is
+    the mean of the moves' weighted mean and their harmonic mean (an accuracy below 1 counting
+    as 1). Weights come from the whole game, also for a phase's rows.
+  - *Graph*: a dot on the curve at the position after each brilliant, great, mistake and
+    blunder of either side, and after each of the player's best moves and misses.
+  - *Moves*: brilliant (`!!`), great (`!`), best (`★`), mistake (`?`), miss (`✕`) and
+    blunder (`??`) moves of either side in their colour, bold, with the symbol after the
+    SAN (the current move keeps its highlight).
+  - *Arrows*: when the shown position follows an inaccuracy, mistake, miss or blunder, fixed
+    arrows (§8) show the engine's best answer to it in red and its best move instead in
+    green — after the player's own miss only the green one. Showing another position
+    replaces them.
+- **Book** (`player_eval/book.py`): a drop-down box in the panel, where the opening was. Its
+  first item is the game's opening (ECO and name; "Unknown opening" without them) and means
+  no book: the review is the engine's alone. Then come the user's openings (§14, every loaded
+  opening, rescanned when a game is opened) played by the player's colour in this game,
+  sorted by name (case-insensitively); without any the box is disabled and its tooltip says
+  "None of your openings is played as White" (or Black). Each game opens with the first
+  item. Choosing an opening updates the review at once (nothing is searched again):
+  - *In book*: the opening's lines (a White line from the initial position, its first move
+    included, §14.1) give per position (EPD, so transpositions meet) the moves of either
+    side they play. The game is in book from its first ply for as long as each move is one
+    the lines play in its position; the first that is not ends it for the rest of the game.
+  - *Book moves*: of the plies in book, every move of the player, and every move of the
+    opponent that is not an inaccuracy, mistake, miss or blunder. A book move counts as
+    *Book* in the class table and with accuracy 100 in the accuracy table (its weight
+    unchanged); the opponent's errors in book keep their class and accuracy.
+  - *Shown*: the class table gets a *Book* row (khaki-brown dot) between Good and
+    Inaccuracy, only while an opening is chosen. The last ply in book (none when the first
+    ply is not) is marked: on the graph with a khaki-brown dot at the position after it, in
+    the move text in khaki-brown, bold, with an open-book icon before the SAN and no symbol
+    — in place of its own class's mark there, unless that mark is an error's (a mistake,
+    miss or blunder dot or text), which stays. Every other move's text, the graph's other
+    dots and the arrows keep the engine's classes.
+  - *Missed book move*: when the move that leaves the book is the player's (the last book
+    move, if any, being the opponent's), the position after it shows the lines' move(s) in
+    the position before it as brown fixed arrows (§8), with the error arrows if that move
+    was an error too (a green one that is a book move is left out). None when the opponent
+    leaves the book or the game follows it to its end. Shown whether or not the evaluation
+    is complete.
+  - Book moves are never stored: the analysis cache (§13.6) keeps the engine's classes.
 - **The profile cache**: `player_eval_cache_dir/profiles/<platform>/<platform_id>.json`
   (`{"version": 1, "fetched_at_ms", "utc_offset_s", "account", "real_name",
   "avatar_url", "country", "joined_ms", "last_online_ms", "per_class": {time class:
@@ -2447,12 +2598,6 @@ The sidebar's "Player evaluation" page (§8 Navigation).
   the bounds) — or **A period** — Day, Week, Month (default), Quarter, Year (rolling, §13.2)
   or Custom: from / to dates (ISO format, not after today). A custom period that ends before
   it starts or spans five years or more says so and Generate is disabled.
-- *Downloaded games*: the games cached (all, and of the chosen time control), the newest
-  game's date and time, when the cache was last updated and how long ago ("Never updated"
-  without a cache). **Update cache** runs the job's Update cache (§13.11) in a worker thread,
-  with its count of games and requests and a Cancel button, and reports the new games.
-  **Clear cache** asks first, then deletes the player's cached games and coverage (reports
-  are kept).
 - *Estimate* beside **Generate report**: "~N requests, ~D games to download, ~M games to
   analyze, about T minutes" (the parts the preview knows), or "No downloads; ~M games to
   analyze" when nothing would be downloaded.
@@ -2472,7 +2617,7 @@ The sidebar's "Player evaluation" page (§8 Navigation).
 - *Developer constants* (§13.7): the view reads `developer_constants.json` when shown, when
   the player changes and before every action. While it is missing or invalid the same red
   panel as the summary shows (the expected path and the rule, never the value, Check again),
-  Update cache is disabled, and Generate becomes **Generate from cached games**: an offline
+  the summary's Update cache is disabled, and Generate becomes **Generate from cached games**: an offline
   job (§13.11), enabled only when the cache has matching games. The consent popup is never
   shown then.
 

@@ -26,7 +26,8 @@ from chess_trainer.pieceset import DEFAULT_PIECE_SET, is_valid_id
 SCHEMA_VERSION = 1
 MAX_DELAY_MS = 60_000
 """Upper bound for every `*_ms` setting."""
-MAX_ENGINE_THREADS = 64
+MAX_ENGINE_COUNT = 64
+MAX_ENGINE_THREADS = 256
 MAX_ENGINE_DEPTH = 30
 MAX_ENGINE_MULTIPV = 10
 MAX_PATH_CHARS = 4096
@@ -101,8 +102,10 @@ class Settings:
     """`player_eval.download` (§13.11)."""
     engine_path: str | None = None
     """`player_eval.engine_path`: the Stockfish executable; `None`: `stockfish` on `PATH`."""
+    engine_count: int = 0
+    """`player_eval.engine_count`: engines run side by side; 0 = automatic (§13.10)."""
     engine_threads: int = 0
-    """`player_eval.engine_threads`: engines run side by side; 0 = automatic (§13.10)."""
+    """`player_eval.engine_threads`: CPU threads the engines share; 0 = all (§13.10)."""
     engine_depth: int = 14
     engine_multipv: int = 3
     extra: Mapping[str, object] = field(default_factory=dict, compare=False)
@@ -223,6 +226,7 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "streamer_mode": _bool,
     "player_eval_download": _download,
     "engine_path": _engine_path,
+    "engine_count": _int_in(0, MAX_ENGINE_COUNT),
     "engine_threads": _int_in(0, MAX_ENGINE_THREADS),
     "engine_depth": _int_in(1, MAX_ENGINE_DEPTH),
     "engine_multipv": _int_in(1, MAX_ENGINE_MULTIPV),
@@ -232,6 +236,7 @@ PLAYER_EVAL = "player_eval"
 _NESTED: dict[str, tuple[str, str]] = {
     "player_eval_download": (PLAYER_EVAL, "download"),
     "engine_path": (PLAYER_EVAL, "engine_path"),
+    "engine_count": (PLAYER_EVAL, "engine_count"),
     "engine_threads": (PLAYER_EVAL, "engine_threads"),
     "engine_depth": (PLAYER_EVAL, "engine_depth"),
     "engine_multipv": (PLAYER_EVAL, "engine_multipv"),

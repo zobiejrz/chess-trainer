@@ -136,6 +136,18 @@ def draw_sidebar_icon(painter: QPainter, icon: SidebarIcon, rect: QRectF, colour
     _renderer(icon, colour.name()).render(painter, rect)
 
 
+def sidebar_icon(icon: SidebarIcon, colour: QColor, size: int = 16) -> QIcon:
+    """`icon` in `colour` as a `size`-pixel `QIcon` (drawn at 2x for high-DPI screens)."""
+    pixmap = QPixmap(size * 2, size * 2)
+    pixmap.setDevicePixelRatio(2.0)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    draw_sidebar_icon(painter, icon, QRectF(0, 0, size, size), colour)
+    painter.end()
+    return QIcon(pixmap)
+
+
 class NavIcon(Enum):
     """The move-navigation arrows (§8 Panel)."""
 

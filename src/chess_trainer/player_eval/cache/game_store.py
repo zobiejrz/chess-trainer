@@ -224,8 +224,9 @@ def dumps(month_file: MonthFile) -> bytes:
 
 
 @dataclass(frozen=True, slots=True)
-class _Head:
-    """The fields of a record before its moves: enough for counting without replaying."""
+class GameHead:
+    """The fields of a record before its moves: enough for counting and listing without
+    replaying."""
 
     id: str
     end_time: int
@@ -256,13 +257,13 @@ def _read_side(reader: Reader) -> Side:
     return Side(name, rating - 1 if rating else None, reader.str())
 
 
-def _read_head(reader: Reader) -> _Head:
+def _read_head(reader: Reader) -> GameHead:
     game_id = reader.str()
     if not game_id:
         raise GameFileError("empty game id")
     end_time = reader.varint() * 1000
     white, black = _read_side(reader), _read_side(reader)
-    return _Head(
+    return GameHead(
         game_id,
         end_time,
         white,
@@ -337,7 +338,7 @@ def _records(payload: bytes) -> tuple[Platform, str, Month, int, Iterable[Reader
     return platform, player_id, month, minor, iterate()
 
 
-def _check_order(previous: tuple[int, str] | None, head: _Head, month: Month) -> tuple[int, str]:
+def _check_order(previous: tuple[int, str] | None, head: GameHead, month: Month) -> tuple[int, str]:
     key = (head.end_time, head.id)
     if previous is not None and key <= previous:
         raise GameFileError(f"records not sorted by (end_time, id) at {head.id}")
@@ -362,7 +363,7 @@ def decode_month(payload: bytes) -> MonthFile:
     return MonthFile(platform, player_id, month, tuple(games), minor)
 
 
-def decode_heads(payload: bytes) -> tuple[Platform, str, Month, tuple[_Head, ...]]:
+def decode_heads(payload: bytes) -> tuple[Platform, str, Month, tuple[GameHead, ...]]:
     """The records' fields before their moves, checking everything but the moves (no replay,
     so cheap); `GameFileError` on any violation found."""
     heads = []
@@ -538,7 +539,7 @@ class GameStore:
         self._decoded: dict[Path, tuple[int, int, tuple[Game, ...]]] = {}
         """Decoded month files by path, with the `(mtime_ns, size)` they were read at:
         decoding replays every move, so views asking again stay fast."""
-        self._heads: dict[Path, tuple[int, int, tuple[_Head, ...]]] = {}
+        self._heads: dict[Path, tuple[int, int, tuple[GameHead, ...]]] = {}
         """The same for the records' heads alone: what counting needs (no replay)."""
 
     @classmethod
@@ -707,6 +708,32 @@ class GameStore:
                 break
         return tuple(found[-n:]) if n > 0 else ()
 
+    def newest_heads(self, account: Account, offset: int, limit: int) -> tuple[GameHead, ...]:
+        """The heads of the cached games `offset` to `offset + limit` counted from the newest,
+        newest first (§13.12's game list). Reads heads only, newest month first, and stops once
+        it has enough."""
+        if limit <= 0 or offset < 0:
+            return ()
+        found: list[GameHead] = []
+        for month in reversed(self.months(account)):
+            found += reversed(self._month_heads(account, month))
+            if len(found) >= offset + limit:
+                break
+        return tuple(found[offset : offset + limit])
+
+    def game(self, account: Account, end_time: int, game_id: str) -> Game | None:
+        """The cached game `game_id` that ended at `end_time`; `None` if it is not cached (or
+        its month file turned out to be damaged)."""
+        month = Month.of(end_time)
+        return next(
+            (
+                g
+                for g in self._month_games(account, month)
+                if g.id == game_id and g.end_time == end_time
+            ),
+            None,
+        )
+
     def count_games(
         self,
         account: Account,
@@ -806,7 +833,7 @@ class GameStore:
         self._decoded[path] = (stat.st_mtime_ns, stat.st_size, month_file.games)
         return month_file.games
 
-    def _month_heads(self, account: Account, month: Month) -> tuple[_Head, ...]:
+    def _month_heads(self, account: Account, month: Month) -> tuple[GameHead, ...]:
         path = self._month_path(account, month)
         try:
             stat = path.stat()
@@ -848,8 +875,8 @@ class GameStore:
         self._save_coverage(account, Coverage(cached_counts=dict(counts)))
 
 
-def _head_of(game: Game) -> _Head:
-    return _Head(
+def _head_of(game: Game) -> GameHead:
+    return GameHead(
         game.id,
         game.end_time,
         game.white,

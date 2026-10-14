@@ -2,10 +2,13 @@
 
 The form: one time class, rated games only (default) or all, and the games — the last N
 (40, 60, 100 or a custom 10 to 1000) or a period (day, week, month, quarter, year or custom
-dates, at most five years). Below it the cache for the player: games cached, the newest game,
-when it was last updated and how long ago, **Update cache** (downloads what the criteria
-need, in a worker thread) and **Clear cache**; then the estimate and **Generate report**.
-A sample likely below `LOW_SAMPLE_GAMES` is warned about.
+dates, at most five years). Below it the estimate and **Generate report**. A sample likely
+below `LOW_SAMPLE_GAMES` is warned about.
+
+The view also owns the *Downloaded games* card (`cache_card`), which the page shows on the
+Summary (§13.12): games cached, the newest game, when it was last updated and how long ago,
+**Update cache** (downloads what the form's criteria need, in a worker thread) and **Clear
+cache**, with its own message line.
 
 Generating runs a `ReportJob` with progress in two stages — the download (with its details),
 then the report (analysis and building) — and Cancel. The download consent popup comes from
@@ -177,6 +180,8 @@ class StageRow(QWidget):
 class NewReportView(QWidget):
     report_created = Signal(object)
     """The new report's `uuid.UUID`."""
+    cache_changed = Signal()
+    """A cache update, clear or report job ended: the cached games may differ."""
 
     def __init__(
         self,
@@ -199,6 +204,7 @@ class NewReportView(QWidget):
         self._downloaded_any = False
         self._download_denied = False
         self._message: tuple[str, dict[str, object], bool] | None = None
+        self._cache_message: tuple[str, dict[str, object], bool] | None = None
         self._texts = Texts()
         self._building = True  # no previews while the controls are set up
 
@@ -310,6 +316,8 @@ class NewReportView(QWidget):
         self.cache_cancel_button.clicked.connect(self.cancel)
         self.cache_progress = QLabel()
         self.cache_progress.setObjectName("muted")
+        self.cache_message = QLabel()
+        self.cache_message.setWordWrap(True)
         self.blocked = BlockedPanel()
         self.blocked.check_again_requested.connect(self.check_user_agent)
         cache_buttons = QHBoxLayout()
@@ -326,6 +334,7 @@ class NewReportView(QWidget):
         card.addWidget(self.cache_updated)
         card.addSpacing(6)
         card.addLayout(cache_buttons)
+        card.addWidget(self.cache_message)
 
         # --- estimate and generate ---
         self.warning = QLabel()
@@ -350,7 +359,6 @@ class NewReportView(QWidget):
         form_layout.setSpacing(14)
         form_layout.addLayout(form)
         form_layout.addWidget(self.blocked)
-        form_layout.addWidget(self.cache_card)
         form_layout.addWidget(self.warning)
         form_layout.addLayout(generate_row)
         form_layout.addWidget(self.message)
@@ -415,6 +423,7 @@ class NewReportView(QWidget):
         if chess_com and classical.isChecked():
             self.time_buttons[TimeClass.RAPID].setChecked(True)
         self._set_message(None)
+        self._set_cache_message(None)
         self.check_user_agent()
 
     def retranslate(self) -> None:
@@ -598,15 +607,24 @@ class NewReportView(QWidget):
         self._message = None if key is None else (key, params, problem)
         self._show_message()
 
+    def _set_cache_message(
+        self, key: str | None, *, problem: bool = False, **params: object
+    ) -> None:
+        self._cache_message = None if key is None else (key, params, problem)
+        self._show_message()
+
     def _show_message(self) -> None:
-        message = self._message
-        self.message.setVisible(message is not None)
-        if message is not None:
-            key, params, problem = message
-            self.message.setText(tr(key, **params))
-            self.message.setObjectName("problems" if problem else "muted")
-            self.message.style().unpolish(self.message)
-            self.message.style().polish(self.message)
+        for label, message in (
+            (self.message, self._message),
+            (self.cache_message, self._cache_message),
+        ):
+            label.setVisible(message is not None)
+            if message is not None:
+                key, params, problem = message
+                label.setText(tr(key, **params))
+                label.setObjectName("problems" if problem else "muted")
+                label.style().unpolish(label)
+                label.style().polish(label)
 
     @Slot()
     def _on_form_changed(self, *_args: object) -> None:
@@ -639,10 +657,10 @@ class NewReportView(QWidget):
         task.worker.finished.connect(self._on_cache_updated)
         task.worker.error.connect(self._on_cache_error)
         task.worker.cancelled.connect(self._on_cache_cancelled)
-        task.worker.user_agent_error.connect(self._on_user_agent_error)
+        task.worker.user_agent_error.connect(self._on_cache_user_agent_error)
         task.done.connect(self._on_cache_task_done)
         self._cache_task = task
-        self._set_message(None)
+        self._set_cache_message(None)
         self.cache_progress.setText(tr("player_eval.cache.checking"))
         self.refresh()
         task.start()
@@ -660,17 +678,17 @@ class NewReportView(QWidget):
 
     @Slot(object)
     def _on_cache_updated(self, count: object) -> None:
-        self._set_message(tr_key("player_eval.cache.updated_count"), count=count)
+        self._set_cache_message(tr_key("player_eval.cache.updated_count"), count=count)
 
     @Slot(object)
     def _on_cache_error(self, error: object) -> None:
-        self._set_message(
+        self._set_cache_message(
             tr_key("player_eval.cache.update_failed"), problem=True, reason=error_reason(error)
         )
 
     @Slot()
     def _on_cache_cancelled(self) -> None:
-        self._set_message(tr_key("player_eval.cache.update_cancelled"))
+        self._set_cache_message(tr_key("player_eval.cache.update_cancelled"))
 
     @Slot()
     def _on_cache_task_done(self) -> None:
@@ -679,6 +697,7 @@ class NewReportView(QWidget):
             task.deleteLater()
         self.cache_progress.setText("")
         self.refresh()
+        self.cache_changed.emit()
 
     def clear_cache(self) -> None:
         """After a confirmation, delete the player's cached games (reports are kept)."""
@@ -694,8 +713,9 @@ class NewReportView(QWidget):
             tr("player_eval.cache.clear"),
         ):
             self._services.games.clear(account)
-            self._set_message(tr_key("player_eval.cache.cleared"))
+            self._set_cache_message(tr_key("player_eval.cache.cleared"))
             self.refresh()
+            self.cache_changed.emit()
 
     # --- generating ------------------------------------------------------------------------
 
@@ -837,6 +857,11 @@ class NewReportView(QWidget):
         self.check_user_agent()
         self._set_message(tr_key("player_eval.new.blocked"), problem=True)
 
+    @Slot(str)
+    def _on_cache_user_agent_error(self, _message: str) -> None:
+        self.check_user_agent()
+        self._set_cache_message(tr_key("player_eval.new.blocked"), problem=True)
+
     @Slot()
     def _on_job_done(self) -> None:
         task, self._job_task = self._job_task, None
@@ -848,6 +873,7 @@ class NewReportView(QWidget):
         self.progress.setVisible(False)
         self.form.setVisible(True)
         self.refresh()
+        self.cache_changed.emit()
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

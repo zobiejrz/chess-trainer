@@ -688,6 +688,25 @@ def test_new_position_clears_annotations(widget: ChessBoardWidget) -> None:
     assert not widget.annotations()
 
 
+def test_fixed_arrows_stay_until_replaced_or_a_new_position(widget: ChessBoardWidget) -> None:
+    widget.set_interactive(False)
+    fixed = [(chess.E7, chess.E5, AnnotationColor.RED), (chess.D2, chess.D4, AnnotationColor.GREEN)]
+    widget.set_fixed_arrows([*fixed, (chess.A1, chess.A1, AnnotationColor.BLUE)])
+    assert widget.fixed_arrows() == fixed  # an arrow needs two squares
+    assert not widget.annotations()  # not the user's
+    right_drag(widget, chess.E7, chess.E5, MOD.ShiftModifier)  # the user's own, on top
+    assert widget.annotations().arrows == {(chess.E7, chess.E5): AnnotationColor.RED}
+    right_drag(widget, chess.E7, chess.E5, MOD.ShiftModifier)
+    click(widget, chess.A5)
+    assert widget.fixed_arrows() == fixed and not widget.annotations()
+    assert not widget.grab().isNull()
+    widget.set_fixed_arrows([])
+    assert widget.fixed_arrows() == []
+    widget.set_fixed_arrows(fixed)
+    widget.set_board(chess.Board())
+    assert widget.fixed_arrows() == []
+
+
 def test_right_click_with_premove_only_cancels_it(premoving: ChessBoardWidget) -> None:
     drag(premoving, chess.G1, chess.F3)
     right_drag(premoving, chess.D5, chess.D5)

@@ -13,12 +13,14 @@ import chess
 
 
 class AnnotationColor(Enum):
-    """Annotation colours, picked by the modifier held while drawing (§8)."""
+    """Annotation colours, picked by the modifier held while drawing (§8); brown only for
+    fixed arrows (the analysis board's book, §13.12), never drawn by the user."""
 
     GREEN = "green"
     RED = "red"
     BLUE = "blue"
     YELLOW = "yellow"
+    BROWN = "brown"
 
 
 class Annotations:

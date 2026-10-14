@@ -351,6 +351,40 @@ def test_counts_match_the_queries_without_replaying_moves(
     assert fresh.satisfies(criteria(LastGames(20)), NOW, 4)
 
 
+def test_newest_heads_page_through_the_months_newest_first(
+    store: GameStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill(store, 6, start=ms(2024, 4, 25), step=DAY_MS)  # April and May
+    fill(store, 4, start=ms(2024, 6, 1), step=DAY_MS, time_class=TimeClass.RAPID, rated=False)
+    newest_first = sorted(store.games(ME), key=lambda g: g.end_time, reverse=True)
+    fresh = GameStore(store.root)
+
+    def replay(*args: object) -> None:
+        raise AssertionError("a move was replayed")
+
+    monkeypatch.setattr("chess_trainer.player_eval.cache.game_store._read_game", replay)
+    pages = [fresh.newest_heads(ME, offset, 4) for offset in (0, 4, 8, 12)]
+    assert [[h.id for h in page] for page in pages] == [
+        [g.id for g in newest_first[0:4]],
+        [g.id for g in newest_first[4:8]],
+        [g.id for g in newest_first[8:10]],
+        [],
+    ]
+    assert fresh.newest_heads(ME, 0, 0) == () and fresh.newest_heads(ME, -1, 3) == ()
+
+
+def test_game_by_its_head(store: GameStore) -> None:
+    fill(store, 3, start=ms(2024, 5, 30), step=DAY_MS)
+    head = store.newest_heads(ME, 1, 1)[0]
+    game = store.game(ME, head.end_time, head.id)
+    assert game is not None and (game.id, game.end_time) == (head.id, head.end_time)
+    assert len(game.moves) == 40
+    assert store.game(ME, head.end_time, "nope") is None
+    assert store.game(ME, head.end_time + 1, head.id) is None
+    store.clear(ME)
+    assert store.game(ME, head.end_time, head.id) is None
+
+
 def test_count_drops_a_damaged_month_file(store: GameStore) -> None:
     fill(store, 3, start=ms(2024, 5, 3), step=DAY_MS)
     fill(store, 2, start=ms(2024, 6, 1), step=DAY_MS)

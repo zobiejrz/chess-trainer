@@ -83,12 +83,16 @@ player_eval/            core, Qt-free
   cache/                .wpgames month files + coverage, analysis DB    §13.4–13.6
   stats/                notebook stats ported (no numpy/scipy) + section builders §13.9–13.10
   engine_pass.py        Stockfish pool over games, results cached       §13.10
+  live_eval.py          analysis board's evaluation: warm engines, position cache  §13.12
+  move_review.py        analysis board's move classes (brilliant … blunder, miss)  §13.12
+  book.py               analysis board's book: how far a game follows one of the user's openings  §13.12
   jobs/report_job.py    check → consent → download → analyse → build → save §13.11
   charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF, from report JSON §13.14–13.15
   report_text.py        the report as text: shared by the view and the PDF
   players.py, profiles.py, services.py   player helpers, profile cache, wiring
-ui/player_eval/         Qt: page (summary, reports, new report), settings widgets,
-                        workers (FetchTask, ReportJobTask)
+ui/player_eval/         Qt: page (summary, games list, reports, new report), analysis
+                        board (game_view, eval_widgets), settings widgets, workers
+                        (FetchTask, ReportJobTask)
 ```
 
 - Network: only through `HttpClient`, which reads the User-Agent from

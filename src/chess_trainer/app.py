@@ -264,6 +264,7 @@ class MainWindow(QMainWindow):
         self.endgames.set_piece_sets(scan)
         self.openings.set_piece_sets(scan)
         self.opening_folder.set_piece_sets(scan)
+        self.player_eval.set_piece_sets(scan)
         return scan
 
     def open_settings(self) -> SettingsDialog:
@@ -632,9 +633,15 @@ def create_main_window(
         )
         players = PlayerRegistry(settings)
         services = PlayerEvalServices.for_paths(paths, settings, store.clock)
-        player_eval = PlayerEvalPage(players, services)
-        endgame_stats = EndgameStatsView(store.endgame_stats, settings)
         opening_library = OpeningLibrary(paths.openings_dir, store, cache=decoded)
+        player_eval = PlayerEvalPage(
+            players,
+            services,
+            sounds=sounds,
+            piece_sets=piece_sets,
+            openings=lambda: opening_library.scan().openings,
+        )
+        endgame_stats = EndgameStatsView(store.endgame_stats, settings)
 
         def opening_progress(opening: Opening) -> OpeningProgress:
             return read_progress(store, opening.set_id, opening.line_count)

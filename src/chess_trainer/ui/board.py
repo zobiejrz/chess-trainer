@@ -18,7 +18,9 @@ Escape cancels it). The caller runs it with `execute_premove` once the turn pass
 
 Annotations (§8): right-drag draws an arrow, a right-click on one square toggles a highlight,
 in the colour of the modifier held at the press (`annotation_color`). A left-click, a user move
-(an executed premove included) and `set_board` clear them; programmatic moves do not.
+(an executed premove included) and `set_board` clear them; programmatic moves do not. Fixed
+arrows (`set_fixed_arrows`) are the caller's: drawn below the user's, the user cannot remove
+them; they stay until replaced or `set_board`.
 """
 
 from __future__ import annotations
@@ -72,8 +74,10 @@ ANNOTATION_COLOURS = {
     AnnotationColor.RED: "#882020",
     AnnotationColor.BLUE: "#003088",
     AnnotationColor.YELLOW: "#e68f00",
+    AnnotationColor.BROWN: "#7b5a36",
 }
-"""Annotation colours (lichess's); drawn translucent, see `ARROW_ALPHA` / `HIGHLIGHT_ALPHA`."""
+"""Annotation colours (lichess's, and a brown for the book's fixed arrows); drawn translucent,
+see `ARROW_ALPHA` / `HIGHLIGHT_ALPHA`."""
 ARROW_ALPHA = 0.7
 HIGHLIGHT_ALPHA = 0.5
 
@@ -235,6 +239,7 @@ class ChessBoardWidget(QWidget):
         self._premove_color: chess.Color | None = None
         self._premove: chess.Move | None = None
         self._annotations = Annotations()
+        self._fixed_arrows: list[tuple[chess.Square, chess.Square, AnnotationColor]] = []
         self._drawing: _Drawing | None = None
 
         self._queue: deque[_Step] = deque()
@@ -291,6 +296,7 @@ class ChessBoardWidget(QWidget):
         self._marks.clear()
         self._premove = None
         self._annotations.clear()
+        self._fixed_arrows.clear()
         self._drawing = None
         self.update()
 
@@ -347,6 +353,19 @@ class ChessBoardWidget(QWidget):
 
     def clear_annotations(self) -> None:
         if self._annotations.clear():
+            self.update()
+
+    def fixed_arrows(self) -> list[tuple[chess.Square, chess.Square, AnnotationColor]]:
+        return list(self._fixed_arrows)
+
+    def set_fixed_arrows(
+        self, arrows: Iterable[tuple[chess.Square, chess.Square, AnnotationColor]]
+    ) -> None:
+        """Show `(from, to, colour)` arrows that the user cannot remove (a left-click or a
+        right-drag leaves them), until replaced or `set_board`."""
+        arrows = [arrow for arrow in arrows if arrow[0] != arrow[1]]
+        if arrows != self._fixed_arrows:
+            self._fixed_arrows = arrows
             self.update()
 
     def premove(self) -> chess.Move | None:
@@ -977,8 +996,10 @@ class ChessBoardWidget(QWidget):
         painter.setOpacity(1.0)
 
     def _paint_arrows(self, painter: QPainter) -> None:
-        """The drawn arrows, then the one being drawn, translucent above the pieces."""
-        arrows = list(self._annotations.arrows.items())
+        """The fixed arrows, the drawn ones, then the one being drawn, translucent above the
+        pieces."""
+        arrows = [((a, b), color) for a, b, color in self._fixed_arrows]
+        arrows += self._annotations.arrows.items()
         drawing = self._drawing
         if drawing is not None and drawing.current not in (None, drawing.start):
             assert drawing.current is not None

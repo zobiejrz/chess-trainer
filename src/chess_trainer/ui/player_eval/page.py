@@ -6,16 +6,18 @@ players…", which opens the settings section) and the page's own navigation: Su
 Reports, New report. The summary shows the selected player's profile (DESIGN §10): who,
 ratings, best ratings and win/draw/loss per time class, "—" where the platform does not say.
 It comes from the profile cache with its update time; Refresh fetches it again in a worker
-thread through the HTTP client (§13.7). A missing or invalid `developer_constants.json`
-blocks the page with its own message naming the file (never the value) and disables Refresh
-until the file is fixed.
+thread through the HTTP client (§13.7). Below the table, the *Downloaded games* card of the
+New report view (which owns its logic), then the list of the downloaded games; clicking one
+shows it on the analysis board (`GameView`) in place of the page until its back link. A
+missing or invalid `developer_constants.json` blocks the page with its own message naming the
+file (never the value) and disables Refresh until the file is fixed.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 
 from PySide6.QtCore import QSize, Qt, Signal, Slot
 from PySide6.QtGui import QAction, QShowEvent
@@ -37,20 +39,27 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer.i18n import tr, tr_key
+from chess_trainer.openings import Opening
+from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.player_eval.adapters.base import AccountError, TimeClassStats
+from chess_trainer.player_eval.cache.game_store import GameHead
 from chess_trainer.player_eval.http import (
     FetchContext,
     NetworkError,
     UserAgentError,
 )
+from chess_trainer.player_eval.live_eval import LiveEvaluations
 from chess_trainer.player_eval.models import Account, TimeClass
 from chess_trainer.player_eval.profiles import CachedProfile
 from chess_trainer.player_eval.services import PlayerEvalServices
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import platform_icon
+from chess_trainer.ui.pieces import scan_renderable
 from chess_trainer.ui.player_eval.add_player import AddPlayerWidget, platform_name
 from chess_trainer.ui.player_eval.consent import AskConsent
 from chess_trainer.ui.player_eval.fetch_worker import FetchTask
+from chess_trainer.ui.player_eval.game_view import GameView
+from chess_trainer.ui.player_eval.games_list import GamesListView
 from chess_trainer.ui.player_eval.labels import (
     BLOCKED_STYLE,
     TIME_CLASS_KEYS,
@@ -65,6 +74,7 @@ from chess_trainer.ui.player_eval.labels import (
 from chess_trainer.ui.player_eval.new_report import Confirm, NewReportView
 from chess_trainer.ui.player_eval.players import PlayerRegistry
 from chess_trainer.ui.player_eval.reports import ReportsView
+from chess_trainer.ui.sound import SoundService
 
 _log = logging.getLogger(__name__)
 
@@ -210,7 +220,8 @@ class PlayerMenuButton(QToolButton):
 
 
 class SummaryView(QWidget):
-    """One player's profile, its update time, Refresh, and the blocked state."""
+    """One player's profile, its update time, Refresh, the blocked state, and below them
+    the cards the page hands it (`add_card`)."""
 
     refresh_requested = Signal()
     check_again_requested = Signal()
@@ -265,7 +276,7 @@ class SummaryView(QWidget):
         self.cells: dict[tuple[str, str], QLabel] = {}
         self._build_grid()
 
-        layout = QVBoxLayout(self)
+        layout = self._layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
         layout.addWidget(self.name_label)
@@ -294,6 +305,10 @@ class SummaryView(QWidget):
                 cell.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.grid.addWidget(cell, row, column)
                 self.cells[(name, field)] = cell
+
+    def add_card(self, card: QWidget) -> None:
+        """Show `card` below the table and the cards added before it."""
+        self._layout.insertWidget(self._layout.count() - 1, card)  # before the stretch
 
     # state
 
@@ -395,7 +410,7 @@ class PlayerEvalPage(QWidget):
     manage_players_requested = Signal()
     """"Manage players…" was chosen: open the settings' player section."""
 
-    ONBOARDING, MAIN = 0, 1
+    ONBOARDING, MAIN, GAME = 0, 1, 2
 
     def __init__(
         self,
@@ -404,10 +419,15 @@ class PlayerEvalPage(QWidget):
         *,
         ask_consent: AskConsent | None = None,
         confirm: Confirm | None = None,
+        sounds: SoundService | None = None,
+        piece_sets: PieceSetScan | None = None,
+        openings: Callable[[], Sequence[Opening]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`ask_consent` and `confirm` replace the consent popup and the clear-cache
-        confirmation (tests)."""
+        confirmation (tests). `sounds` and `piece_sets` are the analysis board's (default:
+        silent, the bundled sets); `openings` scans the user's openings for its book (none
+        without it)."""
         super().__init__(parent)
         self._players = players
         self._services = services
@@ -472,6 +492,11 @@ class PlayerEvalPage(QWidget):
         self.reports = ReportsView(services, confirm=confirm)
         self.new_report = NewReportView(services, ask_consent=ask_consent, confirm=confirm)
         self.new_report.report_created.connect(self._on_report_created)
+        self.new_report.cache_changed.connect(self._on_cache_changed)
+        self.summary.add_card(self.new_report.cache_card)
+        self.games_list = GamesListView(services.games, services.clock, players.shown)
+        self.games_list.game_chosen.connect(self.open_game)
+        self.summary.add_card(self.games_list)
         self.sections = QStackedWidget()
         for view in (self.summary, self.reports, self.new_report):
             scroll = QScrollArea()
@@ -487,9 +512,24 @@ class PlayerEvalPage(QWidget):
         main_layout.addLayout(header)
         main_layout.addWidget(self.sections, 1)
 
+        self.evaluations = LiveEvaluations(services.open_analyses, services.engine_factory)
+        """The analysis board's warm engines and position cache, kept for the page's life."""
+        self.game_view = GameView(
+            services.settings,
+            sounds or SoundService(lambda: services.settings.current),
+            piece_sets or scan_renderable(None),
+            services.clock,
+            players.shown,
+            self.evaluations,
+            openings,
+        )
+        self.game_view.back_requested.connect(self.close_game)
+
         self.stack = QStackedWidget()
         self.stack.addWidget(onboarding)
         self.stack.addWidget(main)
+        self.stack.addWidget(self.game_view)
+        self.stack.currentChanged.connect(self._on_stack_changed)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.stack)
@@ -525,10 +565,18 @@ class PlayerEvalPage(QWidget):
         self.summary.show_state()
         self._show_players()
         self.reports.show_names_again()
+        self.games_list.refresh()
 
     def show_section(self, section: int) -> None:
         self.section_buttons[section].setChecked(True)
         self.sections.setCurrentIndex(section)
+        if section == Section.SUMMARY:
+            self._refresh_cards()
+
+    def _refresh_cards(self) -> None:
+        """Read the cache again for the summary's cards (its "how long ago" moves on)."""
+        self.new_report.refresh()
+        self.games_list.refresh()
 
     def refresh_players(self, *, fetch: bool = True) -> None:
         """Follow the player list: onboarding without players, else the selected player (the
@@ -539,10 +587,13 @@ class PlayerEvalPage(QWidget):
             self.stack.setCurrentIndex(self.ONBOARDING)
             self.reports.set_player(None)
             self.new_report.set_player(None)
+            self.games_list.set_player(None)
             return
-        self.stack.setCurrentIndex(self.MAIN)
+        if self.stack.currentIndex() == self.ONBOARDING:
+            self.stack.setCurrentIndex(self.MAIN)
         if self._selected is None or all(p.key != self._selected.key for p in players):
             self._selected = players[0]
+            self.stack.setCurrentIndex(self.MAIN)  # a game of a removed player: not any more
             self._show_selected(fetch=fetch)
         self._show_players()
 
@@ -566,6 +617,7 @@ class PlayerEvalPage(QWidget):
         self._selection_stale = False
         self.reports.set_player(account)
         self.new_report.set_player(account)
+        self.games_list.set_player(account)
         profile = self._profiles.load(account)
         self.summary.set_message(None)
         self.summary.set_profile(account, profile)
@@ -650,6 +702,8 @@ class PlayerEvalPage(QWidget):
                 self._user_agent_ok()
             if self._profiles.load(self._selected) is None and not self.summary.blocked:
                 self.refresh()
+            if self.sections.currentIndex() == Section.SUMMARY:
+                self._refresh_cards()
 
     @Slot(object)
     def _on_report_created(self, report_id: object) -> None:
@@ -658,6 +712,43 @@ class PlayerEvalPage(QWidget):
             self.reports.show_report(report_id)
             self.show_section(Section.REPORTS)
 
+    # --- the analysis board ----------------------------------------------------------------
+
+    @property
+    def viewing_game(self) -> bool:
+        return self.stack.currentIndex() == self.GAME
+
+    def open_game(self, head: object) -> None:
+        """Show the listed game `head` on the analysis board."""
+        account = self._selected
+        if account is None or not isinstance(head, GameHead):
+            return
+        game = self._services.games.game(account, head.end_time, head.id)
+        if game is None:  # cleared or damaged since the list was read
+            self.games_list.show_missing()
+            return
+        self.game_view.show_game(game, account)
+        self.stack.setCurrentIndex(self.GAME)
+
+    def close_game(self) -> None:
+        """Back from the analysis board to the summary."""
+        if self.viewing_game:
+            self.stack.setCurrentIndex(self.MAIN)
+            self.show_section(Section.SUMMARY)
+
+    @Slot(int)
+    def _on_stack_changed(self, index: int) -> None:
+        if index != self.GAME:
+            self.game_view.stop_evaluation()  # what it searched stays cached
+
+    @Slot()
+    def _on_cache_changed(self) -> None:
+        self.games_list.refresh()
+
+    def set_piece_sets(self, piece_sets: PieceSetScan) -> None:
+        """Use a fresh scan of the installed piece sets (e.g. one was just added)."""
+        self.game_view.set_piece_sets(piece_sets)
+
     def shutdown(self) -> None:
         """Stop a running fetch, report or cache update (closing the window)."""
         if self._task is not None:
@@ -665,3 +756,5 @@ class PlayerEvalPage(QWidget):
         self.new_report.shutdown()
         self.reports.shutdown()
         self.add_widget.shutdown()
+        self.game_view.shutdown()
+        self.evaluations.close()

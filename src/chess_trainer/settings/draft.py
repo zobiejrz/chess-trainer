@@ -34,6 +34,7 @@ DIALOG_FIELDS = (
     "streamer_mode",
     "player_eval_download",
     "engine_path",
+    "engine_count",
     "engine_threads",
     "engine_depth",
 )

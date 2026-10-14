@@ -40,11 +40,14 @@ from chess_trainer.player_eval.engine_pass import (
     EngineConfig,
     EngineError,
     EngineProgress,
+    ThreadShares,
     analyze_game,
     analyze_games,
+    default_threads,
     engine_config_from_settings,
     estimate_total_plies,
     settings_with_engine_config,
+    split_threads,
 )
 from chess_trainer.player_eval.http import FetchCancelled
 from chess_trainer.player_eval.models import (
@@ -227,8 +230,12 @@ def load_games(path: Path) -> tuple[Account, list[Game]]:
     return player, games  # type: ignore[return-value]
 
 
-def stub_config(threads: int = 3, depth: int = 14, multipv: int = 3) -> EngineConfig:
-    return EngineConfig(path=sys.executable, threads=threads, depth=depth, multipv=multipv)
+def stub_config(
+    engines: int = 3, threads: int = 12, depth: int = 14, multipv: int = 3
+) -> EngineConfig:
+    return EngineConfig(
+        path=sys.executable, engines=engines, threads=threads, depth=depth, multipv=multipv
+    )
 
 
 def family(name: str) -> str:
@@ -495,7 +502,7 @@ def test_cached_games_are_not_analysed_again() -> None:
     store = AnalysisStore(None)
     games = [make_game("a", SCHOLAR), make_game("b", LONG, day=1)]
     first = Factory()
-    run = analyze_games(games, store, stub_config(threads=2), engine_factory=first)
+    run = analyze_games(games, store, stub_config(engines=2), engine_factory=first)
     assert run.cached == 0 and first.calls == len(SCHOLAR) + 1 + len(LONG) + 1
     assert run.setting == EngineSetting("HashEngine 1", 14, 3)
     assert store.count() == 2
@@ -527,7 +534,7 @@ def test_progress_is_per_ply() -> None:
     analyze_games(
         games,
         AnalysisStore(None),
-        stub_config(threads=2),
+        stub_config(engines=2),
         progress=progress.append,
         engine_factory=Factory(),
     )
@@ -560,7 +567,7 @@ def test_cancel_between_games_keeps_finished_ones() -> None:
         analyze_games(
             games,
             store,
-            stub_config(threads=1),
+            stub_config(engines=1),
             cancel=cancel,
             progress=on_progress,
             engine_factory=factory,
@@ -615,17 +622,19 @@ def test_engine_settings() -> None:
     config = engine_config_from_settings(Settings())
     assert (config.path, config.depth, config.multipv) == (None, 14, 3)
     assert 1 <= config.workers <= 5
+    assert config.thread_budget == default_threads()
     settings = settings_with_engine_config(
         Settings(extra={"player_eval": {"players": []}}),
-        EngineConfig(path="/opt/sf", threads=2, depth=18, multipv=2),
+        EngineConfig(path="/opt/sf", engines=2, threads=8, depth=18, multipv=2),
     )
-    assert engine_config_from_settings(settings) == EngineConfig("/opt/sf", 2, 18, 2)
+    assert engine_config_from_settings(settings) == EngineConfig("/opt/sf", 2, 8, 18, 2)
     data = settings_to_json(settings)["player_eval"]
     assert data == {
         "players": [],
         "download": "ask",
         "engine_path": "/opt/sf",
-        "engine_threads": 2,
+        "engine_count": 2,
+        "engine_threads": 8,
         "engine_depth": 18,
         "engine_multipv": 2,
     }
@@ -639,7 +648,74 @@ def test_engine_settings() -> None:
             }
         }
     )
-    assert engine_config_from_settings(bad) == EngineConfig(None, 4, 14, 3)
+    assert engine_config_from_settings(bad) == EngineConfig(None, 0, 4, 14, 3)
+
+
+def test_split_threads() -> None:
+    assert split_threads(12, 5) == [3, 3, 2, 2, 2]
+    assert split_threads(4, 4) == [1, 1, 1, 1]
+    assert split_threads(7, 1) == [7]
+    assert split_threads(2, 3) == [1, 1, 1]  # one each at least
+    for total in range(1, 40):
+        for engines in range(1, total + 1):
+            shares = split_threads(total, engines)
+            assert sum(shares) == total and max(shares) - min(shares) <= 1
+
+
+def test_engines_and_threads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(os, "cpu_count", lambda: 16)
+    assert EngineConfig().thread_budget == 16 and EngineConfig().workers == 5
+    assert EngineConfig(threads=3).workers == 3  # never more engines than threads
+    assert EngineConfig(engines=8).workers == 8
+    assert EngineConfig(engines=8, threads=6).workers == 6
+    monkeypatch.setattr(os, "cpu_count", lambda: None)
+    assert EngineConfig().thread_budget == 1 and EngineConfig().workers == 1
+    with pytest.raises(ValueError, match="engines"):
+        EngineConfig(engines=65)
+    with pytest.raises(ValueError, match="threads"):
+        EngineConfig(threads=257)
+
+
+def test_thread_shares_go_to_the_engines_still_at_work() -> None:
+    shares = ThreadShares(10, 3)
+    assert [shares.share(i) for i in range(3)] == [4, 3, 3]
+    shares.leave(0)
+    assert [shares.share(i) for i in (1, 2)] == [5, 5]
+    shares.leave(2)
+    assert shares.share(1) == 10
+
+
+class ThreadsEngine(HashEngine):
+    """Records the `Threads` it is set to; slow enough for every engine to join in."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.threads: list[int] = []
+
+    def configure(self, options: Mapping[str, Any]) -> None:
+        self.threads.append(int(options["Threads"]))
+
+    def analyse(
+        self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+    ) -> Any:
+        time.sleep(0.005)
+        return super().analyse(board, limit, multipv=multipv)
+
+
+def test_the_pass_uses_every_thread() -> None:
+    """The engines share the budget; the one still at work takes the threads of the one that
+    ran out of games."""
+    shuffle = ["g1f3", "g8f6", "f3g1", "f6g8"] * 10
+    games = [make_game("long", shuffle), make_game("short", SCHOLAR, day=1)]
+    factory = Factory(ThreadsEngine)
+    analyze_games(
+        games, AnalysisStore(None), stub_config(engines=2, threads=5), engine_factory=factory
+    )
+    engines = [e for e in factory.made if isinstance(e, ThreadsEngine)]
+    assert len(engines) == 2 and all(e.threads[0] == 1 for e in engines)  # as started
+    assert sorted(e.threads[1] for e in engines) == [2, 3]  # the budget split
+    long_one = max(engines, key=lambda e: e.calls)
+    assert long_one.threads[-1] == 5  # alone at the end: the whole budget
 
 
 @pytest.mark.skipif(shutil.which("stockfish") is None, reason="no stockfish on PATH")
@@ -647,7 +723,7 @@ def test_real_stockfish_smoke() -> None:
     run = analyze_games(
         [make_game("a", SCHOLAR)],
         AnalysisStore(None),
-        EngineConfig(threads=1, depth=6, multipv=2),
+        EngineConfig(engines=1, threads=2, depth=6, multipv=2),
     )
     analysis = run.analyses[(Platform.LICHESS, "a")]
     assert run.engine_id.lower().startswith("stockfish")
