@@ -17,6 +17,7 @@ from pytestqt.qtbot import QtBot
 
 from chess_trainer.analysis import AnalysisTree, NodePath, comment_text, from_line, line_game
 from chess_trainer.pieceset import PieceSetScan
+from chess_trainer.player_eval.positions import position_key
 from chess_trainer.settings import SettingsStore
 from chess_trainer.ui.analysis.dialogs import Unsaved
 from chess_trainer.ui.analysis.move_text import move_text_html
@@ -453,3 +454,44 @@ def test_copying_a_line(qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan) -> N
     text = QApplication.clipboard().text()
     assert text.endswith("1. e4 c5 2. Nf3 *\n")
     assert str(line_game(chess.Board(), [])).endswith("*")
+
+
+def test_the_quick_pass_pauses_while_the_page_is_hidden(
+    qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan, engine_file: Path
+) -> None:
+    gate = threading.Event()
+    searched: list[str] = []
+
+    class Gated(FakeEngine):
+        def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+            searched.append(board.epd())
+            if len(board.move_stack) > 1:
+                gate.wait(5)  # the pass is under way when the page is left
+            return super().analyse(board, limit, multipv=multipv)
+
+    page, _, _ = make_page(qtbot, tmp_path, pieces, engine=engine_file, fake=Gated())
+    line = [chess.Move.from_uci(m) for m in ("e2e4", "e7e5", "g1f3", "b8c6", "f1b5")]
+    page.open_opened(from_line(chess.Board(), line, 0, chess.WHITE, "line"))
+    qtbot.waitUntil(lambda: len(searched) >= 3)
+    first = page._pass
+    page.hide()
+    assert first is not None and page._pass is None and page._pass_due  # cancelled, kept due
+    gate.set()
+    assert first.wait(5)
+    qtbot.wait(50)  # its last results arrive while the page is hidden
+    known = len(searched)
+    page.show()
+    boards = _line_boards(line)
+    qtbot.waitUntil(lambda: all(page.known.get(position_key(b)) is not None for b in boards))
+    assert page._pass is not None
+    assert len(searched) - known < len(boards)  # what was searched before is not again
+    page.shutdown()
+
+
+def _line_boards(line: list[chess.Move]) -> list[chess.Board]:
+    board = chess.Board()
+    boards = [board.copy()]
+    for move in line:
+        board.push(move)
+        boards.append(board.copy())
+    return boards

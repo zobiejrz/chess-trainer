@@ -217,12 +217,16 @@ class PuzzleTableModel(QAbstractTableModel):
         super().__init__(parent)
         self._rows: list[PuzzleRow] = []
         self._numbers: Mapping[int, int] = {}
+        self._keys: dict[int, list[SortKey]] = {}
+        """Each sorted column's keys, by row: computed once per `set_rows`, not per comparison
+        (a row's figures are derived from its history every time they are asked for)."""
 
     def set_rows(self, rows: Sequence[PuzzleRow], numbers: Mapping[int, int] | None = None) -> None:
         """Show `rows`; `numbers` maps cycles to the numbers shown (their place in the run)."""
         self.beginResetModel()
         self._rows = list(rows)
         self._numbers = numbers or {}
+        self._keys = {}
         self.endResetModel()
 
     def row(self, row: int) -> PuzzleRow:
@@ -236,7 +240,10 @@ class PuzzleTableModel(QAbstractTableModel):
             self.dataChanged.emit(self.index(0, 0), last)
 
     def sort_key(self, row: int, column: int) -> SortKey:
-        return _sort_key(self._rows[row], column)
+        keys = self._keys.get(column)
+        if keys is None:
+            keys = self._keys[column] = [_sort_key(r, column) for r in self._rows]
+        return keys[row]
 
     def rowCount(self, parent: QModelIndex | QPersistentModelIndex | None = None) -> int:
         return 0 if parent is not None and parent.isValid() else len(self._rows)

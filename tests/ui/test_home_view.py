@@ -1,5 +1,6 @@
 import shutil
 import uuid
+from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_b
 from chess_trainer.settings import SettingsStore
 from chess_trainer.solving import Trainer, Verdict
 from chess_trainer.storage import EventStore, EventType, SetEntry, SetLibrary
-from chess_trainer.ui.home_view import HomeView, SetCard
+from chess_trainer.ui.home_view import RESCAN_DELAY_MS, HomeView, SetCard
 from chess_trainer.ui.plan_dialog import PlanRequest
 
 DEFAULT_ID = uuid.UUID("de4a0175-0000-4000-8000-000000000000")
@@ -131,7 +132,7 @@ def home(
     dialogs: FakeDialogs,
     trash: Trash,
     planner: Planner,
-) -> HomeView:
+) -> Iterator[HomeView]:
     view = HomeView(
         library,
         lambda puzzle_set: Trainer(store, cycles, puzzle_set),
@@ -144,7 +145,8 @@ def home(
     view.resize(800, 600)
     view.refresh()
     view.show()
-    return view
+    yield view
+    view.close()  # before the store closes: a rescan still due must not read it
 
 
 def card(home: HomeView, set_id: uuid.UUID) -> SetCard:
@@ -531,3 +533,14 @@ def test_files_dropped_into_the_folder_appear(qtbot: QtBot, home: HomeView, sets
     qtbot.waitUntil(lambda: home.card(USER_ID) is not None, timeout=5000)
     (sets_dir / "dropped.wpset").unlink()
     qtbot.waitUntil(lambda: home.card(USER_ID) is None, timeout=5000)
+
+
+def test_a_hidden_screen_reads_a_changed_folder_when_shown(
+    qtbot: QtBot, home: HomeView, tmp_path: Path, sets_dir: Path
+) -> None:
+    home.hide()
+    (sets_dir / "dropped.wpset").write_bytes(wpset(uuid.uuid4(), "Dropped", 2))
+    qtbot.wait(RESCAN_DELAY_MS * 3)
+    assert not any(c.entry.name == "Dropped" for c in home.cards())  # nothing read while hidden
+    home.show()
+    assert any(c.entry.name == "Dropped" for c in home.cards())

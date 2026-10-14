@@ -17,6 +17,7 @@ from chess_trainer.storage import (
     NoCycleError,
     UnknownSetError,
 )
+from chess_trainer.storage.events import PUZZLE_EVENT_TYPES
 
 HALVING = {"kind": "halving"}
 
@@ -38,6 +39,21 @@ def test_register_set(store: EventStore, clock: ManualClock) -> None:
     clock.advance(days=1)
     assert store.register_set(set_id, b"\x01" * 32, "My set", 7) == known  # idempotent
     assert store.known_set(set_id) == known
+
+
+def test_registering_a_known_set_again_writes_nothing(store: EventStore) -> None:
+    set_id = uuid.uuid4()
+    store.register_set(set_id, b"\x01" * 32, "My set", 1, lines=[LINE])
+    statements: list[str] = []
+    store._conn.set_trace_callback(statements.append)
+    try:
+        store.register_set(set_id, b"\x01" * 32, "My set", 1, lines=[LINE])  # every scan
+        assert not [s for s in statements if s.startswith(("BEGIN", "INSERT", "UPDATE"))]
+        with pytest.raises(DigestMismatchError):
+            store.register_set(set_id, b"\x02" * 32, "Edited", 1, lines=[OTHER_LINE])
+        assert any(s.startswith("BEGIN") for s in statements)  # a change is checked and written
+    finally:
+        store._conn.set_trace_callback(None)
 
 
 def test_register_set_refuses_changed_content(store: EventStore) -> None:
@@ -394,3 +410,38 @@ def test_log_stays_append_only_after_an_erase(
                 conn.execute(statement)
     finally:
         conn.close()
+
+
+# --- kept reads -----------------------------------------------------------------------------
+
+
+def test_a_read_again_is_kept_until_the_log_changes(
+    store: EventStore, set_id: uuid.UUID, cycle: int
+) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    first = store.events(set_id, types=PUZZLE_EVENT_TYPES)
+    statements: list[str] = []
+    store._conn.set_trace_callback(statements.append)
+    again = store.events(set_id, types=PUZZLE_EVENT_TYPES)
+    assert again == first and again is not first  # a fresh list, not the kept one
+    assert not [s for s in statements if "FROM events" in s]
+    store.record_move(shown.id, 0, "e2e4", False)
+    assert len(store.events(set_id, types=PUZZLE_EVENT_TYPES)) == len(first) + 1
+    store._conn.set_trace_callback(None)
+
+
+def test_another_connections_commit_is_seen(
+    tmp_path: Path, store: EventStore, set_id: uuid.UUID, cycle: int
+) -> None:
+    before = store.events(set_id)
+    with EventStore.open(tmp_path / "trainer.sqlite3", store.clock) as other:  # another instance
+        other.record_puzzle_shown(set_id, 1)
+    assert len(store.events(set_id)) == len(before) + 1
+
+
+def test_erasing_the_history_drops_kept_reads(
+    store: EventStore, set_id: uuid.UUID, cycle: int
+) -> None:
+    assert store.events(set_id)
+    store.erase_history()
+    assert store.events(set_id) == []

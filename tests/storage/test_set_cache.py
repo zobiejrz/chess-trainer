@@ -1,8 +1,11 @@
 """The decoded-set cache (SPEC §4.2): exact round trips, misses, and use by the library."""
 
+import copy
 import dataclasses
 import json
 import logging
+import os
+import time
 import uuid
 from pathlib import Path
 
@@ -21,7 +24,7 @@ from chess_trainer.setfile import (
 )
 from chess_trainer.storage import EventStore, SetLibrary
 from chess_trainer.storage.library import read_bundled_default
-from chess_trainer.storage.set_cache import DecodedSetCache
+from chess_trainer.storage.set_cache import MAX_AGE_DAYS, DecodedSetCache
 
 SET_ID = uuid.UUID("5e7cac4e-0000-4000-8000-000000000001")
 
@@ -91,12 +94,19 @@ def test_round_trip_is_exact(tmp_path: Path, source: str) -> None:
     "damage",
     [
         "not json",
-        '{"format": 1}',
         lambda d: {**d, "digest": "00" * 32},
-        lambda d: {**d, "format": 1},  # written before ratings and themes
-        lambda d: {**d, "format": 3},
         lambda d: {**d, "puzzles": [[*d["puzzles"][0][:3], "x", []], *d["puzzles"][1:]]},
-        lambda d: {**d, "puzzles": [["not a fen", "e2e4", []], *d["puzzles"][1:]]},
+        lambda d: {**d, "puzzles": [["not a fen", 12, []], *d["puzzles"][1:]]},
+        lambda d: _board(d, 0, 1 << 64),  # pawns beyond the board
+        lambda d: _board(d, 1, 1),  # a knight on a pawn's square... of no colour
+        lambda d: _board(d, 6, 0),  # White's pieces without a colour
+        lambda d: _board(d, 9, 2),  # side to move
+        lambda d: _board(d, 11, 64),  # en passant square
+        lambda d: _board(d, 13, 0),  # fullmove number
+        lambda d: {**d, "puzzles": [[d["puzzles"][0][0][:-1], *d["puzzles"][0][1:]]]},
+        lambda d: _move(d, "e2e4"),  # UCI is no longer a cached move
+        lambda d: _move(d, 12 | 28 << 6 | chess.KING << 12),  # promotion to a king
+        lambda d: _move(d, True),
         lambda d: {**d, "puzzles": d["puzzles"][1:]},  # sections no longer cover them
         lambda d: {**d, "metadata": {"key": 1}},
     ],
@@ -116,6 +126,87 @@ def test_unusable_entries_are_misses(
     with caplog.at_level(logging.WARNING):
         assert cache.get(digest) is None
     assert "cached set" in caplog.text
+
+
+def _board(data: dict[str, object], index: int, value: int) -> dict[str, object]:
+    """`data` with value `index` of the first puzzle's board replaced."""
+    puzzles = copy.deepcopy(data["puzzles"])
+    assert isinstance(puzzles, list)
+    puzzles[0][0][index] = value
+    return {**data, "puzzles": puzzles}
+
+
+def _move(data: dict[str, object], value: object) -> dict[str, object]:
+    """`data` with the first puzzle's setup move replaced."""
+    puzzles = copy.deepcopy(data["puzzles"])
+    assert isinstance(puzzles, list)
+    puzzles[0][1] = value
+    return {**data, "puzzles": puzzles}
+
+
+def test_entries_hold_boards_and_moves_as_integers(tmp_path: Path) -> None:
+    pset, digest = decoded(EDGE_CASES)
+    cache = DecodedSetCache(tmp_path)
+    cache.put(digest, pset)
+    data = json.loads((tmp_path / f"{digest.hex()}.json").read_text(encoding="utf-8"))
+    assert data["format"] == 3
+    board, setup, solution, _rating, _themes = data["puzzles"][2]
+    assert all(isinstance(v, int) for v in board) and len(board) == 14
+    assert setup == chess.A8 | chess.B7 << 6
+    assert solution == [chess.G7 | chess.G8 << 6 | chess.KNIGHT << 12]  # the under-promotion
+
+
+def _age(path: Path, days: float) -> None:
+    then = time.time() - days * 86_400
+    os.utime(path, (then, then))
+
+
+def test_entries_unread_for_long_are_pruned(tmp_path: Path) -> None:
+    pset, digest = decoded(EDGE_CASES)
+    cache = DecodedSetCache(tmp_path)
+    cache.put(digest, pset)
+    entry = tmp_path / f"{digest.hex()}.json"
+    old = tmp_path / f"{'ab' * 32}.json"  # an older version of a set
+    old.write_text("{}", encoding="utf-8")
+    tmp = tmp_path / ".left-over.tmp"
+    tmp.write_text("", encoding="utf-8")
+    other = tmp_path / "notes.txt"  # not the cache's: kept
+    other.write_text("", encoding="utf-8")
+    for path in (entry, old, tmp, other):
+        _age(path, MAX_AGE_DAYS + 1)
+    assert cache.get(digest) is not None  # read: used again
+    assert entry.stat().st_mtime > time.time() - 60
+    assert cache.prune() == 2
+    assert entry.exists() and other.exists()
+    assert not old.exists() and not tmp.exists()
+    assert DecodedSetCache(tmp_path / "missing").prune() == 0
+
+
+def test_a_recent_read_does_not_touch_the_entry(tmp_path: Path) -> None:
+    pset, digest = decoded(EDGE_CASES)
+    cache = DecodedSetCache(tmp_path)
+    cache.put(digest, pset)
+    entry = tmp_path / f"{digest.hex()}.json"
+    _age(entry, 0.5)
+    before = entry.stat().st_mtime
+    assert cache.get(digest) is not None
+    assert entry.stat().st_mtime == before  # no write on every start
+
+
+@pytest.mark.parametrize("other", [1, 2, 4])
+def test_an_entry_of_another_format_is_a_quiet_miss(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, other: int
+) -> None:
+    """After an update every entry is of the old format: read again, one info line each."""
+    pset, digest = decoded(EDGE_CASES)
+    cache = DecodedSetCache(tmp_path)
+    cache.put(digest, pset)
+    path = tmp_path / f"{digest.hex()}.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**data, "format": other}), encoding="utf-8")
+    with caplog.at_level(logging.INFO):
+        assert cache.get(digest) is None
+    assert [r.levelno for r in caplog.records] == [logging.INFO]
 
 
 def test_unwritable_cache_is_logged(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:

@@ -1,7 +1,14 @@
-"""Piece images rendered to pixmaps, cached per size. See SPEC.md §8, §9.2."""
+"""Piece images rendered to pixmaps, cached per size. See SPEC.md §8, §9.2.
+
+`scan_renderable` is asked again whenever the settings or the About dialog open; it scans the
+folders again only when the user folder changed (a stamp of its folders' and files' names,
+sizes and modification times) or the language did (the problems are translated). The bundled
+sets cannot change while the app runs.
+"""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import chess
@@ -9,7 +16,7 @@ from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-from chess_trainer.i18n import tr
+from chess_trainer.i18n import current_language, tr
 from chess_trainer.pieceset import (
     PIECE_KEYS,
     ImageFormat,
@@ -74,8 +81,50 @@ def render_problems(piece_set: PieceSet) -> list[str]:
     return problems
 
 
+type _Stamp = tuple[tuple[str, str, int, int], ...]
+
+_SCANS: dict[Path | None, tuple[_Stamp, str, PieceSetScan]] = {}
+"""The last scan per user folder, with the folder's stamp and the language it was made in."""
+
+
+def _stamp(user_dir: Path | None) -> _Stamp | None:
+    """Every folder and file of `user_dir` and its piece-set folders, with size and mtime;
+    `None` if it cannot be read (then it is scanned every time, which reports the problem)."""
+    if user_dir is None:
+        return ()
+    entries: list[tuple[str, str, int, int]] = []
+    try:
+        if not user_dir.is_dir():
+            return ()
+        with os.scandir(user_dir) as top:
+            for entry in top:
+                stat = entry.stat()
+                entries.append((entry.name, "", stat.st_size, stat.st_mtime_ns))
+                if entry.is_dir():
+                    with os.scandir(entry.path) as files:
+                        for file in files:
+                            info = file.stat()
+                            entries.append((entry.name, file.name, info.st_size, info.st_mtime_ns))
+    except OSError:
+        return None
+    return tuple(sorted(entries))
+
+
 def scan_renderable(user_dir: Path | None) -> PieceSetScan:
-    """`scan_piece_sets(user_dir)` without the sets Qt cannot render; those become problems."""
+    """`scan_piece_sets(user_dir)` without the sets Qt cannot render; those become problems.
+
+    The same scan object again while neither the user folder nor the language changed."""
+    stamp, language = _stamp(user_dir), current_language().code
+    known = _SCANS.get(user_dir)
+    if stamp is not None and known is not None and known[:2] == (stamp, language):
+        return known[2]
+    scan = _scan_renderable(user_dir)
+    if stamp is not None:
+        _SCANS[user_dir] = (stamp, language, scan)
+    return scan
+
+
+def _scan_renderable(user_dir: Path | None) -> PieceSetScan:
     scan = scan_piece_sets(user_dir)
     sets: dict[str, PieceSet] = {}
     problems = list(scan.problems)

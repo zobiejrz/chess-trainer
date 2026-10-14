@@ -11,6 +11,7 @@ language (§8.1); names, licences and sources are not translated.
 
 from __future__ import annotations
 
+import functools
 import platform
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -104,13 +105,20 @@ LIBRARIES: tuple[_Library, ...] = (
 )
 
 
-def _version(distribution: str | None) -> str:
-    if distribution is None:
-        return platform.python_version()
+@functools.cache
+def _installed(distribution: str) -> str | None:
+    """The installed version, `None` if not installed; read once per run (it cannot change,
+    and reading the metadata of every library is most of opening the About dialog)."""
     try:
         return metadata.version(distribution)
     except metadata.PackageNotFoundError:
-        return tr("about.version_unknown")
+        return None
+
+
+def _version(distribution: str | None) -> str:
+    if distribution is None:
+        return platform.python_version()
+    return _installed(distribution) or tr("about.version_unknown")
 
 
 def _sources(source: str | None) -> tuple[str, ...]:

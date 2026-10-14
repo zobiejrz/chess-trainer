@@ -68,7 +68,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer.analysis import from_line
 from chess_trainer.i18n import format_day_month, tr, tr_key
 from chess_trainer.openings import (
     MOVE_NUMBER,
@@ -1057,6 +1056,8 @@ class SolvingView(QWidget):
 
     def _request_analysis(self) -> None:
         """In review: the moves shown so far (§7.2) from the pre-setup position (§15.6)."""
+        from chess_trainer.analysis import from_line  # PGN and the analysis code: when asked
+
         review, history = self._review, self._history
         if review is None or history is None:
             return

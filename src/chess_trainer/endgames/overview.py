@@ -1,21 +1,22 @@
 """What the endgame page shows: the types by band, their roles and scores. See SPEC.md §12.13.
 
 Qt-free. `load_catalog` reads the bundled index and every position file once, which also checks
-that the bundled content is intact (each file is checksummed, §12.9); the page asks the user to
+that the bundled content is intact (each file is checksummed and its structure checked, §12.9;
+the positions themselves are decoded only when they are played); the page asks the user to
 reinstall when it is not. Scores come from the statistics (§12.12): a type's score is the mean of
 the learned scores of its practiced roles, a band's average the mean over its practiced types.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import fmean
 
 import chess
 
-from chess_trainer.endgames.codec import EndgameFile, EndgameFileError, Role
-from chess_trainer.endgames.library import BANDS, EndgameEntry, load_endgame, load_index
+from chess_trainer.endgames.codec import EndgameFileError, Role
+from chess_trainer.endgames.library import BANDS, EndgameEntry, load_endgame_roles, load_index
 from chess_trainer.endgames.scoring import EndgameAggregate
 
 type Scores = Mapping[tuple[str, Role], float]
@@ -57,8 +58,9 @@ class Band:
         return fmean(found) if found else None
 
 
-def endgame_type(entry: EndgameEntry, positions: EndgameFile) -> EndgameType:
-    roles = tuple(role for role in Role if positions.of_role(role))
+def endgame_type(entry: EndgameEntry, held: Collection[Role]) -> EndgameType:
+    """The card of `entry`, whose file holds positions for the roles `held`."""
+    roles = tuple(role for role in Role if role in held)
     if not roles:
         raise EndgameFileError(f"{entry.file} holds no position")
     try:
@@ -70,12 +72,12 @@ def endgame_type(entry: EndgameEntry, positions: EndgameFile) -> EndgameType:
 
 def load_catalog(
     index: Callable[[], Sequence[EndgameEntry]] = load_index,
-    endgame: Callable[[EndgameEntry], EndgameFile] = load_endgame,
+    roles: Callable[[EndgameEntry], Collection[Role]] = load_endgame_roles,
 ) -> tuple[EndgameType, ...]:
-    """Every endgame type of the index, in its order. Any unreadable or inconsistent file
-    raises `EndgameFileError` (a missing one too)."""
+    """Every endgame type of the index, in its order; `roles` reads the roles a file holds.
+    Any unreadable or inconsistent file raises `EndgameFileError` (a missing one too)."""
     try:
-        return tuple(endgame_type(entry, endgame(entry)) for entry in index())
+        return tuple(endgame_type(entry, roles(entry)) for entry in index())
     except OSError as exc:
         raise EndgameFileError(f"cannot read the endgame files: {exc}") from None
 

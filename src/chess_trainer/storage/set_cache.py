@@ -2,13 +2,14 @@
 
 Decoding a `.wpset` replays every move through python-chess's legal-move generator, which is
 slow (a quarter of a second for the bundled set). A set that decoded and validated once is
-written to `<user_cache_dir>/sets/<payload digest>.json` as plain positions (FEN), moves (UCI),
-ratings and themes, which read back several times faster. The key is the SHA-256 of the
-decompressed payload (§3.1), so a changed file is a different key and never reads a stale
-entry.
+written to `<user_cache_dir>/sets/<payload digest>.json` with each position as its bitboards and
+each move as one integer, which read back about twenty times faster than decoding (and several
+times faster than FEN and UCI). The key is the SHA-256 of the decompressed payload (§3.1), so a
+changed file is a different key and never reads a stale entry.
 
 A disposable cache: an entry that cannot be read or parsed is a miss (the set is decoded again
 and the entry rewritten); writing one that fails is logged. Nothing is raised to the caller.
+Entries not read for `MAX_AGE_DAYS` (older versions of a set) are removed by `prune`.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import json
 import logging
 import os
 import tempfile
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -27,8 +29,79 @@ from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 
 _log = logging.getLogger(__name__)
 
-FORMAT = 2
+FORMAT = 3
 SUFFIX = ".json"
+MAX_AGE_DAYS = 90
+"""An entry not read for this long is removed (`prune`)."""
+_DAY_S = 86_400
+_BITBOARD = (1 << 64) - 1
+_NO_SQUARE = -1
+
+
+def board_to_json(board: chess.Board) -> list[int]:
+    """The board's state as integers: piece and colour bitboards, promoted pieces, side to
+    move, castling rights, en passant square (-1: none) and clocks."""
+    return [
+        board.pawns,
+        board.knights,
+        board.bishops,
+        board.rooks,
+        board.queens,
+        board.kings,
+        board.occupied_co[chess.WHITE],
+        board.occupied_co[chess.BLACK],
+        board.promoted,
+        int(board.turn),
+        board.castling_rights,
+        _NO_SQUARE if board.ep_square is None else board.ep_square,
+        board.halfmove_clock,
+        board.fullmove_number,
+    ]
+
+
+def board_from_json(values: Any) -> chess.Board:
+    """`board_to_json`'s board; `ValueError` unless the values are a consistent board (each
+    square holds at most one piece, the pieces are exactly the coloured squares)."""
+    if not isinstance(values, list) or len(values) != 14 or not all(type(v) is int for v in values):
+        raise ValueError("not a cached board")
+    pawns, knights, bishops, rooks, queens, kings, white, black, promoted = values[:9]
+    turn, castling, ep, halfmove, fullmove = values[9:]
+    pieces = (pawns, knights, bishops, rooks, queens, kings)
+    if not all(0 <= mask <= _BITBOARD for mask in (*pieces, white, black, promoted)):
+        raise ValueError("bitboard out of range")
+    if sum(mask.bit_count() for mask in pieces) != (white | black).bit_count() or white & black:
+        raise ValueError("pieces overlap")
+    if pawns | knights | bishops | rooks | queens | kings != white | black:
+        raise ValueError("pieces and colours differ")
+    if turn not in (0, 1) or not 0 <= castling <= _BITBOARD or not _NO_SQUARE <= ep < 64:
+        raise ValueError("bad board state")
+    if halfmove < 0 or fullmove < 1:
+        raise ValueError("bad clocks")
+    board = chess.Board.empty()
+    board.pawns, board.knights, board.bishops = pawns, knights, bishops
+    board.rooks, board.queens, board.kings = rooks, queens, kings
+    board.occupied_co[chess.WHITE], board.occupied_co[chess.BLACK] = white, black
+    board.occupied = white | black
+    board.promoted = promoted
+    board.turn = bool(turn)
+    board.castling_rights = castling
+    board.ep_square = None if ep == _NO_SQUARE else ep
+    board.halfmove_clock, board.fullmove_number = halfmove, fullmove
+    return board
+
+
+def move_to_json(move: chess.Move) -> int:
+    """`from | to << 6 | promotion << 12` (no drops: standard chess)."""
+    return move.from_square | move.to_square << 6 | (move.promotion or 0) << 12
+
+
+def move_from_json(value: Any) -> chess.Move:
+    if type(value) is not int or not 0 <= value < 7 << 12:
+        raise ValueError(f"not a cached move: {value!r}")
+    promotion = value >> 12
+    if promotion in (chess.PAWN, chess.KING):
+        raise ValueError(f"cannot promote to piece type {promotion}")
+    return chess.Move(value & 63, value >> 6 & 63, promotion or None)
 
 
 def set_to_json(pset: PuzzleSet, digest: bytes) -> dict[str, object]:
@@ -43,9 +116,9 @@ def set_to_json(pset: PuzzleSet, digest: bytes) -> dict[str, object]:
         "version_minor": pset.version_minor,
         "puzzles": [
             [
-                p.position.fen(en_passant="fen"),
-                p.setup_move.uci(),
-                [move.uci() for move in p.solution],
+                board_to_json(p.position),
+                move_to_json(p.setup_move),
+                [move_to_json(move) for move in p.solution],
                 p.rating,
                 list(p.themes),
             ]
@@ -66,13 +139,13 @@ def set_from_json(data: Any, digest: bytes) -> PuzzleSet:
     shared: dict[tuple[str, ...], tuple[str, ...]] = {}  # one tuple per combination of themes
     puzzles = tuple(
         Puzzle(
-            chess.Board(fen),
-            chess.Move.from_uci(setup),
-            tuple(chess.Move.from_uci(move) for move in solution),
+            board_from_json(board),
+            move_from_json(setup),
+            tuple(move_from_json(move) for move in solution),
             None if rating is None else int(rating),
             shared.setdefault(names := tuple(str(theme) for theme in themes), names),
         )
-        for fen, setup, solution, rating, themes in data["puzzles"]
+        for board, setup, solution, rating, themes in data["puzzles"]
     )
     sections = tuple(
         Section(str(label), int(tier), int(count)) for label, tier, count in data["sections"]
@@ -109,10 +182,49 @@ class DecodedSetCache:
             _log.warning("cannot read the cached set %s (%s)", path, exc)
             return None
         try:
-            return set_from_json(json.loads(text), digest)
+            data = json.loads(text)
+            if isinstance(data, dict) and data.get("format") != FORMAT:
+                # written by another version of the app (once after an update): no warning
+                _log.info(
+                    "cached set %s has format %r; decoding the file again", path, data.get("format")
+                )
+                return None
+            pset = set_from_json(data, digest)
         except (ValueError, KeyError, TypeError, IndexError, RecursionError) as exc:
             _log.warning("unusable cached set %s (%s); decoding the file again", path, exc)
             return None
+        self._touch(path)
+        return pset
+
+    @staticmethod
+    def _touch(path: Path) -> None:
+        """Mark the entry as used (at most once a day: no write on every start), for `prune`."""
+        try:
+            if time.time() - path.stat().st_mtime > _DAY_S:
+                os.utime(path)
+        except OSError:
+            pass  # only `prune` would remove it early: the set is decoded again then
+
+    def prune(self, max_age_days: int = MAX_AGE_DAYS) -> int:
+        """Remove the entries not read for `max_age_days` (an older version of a set, a set
+        no longer in the library) and left-over temp files; how many were removed."""
+        oldest = time.time() - max_age_days * _DAY_S
+        removed = 0
+        try:
+            paths = list(self.directory.iterdir())
+        except OSError:
+            return 0
+        for path in paths:
+            stale_tmp = path.name.startswith(".") and path.suffix == ".tmp"
+            if path.suffix != SUFFIX and not stale_tmp:
+                continue
+            try:
+                if path.stat().st_mtime < (time.time() - _DAY_S if stale_tmp else oldest):
+                    path.unlink()
+                    removed += 1
+            except OSError as exc:
+                _log.warning("cannot remove the cached set %s (%s)", path, exc)
+        return removed
 
     def put(self, digest: bytes, pset: PuzzleSet) -> None:
         """Write the entry atomically (a temp file, then `os.replace`)."""

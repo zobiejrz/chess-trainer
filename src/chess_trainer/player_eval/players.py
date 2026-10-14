@@ -1,5 +1,8 @@
 """The player list beyond its storage: watching it, validating new players, removing a
 player's data. See SPEC.md §13.3.
+
+The window imports this module at startup (the names it shows); the network, the platform
+adapters and the game cache are imported only when a player is validated or removed.
 """
 
 from __future__ import annotations
@@ -7,12 +10,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from chess_trainer.player_eval.adapters import adapter_for
-from chess_trainer.player_eval.cache.game_store import GameStore
-from chess_trainer.player_eval.http import FetchContext, HttpClient
 from chess_trainer.player_eval.models import Account, Platform
-from chess_trainer.player_eval.profiles import ProfileCache
 from chess_trainer.player_eval.report_schema import MetaJson, PlayerJson, ReportJson
 from chess_trainer.player_eval.storage import (
     delete_report,
@@ -21,14 +21,20 @@ from chess_trainer.player_eval.storage import (
 )
 from chess_trainer.settings import AppPaths, Settings, SettingsStore
 
+if TYPE_CHECKING:
+    from chess_trainer.player_eval.http import FetchContext, HttpClient
+
 _log = logging.getLogger(__name__)
 
-Validator = Callable[[Platform, str, FetchContext], Account]
+type Validator = Callable[[Platform, str, FetchContext], Account]
 """`(platform, username, ctx) -> account`; raises `AccountError` or a network error."""
 
 
 def make_validator(paths: AppPaths, client: HttpClient | None = None) -> Validator:
     """Validation through the platform's profile endpoint (§13.8), sharing one HTTP client."""
+    from chess_trainer.player_eval.adapters import adapter_for
+    from chess_trainer.player_eval.http import HttpClient
+
     client = client or HttpClient.for_paths(paths)
 
     def validate(platform: Platform, username: str, ctx: FetchContext) -> Account:
@@ -122,6 +128,9 @@ def delete_player_data(paths: AppPaths, account: Account) -> DeletedData:
     """Delete the account's cached games, coverage and profile and its saved reports (§13.3, "also
     delete cached games and reports?"). Engine analyses are shared by game id and stay
     (a rebuildable cache). Problem files are left alone."""
+    from chess_trainer.player_eval.cache.game_store import GameStore
+    from chess_trainer.player_eval.profiles import ProfileCache
+
     store = GameStore.for_paths(paths)
     had_games = bool(store.months(account)) or not store.coverage(account).empty
     store.clear(account)

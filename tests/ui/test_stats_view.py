@@ -14,12 +14,13 @@ from pytestqt.qtbot import QtBot
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
 from chess_trainer.settings import SettingsStore
-from chess_trainer.stats import CycleDetail, CycleRow, PuzzleFilter
+from chess_trainer.stats import CycleDetail, CycleRow, PuzzleFilter, PuzzleRow
 from chess_trainer.storage import EventStore
-from chess_trainer.storage.queries import CycleComparison, CycleSummary
+from chess_trainer.storage.queries import CycleComparison, CycleSummary, PuzzleCycleStats
 from chess_trainer.ui.charts import SPARKLINE_ROLE
 from chess_trainer.ui.stats_view import (
     PuzzleColumn,
+    PuzzleTableModel,
     StatsView,
     comparison_lines,
     cycle_cells,
@@ -383,3 +384,16 @@ def test_a_restarted_run_stays_as_a_previous_run(
     assert view.report is not None and view.report.run == 1
     view.show_set(puzzle_set)  # opening the set again shows the latest run
     assert view.report is not None and view.report.run == 2
+
+
+def _row(index: int, wrong: int) -> PuzzleRow:
+    stats = PuzzleCycleStats(index, 1, 1, Instant(0, 0), ("e2e4",) * wrong, 1000)
+    return PuzzleRow(index, "A", "Easy", (stats,))
+
+
+def test_sort_keys_are_taken_afresh_for_new_rows(qtbot: QtBot) -> None:
+    model = PuzzleTableModel()
+    model.set_rows([_row(0, 3), _row(1, 1)])
+    assert model.sort_key(0, PuzzleColumn.WRONG) > model.sort_key(1, PuzzleColumn.WRONG)
+    model.set_rows([_row(0, 0), _row(1, 1)])  # a refresh: puzzle 1 is now the weaker
+    assert model.sort_key(0, PuzzleColumn.WRONG) < model.sort_key(1, PuzzleColumn.WRONG)

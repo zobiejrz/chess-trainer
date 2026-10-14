@@ -12,6 +12,10 @@ from the sidebar's question mark. `main` installs the light/dark
 appearance (§8, §9.1), the app icon and the rotating log file (§4.1), applies the configured
 language and offers the language picker on first launch (§8.1), and reports a failed start (a
 damaged install or database) in a message box instead of a traceback.
+
+Only the home screen and the solving view are built at startup; every other page (and the
+modules behind it: the engines, player evaluation, the tablebases) is built the first time it
+is shown or asked for (`PageFactories`), so the window opens sooner (§8 Startup).
 """
 
 from __future__ import annotations
@@ -24,8 +28,10 @@ import sys
 import threading
 import uuid
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
+from typing import TYPE_CHECKING, Protocol, cast
 
 import chess
 from PySide6.QtCore import Qt
@@ -40,28 +46,18 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer import APP_ID, APP_NAME, __version__
-from chess_trainer.about import asset_credits, library_credits
-from chess_trainer.analysis import Opened
 from chess_trainer.audio import BackgroundPlayer
 from chess_trainer.audio.loader import Player
 from chess_trainer.clock import Clock, SystemClock
-from chess_trainer.endgames import PositionSelector, Role
 from chess_trainer.i18n import set_language, tr, tr_key
 from chess_trainer.openings import (
     FolderStore,
     Opening,
-    OpeningFolder,
     OpeningLibrary,
     OpeningMode,
-    OpeningProgress,
     OpeningTrainer,
-    RepertoirePractice,
-    read_progress,
 )
 from chess_trainer.pieceset import PieceSetScan
-from chess_trainer.player_eval.models import Account
-from chess_trainer.player_eval.players import Validator, delete_player_data
-from chess_trainer.player_eval.services import PlayerEvalServices
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import PuzzleSet, SetFileError
 from chess_trainer.settings import AppPaths, Settings, SettingsStore
@@ -76,31 +72,40 @@ from chess_trainer.storage import (
     StorageError,
 )
 from chess_trainer.storage.set_cache import DecodedSetCache
-from chess_trainer.tablebase import ManifestError, TablebaseService, TablebaseStore
-from chess_trainer.ui.about_dialog import AboutDialog
-from chess_trainer.ui.analysis.page import AnalysisPage
 from chess_trainer.ui.appearance import Appearance
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
-from chess_trainer.ui.endgame_session_view import EndgameSessionView
-from chess_trainer.ui.endgame_stats_view import EndgameStatsView
-from chess_trainer.ui.endgame_view import EndgameView
 from chess_trainer.ui.goal_dialog import GoalPopup
 from chess_trainer.ui.home_view import HomeView
 from chess_trainer.ui.i18n import on_language_changed
 from chess_trainer.ui.icons import app_icon
 from chess_trainer.ui.language_dialog import pick_language_on_first_launch
-from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
-from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
 from chess_trainer.ui.pieces import scan_renderable
 from chess_trainer.ui.plan_dialog import PlanChooser
-from chess_trainer.ui.player_eval.page import PlayerEvalPage
 from chess_trainer.ui.player_eval.players import PlayerRegistry
-from chess_trainer.ui.settings_dialog import SettingsDialog
 from chess_trainer.ui.sidebar import Page, Sidebar
 from chess_trainer.ui.solving_view import SolvingView
 from chess_trainer.ui.sound import SoundBackend, SoundService
-from chess_trainer.ui.stats_view import StatsView
 from chess_trainer.ui.threads import lingering, wait_for_lingering
+
+if TYPE_CHECKING:  # the pages built on first use, and what only they need (see the module)
+    from chess_trainer.analysis import Opened
+    from chess_trainer.endgames import Role
+    from chess_trainer.openings import OpeningFolder, OpeningProgress
+    from chess_trainer.player_eval.http import FetchContext
+    from chess_trainer.player_eval.models import Account, Platform
+    from chess_trainer.player_eval.players import Validator
+    from chess_trainer.player_eval.services import PlayerEvalServices
+    from chess_trainer.tablebase import TablebaseService, TablebaseStore
+    from chess_trainer.ui.about_dialog import AboutDialog
+    from chess_trainer.ui.analysis.page import AnalysisPage
+    from chess_trainer.ui.endgame_session_view import EndgameSessionView
+    from chess_trainer.ui.endgame_stats_view import EndgameStatsView
+    from chess_trainer.ui.endgame_view import EndgameView
+    from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
+    from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
+    from chess_trainer.ui.player_eval.page import PlayerEvalPage
+    from chess_trainer.ui.settings_dialog import SettingsDialog
+    from chess_trainer.ui.stats_view import StatsView
 
 _log = logging.getLogger(__name__)
 
@@ -112,28 +117,62 @@ EXIT_WAIT_MS = 60_000
 network read (SPEC §8 Quitting); twice the read timeout."""
 
 
+type PageFactory[P: QWidget] = Callable[[PieceSetScan], P]
+"""Builds a page with the piece sets installed at the time."""
+
+LAZY_PAGES = (
+    "stats",
+    "openings",
+    "opening_stats",
+    "opening_lines",
+    "opening_folder",
+    "endgames",
+    "endgame_session",
+    "endgame_stats",
+    "player_eval",
+    "analysis",
+)
+"""The pages built on first use, in the order they join the window's stack."""
+
+
+class _ShowsPieces(Protocol):
+    def set_piece_sets(self, piece_sets: PieceSetScan) -> None: ...
+
+
+class _Stops(Protocol):
+    def shutdown(self) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class PageFactories:
+    """How to build each page that is not built at startup (the module); one call each."""
+
+    stats: PageFactory[StatsView]
+    openings: PageFactory[OpeningView]
+    opening_stats: PageFactory[OpeningStatsView]
+    opening_lines: PageFactory[OpeningLineStatsView]
+    opening_folder: PageFactory[OpeningFolderView]
+    endgames: PageFactory[EndgameView]
+    endgame_session: PageFactory[EndgameSessionView]
+    endgame_stats: PageFactory[EndgameStatsView]
+    player_eval: PageFactory[PlayerEvalPage]
+    analysis: PageFactory[AnalysisPage]
+
+
 class MainWindow(QMainWindow):
     """The sidebar beside the home screen, solving, statistics and endgame views in one window;
-    owns the event store."""
+    owns the event store. The pages of `LAZY_PAGES` are built when first shown or asked for
+    (their attribute, e.g. `window.endgames`); only built pages are refreshed and shut down."""
 
     def __init__(
         self,
         home: HomeView,
         solving: SolvingView,
-        stats: StatsView,
         store: EventStore,
         settings: SettingsStore,
         trainer_for: Callable[[PuzzleSet], Trainer],
-        endgames: EndgameView,
-        endgame_session: EndgameSessionView,
-        player_eval: PlayerEvalPage,
-        endgame_stats: EndgameStatsView,
-        openings: OpeningView,
-        opening_stats: OpeningStatsView,
-        opening_lines: OpeningLineStatsView,
-        opening_folder: OpeningFolderView,
+        pages: PageFactories,
         opening_trainer_for: Callable[[PuzzleSet, OpeningMode | None], OpeningTrainer],
-        analysis: AnalysisPage,
         *,
         pieces_dir: Path | None = None,
         dialogs: Dialogs | None = None,
@@ -141,29 +180,27 @@ class MainWindow(QMainWindow):
         validate_player: Validator | None = None,
         delete_player_data: Callable[[Account], object] | None = None,
         sounds: SoundService | None = None,
+        piece_sets: PieceSetScan | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`pieces_dir` is the user piece-set folder (§9.2); `None` lists bundled sets only.
         `sounds` plays the settings dialog's volume preview.
         `players` is the shared player list (§13.3): pages that show players connect to its
-        `changed` signal."""
+        `changed` signal. `piece_sets` is the scan the views were built with."""
         super().__init__(parent)
         self._dialogs: Dialogs = dialogs or QtDialogs(self)
         self.home = home
         self.solving = solving
-        self.stats = stats
-        self.endgames = endgames
-        self.endgame_session = endgame_session
-        self.endgame_stats = endgame_stats
-        self.player_eval = player_eval
-        self.analysis = analysis
-        self.openings = openings
-        self.opening_stats = opening_stats
-        self.opening_lines = opening_lines
-        self.opening_folder = opening_folder
-        self._opening_origin: QWidget = openings
-        """The page an opening was opened from, where the solving view's back returns."""
+        self._factories = pages
+        self._built: dict[str, QWidget] = {}
+        """The pages of `LAZY_PAGES` built so far, by name."""
+        self._opening_origin: QWidget | None = None
+        """The page an opening was opened from, where the solving view's back returns (`None`:
+        the openings page)."""
         self._opening_trainer_for = opening_trainer_for
+        self._piece_sets = piece_sets or scan_renderable(pieces_dir)
+        """The scan the views use (a page built later gets it too): a rescan that finds the same
+        leaves them alone."""
         self._opening_modes: dict[uuid.UUID, OpeningMode] = {}
         """The mode each opening was last trained in, kept for the run of the app."""
         self.sidebar = Sidebar()
@@ -185,16 +222,6 @@ class MainWindow(QMainWindow):
         self._stack = QStackedWidget()
         self._stack.addWidget(home)
         self._stack.addWidget(solving)
-        self._stack.addWidget(stats)
-        self._stack.addWidget(openings)
-        self._stack.addWidget(opening_stats)
-        self._stack.addWidget(opening_lines)
-        self._stack.addWidget(opening_folder)
-        self._stack.addWidget(self.endgames)
-        self._stack.addWidget(endgame_session)
-        self._stack.addWidget(endgame_stats)
-        self._stack.addWidget(player_eval)
-        self._stack.addWidget(analysis)
         central = QWidget()
         central_layout = QHBoxLayout(central)
         central_layout.setContentsMargins(0, 0, 0, 0)
@@ -208,25 +235,8 @@ class MainWindow(QMainWindow):
         home.open_requested.connect(self.open_set)
         home.stats_requested.connect(self.open_stats)
         solving.home_requested.connect(self._solving_back)
-        stats.home_requested.connect(self.show_home)
-        stats.review_requested.connect(self.open_review)
         solving.stats_requested.connect(self.back_to_stats)
-        endgame_session.back_requested.connect(self.show_endgames)
-        endgames.play_requested.connect(self.open_endgame_session)
-        endgames.stats_requested.connect(self.open_endgame_stats)
-        endgame_stats.back_requested.connect(self.show_endgames)
-        openings.train_requested.connect(self.open_opening)
-        openings.folder_requested.connect(self.open_opening_folder)
-        opening_folder.train_requested.connect(self.open_opening)
-        opening_folder.back_requested.connect(self.show_openings)
-        opening_folder.practice_requested.connect(self.open_repertoire_practice)
-        openings.stats_requested.connect(self.open_opening_stats)
-        opening_stats.back_requested.connect(self.show_openings)
-        opening_stats.opening_requested.connect(self.open_opening_lines)
-        opening_lines.back_requested.connect(self.open_opening_stats)
-        player_eval.manage_players_requested.connect(self.manage_players)
-        for source in (solving, endgame_session, player_eval):
-            source.analysis_requested.connect(self.open_in_analysis)
+        solving.analysis_requested.connect(self.open_in_analysis)
         self.settings_action = QAction(self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
         self.settings_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
@@ -236,6 +246,135 @@ class MainWindow(QMainWindow):
         self.show_home()
         self.retranslate()
         on_language_changed(self, self.retranslate)
+
+    # --- the pages built on first use --------------------------------------------------------
+
+    def _page[P: QWidget](
+        self, name: str, factory: PageFactory[P], connect: Callable[[P], object]
+    ) -> P:
+        """The page `name` of `LAZY_PAGES`, built (and connected) the first time."""
+        page = self._built.get(name)
+        if page is None:
+            built = factory(self._piece_sets)
+            self._built[name] = built
+            self._stack.addWidget(built)
+            connect(built)
+            self._keep_sidebar_last()
+            return built
+        return cast(P, page)
+
+    def built(self, name: str) -> QWidget | None:
+        """The page `name` if it has been built, without building it."""
+        return self._built.get(name)
+
+    def _connect_stats(self, stats: StatsView) -> None:
+        stats.home_requested.connect(self.show_home)
+        stats.review_requested.connect(self.open_review)
+
+    def _connect_openings(self, openings: OpeningView) -> None:
+        openings.train_requested.connect(self.open_opening)
+        openings.folder_requested.connect(self.open_opening_folder)
+        openings.stats_requested.connect(self.open_opening_stats)
+
+    def _connect_opening_folder(self, folder: OpeningFolderView) -> None:
+        folder.train_requested.connect(self.open_opening)
+        folder.back_requested.connect(self.show_openings)
+        folder.practice_requested.connect(self.open_repertoire_practice)
+
+    def _connect_opening_stats(self, opening_stats: OpeningStatsView) -> None:
+        opening_stats.back_requested.connect(self.show_openings)
+        opening_stats.opening_requested.connect(self.open_opening_lines)
+
+    def _connect_opening_lines(self, opening_lines: OpeningLineStatsView) -> None:
+        opening_lines.back_requested.connect(self.open_opening_stats)
+
+    def _connect_endgames(self, endgames: EndgameView) -> None:
+        endgames.play_requested.connect(self.open_endgame_session)
+        endgames.stats_requested.connect(self.open_endgame_stats)
+
+    def _connect_endgame_session(self, session: EndgameSessionView) -> None:
+        session.back_requested.connect(self.show_endgames)
+        session.analysis_requested.connect(self.open_in_analysis)
+
+    def _connect_endgame_stats(self, endgame_stats: EndgameStatsView) -> None:
+        endgame_stats.back_requested.connect(self.show_endgames)
+
+    def _connect_player_eval(self, player_eval: PlayerEvalPage) -> None:
+        player_eval.manage_players_requested.connect(self.manage_players)
+        player_eval.analysis_requested.connect(self.open_in_analysis)
+
+    def _connect_nothing(self, _page: QWidget) -> None:
+        """The analysis board asks the window for nothing."""
+
+    def _keep_sidebar_last(self) -> None:
+        """A page added to the stack joins the end of the focus chain; the sidebar's widgets
+        go back after it, as they are for the pages built at startup."""
+        chain: list[QWidget] = []
+        widget = self.nextInFocusChain()
+        while widget is not None and widget is not self and len(chain) < 10_000:
+            chain.append(widget)
+            widget = widget.nextInFocusChain()
+        sidebar = self.sidebar
+        # `setTabOrder` ignores widgets that take no focus (containers): only the others move
+        focusable = [w for w in chain if w.focusPolicy() != Qt.FocusPolicy.NoFocus]
+        side = [w for w in focusable if sidebar.isAncestorOf(w)]
+        rest = [w for w in focusable if not sidebar.isAncestorOf(w)]
+        if not side or not rest:
+            return
+        previous = rest[-1]
+        for widget in side:
+            QWidget.setTabOrder(previous, widget)
+            previous = widget
+
+    @property
+    def stats(self) -> StatsView:
+        return self._page("stats", self._factories.stats, self._connect_stats)
+
+    @property
+    def openings(self) -> OpeningView:
+        return self._page("openings", self._factories.openings, self._connect_openings)
+
+    @property
+    def opening_stats(self) -> OpeningStatsView:
+        return self._page(
+            "opening_stats", self._factories.opening_stats, self._connect_opening_stats
+        )
+
+    @property
+    def opening_lines(self) -> OpeningLineStatsView:
+        return self._page(
+            "opening_lines", self._factories.opening_lines, self._connect_opening_lines
+        )
+
+    @property
+    def opening_folder(self) -> OpeningFolderView:
+        return self._page(
+            "opening_folder", self._factories.opening_folder, self._connect_opening_folder
+        )
+
+    @property
+    def endgames(self) -> EndgameView:
+        return self._page("endgames", self._factories.endgames, self._connect_endgames)
+
+    @property
+    def endgame_session(self) -> EndgameSessionView:
+        return self._page(
+            "endgame_session", self._factories.endgame_session, self._connect_endgame_session
+        )
+
+    @property
+    def endgame_stats(self) -> EndgameStatsView:
+        return self._page(
+            "endgame_stats", self._factories.endgame_stats, self._connect_endgame_stats
+        )
+
+    @property
+    def player_eval(self) -> PlayerEvalPage:
+        return self._page("player_eval", self._factories.player_eval, self._connect_player_eval)
+
+    @property
+    def analysis(self) -> AnalysisPage:
+        return self._page("analysis", self._factories.analysis, self._connect_nothing)
 
     @property
     def settings(self) -> SettingsStore:
@@ -265,20 +404,30 @@ class MainWindow(QMainWindow):
     def rescan_piece_sets(self) -> PieceSetScan:
         """Find the installed piece sets again and let the board use them (§9.2)."""
         scan = scan_renderable(self._pieces_dir)
+        if scan is self._piece_sets:
+            return scan  # nothing changed: the boards keep their themes and pixmaps
+        self._piece_sets = scan
         for problem in scan.problems:
             _log.warning("piece set %s not loaded: %s", problem.name, problem.message)
         self.solving.set_piece_sets(scan)
-        self.endgame_session.set_piece_sets(scan)
-        self.endgames.set_piece_sets(scan)
-        self.openings.set_piece_sets(scan)
-        self.opening_folder.set_piece_sets(scan)
-        self.player_eval.set_piece_sets(scan)
-        self.analysis.set_piece_sets(scan)
+        for name in (
+            "endgame_session",
+            "endgames",
+            "openings",
+            "opening_folder",
+            "player_eval",
+            "analysis",
+        ):
+            page = self.built(name)
+            if page is not None:  # a page built later is built with the new scan
+                cast(_ShowsPieces, page).set_piece_sets(scan)
         return scan
 
     def open_settings(self) -> SettingsDialog:
         """Show the settings dialog (one per window; raised if already open)."""
         if self._settings_dialog is None:
+            from chess_trainer.ui.settings_dialog import SettingsDialog  # on first open
+
             self._settings_dialog = SettingsDialog(
                 self._settings,
                 self.rescan_piece_sets,
@@ -326,16 +475,27 @@ class MainWindow(QMainWindow):
             self.solving.start_review(review)
         elif self.current_view() is self.solving and self.solving.practice is None:
             self.solving.load_next()
-        self.stats.refresh()
-        self.endgames.update_scores()
-        self.endgame_stats.refresh()
-        self.openings.update_progress()
-        self.opening_folder.update_progress()
-        self.opening_stats.refresh()
-        self.opening_lines.refresh()
+        # pages not built yet read the log when they are
+        if self.built("stats") is not None:
+            self.stats.refresh()
+        if self.built("endgames") is not None:
+            self.endgames.update_scores()
+        if self.built("endgame_stats") is not None:
+            self.endgame_stats.refresh()
+        if self.built("openings") is not None:
+            self.openings.update_progress()
+        if self.built("opening_folder") is not None:
+            self.opening_folder.update_progress()
+        if self.built("opening_stats") is not None:
+            self.opening_stats.refresh()
+        if self.built("opening_lines") is not None:
+            self.opening_lines.refresh()
 
     def open_about(self) -> AboutDialog:
         """Show the About dialog with the current credits (one per window, §8)."""
+        from chess_trainer.about import asset_credits, library_credits  # on first open
+        from chess_trainer.ui.about_dialog import AboutDialog
+
         if self._about_dialog is not None:
             self._about_dialog.close()
             self._about_dialog.deleteLater()
@@ -369,20 +529,18 @@ class MainWindow(QMainWindow):
             and (self.solving.opening is not None or self.solving.practice is not None)
             and not self.solving.review
         )
-        if view in (self.endgames, self.endgame_session, self.endgame_stats):
+        name = next((n for n, page in self._built.items() if page is view), None)
+        if name in ("endgames", "endgame_session", "endgame_stats"):
             self.sidebar.set_current(Page.ENDGAMES)
-        elif (
-            view in (self.openings, self.opening_stats, self.opening_lines, self.opening_folder)
-            or opening
-        ):
+        elif name in ("openings", "opening_stats", "opening_lines", "opening_folder") or opening:
             self.sidebar.set_current(Page.OPENINGS)
-        elif view is self.player_eval:
+        elif name == "player_eval":
             self.sidebar.set_current(Page.PLAYER_EVAL)
-        elif view is self.analysis:
+        elif name == "analysis":
             self.sidebar.set_current(Page.ANALYSIS)
         else:
             self.sidebar.set_current(Page.PUZZLE_SETS)
-        self.sidebar.set_collapsed(view is self.solving or view is self.endgame_session)
+        self.sidebar.set_collapsed(view is self.solving or name == "endgame_session")
 
     def _leave_solving(self) -> None:
         """Stop the puzzle on the board; a review ends, a puzzle is left unfinished (§7 rule 8)."""
@@ -390,7 +548,8 @@ class MainWindow(QMainWindow):
             self.solving.end_review()
         self._remember_opening_mode()
         self.solving.shutdown()
-        self.endgame_session.shutdown()  # a position on the board is left unfinished
+        if self.built("endgame_session") is not None:
+            self.endgame_session.shutdown()  # a position on the board is left unfinished
 
     def show_page(self, page: Page) -> None:
         """Show a sidebar page from its start: the home screen, endgame training or player
@@ -466,7 +625,8 @@ class MainWindow(QMainWindow):
             return
         self.solving.set_opening(trainer)
         origin = self.current_view()
-        self._opening_origin = origin if origin is self.opening_folder else self.openings
+        folder = self.built("opening_folder")
+        self._opening_origin = origin if folder is not None and origin is folder else None
         self._show_view(self.solving)
         self._set_title(tr_key("app.title_set"), opening.name)
         self.solving.load_next()
@@ -476,6 +636,8 @@ class MainWindow(QMainWindow):
     ) -> None:
         """Practise the repertoire of folder `name`'s `openings` (all played by `side`) from the
         first move (§14.8); the solving view's back returns to the folder's page."""
+        from chess_trainer.openings import RepertoirePractice
+
         self._leave_solving()
         sets = [opening.puzzle_set for opening in openings]
         self.solving.set_practice(RepertoirePractice(name, side, sets, self._store.clock))
@@ -492,7 +654,8 @@ class MainWindow(QMainWindow):
     def _solving_back(self) -> None:
         """The solving view's back: to the page its set came from."""
         if self.solving.opening is not None or self.solving.practice is not None:
-            if self._opening_origin is self.opening_folder:
+            folder = self.built("opening_folder")
+            if folder is not None and self._opening_origin is folder:
                 self._leave_solving()
                 self._show_view(self.opening_folder)
                 self._set_title(None)
@@ -566,10 +729,10 @@ class MainWindow(QMainWindow):
             if dialog is not None:
                 dialog.close()
         self.solving.shutdown()
-        self.endgames.shutdown()
-        self.endgame_session.shutdown()
-        self.player_eval.shutdown()
-        self.analysis.shutdown()
+        for name in ("endgames", "endgame_session", "player_eval", "analysis"):
+            page = self.built(name)
+            if page is not None:  # a page never built has nothing running
+                cast(_Stops, page).shutdown()
         self._store.close()
         super().closeEvent(event)
 
@@ -613,6 +776,7 @@ def create_main_window(
     store = EventStore.open(paths.database, clock or SystemClock())
     try:
         decoded = DecodedSetCache(paths.decoded_sets_dir)
+        decoded.prune()  # older versions of sets and openings (§4.2)
         library = SetLibrary(paths.sets_dir, store, cache=decoded)
         scan = library.scan()
         for problem in scan.problems:
@@ -634,94 +798,213 @@ def create_main_window(
             goal_popup=goal_popup,
         )
         home = HomeView(library, trainer_for, settings, dialogs=dialogs, plan=plan)
-        stats = StatsView(store, settings)
-        tablebases: TablebaseStore | None
-        try:
-            tablebases = TablebaseStore(paths.tablebases_dir)
-        except (ManifestError, OSError) as exc:  # a packaging bug: the endgame page says so
-            _log.error("the bundled tablebase manifest is unusable: %s", exc)
-            tablebases = None
-
-        def open_service() -> TablebaseService:
-            if tablebases is None:
-                raise FileNotFoundError("the bundled tablebase manifest is unusable")
-            return tablebases.open_service()
-
-        endgames = EndgameView(tablebases, settings, piece_sets, store.endgame_stats)
-        endgame_session = EndgameSessionView(
-            open_service,
-            PositionSelector(store.is_featured_done),
-            store.record_endgame_attempt,
-            settings,
-            sounds,
-            piece_sets,
-            clock=store.clock,
-        )
         players = PlayerRegistry(settings)
-        services = PlayerEvalServices.for_paths(paths, settings, store.clock)
         opening_library = OpeningLibrary(paths.openings_dir, store, cache=decoded)
-        player_eval = PlayerEvalPage(
-            players,
-            services,
-            sounds=sounds,
-            piece_sets=piece_sets,
-            openings=lambda: opening_library.scan().openings,
-        )
-        endgame_stats = EndgameStatsView(store.endgame_stats, settings)
-
-        def opening_progress(opening: Opening) -> OpeningProgress:
-            return read_progress(store, opening.set_id, opening.line_count)
+        folder_store = FolderStore(paths.opening_folders_file)
 
         def opening_trainer_for(pset: PuzzleSet, mode: OpeningMode | None) -> OpeningTrainer:
             return OpeningTrainer(store, cycles, pset, mode=mode)
 
-        folder_store = FolderStore(paths.opening_folders_file)
-        openings = OpeningView(
-            opening_library,
-            opening_progress,
+        pages = _page_factories(
+            paths,
+            store,
             settings,
-            piece_sets,
-            folders=folder_store,
-            dialogs=dialogs,
-        )
-        opening_folder = OpeningFolderView(
+            sounds,
             opening_library,
-            opening_progress,
-            settings,
-            piece_sets,
-            folders=folder_store,
-            dialogs=dialogs,
+            folder_store,
+            players,
+            _Lazy(lambda: _player_eval_services(paths, settings, store)),
+            _Lazy(lambda: _tablebases(paths)),
+            dialogs,
         )
-        opening_stats = OpeningStatsView(lambda: opening_library.scan().openings, opening_progress)
-        opening_lines = OpeningLineStatsView(opening_progress, settings)
+        services = pages.services
+
+        def validate_player(platform: Platform, username: str, ctx: FetchContext) -> Account:
+            return services().validate(platform, username, ctx)
+
+        def delete_player_data(account: Account) -> object:
+            from chess_trainer.player_eval.players import delete_player_data
+
+            return delete_player_data(paths, account)
+
         window = MainWindow(
             home,
             solving,
-            stats,
             store,
             settings,
             trainer_for,
-            endgames,
-            endgame_session,
-            player_eval,
-            endgame_stats,
-            openings,
-            opening_stats,
-            opening_lines,
-            opening_folder,
+            pages.factories,
             opening_trainer_for,
-            AnalysisPage(paths.analysis_dir, settings, sounds, piece_sets),
             pieces_dir=paths.pieces_dir,
             dialogs=dialogs,
             players=players,
-            validate_player=services.validate,
-            delete_player_data=lambda account: delete_player_data(paths, account),
+            validate_player=validate_player,
+            delete_player_data=delete_player_data,
             sounds=sounds,
+            piece_sets=piece_sets,
         )
     except BaseException:
         store.close()
         raise
     return window
+
+
+class _Lazy[T]:
+    """A value made the first time it is asked for (`__call__`), then kept."""
+
+    def __init__(self, make: Callable[[], T]) -> None:
+        self._make: Callable[[], T] | None = make
+        self._value: T | None = None
+
+    def __call__(self) -> T:
+        if self._make is not None:
+            self._value, self._make = self._make(), None
+        return cast(T, self._value)
+
+
+def _player_eval_services(
+    paths: AppPaths, settings: SettingsStore, store: EventStore
+) -> PlayerEvalServices:
+    from chess_trainer.player_eval.services import PlayerEvalServices
+
+    return PlayerEvalServices.for_paths(paths, settings, store.clock)
+
+
+def _tablebases(paths: AppPaths) -> TablebaseStore | None:
+    """The user's tables; `None` (logged) if the bundled manifest is unusable, which the endgame
+    page reports."""
+    from chess_trainer.tablebase import ManifestError, TablebaseStore
+
+    try:
+        return TablebaseStore(paths.tablebases_dir)
+    except (ManifestError, OSError) as exc:  # a packaging bug: the endgame page says so
+        _log.error("the bundled tablebase manifest is unusable: %s", exc)
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class _Pages:
+    factories: PageFactories
+    services: _Lazy[PlayerEvalServices]
+
+
+def _page_factories(
+    paths: AppPaths,
+    store: EventStore,
+    settings: SettingsStore,
+    sounds: SoundService,
+    opening_library: OpeningLibrary,
+    folder_store: FolderStore,
+    players: PlayerRegistry,
+    services: _Lazy[PlayerEvalServices],
+    tablebases: _Lazy[TablebaseStore | None],
+    dialogs: Dialogs | None,
+) -> _Pages:
+    """How to build every page of `LAZY_PAGES`; each imports its modules when it is built."""
+
+    def opening_progress(opening: Opening) -> OpeningProgress:
+        from chess_trainer.openings import read_progress
+
+        return read_progress(store, opening.set_id, opening.line_count)
+
+    def stats(_pieces: PieceSetScan) -> StatsView:
+        from chess_trainer.ui.stats_view import StatsView
+
+        return StatsView(store, settings)
+
+    def opening_view(pieces: PieceSetScan) -> OpeningView:
+        from chess_trainer.ui.opening_view import OpeningView
+
+        return OpeningView(
+            opening_library,
+            opening_progress,
+            settings,
+            pieces,
+            folders=folder_store,
+            dialogs=dialogs,
+        )
+
+    def opening_folder(pieces: PieceSetScan) -> OpeningFolderView:
+        from chess_trainer.ui.opening_view import OpeningFolderView
+
+        return OpeningFolderView(
+            opening_library,
+            opening_progress,
+            settings,
+            pieces,
+            folders=folder_store,
+            dialogs=dialogs,
+        )
+
+    def opening_stats(_pieces: PieceSetScan) -> OpeningStatsView:
+        from chess_trainer.ui.opening_stats_view import OpeningStatsView
+
+        return OpeningStatsView(lambda: opening_library.scan().openings, opening_progress)
+
+    def opening_lines(_pieces: PieceSetScan) -> OpeningLineStatsView:
+        from chess_trainer.ui.opening_stats_view import OpeningLineStatsView
+
+        return OpeningLineStatsView(opening_progress, settings)
+
+    def endgames(pieces: PieceSetScan) -> EndgameView:
+        from chess_trainer.ui.endgame_view import EndgameView
+
+        return EndgameView(tablebases(), settings, pieces, store.endgame_stats)
+
+    def open_service() -> TablebaseService:
+        found = tablebases()
+        if found is None:
+            raise FileNotFoundError("the bundled tablebase manifest is unusable")
+        return found.open_service()
+
+    def endgame_session(pieces: PieceSetScan) -> EndgameSessionView:
+        from chess_trainer.endgames import PositionSelector
+        from chess_trainer.ui.endgame_session_view import EndgameSessionView
+
+        return EndgameSessionView(
+            open_service,
+            PositionSelector(store.is_featured_done),
+            store.record_endgame_attempt,
+            settings,
+            sounds,
+            pieces,
+            clock=store.clock,
+        )
+
+    def endgame_stats(_pieces: PieceSetScan) -> EndgameStatsView:
+        from chess_trainer.ui.endgame_stats_view import EndgameStatsView
+
+        return EndgameStatsView(store.endgame_stats, settings)
+
+    def player_eval(pieces: PieceSetScan) -> PlayerEvalPage:
+        from chess_trainer.ui.player_eval.page import PlayerEvalPage
+
+        return PlayerEvalPage(
+            players,
+            services(),
+            sounds=sounds,
+            piece_sets=pieces,
+            openings=lambda: opening_library.scan().openings,
+        )
+
+    def analysis(pieces: PieceSetScan) -> AnalysisPage:
+        from chess_trainer.ui.analysis.page import AnalysisPage
+
+        return AnalysisPage(paths.analysis_dir, settings, sounds, pieces)
+
+    factories = PageFactories(
+        stats=stats,
+        openings=opening_view,
+        opening_stats=opening_stats,
+        opening_lines=opening_lines,
+        opening_folder=opening_folder,
+        endgames=endgames,
+        endgame_session=endgame_session,
+        endgame_stats=endgame_stats,
+        player_eval=player_eval,
+        analysis=analysis,
+    )
+    return _Pages(factories, services)
 
 
 def configure_logging(log_file: Path, logger: logging.Logger | None = None) -> logging.Handler:
@@ -815,6 +1098,8 @@ def main(argv: list[str] | None = None) -> int:
     app.aboutToQuit.connect(player.close)
     settings = SettingsStore(paths.settings_file)
     set_language(settings.current.language)  # so a startup error is in the user's language
+    # before the window: styling widgets that already exist would polish every one again
+    Appearance(app, settings)
     try:
         window = create_main_window(paths, sound_backend=player, settings=settings)
     except Exception as exc:
@@ -823,7 +1108,6 @@ def main(argv: list[str] | None = None) -> int:
         box.addButton(tr("common.ok"), QMessageBox.ButtonRole.AcceptRole)
         box.exec()
         return 1
-    Appearance(app, window.settings)
     pick_language_on_first_launch(window.settings)
     window.show()
     code = app.exec()

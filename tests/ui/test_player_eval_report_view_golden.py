@@ -20,13 +20,17 @@ from PySide6.QtGui import QImage, QPalette
 from PySide6.QtWidgets import QScrollArea, QTableWidget, QTableWidgetItem, QTreeWidget
 from pytestqt.qtbot import QtBot
 
+from chess_trainer.i18n import Language
+from chess_trainer.player_eval.chart_data import PAPER
 from chess_trainer.player_eval.charts import CHARTS
 from chess_trainer.player_eval.report_schema import ALGORITHM_VERSION, validate_report
 from chess_trainer.ui.appearance import DARK, make_palette
+from chess_trainer.ui.player_eval import report_view
 from chess_trainer.ui.player_eval.report_view import (
     ENGINE_SECTIONS,
     ReportView,
     breakable_path,
+    chart_key,
     chart_style,
 )
 
@@ -174,6 +178,47 @@ def test_charts_follow_a_palette_change(qtbot: QtBot) -> None:
         view.setPalette(dark)
     assert view.charts_style == chart_style(dark)
     assert all(_corner(png) == DARK.window for png in view.charts.values())
+
+
+def test_charts_are_shown_one_by_one_as_they_are_drawn(qtbot: QtBot) -> None:
+    view = ReportView()
+    qtbot.addWidget(view)
+    shown: list[int] = []  # charts on screen each time one arrives
+    view._chart_signals.drawn.connect(
+        lambda *_args: shown.append(sum(b._png is not None for b in view.blocks.values()))
+    )
+    with qtbot.waitSignal(view.charts_ready, timeout=30_000):
+        view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
+    assert len(shown) == len(CHARTS)
+    assert shown == list(range(1, len(CHARTS) + 1))  # each was shown before the next
+
+
+def test_a_report_opened_again_shows_its_charts_at_once(qtbot: QtBot) -> None:
+    view = ReportView()
+    qtbot.addWidget(view)
+    with qtbot.waitSignal(view.charts_ready, timeout=30_000):
+        view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
+    first = dict(view.charts)
+    with qtbot.waitSignal(view.charts_ready, timeout=1):  # emitted inside `show_report`
+        view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
+    assert not view.charts_pending and view._task is None
+    assert view.charts == first
+    assert all(b.chart is None or b._png is not None for b in view.blocks.values())
+
+
+def test_charts_are_kept_per_content_colours_and_language(monkeypatch: Any) -> None:
+    sections = full_report()["sections"]
+    key = chart_key(sections, PAPER)
+    assert chart_key(copy.deepcopy(sections), PAPER) == key  # the content, not the object
+    changed = copy.deepcopy(sections)
+    changed.pop(next(iter(changed)))
+    assert chart_key(changed, PAPER) != key
+    dark = chart_style(make_palette(DARK))
+    assert chart_key(sections, dark) != key
+    monkeypatch.setattr(
+        report_view, "current_language", lambda: Language("de", "Deutsch", "German")
+    )
+    assert chart_key(sections, PAPER) != key
 
 
 def test_a_shown_report_stops_fitting_its_layout(qtbot: QtBot, monkeypatch: Any) -> None:

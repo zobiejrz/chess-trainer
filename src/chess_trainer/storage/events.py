@@ -4,6 +4,11 @@
 timestamp itself and checks the §5.4 rules inside one transaction, so the log stays consistent
 no matter what the caller does. Strategy configs are stored as opaque JSON here; decoding them
 is the scheduling layer's job.
+
+Reads of `events()` are kept until the log changes: the store is its only writer, so every
+append (and `erase_history`) drops them, and SQLite's `data_version` tells when another
+connection (a second instance of the app) committed. The views read the same history again
+and again (the statistics several times per refresh), and building `Event`s is most of it.
 """
 
 from __future__ import annotations
@@ -11,6 +16,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import uuid
+from collections import OrderedDict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -108,6 +114,12 @@ class RunArchivedError(NoCycleError):
     """The set's latest run is archived: there is no current cycle until a new run starts."""
 
 
+EVENT_CACHE_SIZE = 64
+"""`events()` results kept (least recently used out)."""
+
+_EventsKey = tuple[int, int, uuid.UUID, int | None, frozenset[EventType] | None, int | None]
+"""(own write generation, `data_version`, set, cycle, types, puzzle index)."""
+
 _COLUMNS = (
     "id, type, ts_ms, utc_offset_s, set_id, cycle, puzzle_index, shown_id, ply, move_uci, "
     "correct, data"
@@ -156,6 +168,9 @@ class EventStore:
         """Wrap an already migrated connection (see `storage.db.connect`)."""
         self._conn = conn
         self.clock = clock
+        self._generation = 0
+        """Bumped by every write of `events` through this store (`_log_changed`)."""
+        self._events_cache: OrderedDict[_EventsKey, tuple[Event, ...]] = OrderedDict()
 
     @classmethod
     def open(cls, path: Path | str, clock: Clock) -> EventStore:
@@ -191,6 +206,7 @@ class EventStore:
             conn.execute("DELETE FROM sqlite_sequence WHERE name = 'events'")
             conn.execute(EVENTS_NO_DELETE)
             conn.execute("DELETE FROM endgame_stats")  # not derived from events: erased with them
+            self._log_changed()
         self._conn.execute("VACUUM")
 
     # --- endgame statistics (§12.12) ------------------------------------------------------
@@ -252,6 +268,13 @@ class EventStore:
             raise ValueError("puzzle count must be ≥ 1")
         if lines is not None and len(lines) != puzzle_count:
             raise ValueError("lines must hold puzzle_count puzzles")
+        known = self.known_set(set_id)
+        if (
+            known is not None
+            and known.digest == digest
+            and (known.lines_digest is not None or lines is None)
+        ):
+            return known  # seen as it is (every scan, every set): nothing to write
         with transaction(self._conn):
             known = self.known_set(set_id)
             if known is None:
@@ -452,7 +475,13 @@ class EventStore:
             raise RunArchivedError(f"set {set_id} has no active run; plan a new one first")
         return cycle
 
+    def _log_changed(self) -> None:
+        """The log is (about to be) written: no kept read is current any more."""
+        self._generation += 1
+        self._events_cache.clear()
+
     def _insert(self, type_: EventType, set_id: uuid.UUID, cycle: int, **columns: Any) -> Event:
+        self._log_changed()
         now = self.clock.now()
         values = {
             "type": str(type_),
@@ -509,6 +538,34 @@ class EventStore:
         puzzle_index: int | None = None,
     ) -> list[Event]:
         """Events of `set_id` in log order, optionally filtered."""
+        if self._conn.in_transaction:  # what it reads may still be rolled back: not kept
+            return self._read_events(set_id, cycle, types, puzzle_index)
+        version: int = self._conn.execute("PRAGMA data_version").fetchone()[0]
+        key = (
+            self._generation,
+            version,
+            set_id,
+            cycle,
+            None if types is None else frozenset(types),
+            puzzle_index,
+        )
+        cached = self._events_cache.get(key)
+        if cached is None:
+            cached = tuple(self._read_events(set_id, cycle, types, puzzle_index))
+            self._events_cache[key] = cached
+            while len(self._events_cache) > EVENT_CACHE_SIZE:
+                self._events_cache.popitem(last=False)
+        else:
+            self._events_cache.move_to_end(key)
+        return list(cached)
+
+    def _read_events(
+        self,
+        set_id: uuid.UUID,
+        cycle: int | None,
+        types: Collection[EventType] | None,
+        puzzle_index: int | None,
+    ) -> list[Event]:
         where = ["set_id = ?"]
         params: list[object] = [set_id.bytes]
         if cycle is not None:

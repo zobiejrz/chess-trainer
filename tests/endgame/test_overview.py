@@ -82,9 +82,9 @@ def test_a_damaged_or_missing_bundled_file_fails_the_catalog() -> None:
         raise FileNotFoundError(e.file)
 
     with pytest.raises(EndgameFileError, match="checksum"):
-        load_catalog(endgame=broken)  # type: ignore[arg-type]
+        load_catalog(roles=broken)  # type: ignore[arg-type]
     with pytest.raises(EndgameFileError, match="cannot read"):
-        load_catalog(endgame=missing)  # type: ignore[arg-type]
+        load_catalog(roles=missing)  # type: ignore[arg-type]
 
 
 def test_a_bad_representative_position_or_an_empty_file_fails_the_catalog() -> None:
@@ -92,6 +92,5 @@ def test_a_bad_representative_position_or_an_empty_file_fails_the_catalog() -> N
     bad = dataclasses.replace(real, representative_fen="not a fen")
     with pytest.raises(EndgameFileError, match="representative"):
         load_catalog(index=lambda: [bad])
-    empty = dataclasses.replace(load_endgame(real), positions=())
     with pytest.raises(EndgameFileError, match="no position"):
-        load_catalog(index=lambda: [real], endgame=lambda e: empty)
+        load_catalog(index=lambda: [real], roles=lambda e: frozenset())

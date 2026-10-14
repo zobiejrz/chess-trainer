@@ -21,7 +21,7 @@ from chess_trainer.endgames import (
     pick,
     transform,
 )
-from chess_trainer.endgames.codec import MAGIC
+from chess_trainer.endgames.codec import MAGIC, payload_roles, roles_of
 from chess_trainer.setfile import SetFileError, compress, encode_position
 from chess_trainer.setfile.binary import write_str, write_varint
 from chess_trainer.tablebase import Result, TablebaseService
@@ -208,6 +208,45 @@ CASES: dict[str, bytes] = {
 def test_malformed_payloads_are_rejected(name: str) -> None:
     with pytest.raises(SetFileError):
         decode_payload(CASES[name])
+
+
+CHECKED_ONLY_WHEN_PLAYED = {
+    "reserved flag",
+    "hint flag without a hint",
+    "zero length",
+    "budget below length",
+    "castling rights",
+}
+"""What the role reader does not check: it skips the positions' content (§12.13)."""
+
+
+def test_the_role_reader_reads_the_roles_without_the_positions() -> None:
+    defend = string("h") + bytes([Role.DEFEND, GoalKind.HOLD]) + varint(5)
+    both = payload(
+        variants=string("t") + PROMOTE + defend,
+        variant_count=2,
+        records=(record(), record(variant=1), record()),
+    )
+    assert payload_roles(both) == ("sample", frozenset({Role.ATTACK, Role.DEFEND}))
+    assert payload_roles(payload()) == ("sample", frozenset({Role.ATTACK}))
+    unused = payload(variants=string("t") + PROMOTE + defend, variant_count=2)
+    assert payload_roles(unused)[1] == {Role.ATTACK}  # a variant without positions: no role
+    assert roles_of(compress(both)) == payload_roles(both)
+
+
+@pytest.mark.parametrize("name", sorted(set(CASES) - CHECKED_ONLY_WHEN_PLAYED))
+def test_the_role_reader_rejects_malformed_structure(name: str) -> None:
+    with pytest.raises(SetFileError):
+        payload_roles(CASES[name])
+
+
+def test_the_role_reader_needs_one_checksummed_zstd_frame() -> None:
+    with pytest.raises(ValueError):
+        roles_of(b"not zstd")
+    damaged = bytearray(compress(payload()))
+    damaged[-1] ^= 0xFF  # the frame's checksum
+    with pytest.raises(SetFileError):
+        roles_of(bytes(damaged))
 
 
 def test_a_file_must_be_one_checksummed_zstd_frame() -> None:

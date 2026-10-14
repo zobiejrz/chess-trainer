@@ -11,8 +11,10 @@ import chess.engine
 import chess.pgn
 
 from chess_trainer.analysis import (
-    QUICK_DEPTH,
     AnalysisTree,
+)
+from chess_trainer.analysis.engine import (
+    QUICK_DEPTH,
     KnownResults,
     Line,
     LiveSearch,

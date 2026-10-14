@@ -1,18 +1,11 @@
 """The analysis board's core: game tree, PGN files, engine analysis, opening names. SPEC.md §15.
 
-Nothing here imports Qt; the page is `ui/analysis/`.
+Nothing here imports Qt; the page is `ui/analysis/`. The engine analysis is imported from
+`chess_trainer.analysis.engine` itself, not re-exported here: the views that open a line on the
+board import this package at startup, and the engine stack (`chess.engine`, asyncio) is only
+needed once the analysis board shows.
 """
 
-from chess_trainer.analysis.engine import (
-    MAX_LINES,
-    QUICK_DEPTH,
-    KnownResults,
-    Line,
-    LiveSearch,
-    QuickPass,
-    SearchResult,
-    quick_pass_boards,
-)
 from chess_trainer.analysis.files import (
     AutosaveState,
     GameHeader,
@@ -46,23 +39,16 @@ from chess_trainer.analysis.tree import (
 
 __all__ = [
     "INFO_HEADERS",
-    "MAX_LINES",
     "MOVE_NAGS",
     "NAG_GLYPHS",
     "POSITION_NAGS",
-    "QUICK_DEPTH",
     "AnalysisTree",
     "AutosaveState",
     "GameHeader",
-    "KnownResults",
-    "Line",
-    "LiveSearch",
     "LoadedGame",
     "NodePath",
     "Opened",
     "PgnError",
-    "QuickPass",
-    "SearchResult",
     "comment_text",
     "existing_file",
     "fen_game",
@@ -77,7 +63,6 @@ __all__ = [
     "looks_like_pgn",
     "nag_suffix",
     "player",
-    "quick_pass_boards",
     "read_autosave",
     "read_pgn_file",
     "save_pgn",

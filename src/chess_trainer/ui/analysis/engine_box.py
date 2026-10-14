@@ -13,7 +13,7 @@ import chess
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QSpinBox, QVBoxLayout, QWidget
 
-from chess_trainer.analysis import MAX_LINES, SearchResult
+from chess_trainer.analysis.engine import MAX_LINES, SearchResult
 from chess_trainer.i18n import tr
 from chess_trainer.ui.i18n import Texts
 from chess_trainer.ui.player_eval.eval_widgets import format_eval

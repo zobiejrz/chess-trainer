@@ -3,7 +3,8 @@ without limit. SPEC.md §15.4.
 
 - `QuickPass` searches every position of an opened analysis to `QUICK_DEPTH` on the warm
   engines of an `EnginePool` (§13.12), sharing half the thread budget, so the bar has a score
-  wherever the user steps.
+  wherever the user steps. The page cancels it while it is hidden and starts it again when it
+  shows, and it only searches what is not known yet.
 - `LiveSearch` keeps one engine of its own (all the threads, `LIVE_HASH_MB` of hash) searching
   the shown position at N lines until told to search another or to stop; it reports each
   completed depth.
@@ -151,6 +152,13 @@ class QuickPass:
 
     def cancel(self) -> None:
         self._cancel.set()
+
+    @property
+    def done(self) -> bool:
+        """Every position was searched (or the pass failed): nothing is left to resume."""
+        with self._lock:
+            taken = self._next >= len(self._boards) or self._cancel.is_set()
+        return taken and not any(thread.is_alive() for thread in self._threads)
 
     def wait(self, timeout: float | None = None) -> bool:
         for thread in self._threads:

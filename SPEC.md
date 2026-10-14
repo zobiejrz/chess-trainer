@@ -415,13 +415,20 @@ to change the icon.
   generation, which is slow, so a payload that decoded and validated once (the
   default set, user sets, openings) is kept as
   `user_cache_dir/sets/<SHA-256 of the payload, hex>.json`: JSON with `format`
-  (2), `digest`, the header fields, and per puzzle the position's FEN (en
-  passant square always written), the setup and solution moves in UCI, the
-  rating (`null` if none) and the theme names. A
+  (3), `digest`, the header fields, and per puzzle the position as 14 integers
+  (the pawn, knight, bishop, rook, queen and king bitboards, White's and
+  Black's squares, promoted pieces, side to move 0/1 for White/Black, castling
+  rights as a bitboard, en passant square or -1, halfmove clock, fullmove
+  number), the setup and solution moves each as `from | to << 6 | promotion <<
+  12` (square numbers a1 = 0, promotion 0 for none), the rating (`null` if
+  none) and the theme names. A
   file whose payload has this digest is read from its entry instead of being
-  decoded. The cache is disposable: an entry that cannot be read or parsed is
-  logged and the file decoded (and the entry written) again; a failed write is
-  logged.
+  decoded. The cache is disposable: an entry that cannot be read or parsed, or
+  whose board is inconsistent (pieces overlapping, or not exactly the coloured
+  squares), is logged and the file decoded (and the entry written) again; a
+  failed write is logged. Reading an entry marks it used (its modification
+  time, at most once a day); on startup entries unused for 90 days (older
+  versions of a set) and left-over temporary files are deleted.
 
 ---
 
@@ -818,6 +825,11 @@ display only; nothing is recorded and the solver is not affected.
   in the solving view in *review* (§7.1); its back button (and the platform
   Back shortcut) returns to the statistics with the tab, scroll position,
   sort and filter as they were left.
+- **Startup**: only the home screen and the solving view are built when the window opens
+  (the analysis board's PGN and engine code, player evaluation's network code and the
+  tablebase code are not even imported); every other page is built the first time it is
+  shown, and from then on kept for the run of the app, as if built at startup. Erasing the
+  history (§5.1) refreshes the pages built so far; the others read the log when built.
 - **Quitting**: closing the window cancels every worker thread (downloads, checks, report
   jobs, profile fetches) and waits a few seconds for each to stop. A worker still blocked
   then (a network read cannot be interrupted) is detached from the window and left to end
@@ -1924,7 +1936,9 @@ the row, applies it and writes it back in one transaction, at the clock's time.
 The page (`ui/endgame_view.py`) lists every endgame type of `resources/endgames/index.json`. Its
 data is Qt-free (`endgames/overview.py`): `load_catalog()` reads the index and every position
 file (checksummed, §12.9) and gives each type its *trainable roles*, the roles its file holds
-positions for.
+positions for. It checks each file's checksum and structure (header, variants, every record's
+framing and variant) but skips the positions' squares, which are decoded and checked when the
+file is played.
 
 **Layout.** One row per rating band that has types, in band order (Unrated, Class E to A,
 Expert), the types in index order. A row's header shows the band name, its rating range
@@ -2219,6 +2233,10 @@ stored in a report, or put in an error message.
   fails with kind `budget` without being sent. Every request, retries included, counts.
 - Conditional GET: `If-None-Match` / `If-Modified-Since` from stored validators; a 304 is
   "not modified".
+- Every request sends `Accept-Encoding: gzip`. A gzip response is decompressed (a stream as
+  it is read); the size limits (32 MiB per JSON document, 4 MiB per ND-JSON line) apply to
+  the decompressed bytes. A damaged gzip stream or any other `Content-Encoding` fails the
+  request as `bad_response`.
 - Failures are `NetworkError(kind)`, kind one of `connection`, `not_found`, `rate_limited`,
   `server`, `http`, `bad_response` (unparsable or above 32 MiB, or 4 MiB per ND-JSON line),
   `budget`; cancellation is `FetchCancelled`.
@@ -2726,7 +2744,10 @@ sections shows one "Engine analysis" block saying it has none.
 **Charts** (`player_eval/charts.py`, ported from the notebook's `charts.py`): the same chart
 types, colours (wins green, losses red with hatching, draws grey dotted), whiskers and log
 scale, drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG,
-in a worker thread while the view shows "Drawing the chart…"; scaled to at most 860 px wide
+in a worker thread while the view shows "Drawing the chart…", each chart shown as soon as it
+is drawn (leaving the report stops the drawing before the next chart). The charts of the last
+8 reports are kept in memory per content, colours and language, so a report opened again
+shows them at once. Charts are scaled to at most 860 px wide
 (narrower to fit a narrow view, the height following) and centred. The view never scrolls
 sideways: tables shrink their columns and wrap their text and headers, and the PDF save
 status wraps on its own line. In the view a chart is drawn on the app's window colour, with its text colours
@@ -3170,10 +3191,13 @@ settings are `analysis.lines`, `analysis.engine` and `analysis.best_arrow` (§9.
   the tree that is not known yet (below) is searched to depth 12 at multipv 1 by the engine
   pool of §13.12 (warm engines kept for the page's life): the main line first, from the root,
   then the variations depth first, each position once, so the bar has a score wherever the
-  user steps. Opening another analysis cancels it. Checkmate, stalemate and insufficient
-  material are scored without the engine. Moves added later are covered by the live search
-  when shown; the pass's own failures are not reported (the live search reports the
-  engine's).
+  user steps. Opening another analysis cancels it. Like the live search it runs only while
+  the page shows and the window is not minimised: leaving the page cancels it after the
+  searches under way, and it starts again on what is still unknown when the page shows. A
+  result is kept whichever pass found it (one cancelled meanwhile too). Checkmate, stalemate
+  and insufficient material are scored without the engine. Moves added later are covered by
+  the live search when shown; the pass's own failures are not reported (the live search
+  reports the engine's).
 - **Live search**: while the page shows, the engine is on and the shown position is not over,
   one engine searches the shown position with no limit at `analysis.lines` lines (fewer when
   fewer moves are legal), sent with the root and the moves that lead to it (repetitions

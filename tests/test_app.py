@@ -18,6 +18,7 @@ from pytestqt.qtbot import QtBot
 from chess_trainer import APP_NAME
 from chess_trainer.analysis import from_line
 from chess_trainer.app import (
+    LAZY_PAGES,
     MainWindow,
     _log_uncaught_in_thread,
     configure_logging,
@@ -364,6 +365,69 @@ def test_settings_shortcut_and_sidebar_gear(
     dialog.close()
     window.sidebar.settings_button.click()
     assert dialog.isVisible()
+    window.close()
+
+
+def test_pages_are_built_when_first_shown(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    assert all(window.built(name) is None for name in LAZY_PAGES)  # only home and solving
+    window.show_page(Page.ENDGAMES)
+    assert window.current_view() is window.built("endgames") is window.endgames
+    assert {n for n in LAZY_PAGES if window.built(n) is not None} == {"endgames"}
+    assert window.sidebar.current_page() is Page.ENDGAMES
+    window.refresh_views()  # pages not built yet are left for later
+    assert {n for n in LAZY_PAGES if window.built(n) is not None} == {"endgames"}
+    window.close()
+
+
+def test_the_sidebar_stays_last_in_the_focus_chain(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """A page built later is tabbed through before the sidebar, like those built at startup
+    (widgets a page adds afterwards, such as cards, come last as they always did)."""
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    for name in ("analysis", "openings", "endgames"):
+        page = getattr(window, name)  # built, not shown yet
+
+        def tab_stops() -> list[QWidget]:
+            chain: list[QWidget] = []
+            widget = window.nextInFocusChain()
+            while widget is not None and widget is not window:
+                if widget.focusPolicy() != Qt.FocusPolicy.NoFocus:
+                    chain.append(widget)
+                widget = widget.nextInFocusChain()
+            return chain
+
+        stops = tab_stops()
+        sidebar = [i for i, w in enumerate(stops) if window.sidebar.isAncestorOf(w)]
+        built = [i for i, w in enumerate(stops) if page.isAncestorOf(w)]
+        assert sidebar and built and max(built) < min(sidebar), name
+    window.close()
+
+
+def test_a_page_built_after_a_rescan_gets_the_new_piece_sets(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    shutil.copytree(
+        Path(str(bundled_pieces_root().joinpath("cburnett"))), paths.pieces_dir / "copy"
+    )
+    scan = window.rescan_piece_sets()
+    assert "copy" in scan.sets
+    window.settings.update(piece_set="copy")
+    window.show_page(Page.ANALYSIS)
+    assert window.analysis.board.theme().piece_set.id == "copy"
+    window.close()
+
+
+def test_an_unchanged_rescan_leaves_the_boards_alone(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    theme = window.solving.board.theme()
+    assert window.rescan_piece_sets() is window.rescan_piece_sets()
+    assert window.solving.board.theme() is theme  # pixmaps kept, not drawn again
     window.close()
 
 

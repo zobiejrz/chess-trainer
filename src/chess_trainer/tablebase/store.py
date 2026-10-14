@@ -9,12 +9,9 @@ its final name, so a directory whose files all have the right size is complete.
 from __future__ import annotations
 
 import hashlib
-import http.client
 import os
 import shutil
 import threading
-import urllib.error
-import urllib.request
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -211,6 +208,10 @@ class TablebaseStore:
         cancel: threading.Event | None,
     ) -> tuple[int, Hasher]:
         """Append the rest of the file to `part`; returns the new size and the running hash."""
+        import http.client  # the network only when downloading (not when the app starts)
+        import urllib.error
+        import urllib.request
+
         request = urllib.request.Request(
             self.url_for(f.name), headers={"User-Agent": f"{APP_ID}/{__version__}"}
         )

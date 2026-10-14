@@ -1,5 +1,6 @@
 """HTTP client, User-Agent and platform adapters, against recorded-shape fixtures (no network)."""
 
+import gzip
 import io
 import json
 import os
@@ -693,3 +694,66 @@ def test_adapter_for() -> None:
     client = HttpClient(UserAgentSource(Path("unused")))
     assert isinstance(adapter_for(Platform.CHESS_COM, client), ChessComAdapter)
     assert isinstance(adapter_for(Platform.LICHESS, client), LichessAdapter)
+
+
+# --- compressed responses ---------------------------------------------------------------------
+
+
+GZIPPED = {"Content-Encoding": "gzip"}
+
+
+def test_responses_are_asked_for_gzip_and_decompressed(
+    client: HttpClient, transport: FakeTransport
+) -> None:
+    document = {"games": ["x" * 50] * 100}
+    transport.routes["https://x.test/json"] = Reply(
+        body=gzip.compress(json.dumps(document).encode()), headers=GZIPPED
+    )
+    lines = b"".join(json.dumps({"n": n}).encode() + b"\n" for n in range(3))
+    transport.routes["https://x.test/nd"] = Reply(body=gzip.compress(lines), headers=GZIPPED)
+    assert client.get_json("https://x.test/json", FetchContext()).data == document
+    assert list(client.stream_ndjson("https://x.test/nd", FetchContext())) == [
+        {"n": 0},
+        {"n": 1},
+        {"n": 2},
+    ]
+    assert all(headers["Accept-Encoding"] == "gzip" for _url, headers in transport.calls)
+    transport.routes["https://x.test/plain"] = Reply(body=b'{"a": 1}')  # a server may not
+    assert client.get_json("https://x.test/plain", FetchContext()).data == {"a": 1}
+
+
+def test_the_size_limit_applies_to_the_decompressed_bytes(
+    client: HttpClient, transport: FakeTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(http, "MAX_JSON_BYTES", 1000)
+    bomb = gzip.compress(b'"' + b" " * 100_000 + b'"')  # small on the wire
+    assert len(bomb) < 1000
+    transport.routes["https://x.test/"] = Reply(body=bomb, headers=GZIPPED)
+    with pytest.raises(NetworkError) as info:
+        client.get_json("https://x.test/", FetchContext())
+    assert info.value.kind is ErrorKind.BAD_RESPONSE
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    ("body", "headers"),
+    [
+        (gzip.compress(b'{"a": 1}\n')[:-6], GZIPPED),  # cut short
+        (b"not gzip at all", GZIPPED),
+        (b'{"a": 1}\n', {"Content-Encoding": "br"}),  # never asked for
+    ],
+)
+def test_a_damaged_or_unknown_coding_is_a_bad_response(
+    client: HttpClient,
+    transport: FakeTransport,
+    body: bytes,
+    headers: Mapping[str, str],
+    stream: bool,
+) -> None:
+    transport.routes["https://x.test/"] = Reply(body=body, headers=headers)
+    with pytest.raises(NetworkError) as info:
+        if stream:
+            list(client.stream_ndjson("https://x.test/", FetchContext()))
+        else:
+            client.get_json("https://x.test/", FetchContext())
+    assert info.value.kind is ErrorKind.BAD_RESPONSE

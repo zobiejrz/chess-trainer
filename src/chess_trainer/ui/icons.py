@@ -46,13 +46,20 @@ def app_icon_data() -> bytes:
     return folder.joinpath("app.png").read_bytes()
 
 
+_APP_ICON: list[QIcon] = []
+"""The decoded app icon, once read (the About dialog shows it every time it opens)."""
+
+
 def app_icon() -> QIcon:
     """The window and About icon; empty if the bundled image cannot be read."""
+    if _APP_ICON:
+        return QIcon(_APP_ICON[0])
     pixmap = QPixmap()
     try:
         pixmap.loadFromData(app_icon_data())
     except OSError:
         return QIcon()
+    _APP_ICON.append(QIcon(pixmap))
     return QIcon(pixmap)
 
 

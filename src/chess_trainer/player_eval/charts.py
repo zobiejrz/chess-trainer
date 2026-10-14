@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import io
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 from matplotlib.axes import Axes
@@ -37,7 +37,15 @@ from chess_trainer.player_eval.chart_data import (
     peak_rating,
 )
 
-__all__ = ["CHARTS", "PAPER", "ChartStyle", "all_time_peak", "peak_rating", "render_charts"]
+__all__ = [
+    "CHARTS",
+    "PAPER",
+    "ChartStyle",
+    "all_time_peak",
+    "iter_charts",
+    "peak_rating",
+    "render_charts",
+]
 
 DPI = 110
 OUTCOME_COLORS = {"win": "#2e7d32", "loss": "#c62828", "draw": "#9e9e9e"}
@@ -754,11 +762,17 @@ CHARTS: dict[str, tuple[tuple[str, ...], Callable[..., bytes]]] = {
 """Chart name → (the sections it is drawn from, the function)."""
 
 
-def render_charts(sections: Mapping[str, Section], style: ChartStyle = PAPER) -> dict[str, bytes]:
-    """PNG bytes of every chart whose sections are all present and `ok`."""
-    charts = {}
+def iter_charts(
+    sections: Mapping[str, Section], style: ChartStyle = PAPER
+) -> Iterator[tuple[str, bytes]]:
+    """`(name, PNG bytes)` of every chart whose sections are all present and `ok`, in report
+    order, each as soon as it is drawn."""
     for name, (needed, draw) in CHARTS.items():
         parts = [sections.get(key) for key in needed]
         if all(part is not None and part.get("status") == "ok" for part in parts):
-            charts[name] = draw(*parts, style=style)
-    return charts
+            yield name, draw(*parts, style=style)
+
+
+def render_charts(sections: Mapping[str, Section], style: ChartStyle = PAPER) -> dict[str, bytes]:
+    """PNG bytes of every chart whose sections are all present and `ok`."""
+    return dict(iter_charts(sections, style))

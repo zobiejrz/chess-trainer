@@ -4,7 +4,9 @@ Lays out `report_text.report_document(report)`: the header, banners ("N of M req
 games", warnings, another statistics version) and one block per statistic — its title,
 notes (small sample, the notebook's method note), tables, and its chart, drawn by
 `player_eval.charts` in a worker thread, centred and on the app's own background colours
-(drawn again when the palette changes); a section without enough games says what it would
+(drawn again when the palette changes). Each chart is shown as soon as it is drawn; the
+charts of the last few reports are kept per colours and language, so a report opened again
+shows them at once. A section without enough games says what it would
 need. Nothing is recomputed from games: the view is a pure function of the report and the
 language. **Save as PDF…** asks where (default "<date> <username> report.pdf") and writes
 the same document with `player_eval.pdf` (charts on white paper), in a worker thread.
@@ -12,14 +14,19 @@ the same document with `player_eval.pdf` (charts on white paper), in a worker th
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import json
 import logging
 import uuid
-from collections.abc import Callable
+from collections import OrderedDict
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from PySide6.QtCore import (
     QEvent,
     QModelIndex,
+    QObject,
     QPersistentModelIndex,
     QRect,
     QSize,
@@ -48,7 +55,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer.i18n import tr
+from chess_trainer.i18n import current_language, tr
 from chess_trainer.player_eval.chart_data import ChartStyle
 from chess_trainer.player_eval.http import FetchContext
 from chess_trainer.player_eval.report_schema import ReportJson
@@ -376,6 +383,8 @@ class SectionBlock(QFrame):
         self.notes: list[QLabel] = []
         self.chart: ChartLabel | None = None
         self.chart_name: str | None = None
+        self._png: bytes | None = None
+        """The chart shown (`set_chart`)."""
         self.tables: list[QTableWidget | QTreeWidget] = []
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(0, 8, 0, 8)
@@ -406,8 +415,9 @@ class SectionBlock(QFrame):
         return label
 
     def set_chart(self, png: bytes | None) -> None:
-        if self.chart is None:
+        if self.chart is None or (png is not None and png is self._png):
             return
+        self._png = png
         pixmap = QPixmap()
         if png is None or not pixmap.loadFromData(png):
             self.chart.setText(tr("player_eval.view.chart_failed"))
@@ -436,6 +446,28 @@ def chart_style(palette: QPalette) -> ChartStyle:
     )
 
 
+CHART_CACHE_SIZE = 8
+"""Reports whose charts are kept (per colours and language)."""
+
+ChartKey = tuple[str, ChartStyle, str]
+"""(digest of the report's sections, colours, language code)."""
+
+
+def chart_key(sections: Mapping[str, object], style: ChartStyle) -> ChartKey:
+    """What a report's charts depend on: its sections (not its id: the content decides),
+    the colours they are drawn in and the language of their labels."""
+    text = json.dumps(sections, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return digest, style, current_language().code
+
+
+class _ChartSignals(QObject):
+    """Carries each chart from the drawing thread to the view's thread."""
+
+    drawn = Signal(object, object, str, object)
+    """(the task, its `ChartStyle`, the chart's name, its PNG bytes)."""
+
+
 class ReportView(QWidget):
     back_requested = Signal()
     charts_ready = Signal()
@@ -459,6 +491,9 @@ class ReportView(QWidget):
         self._task: FetchTask | None = None
         self._pdf_task: FetchTask | None = None
         self._pending = 0
+        self._chart_cache: OrderedDict[ChartKey, dict[str, bytes]] = OrderedDict()
+        self._chart_signals = _ChartSignals(self)
+        self._chart_signals.drawn.connect(self._on_chart_drawn)
 
         self.back_button = QPushButton()
         self._texts.bind(self.back_button.setText, "player_eval.view.back")
@@ -579,13 +614,28 @@ class ReportView(QWidget):
             return
         sections = report["sections"]
         style = chart_style(self.palette())
+        key = chart_key(sections, style)
+        cached = self._chart_cache.get(key)
+        if cached is not None:
+            self._chart_cache.move_to_end(key)
+            self._show_charts(style, cached)
+            return
+        signals = self._chart_signals
+        holder: list[FetchTask] = []
 
         def job(ctx: FetchContext) -> object:
-            from chess_trainer.player_eval.charts import render_charts  # matplotlib: not at startup
+            from chess_trainer.player_eval.charts import iter_charts  # matplotlib: not at startup
 
-            return style, render_charts(sections, style)
+            charts = {}
+            for name, png in iter_charts(sections, style):
+                charts[name] = png
+                with contextlib.suppress(RuntimeError):  # the view is gone
+                    signals.drawn.emit(holder[0], style, name, png)
+                ctx.check_cancel()  # another report or the list: stop before the next chart
+            return style, charts, key
 
         task = FetchTask(job, self)
+        holder.append(task)
         task.worker.finished.connect(self._on_charts)
         task.worker.error.connect(self._on_charts_failed)
         task.done.connect(self._on_task_done)
@@ -593,14 +643,31 @@ class ReportView(QWidget):
         self._pending = len(wanted)
         task.start()
 
+    @Slot(object, object, str, object)
+    def _on_chart_drawn(self, task: object, style: object, name: str, png: object) -> None:
+        """One chart is drawn: show it now, before the others."""
+        if task is not self._task or style != chart_style(self.palette()):
+            return
+        assert isinstance(png, bytes)
+        for block in self.blocks.values():
+            if block.chart_name == name:
+                block.set_chart(png)
+        self._fit()
+
     @Slot(object)
     def _on_charts(self, result: object) -> None:
         assert isinstance(result, tuple)
         if self._task is None or self.sender() is not self._task.worker:
             return  # a task stopped by `shutdown` (another report shown)
-        style, charts = result
+        style, charts, key = result
         if style != chart_style(self.palette()):
             return  # the palette changed meanwhile: drawn again when this task is done
+        self._chart_cache[key] = charts
+        while len(self._chart_cache) > CHART_CACHE_SIZE:
+            self._chart_cache.popitem(last=False)
+        self._show_charts(style, charts)
+
+    def _show_charts(self, style: ChartStyle, charts: dict[str, bytes]) -> None:
         self.charts, self.charts_style = charts, style
         for block in self.blocks.values():
             if block.chart_name is not None:

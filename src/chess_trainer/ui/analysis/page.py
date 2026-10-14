@@ -49,17 +49,12 @@ from chess_trainer.analysis import (
     MOVE_NAGS,
     NAG_GLYPHS,
     POSITION_NAGS,
-    QUICK_DEPTH,
     AnalysisTree,
     AutosaveState,
-    KnownResults,
-    LiveSearch,
     LoadedGame,
     NodePath,
     Opened,
     PgnError,
-    QuickPass,
-    SearchResult,
     comment_text,
     existing_file,
     fen_game,
@@ -71,14 +66,22 @@ from chess_trainer.analysis import (
     load_game,
     looks_like_pgn,
     player,
-    quick_pass_boards,
     read_autosave,
     read_pgn_file,
     save_pgn,
     write_autosave,
 )
 from chess_trainer.analysis.eco import opening_name
-from chess_trainer.analysis.engine import AnalysisEngineFactory, popen_analysis_engine
+from chess_trainer.analysis.engine import (
+    QUICK_DEPTH,
+    AnalysisEngineFactory,
+    KnownResults,
+    LiveSearch,
+    QuickPass,
+    SearchResult,
+    popen_analysis_engine,
+    quick_pass_boards,
+)
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.player_eval.engine_pass import (
@@ -954,9 +957,19 @@ class AnalysisPage(QWidget):
         if quick is not None:
             quick.cancel()
 
+    def _pause_pass(self) -> None:
+        """The page is hidden or minimised: a pass under way stops after its current searches
+        and starts again when the page is active, with what is still unknown (§15.4)."""
+        quick = self._pass
+        if quick is not None and not quick.done:
+            self._stop_pass()
+            self._pass_due = True
+
     @Slot(object, str, object)
-    def _on_quick_result(self, quick: object, key: str, value: object) -> None:
-        if quick is not self._pass or not isinstance(value, PositionEval):
+    def _on_quick_result(self, _quick: object, key: str, value: object) -> None:
+        """Kept from any pass, also one paused or replaced meanwhile: a result belongs to its
+        position, not to the pass (a resumed pass then skips it)."""
+        if not isinstance(value, PositionEval):
             return
         shown = key == position_key(self.tree.board(self.path))
         kept = self.known.offer(key, SearchResult.of(value, QUICK_DEPTH))
@@ -1043,11 +1056,16 @@ class AnalysisPage(QWidget):
     def hideEvent(self, event: QHideEvent) -> None:
         super().hideEvent(event)
         self._commit_comment()
+        self._pause_pass()
         self._restart_search()  # stops it
         self.autosave()
 
     @Slot(object)
     def _on_visibility(self, _visibility: object) -> None:
+        if not self._active():
+            self._pause_pass()
+        elif self._pass_due:
+            self._start_pass()
         self._restart_search()
 
     def changeEvent(self, event: QEvent) -> None:

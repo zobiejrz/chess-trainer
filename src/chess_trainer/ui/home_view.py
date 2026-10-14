@@ -13,7 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QFile, QFileSystemWatcher, Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShowEvent
+from PySide6.QtGui import QHideEvent, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -331,7 +331,7 @@ class HomeView(QWidget):
         self._rescan = QTimer(self)
         self._rescan.setSingleShot(True)
         self._rescan.setInterval(RESCAN_DELAY_MS)
-        self._rescan.timeout.connect(self.refresh)
+        self._rescan.timeout.connect(self._changed_on_disk)
         self._watcher = QFileSystemWatcher(self)
         self._watcher.directoryChanged.connect(lambda _path: self._rescan.start())
         on_language_changed(self, self.retranslate)
@@ -390,6 +390,18 @@ class HomeView(QWidget):
         super().showEvent(event)
         if self._stale:
             self.retranslate()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        super().hideEvent(event)
+        if self._rescan.isActive():  # the folder changed: read it when shown again
+            self._rescan.stop()
+            self._stale = True
+
+    def _changed_on_disk(self) -> None:
+        if self.isVisible():
+            self.refresh()
+        else:  # a hidden screen (or a closed window, its event log closed) reads nothing
+            self._stale = True
 
     def import_set(self) -> None:
         """Ask for a `.wpset` file, validate it and copy it into the sets folder (§4.2)."""

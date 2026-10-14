@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from importlib import resources
 from importlib.resources.abc import Traversable
 
-from chess_trainer.endgames.codec import EndgameFile, EndgameFileError, loads
+from chess_trainer.endgames.codec import EndgameFile, EndgameFileError, Role, loads, roles_of
 
 BANDS = ("unrated", "E", "D", "C", "B", "A", "expert")
 """The rating bands, easiest first: the order the index lists the endgame types in."""
@@ -62,3 +62,12 @@ def load_endgame(entry: EndgameEntry) -> EndgameFile:
     if loaded.template_id != entry.id:
         raise EndgameFileError(f"{entry.file} holds {loaded.template_id!r}, not {entry.id!r}")
     return loaded
+
+
+def load_endgame_roles(entry: EndgameEntry) -> frozenset[Role]:
+    """The roles `entry`'s file holds positions for, without decoding them (`roles_of`); the
+    file must belong to it."""
+    template_id, roles = roles_of(_root().joinpath(entry.file).read_bytes())
+    if template_id != entry.id:
+        raise EndgameFileError(f"{entry.file} holds {template_id!r}, not {entry.id!r}")
+    return roles

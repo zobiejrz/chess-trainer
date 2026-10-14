@@ -179,9 +179,8 @@ def _read_position_record(reader: Reader, variants: Sequence[Variant]) -> Endgam
     )
 
 
-def decode_payload(payload: bytes) -> EndgameFile:
-    """Parse and validate a decompressed payload."""
-    reader = Reader(payload)
+def _read_header(reader: Reader) -> tuple[str, int, list[Variant], int]:
+    """The template id, generator version, variants and position count, validated."""
     if reader.take(4) != MAGIC:
         raise EndgameFileError("not an endgame position file (bad magic)")
     major = reader.u8()
@@ -201,6 +200,13 @@ def decode_payload(payload: bytes) -> EndgameFile:
     count = reader.varint()
     if not 1 <= count <= MAX_POSITIONS:
         raise EndgameFileError(f"position count out of range: {count}")
+    return template_id, generator_version, variants, count
+
+
+def decode_payload(payload: bytes) -> EndgameFile:
+    """Parse and validate a decompressed payload."""
+    reader = Reader(payload)
+    template_id, generator_version, variants, count = _read_header(reader)
     positions = []
     for _ in range(count):
         record = reader.sub(reader.varint())
@@ -210,11 +216,40 @@ def decode_payload(payload: bytes) -> EndgameFile:
     return EndgameFile(template_id, generator_version, tuple(positions))
 
 
+def payload_roles(payload: bytes) -> tuple[str, frozenset[Role]]:
+    """The template id and the roles the payload holds positions for, without building the
+    positions: the header, the variants and every record's framing and variant are checked,
+    the positions' squares are skipped (`decode_payload` checks those when they are played).
+    Much cheaper than a full decode: what the endgame page needs of every file (§12.13)."""
+    reader = Reader(payload)
+    template_id, _version, variants, count = _read_header(reader)
+    roles: set[Role] = set()
+    for _ in range(count):
+        record = reader.sub(reader.varint())
+        occupancy = record.u64le()
+        record.take((occupancy.bit_count() + 1) // 2)  # a nibble per piece (§3.5)
+        record.u8()  # the state byte
+        index = record.varint()
+        if index >= len(variants):
+            raise EndgameFileError(f"variant {index} out of range")
+        roles.add(variants[index].role)
+    if reader.remaining:
+        raise EndgameFileError("trailing bytes after the last record")
+    return template_id, frozenset(roles)
+
+
 def loads(data: bytes) -> EndgameFile:
     """Parse and fully validate the bytes of a `.wpend` file."""
     if len(data) > MAX_FILE_BYTES:
         raise EndgameFileError(f"file larger than {MAX_FILE_BYTES:,} bytes")
     return decode_payload(decompress(data))
+
+
+def roles_of(data: bytes) -> tuple[str, frozenset[Role]]:
+    """`payload_roles` of the bytes of a `.wpend` file (its checksum is verified)."""
+    if len(data) > MAX_FILE_BYTES:
+        raise EndgameFileError(f"file larger than {MAX_FILE_BYTES:,} bytes")
+    return payload_roles(decompress(data))
 
 
 def read_file(path: Path) -> EndgameFile:

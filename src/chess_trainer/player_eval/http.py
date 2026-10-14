@@ -3,12 +3,15 @@
 Every request goes through `HttpClient`: one request at a time app-wide, the developer's
 User-Agent from `developer_constants.json` (checked before anything is sent), 429/`Retry-After`
 handling, backoff on server and connection errors, a request budget, cancellation and progress.
-The User-Agent value is never logged, stored or put in an error message.
+The User-Agent value is never logged, stored or put in an error message. Responses are asked
+for gzip-compressed (game archives shrink several times); the size limits apply to the
+decompressed bytes.
 """
 
 from __future__ import annotations
 
 import email.utils
+import gzip
 import http.client
 import json
 import logging
@@ -16,6 +19,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC
@@ -226,6 +230,31 @@ def urllib_transport(url: str, headers: Mapping[str, str], timeout_s: float) -> 
     )
 
 
+GZIP = "gzip"
+_IDENTITY = frozenset({"", "identity"})
+
+
+def _encoding(response: RawResponse, url: str) -> str:
+    """The response's content coding: `GZIP` or identity; any other is a bad response."""
+    encoding = response.headers.get("content-encoding", "").strip().lower()
+    if encoding != GZIP and encoding not in _IDENTITY:
+        raise NetworkError(ErrorKind.BAD_RESPONSE, url, response.status)
+    return encoding
+
+
+def _gunzip(data: bytes, limit: int, url: str, status: int) -> bytes:
+    """`data` decompressed, at most `limit + 1` bytes (so too large shows); a damaged stream
+    is a bad response."""
+    decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS)  # gzip header and trailer
+    try:
+        out = decompressor.decompress(data, limit + 1)
+    except zlib.error:
+        raise NetworkError(ErrorKind.BAD_RESPONSE, url, status) from None
+    if len(out) <= limit and not decompressor.eof:
+        raise NetworkError(ErrorKind.BAD_RESPONSE, url, status)  # cut short
+    return out
+
+
 def _wait(cancel: threading.Event, seconds: float) -> None:
     if cancel.wait(seconds):
         raise FetchCancelled
@@ -276,7 +305,7 @@ class HttpClient:
     ) -> JsonResult:
         """GET a JSON document; with `etag`/`last_modified` a conditional GET that may return
         `not_modified`."""
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json", "Accept-Encoding": GZIP}
         if etag is not None:
             headers["If-None-Match"] = etag
         if last_modified is not None:
@@ -287,11 +316,14 @@ class HttpClient:
             try:
                 if response.status == 304:
                     return JsonResult(None, True, etag, last_modified)
+                encoding = _encoding(response, url)
                 raw = response.body.read(MAX_JSON_BYTES + 1)
             except (OSError, http.client.HTTPException):
                 raise NetworkError(ErrorKind.CONNECTION, url) from None
             finally:
                 response.close()
+        if encoding == GZIP and len(raw) <= MAX_JSON_BYTES:
+            raw = _gunzip(raw, MAX_JSON_BYTES, url, response.status)
         if len(raw) > MAX_JSON_BYTES:
             raise NetworkError(ErrorKind.BAD_RESPONSE, url, response.status)
         try:
@@ -310,14 +342,22 @@ class HttpClient:
         (part of it was consumed): it raises `NetworkError`."""
         with self._locked(ctx):
             response = self._open(
-                url, {"Accept": "application/x-ndjson"}, ctx, default_retry_after_s
+                url,
+                {"Accept": "application/x-ndjson", "Accept-Encoding": GZIP},
+                ctx,
+                default_retry_after_s,
             )
             ctx.report()
             try:
+                body: IO[bytes] | gzip.GzipFile = response.body
+                if _encoding(response, url) == GZIP:
+                    body = gzip.GzipFile(fileobj=response.body, mode="rb")
                 while True:
                     ctx.check_cancel()
                     try:
-                        line = response.body.readline(MAX_LINE_BYTES + 1)
+                        line = body.readline(MAX_LINE_BYTES + 1)
+                    except (EOFError, zlib.error, gzip.BadGzipFile):
+                        raise NetworkError(ErrorKind.BAD_RESPONSE, url, response.status) from None
                     except (OSError, http.client.HTTPException):
                         raise NetworkError(ErrorKind.CONNECTION, url) from None
                     if not line:

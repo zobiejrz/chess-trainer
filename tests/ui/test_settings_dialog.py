@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 from pytestqt.qtbot import QtBot
 
+from chess_trainer.i18n import set_language
 from chess_trainer.pieceset import PIECE_KEYS, PieceSetScan, scan_piece_sets
 from chess_trainer.settings import (
     BOARD_PRESETS,
@@ -542,3 +543,22 @@ def test_qt_confirm_defaults_to_cancel(qtbot: QtBot) -> None:
     QTimer.singleShot(0, answer)
     assert not QtDialogs(parent).confirm("Erase data", "Are you sure?", "Erase data")
     assert focused == ["Cancel"]
+
+
+def test_a_scan_is_made_again_only_when_the_folder_or_language_changes(
+    qtbot: QtBot, pieces_dir: Path, german: Path
+) -> None:
+    first = scan_renderable(pieces_dir)
+    assert scan_renderable(pieces_dir) is first  # nothing changed: the same scan
+    added = make_piece_set(pieces_dir, "mine", "My pieces")
+    second = scan_renderable(pieces_dir)
+    assert second is not first and "mine" in second.sets
+    assert scan_renderable(pieces_dir) is second
+    (added / "wK.svg").write_bytes(b"<not svg")  # an edited image
+    third = scan_renderable(pieces_dir)
+    assert "mine" not in third.sets and third.problems
+    set_language("de")
+    try:
+        assert scan_renderable(pieces_dir) is not third  # the problems are translated
+    finally:
+        set_language("en")

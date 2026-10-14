@@ -16,6 +16,7 @@ from chess_trainer.endgames.library import (
     BANDS,
     EndgameEntry,
     load_endgame,
+    load_endgame_roles,
     load_index,
     parse_index,
 )
@@ -87,6 +88,7 @@ __all__ = [
     "learned_scores",
     "load_catalog",
     "load_endgame",
+    "load_endgame_roles",
     "load_index",
     "loads",
     "parse_index",
