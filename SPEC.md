@@ -2875,6 +2875,23 @@ Opening a card trains the opening in the solving view (§7, §8): the same board
 - **Line selector**: a list of every line (number and moves in SAN, learned lines marked) in the
   panel; choosing one presents it in the current mode, out of the window or shuffle order. The
   next line after it follows the mode's rule again.
+  - **Groups**: the lines are grouped by the moves they share. Grouping starts with every line in
+    one group; while a group has more than `8` lines and splitting it keeps at most `12` groups, the
+    largest such group (the first in set order on a tie) is split where its lines first differ
+    (start position or move), one new group per continuation. A group's *moves* are those all its
+    lines share (from the same start position), but never a line's last move; a group of one line
+    split off from others keeps the moves up to and including the one where it left them. Groups
+    are listed in the order of their first line, their lines in set order.
+  - **Rows**: each group has a header row (bold, muted, not selectable) above its lines: its moves,
+    or "… *branch*" with its moves from the first one differing from the previous group's
+    (`… 7...Bf5 8. Ne5+`) when it shares a move with that group. A group sharing no move gets a
+    rule instead, and none when it comes first. A line's row shows its number and its moves after
+    its group's (`#37 · 8...Kg8 9. Bc4+ e6 10. g4`).
+  - **List size**: the list drops below the selector (above it when there is no room) at most as
+    tall as `16` one-line rows and `64` average characters wide (never narrower than the selector,
+    never wider than the screen), and scrolls only vertically. A row too long for the width wraps,
+    only before a move number (`10.`, `8...Kg8`), never inside a move; its continuation lines are
+    indented by `3` average characters.
 - The panel shows the opening's name, the mode toggle, the progress bar with "Learned *n* /
   *lines* · Practice *p*%", the line selector, and the line as "Opening #*n* of *lines*" (in place
   of the puzzle number and section), and "Hint" (§7 rule 9). "Next" and auto-advance present the next line of the mode.

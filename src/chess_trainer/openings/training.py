@@ -249,7 +249,6 @@ class OpeningTrainer:
         self._rng = rng or random.Random()
         self._bag: list[int] = []
         self._last: int | None = None
-        self.line_names = tuple(line_san(p) for p in puzzle_set.puzzles)
         if mode is None:
             mode = OpeningMode.LEARN if self.progress().window() else OpeningMode.PRACTICE
         self.mode = mode

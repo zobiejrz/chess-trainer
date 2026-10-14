@@ -7,8 +7,13 @@ so they need no assets and follow a theme change at once.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
+
 from PySide6.QtCore import (
     QEasingCurve,
+    QModelIndex,
+    QPersistentModelIndex,
     QPoint,
     QPointF,
     QRect,
@@ -17,10 +22,41 @@ from PySide6.QtCore import (
     Qt,
     QVariantAnimation,
 )
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPalette, QPen
-from PySide6.QtWidgets import QCheckBox, QComboBox, QLayout, QLayoutItem, QWidget
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPalette,
+    QPen,
+    QStandardItemModel,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QLayout,
+    QLayoutItem,
+    QListView,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QWidget,
+)
 
 TOGGLE_ANIMATION_MS = 120
+POPUP_ROWS = 16
+"""A `GroupedComboBox`'s list is at most as tall as this many one-line rows before it scrolls."""
+POPUP_CHARS = 64
+"""Average characters a `GroupedComboBox`'s list is wide at most before its rows wrap."""
+POPUP_SCREEN_MARGIN = 8
+ROW_PADDING = QSize(8, 4)
+"""Space left and right, above and below a `GroupedComboBox` row's text."""
+WRAP_INDENT_CHARS = 3
+"""Average characters a wrapped row's continuation lines are indented by."""
+RULE_HEIGHT = 9
 
 
 class ComboBox(QComboBox):
@@ -45,6 +81,209 @@ class ComboBox(QComboBox):
         chevron.lineTo(centre + QPointF(4, -2))
         painter.drawPath(chevron)
         painter.end()
+
+
+class GroupedComboBox(ComboBox):
+    """A `ComboBox` whose items can be grouped under headers (bold, muted, not selectable; an
+    empty header is a rule). Its list drops below the box at most `POPUP_ROWS` one-line rows tall
+    and `POPUP_CHARS` characters wide (never narrower than the box) and scrolls only vertically:
+    a row too long for the width wraps, its continuation lines indented. A row wraps only before
+    a word matching `wrap_before` (any word when `None`)."""
+
+    def __init__(
+        self, parent: QWidget | None = None, *, wrap_before: re.Pattern[str] | None = None
+    ) -> None:
+        super().__init__(parent)
+        # the style sheet's popup mode sizes the list to the screen and ignores the row limit
+        self.setStyleSheet("QComboBox { combobox-popup: 0; }")
+        view = QListView(self)
+        self.setView(view)
+        self._delegate = _GroupedDelegate(view, wrap_before)
+        self.setItemDelegate(self._delegate)
+        view.setResizeMode(QListView.ResizeMode.Adjust)  # rows re-wrap to a new width
+        view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        view.setMouseTracking(True)
+        self.setMaxVisibleItems(POPUP_ROWS)
+
+    def add_header(self, text: str) -> None:
+        """Append a header row: `text` above the items that follow, or a rule when empty."""
+        self.addItem(text)
+        model = self.model()
+        assert isinstance(model, QStandardItemModel)
+        item = model.item(self.count() - 1)
+        item.setFlags(Qt.ItemFlag.NoItemFlags)
+
+    def is_header(self, row: int) -> bool:
+        return _is_header(self.model().index(row, 0))
+
+    def showPopup(self) -> None:
+        super().showPopup()
+        view = self.view()
+        popup = view.parentWidget()
+        if popup is None:
+            return
+        delegate = self._delegate
+        rows = [self.model().index(row, 0) for row in range(self.count())]
+        frame = QSize(popup.width() - view.width(), popup.height() - view.height())
+        screen = self.screen().availableGeometry()
+        widest = min(
+            self.fontMetrics().averageCharWidth() * POPUP_CHARS,
+            screen.width() - 2 * POPUP_SCREEN_MARGIN,
+        )
+        natural = max((delegate.natural_width(index) for index in rows), default=0)
+        width = max(self.width(), min(natural + frame.width(), widest))
+        tallest = POPUP_ROWS * delegate.line_row_height()
+        text_width = width - frame.width()
+        content = sum(delegate.row_height(index, text_width) for index in rows)
+        if content > tallest:  # the scroll bar takes some width: the rows wrap to the rest
+            text_width -= view.verticalScrollBar().sizeHint().width()
+        height = min(content, tallest) + frame.height()
+
+        left = self.mapToGlobal(QPoint(0, 0)).x()
+        left = min(left, screen.right() + 1 - POPUP_SCREEN_MARGIN - width)
+        left = max(left, screen.left() + POPUP_SCREEN_MARGIN)
+        top = self.mapToGlobal(QPoint(0, 0)).y()
+        below = top + self.height()
+        if below + height <= screen.bottom() + 1:
+            y = below
+        elif top - height >= screen.top():
+            y = top - height
+        else:
+            y = max(screen.top(), screen.bottom() + 1 - height)
+        popup.setGeometry(left, y, width, height)
+        view.doItemsLayout()
+        view.scrollTo(view.currentIndex())
+
+
+def wrap_lines(
+    text: str,
+    fits: Callable[[str, bool], bool],
+    wrap_before: re.Pattern[str] | None = None,
+) -> list[str]:
+    """`text` in lines: a line breaks only between words, before a word matching `wrap_before`
+    (any word when `None`), and takes as many words as `fits(line, continuation)` allows. A
+    piece that fits nowhere gets a line of its own."""
+    pieces: list[str] = []
+    for word in text.split(" "):
+        if pieces and (wrap_before is None or wrap_before.match(word)):
+            pieces.append(word)
+        elif pieces:
+            pieces[-1] = f"{pieces[-1]} {word}"
+        else:
+            pieces.append(word)
+    lines: list[str] = []
+    for piece in pieces:
+        if lines and fits(f"{lines[-1]} {piece}", len(lines) > 1):
+            lines[-1] = f"{lines[-1]} {piece}"
+        else:
+            lines.append(piece)
+    return lines
+
+
+def _is_header(index: QModelIndex | QPersistentModelIndex) -> bool:
+    return index.isValid() and not index.flags() & Qt.ItemFlag.ItemIsEnabled
+
+
+def _is_rule(index: QModelIndex | QPersistentModelIndex) -> bool:
+    return _is_header(index) and not index.data()
+
+
+class _GroupedDelegate(QStyledItemDelegate):
+    """Paints a `GroupedComboBox`'s rows: wrapped to the list's width with indented continuation
+    lines, headers bold in the muted colour, an empty header as a rule."""
+
+    def __init__(self, view: QListView, wrap_before: re.Pattern[str] | None) -> None:
+        super().__init__(view)
+        self._view = view
+        self._wrap_before = wrap_before
+
+    def initStyleOption(
+        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
+    ) -> None:
+        super().initStyleOption(option, index)
+        if _is_header(index):  # font and palette are copies: changed, then set back
+            font = option.font
+            font.setBold(True)
+            option.font = font
+            palette = option.palette
+            muted = palette.color(QPalette.ColorGroup.Active, QPalette.ColorRole.PlaceholderText)
+            palette.setColor(QPalette.ColorRole.Text, muted)  # every colour group
+            option.palette = palette
+
+    def _font(self, index: QModelIndex | QPersistentModelIndex) -> QFont:
+        font = QFont(self._view.font())
+        font.setBold(_is_header(index))
+        return font
+
+    def lines(self, index: QModelIndex | QPersistentModelIndex, text_width: int) -> list[str]:
+        """The row's text in lines for a list `text_width` wide (padding included)."""
+        metrics = QFontMetrics(self._font(index))
+        room = text_width - 2 * ROW_PADDING.width()
+        indent = metrics.averageCharWidth() * WRAP_INDENT_CHARS
+
+        def fits(line: str, continuation: bool) -> bool:
+            return metrics.horizontalAdvance(line) <= room - (indent if continuation else 0)
+
+        return wrap_lines(str(index.data() or ""), fits, self._wrap_before)
+
+    def natural_width(self, index: QModelIndex | QPersistentModelIndex) -> int:
+        """The row's width on one line."""
+        text = str(index.data() or "")
+        return QFontMetrics(self._font(index)).horizontalAdvance(text) + 2 * ROW_PADDING.width()
+
+    def line_row_height(self) -> int:
+        """The height of a row of one line."""
+        return QFontMetrics(self._view.font()).lineSpacing() + 2 * ROW_PADDING.height()
+
+    def row_height(self, index: QModelIndex | QPersistentModelIndex, text_width: int) -> int:
+        if _is_rule(index):
+            return RULE_HEIGHT
+        spacing = QFontMetrics(self._font(index)).lineSpacing()
+        return len(self.lines(index, text_width)) * spacing + 2 * ROW_PADDING.height()
+
+    def sizeHint(
+        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
+    ) -> QSize:
+        width = self._view.viewport().width()  # never wider: nothing to scroll sideways
+        return QSize(width, self.row_height(index, width))
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        rect = opt.rect
+        palette = opt.palette
+        painter.save()
+        if _is_rule(index):
+            painter.setPen(QPen(palette.color(QPalette.ColorRole.PlaceholderText), 1))
+            y = rect.center().y()
+            painter.drawLine(
+                rect.left() + ROW_PADDING.width(), y, rect.right() - ROW_PADDING.width(), y
+            )
+            painter.restore()
+            return
+        opt.text = ""  # the style draws the background and selection, the text is wrapped here
+        style = opt.widget.style() if opt.widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        selected = bool(opt.state & QStyle.StateFlag.State_Selected)
+        role = QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text
+        painter.setPen(palette.color(role))
+        font = self._font(index)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        indent = metrics.averageCharWidth() * WRAP_INDENT_CHARS
+        y = rect.top() + ROW_PADDING.height()
+        for number, line in enumerate(self.lines(index, rect.width())):
+            x = rect.left() + ROW_PADDING.width() + (indent if number else 0)
+            line_rect = QRect(x, y, rect.right() - x, metrics.lineSpacing())
+            painter.drawText(line_rect, Qt.AlignmentFlag.AlignVCenter, line)
+            y += metrics.lineSpacing()
+        painter.restore()
 
 
 class Toggle(QCheckBox):

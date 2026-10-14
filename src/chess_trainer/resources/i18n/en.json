@@ -65,6 +65,7 @@
         "practice_tip": "Every line in random order; the move is shown only after a mistake. Your last 30 attempts per line are kept."
       },
       "line_caption": "LINE",
+      "line_group_continued": "… {moves}",
       "line_item": "#{number} · {moves}",
       "line_item_learned": "#{number} ✓ · {moves}",
       "position": "Opening #{number} of {count}",

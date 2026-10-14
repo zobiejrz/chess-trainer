@@ -70,10 +70,13 @@ from PySide6.QtWidgets import (
 
 from chess_trainer.i18n import format_day_month, tr, tr_key
 from chess_trainer.openings import (
+    MOVE_NUMBER,
+    LineGroup,
     OpeningMode,
     OpeningTrainer,
     RepertoirePractice,
     RepertoireSolver,
+    line_groups,
 )
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.scheduling import CycleInProgressError
@@ -99,7 +102,7 @@ from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import NavButton, NavIcon
 from chess_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_trainer.ui.theme import board_theme
-from chess_trainer.ui.widgets import ComboBox
+from chess_trainer.ui.widgets import GroupedComboBox
 
 _log = logging.getLogger(__name__)
 
@@ -183,6 +186,12 @@ class SolvingView(QWidget):
         self._trainer = trainer
         self._opening: OpeningTrainer | None = None
         """The opening being trained (§14.5); `None` while training `_trainer`'s set."""
+        self._line_rows: dict[int, int] = {}
+        """The line selector's row of each of the opening's lines (by line index)."""
+        self._line_moves: dict[int, str] = {}
+        """Each line's moves after its group's, as the selector shows them."""
+        self._line_headers: dict[int, LineGroup] = {}
+        """The line selector's header rows: the group each one heads."""
         self._practice: RepertoirePractice | None = None
         """The repertoire being practised (§14.8); then `_opening` is `None`."""
         self._back_keys = BACK_HOME
@@ -285,12 +294,12 @@ class SolvingView(QWidget):
         modes.addStretch(1)
         self.opening_bar = DualProgressBar()
         self.opening_progress_label = _label(name="muted")
-        self.line_combo = ComboBox()
+        self.line_combo = GroupedComboBox(wrap_before=MOVE_NUMBER)
         self.line_combo.setSizeAdjustPolicy(
-            ComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            GroupedComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.line_combo.setMinimumContentsLength(12)
-        self.line_combo.activated.connect(self.choose_line)
+        self.line_combo.activated.connect(self._on_line_chosen)
         line_caption = _label(name="caption")
         self._texts.bind(line_caption.setText, "openings.line_caption")
         self.opening_box = QWidget()
@@ -485,9 +494,7 @@ class SolvingView(QWidget):
         self._set_history(None)
         self._leave_review()
         self._update_premoves()
-        self.line_combo.clear()
-        for _ in opening.line_names:
-            self.line_combo.addItem("")
+        self._fill_line_combo(opening)
         self._apply_mode()
         self.refresh_status()
 
@@ -520,6 +527,29 @@ class SolvingView(QWidget):
         opening.set_mode(mode)
         self._show_opening_mode()
         self.load_next()
+
+    def _fill_line_combo(self, opening: OpeningTrainer) -> None:
+        """The selector's rows: the lines grouped under their shared moves (§14.5); the texts come
+        with the progress (`_refresh_opening`)."""
+        combo = self.line_combo
+        combo.clear()
+        self._line_rows.clear()
+        self._line_moves.clear()
+        self._line_headers.clear()
+        for group in line_groups(opening.puzzle_set.puzzles):
+            if group.moves or combo.count():  # a first group sharing no move needs no header
+                self._line_headers[combo.count()] = group
+                combo.add_header("")
+            for label in group.lines:
+                self._line_rows[label.index] = combo.count()
+                self._line_moves[label.index] = label.moves
+                combo.addItem("", label.index)
+        combo.setCurrentIndex(self._line_rows.get(0, -1))
+
+    def _on_line_chosen(self, row: int) -> None:
+        index = self.line_combo.itemData(row)
+        if isinstance(index, int):
+            self.choose_line(index)
 
     def choose_line(self, index: int) -> None:
         """Present line `index` of the opening in the current mode (the line selector)."""
@@ -693,7 +723,7 @@ class SolvingView(QWidget):
                 self._set_idle_status(status)
                 return
             if self._opening is not None and isinstance(solver, PuzzleSolver):
-                self.line_combo.setCurrentIndex(solver.puzzle_index)
+                self.line_combo.setCurrentIndex(self._line_rows[solver.puzzle_index])
         assert solver is not None
         self._show_location()
         self.board.set_board(solver.board(), orientation=solver.user_side)
@@ -1249,13 +1279,23 @@ class SolvingView(QWidget):
                 score=format_score(progress.practice),
             )
         )
-        for line, name in zip(progress.lines, opening.line_names, strict=True):
+        for line in progress.lines:
             key = (
                 tr_key("openings.line_item_learned")
                 if line.learned
                 else tr_key("openings.line_item")
             )
-            self.line_combo.setItemText(line.index, tr(key, number=line.index + 1, moves=name))
+            moves = self._line_moves[line.index]
+            text = tr(key, number=line.index + 1, moves=moves)
+            self.line_combo.setItemText(self._line_rows[line.index], text)
+        for row, group in self._line_headers.items():
+            continued = group.branch != group.moves
+            text = (
+                tr("openings.line_group_continued", moves=group.branch)
+                if continued
+                else group.moves
+            )
+            self.line_combo.setItemText(row, text)
 
     def _refresh_practice(self) -> None:
         practice = self._practice

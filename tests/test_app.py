@@ -634,16 +634,24 @@ def test_player_evaluation_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock
 OPENING_ID = uuid.UUID("09e70001-0000-4000-8000-000000000001")
 
 
-def opening_window(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> MainWindow:
-    """A window with one opening for Black of two lines: 1.e4 e5 and 1.d4 d5."""
+def black_line(sans: str) -> Puzzle:
+    """A line for Black from the initial position, e.g. `"e4 e5"`."""
+    board = chess.Board()
+    moves = [board.push_san(san) for san in sans.split()]
+    return Puzzle(chess.Board(), moves[0], tuple(moves[1:]))
+
+
+def opening_window(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, lines: tuple[Puzzle, ...] | None = None
+) -> MainWindow:
+    """A window with one opening for Black of `lines` (default two: 1.e4 e5 and 1.d4 d5)."""
     paths = AppPaths.under(tmp_path)
     paths.create()
-    lines = (
-        Puzzle(chess.Board(), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)),
-        Puzzle(chess.Board(), chess.Move.from_uci("d2d4"), (chess.Move.from_uci("d7d5"),)),
-    )
+    if lines is None:
+        lines = (black_line("e4 e5"), black_line("d4 d5"))
     side = {"opening.side": "black"}
-    opening = PuzzleSet(OPENING_ID, "Open game", ("All",), (Section("All", 0, 2),), lines, side)
+    sections = (Section("All", 0, len(lines)),)
+    opening = PuzzleSet(OPENING_ID, "Open game", ("All",), sections, lines, side)
     (paths.openings_dir / "open.wpset").write_bytes(dumps(opening))
     window = open_window(qtbot, paths, clock)
     window.settings.update(
@@ -877,6 +885,39 @@ def test_practice_shows_the_move_only_after_a_mistake_and_the_selector_picks_a_l
     solving.back_button.click()  # the mode is kept for the next time
     window.openings.cards[0].train_button.click()
     assert solving.mode_buttons[OpeningMode.PRACTICE].isChecked()
+    window.close()
+
+
+def test_the_line_selector_groups_lines_under_their_shared_moves(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    open_game = tuple(black_line(f"e4 e5 Nf3 {m}") for m in ("Nc6", "d6", "Nf6", "f5", "Qe7"))
+    queens = tuple(black_line(f"d4 d5 c4 {m}") for m in ("e6", "c6", "dxc4", "Nf6", "e5"))
+    window = opening_window(qtbot, tmp_path, clock, open_game + queens)
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.cards[0].train_button.click()
+    solving = window.solving
+    combo = solving.line_combo
+    assert [combo.itemText(row) for row in range(combo.count())] == [
+        "1. e4 e5 2. Nf3",
+        "#1 · 2...Nc6",
+        "#2 · 2...d6",
+        "#3 · 2...Nf6",
+        "#4 · 2...f5",
+        "#5 · 2...Qe7",
+        "1. d4 d5 2. c4",
+        "#6 · 2...e6",
+        "#7 · 2...c6",
+        "#8 · 2...dxc4",
+        "#9 · 2...Nf6",
+        "#10 · 2...e5",
+    ]
+    assert combo.is_header(0) and combo.is_header(6)
+    assert solving.puzzle_label.text() == "Opening #1 of 10" and combo.currentIndex() == 1
+    combo.activated.emit(8)  # a row: its line
+    assert solving.puzzle_label.text() == "Opening #7 of 10" and combo.currentIndex() == 8
+    combo.activated.emit(6)  # a header: nothing
+    assert solving.puzzle_label.text() == "Opening #7 of 10"
     window.close()
 
 

@@ -24,6 +24,7 @@ from chess_trainer.openings.library import (
     representative_board,
     sort_key,
 )
+from chess_trainer.openings.line_groups import MOVE_NUMBER, LineGroup, LineLabel, line_groups
 from chess_trainer.openings.repertoire_practice import RepertoirePractice, RepertoireSolver
 from chess_trainer.openings.training import (
     LEARN_ATTEMPTS,
@@ -46,12 +47,15 @@ __all__ = [
     "FOLDERS_FILE",
     "LEARN_ATTEMPTS",
     "LEARN_WINDOW",
+    "MOVE_NUMBER",
     "PRACTICE_WINDOW",
     "SIDE_KEY",
     "Attempt",
     "FolderError",
     "FolderScan",
     "FolderStore",
+    "LineGroup",
+    "LineLabel",
     "LineProgress",
     "NameProblem",
     "Opening",
@@ -68,6 +72,7 @@ __all__ = [
     "by_side",
     "check_opening",
     "conflicts",
+    "line_groups",
     "line_san",
     "line_start",
     "name_problem",
