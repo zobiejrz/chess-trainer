@@ -351,6 +351,9 @@ class GameEvaluator:
         self._found: dict[str, PositionEval] = {}
         """Positions searched to the full depth by this evaluation (to store)."""
         self._lock = threading.Lock()
+        self._report_lock = threading.Lock()
+        """Held from a report's snapshot to its `on_update`, so updates arrive in the order
+        they were taken (else a worker's older snapshot could overtake a newer one)."""
         self._cancel = threading.Event()
         self._preview: PlyScheduler | None = None
         self._scheduler = PlyScheduler((), focus)
@@ -568,23 +571,24 @@ class GameEvaluator:
         self._scheduler = PlyScheduler(())
 
     def _report(self, *, finished: bool = False, error: EngineError | None = None) -> None:
-        with self._lock:
-            evals = tuple(self._evals)
-            searched, to_search = self._searched, self._to_search
-            provisional = sum(
-                value is not None and not final
-                for value, final in zip(self._evals, self._final, strict=True)
+        with self._report_lock:  # never taken while `_lock` is held
+            with self._lock:
+                evals = tuple(self._evals)
+                searched, to_search = self._searched, self._to_search
+                provisional = sum(
+                    value is not None and not final
+                    for value, final in zip(self._evals, self._final, strict=True)
+                )
+                started_at = self._started_at
+            seconds_left: float | None = None
+            if started_at is not None and searched:
+                elapsed = self._monotonic() - started_at
+                seconds_left = elapsed / searched * (to_search - searched)
+            if self._cancel.is_set() and not finished:
+                return
+            self._on_update(
+                EvalUpdate(evals, searched, to_search, seconds_left, finished, error, provisional),
             )
-            started_at = self._started_at
-        seconds_left: float | None = None
-        if started_at is not None and searched:
-            elapsed = self._monotonic() - started_at
-            seconds_left = elapsed / searched * (to_search - searched)
-        if self._cancel.is_set() and not finished:
-            return
-        self._on_update(
-            EvalUpdate(evals, searched, to_search, seconds_left, finished, error, provisional),
-        )
 
 
 class LiveEvaluations:

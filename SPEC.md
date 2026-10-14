@@ -356,7 +356,7 @@ touched. Each move, or the error that stopped it, is logged.
 | Decoded puzzle sets (§4.2, disposable) | `user_cache_dir/sets/<digest>.json` |
 
 Directories are created on startup if missing. The log receives INFO and above
-from every module, plus any exception that escapes a UI event handler.
+from every module, plus any exception that escapes a UI event handler or a worker thread.
 
 Bundled, read-only resources live inside the package and are read through
 `importlib.resources` (never via `__file__` paths, so zipped/frozen builds
@@ -3055,8 +3055,10 @@ graph, move review or book).
   file elsewhere, or one of several in a file, is opened unbound (an import): its first Save
   asks for a name in the folder (the file's base name suggested).
 - **Save** writes the bound file; unbound, it acts as **Save as**: a name (trimmed, at most
-  100 characters, path separators and `<>:"/\|?*` and control characters replaced by `_`,
-  `.pgn` appended unless present) in the folder; an existing name (compared
+  100 characters, path separators and `<>:"/\|?*` and control characters replaced by `_`, a
+  `_` after a Windows device name before the first dot (`CON`, `PRN`, `AUX`, `NUL`,
+  `COM1`–`COM9`, `LPT1`–`LPT9`, any case, on every system), `.pgn` appended unless present)
+  in the folder; an existing name (compared
   case-insensitively) asks before replacing. Saving binds the analysis to the file. Files are
   written atomically (temp file + `os.replace`), UTF-8 without BOM, `\n` line ends.
 - **New** starts an unbound analysis from the initial position.

@@ -21,6 +21,7 @@ import logging.handlers
 import os
 import sqlite3
 import sys
+import threading
 import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -751,6 +752,19 @@ def _log_uncaught(
     _log.critical("uncaught exception", exc_info=(kind, value, tb))
 
 
+def _log_uncaught_in_thread(args: threading.ExceptHookArgs) -> None:
+    """`threading.excepthook`: an exception ending a worker thread goes to the log too (a
+    windowed frozen build has no stderr to print it to)."""
+    if issubclass(args.exc_type, SystemExit):
+        return
+    name = args.thread.name if args.thread is not None else "?"
+    _log.critical(
+        "uncaught exception in thread %s",
+        name,
+        exc_info=(args.exc_type, args.exc_value or args.exc_type(), args.exc_traceback),
+    )
+
+
 def startup_error_message(exc: BaseException, paths: AppPaths) -> str:
     """What to tell the user when the app cannot start."""
     if isinstance(exc, SetFileError | DigestMismatchError):
@@ -790,6 +804,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
         _log.warning("cannot write the log file %s: %s", paths.log_file, exc)
     sys.excepthook = _log_uncaught
+    threading.excepthook = _log_uncaught_in_thread
     _log.info("%s %s starting", APP_NAME, __version__)
     for source, target, error in moves:
         if error is None:

@@ -189,6 +189,26 @@ class KeptStore(AnalysisStore):
         pass
 
 
+class SlowRecorder(Recorder):
+    """Takes its time over each update, as a queued signal may: a worker's update that is
+    taken earlier must still arrive earlier."""
+
+    def __call__(self, update: EvalUpdate) -> None:
+        time.sleep(0.001 * (len(self.updates) % 3))
+        super().__call__(update)
+
+
+def test_updates_from_several_engines_arrive_in_order() -> None:
+    game = make_game("long", LONG)
+    live = LiveEvaluations(None, Factory())
+    recorder = SlowRecorder()
+    live.evaluate(game, stub_config(engines=4, threads=4), recorder)
+    assert recorder.last.finished and recorder.last.complete
+    searched = [u.searched for u in recorder.updates]
+    done = [u.done for u in recorder.updates]
+    assert searched == sorted(searched) and done == sorted(done)
+
+
 def test_every_position_is_evaluated_and_stored() -> None:
     game = make_game("long", LONG)
     store = KeptStore(None)

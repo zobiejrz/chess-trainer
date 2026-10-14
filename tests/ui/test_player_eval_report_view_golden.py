@@ -176,6 +176,59 @@ def test_charts_follow_a_palette_change(qtbot: QtBot) -> None:
     assert all(_corner(png) == DARK.window for png in view.charts.values())
 
 
+def test_a_shown_report_stops_fitting_its_layout(qtbot: QtBot, monkeypatch: Any) -> None:
+    """Refitting must not post the `LayoutRequest` that refits it again: that loop kept a
+    core busy (and the chart worker waiting for the GIL) while a report was open."""
+    view = ReportView()
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(view)
+    qtbot.addWidget(scroll)
+    scroll.resize(640, 800)
+    scroll.show()
+    with qtbot.waitSignal(view.charts_ready, timeout=30_000):
+        view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
+    qtbot.wait(100)  # let the charts' own layout requests settle
+    fits = 0
+    fit = view._fit
+
+    def counted(**kwargs: bool) -> None:
+        nonlocal fits
+        fits += 1
+        fit(**kwargs)
+
+    monkeypatch.setattr(view, "_fit", counted)
+    qtbot.wait(300)
+    assert fits <= 2
+
+
+def test_the_minimum_height_follows_a_new_width(qtbot: QtBot) -> None:
+    """The minimum height is the content's height at the view's width: it changes when the
+    width does (charts scale, tables wrap) and comes back with it."""
+    view = ReportView()
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setWidget(view)
+    qtbot.addWidget(scroll)
+    scroll.resize(1200, 800)
+    scroll.show()
+    with qtbot.waitSignal(view.charts_ready, timeout=30_000):
+        view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
+    qtbot.wait(50)
+    layout = view.layout()
+    assert layout is not None
+
+    def fits() -> bool:
+        return view.minimumHeight() == layout.totalHeightForWidth(view.width())
+
+    qtbot.waitUntil(fits)
+    wide = view.minimumHeight()
+    scroll.resize(420, 800)
+    qtbot.waitUntil(lambda: fits() and view.minimumHeight() != wide)
+    scroll.resize(1200, 800)
+    qtbot.waitUntil(lambda: fits() and view.minimumHeight() == wide)
+
+
 def test_a_narrow_view_never_scrolls_sideways(qtbot: QtBot) -> None:
     """Charts scale down, table columns shrink and wrap, the PDF status wraps."""
     view = ReportView()

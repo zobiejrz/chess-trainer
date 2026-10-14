@@ -3,6 +3,7 @@ import importlib.util
 import logging
 import shutil
 import sqlite3
+import threading
 import uuid
 from pathlib import Path
 from unittest.mock import Mock
@@ -18,6 +19,7 @@ from chess_trainer import APP_NAME
 from chess_trainer.analysis import from_line
 from chess_trainer.app import (
     MainWindow,
+    _log_uncaught_in_thread,
     configure_logging,
     create_main_window,
     startup_error_message,
@@ -479,6 +481,27 @@ def test_configure_logging_writes_the_log_file(tmp_path: Path) -> None:
         for h in list(logger.handlers):
             logger.removeHandler(h)
             h.close()
+
+
+def test_an_exception_ending_a_worker_thread_is_logged(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(threading, "excepthook", _log_uncaught_in_thread)
+
+    def fail() -> None:
+        raise RuntimeError("worker boom")
+
+    def leave() -> None:
+        raise SystemExit
+
+    with caplog.at_level(logging.CRITICAL, logger="chess_trainer.app"):
+        for target, name in ((fail, "failing-worker"), (leave, "leaving-worker")):
+            thread = threading.Thread(target=target, name=name)
+            thread.start()
+            thread.join()
+    (record,) = caplog.records  # SystemExit ends a thread quietly, as without the hook
+    assert record.getMessage() == "uncaught exception in thread failing-worker"
+    assert record.exc_info is not None and "worker boom" in str(record.exc_info[1])
 
 
 @pytest.mark.parametrize(

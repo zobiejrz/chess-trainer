@@ -81,6 +81,14 @@ def test_file_names_are_made_safe() -> None:
     assert file_name("  My: game? ") == "My_ game_.pgn"
     assert file_name("game.PGN") == "game.pgn"
     assert file_name("x" * 150) == "x" * 100 + ".pgn"
+    # Windows device names are not files, with any extension (§15.1)
+    assert file_name("con") == "con_.pgn"
+    assert file_name("Aux.pgn") == "Aux_.pgn"
+    assert file_name("com1.game") == "com1_.game.pgn"
+    assert file_name("nul .x") == "nul_.x.pgn"
+    assert file_name("lpt9 ") == "lpt9_.pgn"
+    assert file_name("console") == "console.pgn"
+    assert file_name("com10") == "com10.pgn"
     with pytest.raises(ValueError):
         file_name(" ... ")
     assert file_stem("Ruy.pgn") == "Ruy"

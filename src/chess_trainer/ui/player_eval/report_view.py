@@ -539,13 +539,18 @@ class ReportView(QWidget):
             block.deleteLater()
         self.blocks = {}
 
-    def _fit(self) -> None:
+    def _fit(self, *, invalidate: bool = True) -> None:
         """Keep the whole report's height as the minimum: a scroll area around the view
-        must scroll, never squeeze charts and wrapped notes together."""
+        must scroll, never squeeze charts and wrapped notes together.
+
+        `invalidate=False` only measures again: for a `LayoutRequest`, which Qt sends after
+        invalidating the layout itself. Invalidating a shown widget's layout posts another
+        `LayoutRequest`, so doing it there would refit without end."""
         layout = self.layout()
         if layout is None:
             return
-        layout.invalidate()  # new chart and table sizes may not have reached the layout yet
+        if invalidate:
+            layout.invalidate()  # new chart and table sizes may not have reached the layout yet
         layout.activate()
         width = self.width()
         height = layout.totalMinimumSize().height()
@@ -562,7 +567,7 @@ class ReportView(QWidget):
     def event(self, event: QEvent) -> bool:
         handled = super().event(event)
         if event.type() == QEvent.Type.LayoutRequest:
-            self._fit()  # a table's rows wrapped (or unwrapped) at a new width
+            self._fit(invalidate=False)  # a table's rows wrapped (or unwrapped) at a new width
         return handled
 
     # --- charts ----------------------------------------------------------------------------

@@ -28,6 +28,10 @@ AUTOSAVE_VERSION = 1
 STANDARD_VARIANTS = frozenset({"", "standard", "chess", "from position"})
 
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_RESERVED = frozenset(
+    {"CON", "PRN", "AUX", "NUL", *(f"{d}{n}" for d in ("COM", "LPT") for n in range(1, 10))}
+)
+"""Windows device names, which are not files there whatever the extension."""
 _HEADER_LINE = re.compile(r'^\s*\[\w+\s+"', re.MULTILINE)
 _log = logging.getLogger(__name__)
 
@@ -153,6 +157,9 @@ def file_name(name: str) -> str:
     name = name.strip().strip(".")[:MAX_NAME_CHARS].strip()
     if not name:
         raise ValueError("empty file name")
+    base, dot, rest = name.partition(".")
+    if base.rstrip().upper() in _RESERVED:  # on every system: the folder may go to Windows
+        name = f"{base.rstrip()}_{dot}{rest}"
     return name + PGN_SUFFIX
 
 
