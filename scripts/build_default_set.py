@@ -52,7 +52,7 @@ DEFAULT_OUTPUT = ROOT / "src" / "chess_trainer" / "resources" / "sets" / "defaul
 
 SET_ID = uuid.UUID("b7f24997-55f4-4e72-ba0c-07779105f719")
 CREATED = "2026-10-03"
-NAME = "Lichess Woodpecker Set"
+NAME = "WP Puzzle Set"
 SECTION_SIZE = 50
 
 # Lichess themes naming a recognisable tactical idea or mating pattern. Every puzzle needs at

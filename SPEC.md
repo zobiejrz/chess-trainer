@@ -1464,7 +1464,8 @@ script:
 - History: first published 2026-10-03 as version 1.0 without ratings or
   themes; republished as 1.1 with them, from the same CSV (same
   `source_sha256`) and the same lines (lines digest `d3dd6dea…`), so progress
-  carries over.
+  carries over. Later renamed from "Lichess Woodpecker Set" to "WP Puzzle Set"
+  (header only, same `set_id` and lines).
 
 ---
 

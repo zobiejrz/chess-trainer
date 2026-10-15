@@ -525,7 +525,7 @@ def test_about_dialog_lists_assets_libraries_and_folders(
     window.sidebar.help_button.click()
     dialog = window.open_about()  # reopening replaces the first one
     text = dialog.credits.toPlainText()
-    for expected in ("Lichess Woodpecker Set", "CC0-1.0", "Cburnett", "Kenney", "python-chess"):
+    for expected in ("WP Puzzle Set", "CC0-1.0", "Cburnett", "Kenney", "python-chess"):
         assert expected in text
     assert str(paths.sets_dir) in dialog.folders_label.text()
     assert str(paths.pieces_dir) in dialog.folders_label.text()
