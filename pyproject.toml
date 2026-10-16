@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chess-trainer"
-version = "0.9.0"
+dynamic = ["version"]  # from src/chess_trainer/__init__.py, see [tool.hatch.version]
 description = "Desktop chess trainer: Woodpecker-method puzzles, endgames, openings and game reports"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -36,6 +36,9 @@ wpset = "chess_trainer.setbuild.cli:main"
 
 [project.gui-scripts]
 chess-trainer = "chess_trainer.app:main"
+
+[tool.hatch.version]
+path = "src/chess_trainer/__init__.py"  # __version__ there is the app's only version
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chess_trainer"]

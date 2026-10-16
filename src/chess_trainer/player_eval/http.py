@@ -1,8 +1,9 @@
 """The only module of player evaluation that touches the network. See SPEC.md §13.7.
 
-Every request goes through `HttpClient`: one request at a time app-wide, the developer's
-User-Agent from `developer_constants.json` (checked before anything is sent), 429/`Retry-After`
-handling, backoff on server and connection errors, a request budget, cancellation and progress.
+Every request goes through `HttpClient`: one request at a time app-wide, the User-Agent built
+from the username and email in the settings (checked before anything is sent),
+429/`Retry-After` handling, backoff on server and connection errors, a request budget,
+cancellation and progress.
 The User-Agent value is never logged, stored or put in an error message. Responses are asked
 for gzip-compressed (game archives shrink several times); the size limits apply to the
 decompressed bytes.
@@ -24,17 +25,14 @@ from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC
 from enum import StrEnum
-from pathlib import Path
 from typing import IO, Any
 
+from chess_trainer import APP_ID, __version__
 from chess_trainer.clock import Clock, SystemClock
-from chess_trainer.settings import AppPaths
+from chess_trainer.settings import Settings, SettingsStore
 
 _log = logging.getLogger(__name__)
 
-USER_AGENT_FILE = "developer_constants.json"
-USER_AGENT_KEY = "useragent"
-MAX_USER_AGENT_CHARS = 256
 MAX_RETRIES = 3
 MAX_RETRY_AFTER_S = 300.0
 """A longer `Retry-After` fails the request instead of blocking the fetch for that long."""
@@ -48,80 +46,85 @@ _REQUEST_LOCK = threading.Lock()
 
 # --- the User-Agent ------------------------------------------------------------------------
 
+USER_AGENT_PATTERN = "{app}/{version} (user: {username}; contact: {email})"
+"""The User-Agent of every request (§13.7); `username` and `email` come from the settings."""
+_FORBIDDEN_IN_FIELD = frozenset(" ;()")
+"""Characters that would break the User-Agent's comment syntax."""
+
+
+class UserAgentProblem(StrEnum):
+    """Why the User-Agent cannot be built from the settings (§13.7)."""
+
+    NO_USERNAME = "no_username"
+    NO_EMAIL = "no_email"
+    BAD_USERNAME = "bad_username"
+    BAD_EMAIL = "bad_email"
+
+
+_PROBLEM_TEXT = {
+    UserAgentProblem.NO_USERNAME: "the username is empty",
+    UserAgentProblem.NO_EMAIL: "the email is empty",
+    UserAgentProblem.BAD_USERNAME: "the username has characters other than printable ASCII "
+    "or contains a space, ';', '(' or ')'",
+    UserAgentProblem.BAD_EMAIL: "the email has characters other than printable ASCII "
+    "or contains a space, ';', '(' or ')'",
+}
+
 
 class UserAgentError(Exception):
-    """`developer_constants.json` is missing or invalid. Not a `NetworkError`: retrying cannot
-    help, the developer has to fix the file. The message names the file and the rule broken,
-    never the value."""
+    """The User-Agent's username or email (Settings > General) is missing or invalid. Not a
+    `NetworkError`: retrying cannot help, the user has to fill them in. The message names the
+    problem, never the value."""
 
-    def __init__(self, path: Path, rule: str) -> None:
-        super().__init__(f"{path}: {rule}")
-        self.path = path
-        self.rule = rule
+    def __init__(self, problem: UserAgentProblem) -> None:
+        super().__init__(_PROBLEM_TEXT[problem])
+        self.problem = problem
 
 
-def read_user_agent(path: Path) -> str:
-    """The validated User-Agent from `path`; `UserAgentError` if it is not usable."""
-    try:
-        raw = path.read_bytes()
-    except FileNotFoundError:
-        raise UserAgentError(path, "the file does not exist") from None
-    except OSError:
-        raise UserAgentError(path, "the file cannot be read") from None
-    try:
-        data = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
-        raise UserAgentError(path, "the file is not valid UTF-8 JSON") from None
-    if not isinstance(data, dict):
-        raise UserAgentError(path, "the file is not a JSON object")
-    if USER_AGENT_KEY not in data:
-        raise UserAgentError(path, f'the object has no "{USER_AGENT_KEY}" key')
-    value = data[USER_AGENT_KEY]
-    if not isinstance(value, str):
-        raise UserAgentError(path, f'"{USER_AGENT_KEY}" is not a string')
-    value = value.strip()
-    if not value:
-        raise UserAgentError(path, f'"{USER_AGENT_KEY}" is empty')
-    if len(value) > MAX_USER_AGENT_CHARS:
-        raise UserAgentError(
-            path, f'"{USER_AGENT_KEY}" is longer than {MAX_USER_AGENT_CHARS} characters'
-        )
-    if not all(0x20 <= ord(c) <= 0x7E for c in value):
-        raise UserAgentError(
-            path, f'"{USER_AGENT_KEY}" contains characters other than printable ASCII'
-        )
-    return value
+def user_agent_pieces() -> tuple[str, str, str]:
+    """The fixed text of `USER_AGENT_PATTERN` around the username and the email: before the
+    username, between them, after the email (the settings dialog shows them around its
+    fields)."""
+    app = USER_AGENT_PATTERN.replace("{app}", APP_ID).replace("{version}", __version__)
+    before, rest = app.split("{username}")
+    between, after = rest.split("{email}")
+    return before, between, after
+
+
+def _valid_field(value: str) -> bool:
+    return all(0x20 <= ord(c) <= 0x7E and c not in _FORBIDDEN_IN_FIELD for c in value)
+
+
+def build_user_agent(username: str, email: str) -> str:
+    """The User-Agent for `username` and `email` (surrounding whitespace stripped);
+    `UserAgentError` if either is empty or invalid."""
+    username, email = username.strip(), email.strip()
+    if not username:
+        raise UserAgentError(UserAgentProblem.NO_USERNAME)
+    if not _valid_field(username):
+        raise UserAgentError(UserAgentProblem.BAD_USERNAME)
+    if not email:
+        raise UserAgentError(UserAgentProblem.NO_EMAIL)
+    if not _valid_field(email):
+        raise UserAgentError(UserAgentProblem.BAD_EMAIL)
+    before, between, after = user_agent_pieces()
+    return f"{before}{username}{between}{email}{after}"
 
 
 class UserAgentSource:
-    """Reads the User-Agent lazily and again whenever the file's `st_mtime_ns` changes, so a
-    fixed file takes effect without a restart. The app never writes the file."""
+    """Builds the User-Agent from the current settings on every request, so a change in the
+    settings dialog takes effect at once."""
 
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self._mtime_ns: int | None = None
-        self._value: str | None = None
-        self._lock = threading.Lock()
+    def __init__(self, settings: Callable[[], Settings]) -> None:
+        self._settings = settings
 
     @classmethod
-    def for_paths(cls, paths: AppPaths) -> UserAgentSource:
-        return cls(paths.data_dir / USER_AGENT_FILE)
+    def for_store(cls, store: SettingsStore) -> UserAgentSource:
+        return cls(lambda: store.current)
 
     def get(self) -> str:
-        with self._lock:
-            try:
-                mtime_ns = self.path.stat().st_mtime_ns
-            except FileNotFoundError:
-                self._value = self._mtime_ns = None
-                raise UserAgentError(self.path, "the file does not exist") from None
-            except OSError:
-                self._value = self._mtime_ns = None
-                raise UserAgentError(self.path, "the file cannot be read") from None
-            if self._value is None or mtime_ns != self._mtime_ns:
-                self._value = self._mtime_ns = None
-                self._value = read_user_agent(self.path)
-                self._mtime_ns = mtime_ns
-            return self._value
+        settings = self._settings()
+        return build_user_agent(settings.user_agent_username, settings.user_agent_email)
 
 
 # --- URLs (the adapters build them here, so only this module imports urllib) -------------
@@ -291,8 +294,8 @@ class HttpClient:
         self._timeout_s = timeout_s
 
     @classmethod
-    def for_paths(cls, paths: AppPaths) -> HttpClient:
-        return cls(UserAgentSource.for_paths(paths))
+    def for_store(cls, store: SettingsStore) -> HttpClient:
+        return cls(UserAgentSource.for_store(store))
 
     def get_json(
         self,

@@ -38,20 +38,20 @@ class PlayerEvalServices:
     games: GameStore
     open_analyses: Callable[[], AnalysisStore]
     check_user_agent: Callable[[], object]
-    """Reads `developer_constants.json` (no network); raises `UserAgentError`."""
+    """Builds the User-Agent from the settings (no network); raises `UserAgentError`."""
     engine_factory: EngineFactory = popen_engine
 
     @classmethod
     def for_paths(
         cls, paths: AppPaths, settings: SettingsStore, clock: Clock
     ) -> PlayerEvalServices:
-        user_agent = UserAgentSource.for_paths(paths)
+        user_agent = UserAgentSource.for_store(settings)
         client = HttpClient(user_agent)
         return cls(
             paths=paths,
             settings=settings,
             clock=clock,
-            validate=make_validator(paths, client),
+            validate=make_validator(client),
             profiles=ProfileCache.for_paths(paths),
             fetch_profile=make_profile_fetcher(client),
             adapter=lambda platform: adapter_for(platform, client),

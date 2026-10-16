@@ -133,3 +133,24 @@ def test_dialog_fields_go_through_the_draft() -> None:
     assert store.current.player_eval_download is DownloadPolicy.NEVER
     assert store.current.engine_depth == 18
     assert store.current.extra["player_eval"]["players"][0]["username"] == "A"  # type: ignore[index]
+
+
+def test_user_agent_round_trip_and_fallbacks(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    save_settings(path, Settings(user_agent_username="Me", user_agent_email="me@example.test"))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["user_agent"] == {"username": "Me", "email": "me@example.test"}
+    loaded = load_settings(path)
+    assert (loaded.user_agent_username, loaded.user_agent_email) == ("Me", "me@example.test")
+    assert (Settings().user_agent_username, Settings().user_agent_email) == ("", "")  # no default
+    bad = settings_from_json({"user_agent": {"username": 5, "email": "x" * 101, "other": 1}})
+    assert (bad.user_agent_username, bad.user_agent_email) == ("", "")
+    assert settings_to_json(bad)["user_agent"] == {"other": 1, "username": "", "email": ""}
+
+
+def test_user_agent_is_a_dialog_setting_kept_on_reset() -> None:
+    assert {"user_agent_username", "user_agent_email"} <= set(DIALOG_FIELDS)
+    assert not {"user_agent_username", "user_agent_email"} & set(RESET_FIELDS)
+    draft = SettingsDraft(Settings(user_agent_username="Me", user_agent_email="me@example.test"))
+    draft.reset()
+    assert draft.values.user_agent_username == "Me" and not draft.pending

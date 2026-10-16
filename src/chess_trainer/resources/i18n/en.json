@@ -792,6 +792,12 @@
       "discard_title": "Unsaved changes",
       "discard_text": "Closing will discard your changes.",
       "discard": "Discard",
+      "user_agent": "User Agent",
+      "ua_username": "Username",
+      "ua_username_hint": "username",
+      "ua_email": "Email",
+      "ua_email_hint": "email",
+      "ua_note": "Sent with every request to Chess.com and Lichess, which ask apps to say who is downloading and how to reach them. Player evaluation cannot download anything until both are filled in.",
       "danger_zone": "Danger zone",
       "erase_note": "Permanently delete all progress history, cycles and endgame statistics. Your settings and puzzle sets are kept.",
       "erase": "Erase data",
@@ -1057,7 +1063,7 @@
         "duplicate": "{username} ({platform}) is already in your list.",
         "try_later": "{platform} could not be reached. Check your connection and try again later.",
         "rate_limited": "{platform} asked us to slow down. Try again in a minute.",
-        "user_agent": "Network access is not set up: {detail}",
+        "user_agent": "Network access is not set up ({detail}). Fill in the User Agent in Settings > General.",
         "failed": "The player could not be added: {error}"
       },
       "players": {
@@ -1151,9 +1157,13 @@
         "engine": "the chess engine could not be run."
       },
       "ua": {
-        "title": "Developer constants missing or invalid",
-        "text": "Online features are turned off until this file is fixed.\n\nExpected file: {path}\nProblem: {rule}",
-        "check_again": "Check again"
+        "title": "User Agent not set up",
+        "text": "Downloads from Chess.com and Lichess are turned off until your username and email are filled in under Settings > General > User Agent.\n\nProblem: {problem}",
+        "open_settings": "Open settings",
+        "no_username": "The username is empty.",
+        "no_email": "The email is empty.",
+        "bad_username": "The username may only have printable ASCII characters, without spaces, semicolons or brackets.",
+        "bad_email": "The email may only have printable ASCII characters, without spaces, semicolons or brackets."
       },
       "moment": "{date}, {time}",
       "age": {
@@ -1197,7 +1207,7 @@
         "created": "The report was saved.",
         "cancelled": "Cancelled. Nothing was saved; games already downloaded stay in the cache.",
         "failed": "The report was not created: {reason}",
-        "blocked": "The report was not created: the developer constants are missing or invalid."
+        "blocked": "The report was not created: the User Agent is not set up (Settings > General)."
       },
       "cache": {
         "title": "Downloaded games",
@@ -1367,7 +1377,7 @@
         "done": "Done: {detail}",
         "not_needed": "Not needed: the cache is up to date.",
         "denied": "Skipped: using the cached games.",
-        "offline": "Skipped: the developer constants are missing or invalid.",
+        "offline": "Skipped: the User Agent is not set up (Settings > General).",
         "analysing_start": "Starting the analysis…",
         "analysing": "Analysing moves: {done:,} of {total:,}",
         "building": "Building the report…",

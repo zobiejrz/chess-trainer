@@ -3,6 +3,7 @@
 from chess_trainer.settings.draft import DIALOG_FIELDS, RESET_FIELDS, SettingsDraft
 from chess_trainer.settings.model import (
     MAX_DELAY_MS,
+    MAX_USER_AGENT_FIELD_CHARS,
     SCHEMA_VERSION,
     AppTheme,
     BoardColours,
@@ -21,6 +22,7 @@ __all__ = [
     "BOARD_PRESETS",
     "DIALOG_FIELDS",
     "MAX_DELAY_MS",
+    "MAX_USER_AGENT_FIELD_CHARS",
     "RESET_FIELDS",
     "SCHEMA_VERSION",
     "AppPaths",

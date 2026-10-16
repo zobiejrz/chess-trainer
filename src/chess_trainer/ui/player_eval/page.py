@@ -9,8 +9,8 @@ It comes from the profile cache with its update time; Refresh fetches it again i
 thread through the HTTP client (§13.7). Below the table, the *Downloaded games* card of the
 New report view (which owns its logic), then the list of the downloaded games; clicking one
 shows it on the analysis board (`GameView`) in place of the page until its back link. A
-missing or invalid `developer_constants.json` blocks the page with its own message naming the
-file (never the value) and disables Refresh until the file is fixed.
+missing or invalid User-Agent username or email (Settings > General, §13.7) blocks the page
+with its own message and Open settings, and disables Refresh until the settings are fixed.
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ from chess_trainer.player_eval.live_eval import LiveEvaluations
 from chess_trainer.player_eval.models import Account, TimeClass
 from chess_trainer.player_eval.profiles import CachedProfile
 from chess_trainer.player_eval.services import PlayerEvalServices
+from chess_trainer.settings import Settings
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import platform_icon
 from chess_trainer.ui.pieces import scan_renderable
@@ -224,7 +225,7 @@ class SummaryView(QWidget):
     the cards the page hands it (`add_card`)."""
 
     refresh_requested = Signal()
-    check_again_requested = Signal()
+    settings_requested = Signal()
 
     def __init__(
         self,
@@ -262,10 +263,10 @@ class SummaryView(QWidget):
         status.addStretch(1)
 
         self.blocked_panel = BlockedPanel()
-        self.blocked_panel.check_again_requested.connect(self.check_again_requested)
+        self.blocked_panel.settings_requested.connect(self.settings_requested)
         self.blocked_title = self.blocked_panel.title
         self.blocked_text = self.blocked_panel.text
-        self.check_again_button = self.blocked_panel.check_again_button
+        self.settings_button = self.blocked_panel.settings_button
 
         self.stats_card = QFrame()
         self.stats_card.setObjectName("statsCard")
@@ -409,6 +410,8 @@ def _totals(rows: Iterable[TimeClassStats]) -> dict[str, int]:
 class PlayerEvalPage(QWidget):
     manage_players_requested = Signal()
     """"Manage players…" was chosen: open the settings' player section."""
+    user_agent_settings_requested = Signal()
+    """Open settings on the blocked panel: open the settings' User Agent section."""
     analysis_requested = Signal(object)
     """The analysis board's "Open in analysis board" (an `Opened`, §15.6)."""
 
@@ -490,11 +493,12 @@ class PlayerEvalPage(QWidget):
 
         self.summary = SummaryView(players.shown, players.shown_real_name)
         self.summary.refresh_requested.connect(self.refresh)
-        self.summary.check_again_requested.connect(self.check_again)
+        self.summary.settings_requested.connect(self.user_agent_settings_requested)
         self.reports = ReportsView(services, confirm=confirm)
         self.new_report = NewReportView(services, ask_consent=ask_consent, confirm=confirm)
         self.new_report.report_created.connect(self._on_report_created)
         self.new_report.cache_changed.connect(self._on_cache_changed)
+        self.new_report.settings_requested.connect(self.user_agent_settings_requested)
         self.summary.add_card(self.new_report.cache_card)
         self.games_list = GamesListView(services.games, services.clock, players.shown)
         self.games_list.game_chosen.connect(self.open_game)
@@ -542,6 +546,8 @@ class PlayerEvalPage(QWidget):
         players.display_changed.connect(self._on_display_changed)
         self.show_section(Section.SUMMARY)
         self.refresh_players(fetch=False)
+        unsubscribe = services.settings.subscribe(self._on_settings)
+        self.destroyed.connect(lambda: unsubscribe())
         on_language_changed(self, self.retranslate)
 
     # --- state -----------------------------------------------------------------------------
@@ -631,7 +637,7 @@ class PlayerEvalPage(QWidget):
     # --- fetching --------------------------------------------------------------------------
 
     def _user_agent_ok(self) -> bool:
-        """Check the developer constants (a local read); block the page if they are unusable."""
+        """Build the User-Agent (no network); block the page if the settings cannot."""
         try:
             self._check_user_agent()
         except UserAgentError as exc:
@@ -662,10 +668,15 @@ class PlayerEvalPage(QWidget):
         task.start()
 
     def check_again(self) -> None:
-        """The developer constants may have been fixed: unblock and load if they are."""
+        """The User-Agent settings may have been fixed: unblock and load if they are."""
         selected = self._selected
         if self._user_agent_ok() and selected is not None and self._profiles.load(selected) is None:
             self.refresh()
+
+    def _on_settings(self, _settings: Settings) -> None:
+        """Settings were saved: the User-Agent's username and email may now be usable."""
+        if self.summary.blocked:
+            self.check_again()
 
     @Slot(object)
     def _on_fetched(self, profile: object) -> None:
@@ -675,7 +686,7 @@ class PlayerEvalPage(QWidget):
 
     @Slot(str)
     def _on_user_agent_error(self, _message: str) -> None:
-        self._user_agent_ok()  # reads the file again and shows why it is unusable
+        self._user_agent_ok()  # shows why the User-Agent is unusable
 
     @Slot(object)
     def _on_failed(self, error: object) -> None:

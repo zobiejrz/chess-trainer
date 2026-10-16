@@ -9,8 +9,9 @@ Settings saved elsewhere show up in every control the user has not edited. The d
 modal, so the board stays usable behind it. Installed piece sets are rescanned whenever the
 dialog is shown and whenever the user piece-set folder changes. The Evaluation tab lists the
 user's accounts (edited at once, outside Apply), the download policy and the Stockfish engine
-(§13.3, §13.10, §13.11). The danger zone, on the General tab, erases all training history
-after a confirmation.
+(§13.3, §13.10, §13.11). The General tab's User Agent section edits the username and email
+sent with every request to Chess.com and Lichess (§13.7). The danger zone, on the General
+tab, erases all training history after a confirmation.
 """
 
 from __future__ import annotations
@@ -64,6 +65,12 @@ from chess_trainer.i18n import (
 )
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.player_eval.engine_pass import EngineConfig
+from chess_trainer.player_eval.http import (
+    UserAgentError,
+    UserAgentProblem,
+    build_user_agent,
+    user_agent_pieces,
+)
 from chess_trainer.player_eval.models import Account
 from chess_trainer.player_eval.players import Validator
 from chess_trainer.settings import (
@@ -82,12 +89,14 @@ from chess_trainer.settings.model import (
     MAX_ENGINE_DEPTH,
     MAX_ENGINE_THREADS,
     MAX_SOUND_VOLUME,
+    MAX_USER_AGENT_FIELD_CHARS,
 )
 from chess_trainer.ui.appearance import BAD
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import draw_eyedropper
+from chess_trainer.ui.player_eval.labels import USER_AGENT_PROBLEM_KEYS
 from chess_trainer.ui.player_eval.player_list import AskRemove, PlayerListWidget
 from chess_trainer.ui.player_eval.players import PlayerRegistry
 from chess_trainer.ui.theme import board_theme
@@ -562,6 +571,8 @@ class SettingsDialog(QDialog):
         general.addLayout(self._build_appearance())
         general.addWidget(self._rule())
         general.addLayout(self._build_sound())
+        general.addWidget(self._rule())
+        general.addLayout(self._build_user_agent())
         danger_rule = self._rule()
         general.addWidget(danger_rule)
         general.addLayout(self._build_danger_zone())
@@ -841,6 +852,68 @@ class SettingsDialog(QDialog):
         column.addLayout(form)
         return column
 
+    def _build_user_agent(self) -> QVBoxLayout:
+        self.ua_username_edit = self._user_agent_edit(
+            tr_key("settings.ua_username"),
+            tr_key("settings.ua_username_hint"),
+            lambda text: self._edit(user_agent_username=text),
+        )
+        self.ua_email_edit = self._user_agent_edit(
+            tr_key("settings.ua_email"),
+            tr_key("settings.ua_email_hint"),
+            lambda text: self._edit(user_agent_email=text),
+        )
+        before, between, after = user_agent_pieces()
+        line = QHBoxLayout()
+        line.setSpacing(4)
+        for piece in (before, self.ua_username_edit, between, self.ua_email_edit, after):
+            line.addWidget(QLabel(piece) if isinstance(piece, str) else piece)
+        note = _muted()
+        self._texts.bind(note.setText, "settings.ua_note")
+        self.ua_problem = QLabel()
+        self.ua_problem.setObjectName("problems")
+        self.ua_problem.setWordWrap(True)
+        field = QVBoxLayout()
+        field.setSpacing(4)
+        field.addLayout(line)
+        field.addWidget(self.ua_problem)
+        field.addWidget(note)
+        form = self._form()
+        self._row(form, "", field)
+        column = QVBoxLayout()
+        column.addWidget(_section(self._texts, tr_key("settings.user_agent")))
+        column.addLayout(form)
+        return column
+
+    def _user_agent_edit(self, name: str, hint: str, edit: Callable[[str], None]) -> QLineEdit:
+        """A User-Agent field (accessible name and hint text are message keys); it edits the
+        draft as the user types."""
+        line_edit = QLineEdit()
+        line_edit.setMaxLength(MAX_USER_AGENT_FIELD_CHARS)
+        line_edit.setMinimumWidth(110)
+        self._texts.bind(line_edit.setPlaceholderText, hint)
+        self._texts.bind(line_edit.setAccessibleName, name)
+        line_edit.textEdited.connect(edit)
+        return line_edit
+
+    def _show_user_agent(self, values: Settings) -> None:
+        """The draft's username and email in their fields (unless typed as is) and, when one
+        has characters the User-Agent cannot carry, the problem."""
+        for line_edit, text in (
+            (self.ua_username_edit, values.user_agent_username),
+            (self.ua_email_edit, values.user_agent_email),
+        ):
+            if line_edit.text() != text:
+                line_edit.setText(text)
+        problem = None
+        try:
+            build_user_agent(values.user_agent_username, values.user_agent_email)
+        except UserAgentError as exc:
+            problem = exc.problem
+        bad = problem in (UserAgentProblem.BAD_USERNAME, UserAgentProblem.BAD_EMAIL)
+        self.ua_problem.setText(tr(USER_AGENT_PROBLEM_KEYS[problem]) if bad and problem else "")
+        self.ua_problem.setVisible(bad)
+
     def _segments(
         self, choices: dict[Any, tuple[str, str]], edit: Callable[[Any], None]
     ) -> tuple[QButtonGroup, dict[Any, QPushButton], QHBoxLayout]:
@@ -955,6 +1028,17 @@ class SettingsDialog(QDialog):
         if players is not None:
             target = players.list if players.players else players.add_widget.username
             target.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def show_user_agent(self) -> None:
+        """Show the General tab's User Agent section and focus its first empty field (the
+        username when both are filled in)."""
+        self.show_tab(SettingsTab.GENERAL)
+        page = self.tabs.currentWidget()
+        assert isinstance(page, QScrollArea)
+        page.ensureWidgetVisible(self.ua_email_edit)
+        username, email = self.ua_username_edit, self.ua_email_edit
+        target = email if username.text().strip() and not email.text().strip() else username
+        target.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _on_engine_path_edited(self) -> None:
         self.engine_path_edit.setModified(False)
@@ -1085,6 +1169,7 @@ class SettingsDialog(QDialog):
             self.volume_slider.set_value(values.sound_volume)
             self.volume_slider.set_dimmed(not values.sound_enabled)
             self.streamer_box.setChecked(values.streamer_mode)
+            self._show_user_agent(values)
             self.download_buttons[values.player_eval_download].setChecked(True)
             # a path being typed is kept until editing finishes
             typing = self.engine_path_edit.isModified()

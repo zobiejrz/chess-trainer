@@ -1081,7 +1081,7 @@ display only; nothing is recorded and the solver is not affected.
   written in code and drawn in the palette's button-text colour, so they
   follow the light and dark looks.
 - **Settings dialog**: a non-modal window with tabs along the top, left to
-  right: **General** (*Appearance*, *Sound*, *Danger zone*), **Board** (with a
+  right: **General** (*Appearance*, *Sound*, *User Agent*, *Danger zone*), **Board** (with a
   preview board), **Moves** and **Evaluation**. A tab that is too tall scrolls
   down. The dialog keeps its tab while the app runs.
   - *Pending changes*: edits are pending — shown in the controls and the
@@ -1130,6 +1130,13 @@ display only; nothing is recorded and the solver is not affected.
     While sound is off the slider looks disabled but stays usable: grabbing
     or moving it turns `sound_enabled` back on, and setting a volume plays
     the *move* sound at that volume as a sample (even before Apply).
+  - *User Agent* (§13.7): one line, `chess-trainer/{version} (user: [username]; contact:
+    [email])`, the version from `chess_trainer.__version__` and two text fields with the
+    hint texts "username" and "email" (no bundled values; at most 100 characters each),
+    which edit `user_agent.username` and `user_agent.email` as pending edits. Below it, when
+    a field has a character the User-Agent cannot carry, the problem in red, and a note that
+    the line is sent with every request to Chess.com and Lichess and that player evaluation
+    downloads nothing until both are filled in. Reset keeps both fields.
   - *Evaluation* (§13):
     - *Players*: the user's accounts (§13.3), each with a platform badge (a
       coloured square with a pawn, drawn in code; not the sites' logos), the
@@ -1143,7 +1150,8 @@ display only; nothing is recorded and the solver is not affected.
       no such account, closed, closed for breaking the rules, already listed
       (checked before asking the platform, and again by the platform's id),
       the platform unreachable or asking to slow down (try later), network
-      access not set up (the `UserAgentError` text), or another failure. The
+      access not set up (the `UserAgentError` text and where to fill in the User Agent),
+      or another failure. The
       add widget is the one the player page's onboarding uses too (§13.12). Player edits act at once,
       outside Apply; a shared player list announces every change (also
       changes saved elsewhere) so pages that show players follow.
@@ -1278,6 +1286,7 @@ warning too: the change still applies until the app quits.
     "engine_multipv": 3
   },
   "analysis": {"lines": 3, "engine": true, "best_arrow": true},
+  "user_agent": {"username": "", "email": ""},
   "window": {"geometry": "<base64 QByteArray>", "state": "<base64>"}
 }
 ```
@@ -1306,7 +1315,9 @@ string of at most 4096 characters or `null`; `engine_count` 0–64; `engine_thre
 setting; its unknown keys are kept; a `player_eval` that is not an object is replaced on the
 next save. `analysis` is an object (§15.4): `lines` 1–5 (default 3), the engine lines shown;
 `engine` (default `true`), the engine toggle; `best_arrow` (default `true`), the best-move
-arrow; invalid values and a non-object `analysis` are handled as in `player_eval`. The
+arrow; invalid values and a non-object `analysis` are handled as in `player_eval`.
+`user_agent` is an object (§13.7): `username` and `email`, each a string of at most 100
+characters (default `""`: the app bundles no values), handled like `player_eval`. The
 settings dialog's engine settings apply to both boards; `lines` is set in the analysis board's
 engine box, `best_arrow` in its menu. `window` belongs to the UI and is kept as-is. An unknown or
 unavailable `active_set_id`, `piece_set` or `language` falls back to the default at
@@ -2009,7 +2020,6 @@ part lands. Core code lives in `chess_trainer/player_eval/` (Qt-free).
 | Games of one account (§13.4) | `…/player_eval/games/<platform>/<platform_id>/YYYY-MM.wpgames` |
 | Coverage of one account (§13.5) | `…/player_eval/games/<platform>/<platform_id>/coverage.json` |
 | Engine analysis (§13.6) | `…/player_eval/analysis.sqlite3` |
-| Developer User-Agent (§13.7, never written by the app) | `user_data_dir/developer_constants.json` |
 
 `user_cache_dir` comes from `platformdirs` like the other directories (§4.1); with an injected
 base directory it is `base/cache`. Everything below it is disposable: deleting it loses no
@@ -2215,16 +2225,19 @@ moves that led to the position, as for the board's memory cache).
 `tests/test_package.py`); the adapters (§13.8) reach the network only through its
 `HttpClient` (stdlib `urllib`, injectable transport for tests).
 
-**User-Agent.** Every request carries the value of `"useragent"` in
-`user_data_dir/developer_constants.json`. The file is read on the first request and again
-whenever its `st_mtime_ns` changes, so fixing it needs no restart; the app never creates or
-writes it. It is valid when it exists, is UTF-8 JSON, is an object, its `"useragent"` is a
-string, and after stripping surrounding whitespace that string is 1–256 characters of
-printable ASCII (0x20–0x7E: no CR, LF or other control characters). The stripped value is sent
-verbatim. Anything else raises `UserAgentError` **before any request is sent**; its message
-names the file path and the rule broken, never the value. `UserAgentError` is not a network
-error (retrying cannot fix it) and the UI reports it separately. The value is never logged,
-stored in a report, or put in an error message.
+**User-Agent.** Every request carries
+`chess-trainer/{version} (user: {username}; contact: {email})`: `version` is
+`chess_trainer.__version__`, `username` and `email` are the settings `user_agent.username` and
+`user_agent.email` (§9.1, edited in Settings > General > *User Agent*, §8) with surrounding
+whitespace stripped. It is built from the current settings for every request, so a change
+applies at once. Each field must be non-empty and only printable ASCII (0x20–0x7E) other than
+space, `;`, `(` and `)`, so the header has no CR, LF or control characters and the comment
+stays well-formed. Otherwise building it raises `UserAgentError` **before any request is
+sent**, with its problem: `no_username`, `no_email`, `bad_username` or `bad_email` (checked in
+that order). Its message names the problem, never the value. `UserAgentError` is not a
+network error (retrying cannot fix it) and the UI reports it separately. The value is never
+logged or stored in a report. (Earlier versions read it from
+`user_data_dir/developer_constants.json`; that file is no longer read.)
 
 **Requests.**
 - One request at a time app-wide (a single lock; an ND-JSON stream holds it until it ends or
@@ -2479,7 +2492,7 @@ Cancellation is checked before and after each phase announcement, and inside the
 the analysis; it raises `FetchCancelled`, and what was stored in the caches stays valid.
 
 - **Offline**: a job with `offline` sends no request at all — no probe, no plan, no consent,
-  no download — and builds from the cache (used while the developer constants are unusable).
+  no download — and builds from the cache (used while the User-Agent settings are unusable).
 - **Preview** (no request): the cache's coverage, the matching cached games, the planned
   steps and the estimate, assuming a cache updated within the last 10 minutes is current;
   with downloads off (offline, or `never`) nothing is planned and only cached games count.
@@ -2514,7 +2527,7 @@ The sidebar's "Evaluation" page (§8 Navigation).
   job's Update cache (§13.11) for New report's criteria in a worker thread, with its count
   of games and requests and a Cancel button, and reports the new games in the card.
   **Clear cache** asks first, then deletes the player's cached games and coverage (reports
-  are kept). While the developer constants are unusable Update cache is disabled.
+  are kept). While the User-Agent settings are unusable Update cache is disabled.
 - **Games** (below *Downloaded games*): every cached game of the player (§13.4), newest
   first, 20 to a page with **‹ Newer** / **Older ›** and "Page n of m" (the pager only with
   more than one page) and the number of games. A time-control filter above the table —
@@ -2669,12 +2682,14 @@ The sidebar's "Evaluation" page (§8 Navigation).
   profile: {reason}" without one); the reason names the kind of failure (no connection, not
   found, slow down, the site's problem, an unexpected answer). Removing a player with its
   data deletes its cached profile too. A damaged cache file counts as no profile.
-- **Developer constants**: before fetching, the page reads `developer_constants.json`
-  (§13.7, a local read). If it is missing or invalid — also when the worker reports it —
-  the page shows, instead of a busy bar, an error or the table, a red panel "Developer
-  constants missing or invalid" with the expected file path and the rule it breaks (never
-  the value) and **Check again**; Refresh is disabled. Check again, and showing the page
-  again, read the file again and lift the block when it is fixed.
+- **User Agent**: before fetching, the page builds the User-Agent from the settings (§13.7,
+  no request). If the username or email is missing or invalid — also when the worker reports
+  it — the page shows, instead of a busy bar, an error or the table, a red panel "User Agent
+  not set up" saying downloads are off until both are filled in under Settings > General >
+  User Agent, with the problem (never the value) and **Open settings**, which opens the
+  settings at that section with the first empty field focused; Refresh is disabled. Saving
+  the settings, and showing the page again, check again and lift the block once they are
+  usable.
 
 ### 13.13 New report and Reports
 
@@ -2694,7 +2709,7 @@ The sidebar's "Evaluation" page (§8 Navigation).
 - *Generating* runs the report job in a worker thread (§13.11). The form gives way to two
   stages, each with a detail line and a bar: **1. Downloading games** (checking, waiting for
   the answer, "n of ~m games downloaded (r requests)", then "Done: …", "Not needed", "Skipped:
-  using the cached games" or "Skipped: the developer constants are missing or invalid") and
+  using the cached games" or "Skipped: the User Agent is not set up (Settings > General).") and
   **2. Generating the report** (analysing moves n of m, building, saving), and **Cancel**.
 - *Consent* (DESIGN §8): when the job asks, a popup says how many of the requested games
   are cached and shows the estimate, with **Download** (default), **Use cached games** and
@@ -2702,9 +2717,10 @@ The sidebar's "Evaluation" page (§8 Navigation).
   with Use cached games to `never`; with Cancel (also Escape) it is ignored.
 - *Finished*: the page switches to Reports with the new report selected. Cancelled or
   failed reports say so in the form, which comes back.
-- *Developer constants* (§13.7): the view reads `developer_constants.json` when shown, when
-  the player changes and before every action. While it is missing or invalid the same red
-  panel as the summary shows (the expected path and the rule, never the value, Check again),
+- *User Agent* (§13.7): the view builds the User-Agent when shown, when the player changes,
+  when the settings are saved (while it is blocked and idle) and before every action. While
+  the username or email is missing or invalid the same red panel as the summary shows (the
+  problem, never the value, Open settings),
   the summary's Update cache is disabled, and Generate becomes **Generate from cached games**: an offline
   job (§13.11), enabled only when the cache has matching games. The consent popup is never
   shown then.

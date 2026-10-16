@@ -3,7 +3,6 @@
 import gzip
 import io
 import json
-import os
 import threading
 import time
 from collections import Counter
@@ -15,6 +14,7 @@ from pathlib import Path
 import chess
 import pytest
 
+from chess_trainer import __version__
 from chess_trainer.clock import ManualClock
 from chess_trainer.player_eval import http
 from chess_trainer.player_eval.adapters import ChessComAdapter, LichessAdapter, adapter_for
@@ -35,7 +35,10 @@ from chess_trainer.player_eval.http import (
     NetworkError,
     RawResponse,
     UserAgentError,
+    UserAgentProblem,
     UserAgentSource,
+    build_user_agent,
+    user_agent_pieces,
 )
 from chess_trainer.player_eval.models import (
     Account,
@@ -45,10 +48,12 @@ from chess_trainer.player_eval.models import (
     Termination,
     TimeClass,
 )
-from chess_trainer.settings import AppPaths
+from chess_trainer.settings import AppPaths, Settings, SettingsStore
 
 FIXTURES = Path(__file__).parent / "fixtures"
-FAKE_UA = "TrainerTests/0.0 (contact: tests@example.invalid)"
+USERNAME = "tester"
+EMAIL = "tests@example.invalid"
+FAKE_UA = f"chess-trainer/{__version__} (user: {USERNAME}; contact: {EMAIL})"
 MAY3_MS = int(datetime(2024, 5, 3, 10, 5, tzinfo=UTC).timestamp()) * 1000
 
 
@@ -97,13 +102,9 @@ def paths(tmp_path: Path) -> AppPaths:
     return paths
 
 
-def write_ua(paths: AppPaths, content: str | bytes) -> Path:
-    path = paths.data_dir / "developer_constants.json"
-    if isinstance(content, str):
-        path.write_text(content, encoding="utf-8")
-    else:
-        path.write_bytes(content)
-    return path
+@pytest.fixture
+def settings() -> SettingsStore:
+    return SettingsStore(None, Settings(user_agent_username=USERNAME, user_agent_email=EMAIL))
 
 
 @pytest.fixture
@@ -112,10 +113,13 @@ def waits() -> list[float]:
 
 
 def make_client(
-    paths: AppPaths, transport: FakeTransport, waits: list[float], clock: ManualClock | None = None
+    settings: SettingsStore,
+    transport: FakeTransport,
+    waits: list[float],
+    clock: ManualClock | None = None,
 ) -> HttpClient:
     return HttpClient(
-        UserAgentSource.for_paths(paths),
+        UserAgentSource.for_store(settings),
         transport=transport,
         wait=lambda cancel, seconds: waits.append(seconds),
         clock=clock,
@@ -129,46 +133,48 @@ def transport() -> FakeTransport:
 
 
 @pytest.fixture
-def client(paths: AppPaths, transport: FakeTransport, waits: list[float]) -> HttpClient:
-    write_ua(paths, json.dumps({"useragent": FAKE_UA, "other": 1}))
-    return make_client(paths, transport, waits)
+def client(settings: SettingsStore, transport: FakeTransport, waits: list[float]) -> HttpClient:
+    return make_client(settings, transport, waits)
 
 
 # --- User-Agent ----------------------------------------------------------------------------
 
 
+def test_user_agent_pieces_surround_the_fields() -> None:
+    before, between, after = user_agent_pieces()
+    assert before == f"chess-trainer/{__version__} (user: "
+    assert (between, after) == ("; contact: ", ")")
+
+
 @pytest.mark.parametrize(
-    ("content", "rule"),
+    ("username", "email", "problem"),
     [
-        (None, "does not exist"),
-        ("{not json", "not valid UTF-8 JSON"),
-        (b"\xff\xfe{}", "not valid UTF-8 JSON"),
-        ('["useragent"]', "not a JSON object"),
-        ('{"agent": "x"}', 'no "useragent" key'),
-        ('{"useragent": 5}', "not a string"),
-        ('{"useragent": null}', "not a string"),
-        ('{"useragent": ""}', "is empty"),
-        ('{"useragent": "   \\t "}', "is empty"),
-        ('{"useragent": "Trainer/1.0 caf\\u00e9"}', "printable ASCII"),
-        ('{"useragent": "Trainer/1.0\\r\\nX-Evil: 1"}', "printable ASCII"),
-        ('{"useragent": "Trainer\\u0000"}', "printable ASCII"),
-        (json.dumps({"useragent": "x" * 257}), "longer than 256"),
+        ("", EMAIL, UserAgentProblem.NO_USERNAME),
+        ("  \t ", EMAIL, UserAgentProblem.NO_USERNAME),
+        (USERNAME, "", UserAgentProblem.NO_EMAIL),
+        ("", "", UserAgentProblem.NO_USERNAME),
+        ("caf\u00e9", EMAIL, UserAgentProblem.BAD_USERNAME),
+        ("two words", EMAIL, UserAgentProblem.BAD_USERNAME),
+        ("me;x", EMAIL, UserAgentProblem.BAD_USERNAME),
+        ("me)", EMAIL, UserAgentProblem.BAD_USERNAME),
+        (USERNAME, "a@b.test\r\nX-Evil: 1", UserAgentProblem.BAD_EMAIL),
+        (USERNAME, "a(b)@c.test", UserAgentProblem.BAD_EMAIL),
+        (USERNAME, "a\u0000@c.test", UserAgentProblem.BAD_EMAIL),
     ],
 )
 def test_bad_user_agent_raises_before_any_request(
-    paths: AppPaths,
+    settings: SettingsStore,
     transport: FakeTransport,
     waits: list[float],
-    content: str | bytes | None,
-    rule: str,
+    username: str,
+    email: str,
+    problem: UserAgentProblem,
 ) -> None:
-    if content is not None:
-        write_ua(paths, content.encode("utf-8") if isinstance(content, str) else content)
-    client = make_client(paths, transport, waits)
+    settings.update(user_agent_username=username, user_agent_email=email)
+    client = make_client(settings, transport, waits)
     with pytest.raises(UserAgentError) as info:
         client.get_json("https://lichess.org/api/user/me", FetchContext())
-    assert rule in str(info.value)
-    assert str(paths.data_dir / "developer_constants.json") in str(info.value)
+    assert info.value.problem is problem
     assert not isinstance(info.value, NetworkError)
     assert transport.calls == []  # nothing was sent
     with pytest.raises(UserAgentError):
@@ -176,55 +182,45 @@ def test_bad_user_agent_raises_before_any_request(
     assert transport.calls == []
 
 
-def test_error_message_never_contains_the_value(paths: AppPaths) -> None:
-    write_ua(paths, json.dumps({"useragent": "Secret/1.0 ünïcode"}))
+def test_error_message_never_contains_the_value() -> None:
     with pytest.raises(UserAgentError) as info:
-        UserAgentSource.for_paths(paths).get()
+        build_user_agent("Secret user", "secret@example.invalid")
     assert "Secret" not in str(info.value)
+    with pytest.raises(UserAgentError) as info:
+        build_user_agent("me", "sécret@example.invalid")
+    assert "cret" not in str(info.value)
 
 
-def test_user_agent_is_sent_stripped_and_verbatim(
-    client: HttpClient, transport: FakeTransport, paths: AppPaths
+def test_user_agent_is_built_from_the_settings_stripped(
+    client: HttpClient, transport: FakeTransport, settings: SettingsStore
 ) -> None:
-    write_ua(paths, json.dumps({"useragent": f"  {FAKE_UA}\n"}))
+    settings.update(user_agent_username=f"  {USERNAME}", user_agent_email=f"{EMAIL}\t")
     transport.routes["https://x.test/"] = Reply(body=b'{"ok": true}')
     assert client.get_json("https://x.test/a", FetchContext()).data == {"ok": True}
     assert transport.calls[0][1]["User-Agent"] == FAKE_UA
     assert transport.calls[0][1]["Accept"] == "application/json"
 
 
-def test_user_agent_reloads_when_mtime_changes(
-    paths: AppPaths, transport: FakeTransport, waits: list[float]
+def test_user_agent_follows_the_settings_without_a_restart(
+    client: HttpClient, transport: FakeTransport, settings: SettingsStore
 ) -> None:
-    path = write_ua(paths, json.dumps({"useragent": "First/1.0"}))
     transport.routes["https://x.test/"] = Reply()
-    client = make_client(paths, transport, waits)
     client.get_json("https://x.test/", FetchContext())
-    stat = path.stat()
-    write_ua(paths, json.dumps({"useragent": "Second/2.0"}))
-    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))  # same mtime: the cached value
+    settings.update(user_agent_username="other")
     client.get_json("https://x.test/", FetchContext())
-    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
-    client.get_json("https://x.test/", FetchContext())
-    assert [h["User-Agent"] for _, h in transport.calls] == ["First/1.0", "First/1.0", "Second/2.0"]
-    # broken later: refused, no request; fixed again: works without a restart
-    write_ua(paths, '{"useragent": ""}')
-    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000_000))
+    before, between, after = user_agent_pieces()
+    assert [h["User-Agent"] for _, h in transport.calls] == [
+        FAKE_UA,
+        f"{before}other{between}{EMAIL}{after}",
+    ]
+    # broken later: refused, no request; fixed again: works
+    settings.update(user_agent_email="")
     with pytest.raises(UserAgentError):
         client.get_json("https://x.test/", FetchContext())
-    assert len(transport.calls) == 3
-    path.unlink()
-    with pytest.raises(UserAgentError, match="does not exist"):
-        client.get_json("https://x.test/", FetchContext())
-    write_ua(paths, json.dumps({"useragent": "Third/3.0"}))
+    assert len(transport.calls) == 2
+    settings.update(user_agent_username=USERNAME, user_agent_email=EMAIL)
     client.get_json("https://x.test/", FetchContext())
-    assert transport.calls[-1][1]["User-Agent"] == "Third/3.0"
-
-
-def test_the_app_never_writes_the_file(paths: AppPaths) -> None:
-    with pytest.raises(UserAgentError):
-        UserAgentSource.for_paths(paths).get()
-    assert not (paths.data_dir / "developer_constants.json").exists()
+    assert transport.calls[-1][1]["User-Agent"] == FAKE_UA
 
 
 # --- retries, budget, cancellation, serialization ------------------------------------------
@@ -243,11 +239,10 @@ def test_429_honours_retry_after(
 
 
 def test_retry_after_as_http_date(
-    paths: AppPaths, transport: FakeTransport, waits: list[float]
+    settings: SettingsStore, transport: FakeTransport, waits: list[float]
 ) -> None:
-    write_ua(paths, json.dumps({"useragent": FAKE_UA}))
     clock = ManualClock(datetime(2024, 5, 3, 10, 0, 0, tzinfo=UTC))
-    client = make_client(paths, transport, waits, clock)
+    client = make_client(settings, transport, waits, clock)
     transport.routes["https://x.test/"] = [
         Reply(429, headers={"Retry-After": "Fri, 03 May 2024 10:00:30 GMT"}),
         Reply(),
@@ -354,8 +349,7 @@ def test_conditional_get(client: HttpClient, transport: FakeTransport) -> None:
     assert transport.calls[1][1]["If-Modified-Since"] == "Fri, 03 May 2024 10:00:00 GMT"
 
 
-def test_requests_are_serialized_app_wide(paths: AppPaths) -> None:
-    write_ua(paths, json.dumps({"useragent": FAKE_UA}))
+def test_requests_are_serialized_app_wide(settings: SettingsStore) -> None:
     active, peak = 0, 0
     guard = threading.Lock()
 
@@ -369,7 +363,7 @@ def test_requests_are_serialized_app_wide(paths: AppPaths) -> None:
             active -= 1
         return RawResponse(200, {}, io.BytesIO(b"{}"))
 
-    clients = [HttpClient(UserAgentSource.for_paths(paths), transport=slow) for _ in range(3)]
+    clients = [HttpClient(UserAgentSource.for_store(settings), transport=slow) for _ in range(3)]
     threads = [
         threading.Thread(target=c.get_json, args=("https://x.test/", FetchContext()))
         for c in clients
@@ -392,10 +386,11 @@ def test_ndjson_stream(client: HttpClient, transport: FakeTransport) -> None:
     assert info.value.kind is ErrorKind.BAD_RESPONSE
 
 
-def test_closing_a_stream_releases_the_lock(paths: AppPaths, transport: FakeTransport) -> None:
-    write_ua(paths, json.dumps({"useragent": FAKE_UA}))
+def test_closing_a_stream_releases_the_lock(
+    settings: SettingsStore, transport: FakeTransport
+) -> None:
     lock = threading.Lock()
-    client = HttpClient(UserAgentSource.for_paths(paths), transport=transport, lock=lock)
+    client = HttpClient(UserAgentSource.for_store(settings), transport=transport, lock=lock)
     transport.routes["https://x.test/"] = Reply(body=b"1\n2\n3\n")
     stream = client.stream_ndjson("https://x.test/", FetchContext())
     assert next(stream) == 1
@@ -691,7 +686,7 @@ def test_closing_a_lichess_fetch_stops_the_download(
 
 
 def test_adapter_for() -> None:
-    client = HttpClient(UserAgentSource(Path("unused")))
+    client = HttpClient(UserAgentSource(Settings))
     assert isinstance(adapter_for(Platform.CHESS_COM, client), ChessComAdapter)
     assert isinstance(adapter_for(Platform.LICHESS, client), LichessAdapter)
 

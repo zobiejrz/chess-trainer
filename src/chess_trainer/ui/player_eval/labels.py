@@ -1,8 +1,8 @@
 """Texts and small widgets shared by the player-evaluation views. See SPEC.md §13.12, §13.13.
 
 Time-class and error names, number, date and age formatting, rows of segmented buttons, and
-the panel shown while the developer constants are unusable (§13.7): the same message on every
-page, naming the expected file and the rule broken, never the value.
+the panel shown while the User-Agent's username or email is missing or invalid (§13.7): the
+same message on every page, naming the problem (never the value) with Open settings.
 """
 
 from __future__ import annotations
@@ -22,7 +22,12 @@ from chess_trainer.clock import Instant
 from chess_trainer.i18n import format_day_month_year, tr, tr_key
 from chess_trainer.player_eval.adapters.base import AccountError
 from chess_trainer.player_eval.engine_pass import EngineError
-from chess_trainer.player_eval.http import ErrorKind, NetworkError, UserAgentError
+from chess_trainer.player_eval.http import (
+    ErrorKind,
+    NetworkError,
+    UserAgentError,
+    UserAgentProblem,
+)
 from chess_trainer.player_eval.report_text import (
     TIME_CLASS_KEYS,
     criteria_text,
@@ -88,10 +93,18 @@ def error_reason(error: object) -> str:
     return tr("player_eval.errors.unexpected")
 
 
-class BlockedPanel(QFrame):
-    """ "Developer constants missing or invalid", the expected file, the rule, Check again."""
+USER_AGENT_PROBLEM_KEYS = {
+    UserAgentProblem.NO_USERNAME: tr_key("player_eval.ua.no_username"),
+    UserAgentProblem.NO_EMAIL: tr_key("player_eval.ua.no_email"),
+    UserAgentProblem.BAD_USERNAME: tr_key("player_eval.ua.bad_username"),
+    UserAgentProblem.BAD_EMAIL: tr_key("player_eval.ua.bad_email"),
+}
 
-    check_again_requested = Signal()
+
+class BlockedPanel(QFrame):
+    """ "User agent not set up", the problem and Open settings (§13.7)."""
+
+    settings_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -104,15 +117,15 @@ class BlockedPanel(QFrame):
         self.text = QLabel()
         self.text.setWordWrap(True)
         self.text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.check_again_button = QPushButton()
-        self._texts.bind(self.check_again_button.setText, "player_eval.ua.check_again")
-        self.check_again_button.setAutoDefault(False)
-        self.check_again_button.clicked.connect(self.check_again_requested)
+        self.settings_button = QPushButton()
+        self._texts.bind(self.settings_button.setText, "player_eval.ua.open_settings")
+        self.settings_button.setAutoDefault(False)
+        self.settings_button.clicked.connect(self.settings_requested)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.addWidget(self.title)
         layout.addWidget(self.text)
-        layout.addWidget(self.check_again_button, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.settings_button, 0, Qt.AlignmentFlag.AlignLeft)
         self.set_error(None)
         on_language_changed(self, self.retranslate)
 
@@ -131,7 +144,7 @@ class BlockedPanel(QFrame):
         self.text.setText(
             ""
             if error is None
-            else tr("player_eval.ua.text", path=str(error.path), rule=error.rule)
+            else tr("player_eval.ua.text", problem=tr(USER_AGENT_PROBLEM_KEYS[error.problem]))
         )
 
 
@@ -169,6 +182,7 @@ def segments(
 __all__ = [
     "BLOCKED_STYLE",
     "TIME_CLASS_KEYS",
+    "USER_AGENT_PROBLEM_KEYS",
     "WARNING",
     "BlockedPanel",
     "criteria_text",

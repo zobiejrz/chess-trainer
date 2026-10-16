@@ -5,7 +5,7 @@ from pytestqt.qtbot import QtBot
 
 from chess_trainer.clock import ManualClock
 from chess_trainer.player_eval.cache.game_store import GameStore
-from chess_trainer.player_eval.http import UserAgentError
+from chess_trainer.player_eval.http import UserAgentError, UserAgentProblem
 from chess_trainer.player_eval.jobs.report_job import (
     Consent,
     ConsentRequest,
@@ -91,7 +91,7 @@ def test_cancel_while_waiting_for_consent(qtbot: QtBot, tmp_path: Path) -> None:
 
 
 def test_user_agent_error_signal(qtbot: QtBot, tmp_path: Path) -> None:
-    error = UserAgentError(tmp_path / "developer_constants.json", "the file does not exist")
+    error = UserAgentError(UserAgentProblem.NO_USERNAME)
     task = ReportJobTask(make_job(tmp_path, EmptyPlatform(probe_error=error)))
     [message] = run_task(qtbot, task, "user_agent_error")
     assert message == str(error)

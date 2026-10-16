@@ -16,6 +16,7 @@ from chess_trainer.player_eval.http import (
     FetchContext,
     NetworkError,
     UserAgentError,
+    UserAgentProblem,
 )
 from chess_trainer.player_eval.models import Account, Platform
 from chess_trainer.player_eval.storage import settings_with_players
@@ -54,7 +55,7 @@ class FakeValidator:
         if lower == "busy":
             raise NetworkError(ErrorKind.RATE_LIMITED, "https://x.test/", 429)
         if lower == "agent":
-            raise UserAgentError(Path("/data/developer_constants.json"), "the file does not exist")
+            raise UserAgentError(UserAgentProblem.NO_EMAIL)
         if lower == "bug":
             raise RuntimeError("boom")
         if lower == "renamed":  # a new name of an account already listed
@@ -152,7 +153,7 @@ def test_controls_are_disabled_while_checking(qtbot: QtBot, registry: PlayerRegi
         (
             "agent",
             "player_eval.add.user_agent",
-            {"detail": "/data/developer_constants.json: the file does not exist"},
+            {"detail": "the email is empty"},
         ),
         ("bug", "player_eval.add.failed", {"error": "boom"}),
         ("renamed", "player_eval.add.duplicate", {"username": "Me", "platform": "Lichess"}),

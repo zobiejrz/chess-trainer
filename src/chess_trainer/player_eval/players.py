@@ -30,12 +30,9 @@ type Validator = Callable[[Platform, str, FetchContext], Account]
 """`(platform, username, ctx) -> account`; raises `AccountError` or a network error."""
 
 
-def make_validator(paths: AppPaths, client: HttpClient | None = None) -> Validator:
+def make_validator(client: HttpClient) -> Validator:
     """Validation through the platform's profile endpoint (§13.8), sharing one HTTP client."""
     from chess_trainer.player_eval.adapters import adapter_for
-    from chess_trainer.player_eval.http import HttpClient
-
-    client = client or HttpClient.for_paths(paths)
 
     def validate(platform: Platform, username: str, ctx: FetchContext) -> Account:
         return adapter_for(platform, client).validate_account(username, ctx)

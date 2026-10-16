@@ -155,17 +155,17 @@ matching its filters — no network), and a warning badge if `schema_version` is
 ## 15. User-Agent and the HTTP client
 
 `player_eval/http.py` is the only module that touches the network for this feature;
-`get_user_agent() -> str` is the single source. It reads
-`AppPaths.data_dir / "developer_constants.json"` lazily on the first request and again
-whenever the file's `st_mtime_ns` changes (fix without restart). Valid: file exists, JSON
-object, `"useragent"` is a `str`, after `strip()` 1..256 chars of printable ASCII
-(0x20–0x7E, so no CR/LF). Anything else → `UserAgentError` (not a subclass of the network
-error type), whose message names the file path and the failed rule, never the value. The
-value is sent verbatim as `User-Agent` and never logged, stored in reports, or put in error
-text; tests write synthetic values to a tmp `AppPaths`. The app never creates or writes the
-file. `HttpClient` (stdlib `urllib.request`, as `tablebase/store.py`; no `requests` dep)
-provides `get_json`, `get_ndjson_stream`, conditional GET, the lock/backoff of DESIGN §4,
-and an injectable transport for tests. Later swap = make `get_user_agent` return a constant.
+`UserAgentSource.get() -> str` is the single source. It builds
+`chess-trainer/{version} (user: {username}; contact: {email})` from `chess_trainer.__version__`
+and the settings `user_agent.username` / `user_agent.email` (Settings > General) on every
+request, so an edit applies at once. Each field, after `strip()`, must be non-empty printable
+ASCII without space, `;`, `(` or `)` (so no CR/LF). Anything else → `UserAgentError` (not a
+subclass of the network error type) carrying a `UserAgentProblem`; its message names the
+problem, never the value. The value is sent as `User-Agent` and never logged or stored in
+reports; tests use an in-memory `SettingsStore`. (It replaced the developer-only
+`developer_constants.json`.) `HttpClient` (stdlib `urllib.request`, as `tablebase/store.py`;
+no `requests` dep) provides `get_json`, `get_ndjson_stream`, conditional GET, the
+lock/backoff of DESIGN §4, and an injectable transport for tests.
 Scope: the existing tablebase download (`tablebase/store.py`, own UA `APP_ID/version`) is
 left unchanged; a test enforces that no `player_eval` module except `http.py` imports
 `urllib`/`http.client`/`requests`.

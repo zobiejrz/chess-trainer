@@ -331,6 +331,7 @@ class MainWindow(QMainWindow):
 
     def _connect_player_eval(self, player_eval: PlayerEvalPage) -> None:
         player_eval.manage_players_requested.connect(self.manage_players)
+        player_eval.user_agent_settings_requested.connect(self.user_agent_settings)
         player_eval.analysis_requested.connect(self.open_in_analysis)
 
     def _connect_nothing(self, _page: QWidget) -> None:
@@ -627,6 +628,12 @@ class MainWindow(QMainWindow):
         """Open the settings at the player list (the player page's "Manage players…")."""
         dialog = self.open_settings()
         dialog.show_players()
+        return dialog
+
+    def user_agent_settings(self) -> SettingsDialog:
+        """Open the settings at the User Agent section (the player pages' Open settings)."""
+        dialog = self.open_settings()
+        dialog.show_user_agent()
         return dialog
 
     def show_openings(self) -> None:

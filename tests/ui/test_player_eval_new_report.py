@@ -1,6 +1,5 @@
 """The New report view: the form, the cache panel, the estimate, generating, the gate."""
 
-import json
 import sys
 import threading
 import uuid
@@ -155,15 +154,14 @@ class Consents:
 
 
 class Env:
-    def __init__(self, tmp_path: Path, adapter: FakeAdapter, ua: Path | None = None) -> None:
+    def __init__(self, tmp_path: Path, adapter: FakeAdapter, ua_username: str = "tester") -> None:
         self.paths = AppPaths.under(tmp_path)
         self.paths.data_dir.mkdir(parents=True, exist_ok=True)
-        self.ua_path = ua or self.paths.data_dir / "developer_constants.json"
-        if ua is None:
-            self.ua_path.write_text(json.dumps({"useragent": "Tests/1.0"}), encoding="utf-8")
         self.settings = SettingsStore(None)
         self.settings.update(
             extra=settings_with_players(self.settings.current, [ME]).extra,
+            user_agent_username=ua_username,
+            user_agent_email="tests@example.invalid",
             engine_path=sys.executable,
             engine_count=1,
             engine_depth=4,
@@ -181,7 +179,7 @@ class Env:
             adapter=lambda platform: adapter,  # type: ignore[arg-type,return-value]
             games=self.games,
             open_analyses=lambda: AnalysisStore(None),
-            check_user_agent=UserAgentSource(self.ua_path).get,
+            check_user_agent=UserAgentSource.for_store(self.settings).get,
             engine_factory=lambda path: StubEngine(),
         )
 
@@ -423,22 +421,20 @@ def test_clear_cache(qtbot: QtBot, tmp_path: Path, confirmed: bool) -> None:
     assert view.clear_button.isEnabled() is not confirmed
 
 
-# --- the developer-constants gate ----------------------------------------------------------
+# --- the User-Agent gate -------------------------------------------------------------------
 
 
 def broken_env(tmp_path: Path, adapter: FakeAdapter) -> Env:
-    path = tmp_path / "data" / "developer_constants.json"
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"useragent": SECRET + "\n\u0001"}), encoding="utf-8")
-    return Env(tmp_path, adapter, ua=path)
+    return Env(tmp_path, adapter, ua_username=SECRET)
 
 
 def test_gate_disables_downloads_and_shows_the_message(qtbot: QtBot, tmp_path: Path) -> None:
     env = broken_env(tmp_path, FakeAdapter(hourly(45, NOW_MS - HOUR_MS), 45))
     view = make_view(qtbot, env, Consents(None))
     assert view.offline and view.blocked.isVisible()
-    assert view.blocked.title.text() == "Developer constants missing or invalid"
-    assert str(env.ua_path) in view.blocked.text.text() and "Secret" not in view.blocked.text.text()
+    assert view.blocked.title.text() == "User Agent not set up"
+    text = view.blocked.text.text()
+    assert tr("player_eval.ua.bad_username") in text and "Secret" not in text
     assert not view.update_button.isEnabled()
     assert not view.generate_button.isEnabled()  # nothing cached: nothing to build from
     assert view.estimate_label.text() == tr("player_eval.estimate.cached_only_no_engine")
@@ -465,8 +461,9 @@ def test_gate_still_allows_a_cached_only_report(qtbot: QtBot, tmp_path: Path) ->
 def test_gate_lifts_when_fixed(qtbot: QtBot, tmp_path: Path) -> None:
     env = broken_env(tmp_path, FakeAdapter([], 0))
     view = make_view(qtbot, env)
-    env.ua_path.write_text(json.dumps({"useragent": "Fixed/1.0"}), encoding="utf-8")
-    view.blocked.check_again_button.click()
+    with qtbot.waitSignal(view.settings_requested, timeout=1000):
+        view.blocked.settings_button.click()
+    env.settings.update(user_agent_username="Fixed")  # saved in the settings: the gate lifts
     assert not view.offline and not view.blocked.isVisible()
     assert view.update_button.isEnabled() and view.generate_button.isEnabled()
     assert view.generate_button.text() == tr("player_eval.new.generate")

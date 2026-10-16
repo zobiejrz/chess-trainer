@@ -3,11 +3,14 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
-from chess_trainer.i18n import set_language
+from chess_trainer import __version__
+from chess_trainer.i18n import set_language, tr
 from chess_trainer.pieceset import PIECE_KEYS, PieceSetScan, scan_piece_sets
+from chess_trainer.player_eval.http import build_user_agent, user_agent_pieces
 from chess_trainer.settings import (
     BOARD_PRESETS,
     AppTheme,
@@ -168,6 +171,8 @@ def test_settings_are_grouped_in_tabs(qtbot: QtBot) -> None:
     assert tab_of(dialog.language_combo) is SettingsTab.GENERAL
     assert tab_of(dialog.streamer_box) is SettingsTab.GENERAL
     assert tab_of(dialog.sound_box) is SettingsTab.GENERAL
+    assert tab_of(dialog.ua_username_edit) is SettingsTab.GENERAL
+    assert tab_of(dialog.ua_email_edit) is SettingsTab.GENERAL
     assert tab_of(dialog.erase_button) is SettingsTab.GENERAL
     assert tab_of(dialog.preview) is SettingsTab.BOARD
     assert tab_of(dialog.piece_combo) is SettingsTab.BOARD
@@ -191,6 +196,60 @@ def test_show_players_opens_the_evaluation_tab(qtbot: QtBot) -> None:
     dialog.show_tab(SettingsTab.BOARD)
     dialog.show_players()
     assert dialog.current_tab() is SettingsTab.EVALUATION
+
+
+def test_user_agent_section_sits_between_sound_and_the_danger_zone(qtbot: QtBot) -> None:
+    dialog = make_dialog(qtbot, SettingsStore(None), erase_data=lambda: None)
+    dialog.show()
+    y = {
+        name: widget.mapTo(dialog, widget.rect().topLeft()).y()
+        for name, widget in (
+            ("sound", dialog.volume_slider),
+            ("user_agent", dialog.ua_username_edit),
+            ("danger", dialog.erase_button),
+        )
+    }
+    assert y["sound"] < y["user_agent"] < y["danger"]
+
+
+def test_user_agent_fields(qtbot: QtBot) -> None:
+    store = SettingsStore(None)
+    dialog = make_dialog(qtbot, store)
+    username, email = dialog.ua_username_edit, dialog.ua_email_edit
+    assert (username.text(), email.text()) == ("", "")  # no bundled values
+    assert (username.placeholderText(), email.placeholderText()) == ("username", "email")
+    before, between, after = user_agent_pieces()
+    shown = [label.text() for label in dialog.findChildren(QLabel)]
+    assert before.startswith(f"chess-trainer/{__version__} ") and before in shown
+    assert between in shown and after in shown
+    assert dialog.ua_problem.isHidden()
+
+    QTest.keyClicks(username, "Me")
+    QTest.keyClicks(email, "me@example.test")
+    assert dialog.draft.pending and store.current.user_agent_username == ""  # until Apply
+    dialog.apply()
+    assert (store.current.user_agent_username, store.current.user_agent_email) == (
+        "Me",
+        "me@example.test",
+    )
+    assert build_user_agent(store.current.user_agent_username, store.current.user_agent_email)
+
+    QTest.keyClicks(username, " x")  # a space cannot go into the User-Agent
+    assert not dialog.ua_problem.isHidden()
+    assert dialog.ua_problem.text() == tr("player_eval.ua.bad_username")
+    store.update(user_agent_email="other@example.test")  # saved elsewhere: the field follows
+    assert email.text() == "other@example.test" and username.text() == "Me x"
+
+
+def test_show_user_agent_focuses_the_first_empty_field(qtbot: QtBot) -> None:
+    store = SettingsStore(None, Settings(user_agent_username="Me"))
+    dialog = make_dialog(qtbot, store)
+    dialog.show()
+    dialog.activateWindow()
+    dialog.show_tab(SettingsTab.BOARD)
+    dialog.show_user_agent()
+    assert dialog.current_tab() is SettingsTab.GENERAL
+    qtbot.waitUntil(lambda: dialog.ua_email_edit.hasFocus(), timeout=1000)
 
 
 def test_controls_show_the_current_settings(qtbot: QtBot) -> None:

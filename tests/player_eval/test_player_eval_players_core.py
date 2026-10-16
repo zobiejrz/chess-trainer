@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from chess_trainer.player_eval.cache.game_store import GameStore
+from chess_trainer.player_eval.http import HttpClient, UserAgentSource
 from chess_trainer.player_eval.models import Account, Platform
 from chess_trainer.player_eval.players import (
     delete_player_data,
@@ -88,8 +89,8 @@ def test_delete_player_data(tmp_path: Path) -> None:
     assert delete_player_data(paths, ME).reports == 0
 
 
-def test_make_validator_needs_no_network_to_build(tmp_path: Path) -> None:
-    assert callable(make_validator(AppPaths.under(tmp_path)))
+def test_make_validator_needs_no_network_to_build() -> None:
+    assert callable(make_validator(HttpClient(UserAgentSource(Settings))))
 
 
 def test_mask_username_keeps_two_characters_in_ten() -> None:

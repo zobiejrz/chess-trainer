@@ -1,7 +1,6 @@
 """The Player Evaluation page: onboarding, the player menu, the profile summary, the list of
 downloaded games and the analysis board."""
 
-import json
 import sys
 import threading
 import uuid
@@ -30,6 +29,7 @@ from chess_trainer.player_eval.http import (
     FetchContext,
     NetworkError,
     UserAgentError,
+    UserAgentProblem,
     UserAgentSource,
 )
 from chess_trainer.player_eval.models import (
@@ -58,7 +58,7 @@ from chess_trainer.ui.player_eval.players import PlayerRegistry
 ME = Account(Platform.LICHESS, "Me", "me")
 YOU = Account(Platform.CHESS_COM, "You", "42")
 NOW = datetime(2024, 5, 3, 10, 30, tzinfo=UTC)
-SECRET = "SecretAgent/9.9 (secret@example.invalid)"
+SECRET = "Secret Agent"
 
 
 def stats_for(account: Account, blitz_games: int = 120) -> ProfileStats:
@@ -91,13 +91,12 @@ class Fetcher:
 
 
 class UserAgentCheck:
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        self.broken: str | None = None
+    def __init__(self) -> None:
+        self.broken: UserAgentProblem | None = None
 
     def __call__(self) -> object:
         if self.broken is not None:
-            raise UserAgentError(self.path, self.broken)
+            raise UserAgentError(self.broken)
         return "ok"
 
 
@@ -158,7 +157,7 @@ def make_page(
         adapter=lambda platform: None,  # type: ignore[arg-type,return-value]
         games=GameStore.for_paths(paths),
         open_analyses=lambda: AnalysisStore(None),
-        check_user_agent=check or UserAgentCheck(tmp_path / "developer_constants.json"),  # type: ignore[arg-type]
+        check_user_agent=check or UserAgentCheck(),  # type: ignore[arg-type]
         engine_factory=lambda path: (engine or StubEngine)(),
     )
     page = PlayerEvalPage(PlayerRegistry(store), services, openings=lambda: openings)
@@ -267,16 +266,14 @@ def test_missing_user_agent_blocks_without_spinner_or_request(
     qtbot: QtBot, store: SettingsStore, tmp_path: Path
 ) -> None:
     with_players(store, ME)
-    path = tmp_path / "data" / "developer_constants.json"
-    path.parent.mkdir()
-    path.write_text(json.dumps({"useragent": SECRET + "\n\u0007"}), encoding="utf-8")
-    source = UserAgentSource(path)
+    store.update(user_agent_username=SECRET, user_agent_email="me@example.invalid")
+    source = UserAgentSource.for_store(store)
     page, fetcher, _cache = make_page(qtbot, store, tmp_path, check=source.get)
     summary = page.summary
     assert summary.blocked and summary.blocked_panel.isVisible()
     assert summary.blocked_title.text() == tr("player_eval.ua.title")
-    assert summary.blocked_title.text() == "Developer constants missing or invalid"
-    assert str(path) in summary.blocked_text.text()
+    assert summary.blocked_title.text() == "User Agent not set up"
+    assert tr("player_eval.ua.bad_username") in summary.blocked_text.text()
     assert "Secret" not in summary.blocked_text.text()  # never the value
     assert not summary.refresh_button.isEnabled()
     assert not summary.busy_bar.isVisible() and not page.fetching
@@ -285,8 +282,9 @@ def test_missing_user_agent_blocks_without_spinner_or_request(
     summary.refresh_button.click()  # disabled: nothing happens
     assert fetcher.calls == []
 
-    path.write_text(json.dumps({"useragent": "Fixed/1.0"}), encoding="utf-8")
-    summary.check_again_button.click()
+    with qtbot.waitSignal(page.user_agent_settings_requested, timeout=1000):
+        summary.settings_button.click()
+    store.update(user_agent_username="Fixed")  # saved in the settings: the page unblocks
     assert not summary.blocked and summary.blocked_panel.isHidden()
     wait_idle(qtbot, page)
     assert fetcher.calls == [ME] and summary.cell("blitz", "games") == "120"
@@ -296,17 +294,17 @@ def test_user_agent_error_during_the_fetch_blocks_too(
     qtbot: QtBot, store: SettingsStore, tmp_path: Path
 ) -> None:
     with_players(store, ME)
-    check = UserAgentCheck(tmp_path / "developer_constants.json")
+    check = UserAgentCheck()
     fetcher = Fetcher()
     fetcher.gate = threading.Event()
     page, _fetcher, _cache = make_page(qtbot, store, tmp_path, fetcher, check)
     assert page.fetching
-    check.broken = "the file does not exist"  # removed while the request was on its way
-    fetcher.error = UserAgentError(check.path, "the file does not exist")
+    check.broken = UserAgentProblem.NO_EMAIL  # cleared while the request was on its way
+    fetcher.error = UserAgentError(UserAgentProblem.NO_EMAIL)
     fetcher.gate.set()
     wait_idle(qtbot, page)
     assert page.summary.blocked and not page.summary.refresh_button.isEnabled()
-    assert "the file does not exist" in page.summary.blocked_text.text()
+    assert tr("player_eval.ua.no_email") in page.summary.blocked_text.text()
 
 
 def test_player_menu(qtbot: QtBot, store: SettingsStore, tmp_path: Path) -> None:

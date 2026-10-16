@@ -97,9 +97,10 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
                         (FetchTask, ReportJobTask)
 ```
 
-- Network: only through `HttpClient`, which reads the User-Agent from
-  `<user_data_dir>/developer_constants.json` (never logged or shown; a missing/invalid
-  file is a `UserAgentError`, shown as its own message). Tests use fake transports/adapters,
+- Network: only through `HttpClient`, which builds the User-Agent
+  `chess-trainer/{version} (user: …; contact: …)` from the username and email the user enters
+  in Settings > General (never logged; missing or invalid is a `UserAgentError`, shown as its
+  own message). Tests use fake transports/adapters,
   never the network.
 - Worker results reach widgets only through slots of QObjects (bound methods): a lambda
   connected to a worker signal runs in the worker thread.

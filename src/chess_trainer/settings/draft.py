@@ -37,10 +37,14 @@ DIALOG_FIELDS = (
     "engine_count",
     "engine_threads",
     "engine_depth",
+    "user_agent_username",
+    "user_agent_email",
 )
 """The settings the dialog edits (the player list acts at once, outside the draft, §13.3)."""
-RESET_FIELDS = tuple(f for f in DIALOG_FIELDS if f not in ("language", "custom_board_theme"))
-"""What Reset restores: everything but the language and the remembered custom colours."""
+_KEPT_ON_RESET = ("language", "custom_board_theme", "user_agent_username", "user_agent_email")
+RESET_FIELDS = tuple(f for f in DIALOG_FIELDS if f not in _KEPT_ON_RESET)
+"""What Reset restores: everything but the language, the remembered custom colours and the
+User-Agent's username and email."""
 
 
 class SettingsDraft:

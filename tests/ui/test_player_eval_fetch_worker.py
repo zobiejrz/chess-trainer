@@ -1,5 +1,4 @@
 import threading
-from pathlib import Path
 
 import pytest
 from pytestqt.qtbot import QtBot
@@ -11,6 +10,7 @@ from chess_trainer.player_eval.http import (
     FetchProgress,
     NetworkError,
     UserAgentError,
+    UserAgentProblem,
 )
 from chess_trainer.ui.player_eval.fetch_worker import FetchTask
 
@@ -47,10 +47,10 @@ def test_finished_with_progress(qtbot: QtBot) -> None:
 
 def test_user_agent_error_has_its_own_signal(qtbot: QtBot) -> None:
     def job(ctx: FetchContext) -> None:
-        raise UserAgentError(Path("/x/developer_constants.json"), "the file does not exist")
+        raise UserAgentError(UserAgentProblem.NO_USERNAME)
 
     [message] = run(qtbot, FetchTask(job), "user_agent_error")
-    assert message == "/x/developer_constants.json: the file does not exist"
+    assert message == "the username is empty"
 
 
 @pytest.mark.parametrize(

@@ -212,7 +212,7 @@ class ReportJob:
     new_id: Callable[[], uuid.UUID] = uuid.uuid4
     offline: bool = False
     """Build from the cache alone: no request at all (no probe, no consent, no download),
-    e.g. while the developer constants are unusable (§13.7)."""
+    e.g. while the User-Agent settings are unusable (§13.7)."""
     _probe_count: int | None = field(default=None, init=False, repr=False)
     _estimate: Estimate | None = field(default=None, init=False, repr=False)
 

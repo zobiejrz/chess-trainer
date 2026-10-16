@@ -12,9 +12,9 @@ cache**, with its own message line.
 
 Generating runs a `ReportJob` with progress in two stages — the download (with its details),
 then the report (analysis and building) — and Cancel. The download consent popup comes from
-the job (DESIGN §8). When the developer constants are unusable (§13.7) nothing can be
-downloaded: Update cache is disabled, the constants message shows, and Generate builds from
-the cached games alone (offline: no request, no consent popup), if there are any.
+the job (DESIGN §8). While the User-Agent's username or email is missing or invalid (§13.7)
+nothing can be downloaded: Update cache is disabled, the User Agent message shows, and Generate
+builds from the cached games alone (offline: no request, no consent popup), if there are any.
 """
 
 from __future__ import annotations
@@ -154,6 +154,8 @@ class NewReportView(QWidget):
     """The new report's `uuid.UUID`."""
     cache_changed = Signal()
     """A cache update, clear or report job ended: the cached games may differ."""
+    settings_requested = Signal()
+    """Open settings on the blocked panel: open the settings' User Agent section."""
 
     def __init__(
         self,
@@ -291,7 +293,7 @@ class NewReportView(QWidget):
         self.cache_message = QLabel()
         self.cache_message.setWordWrap(True)
         self.blocked = BlockedPanel()
-        self.blocked.check_again_requested.connect(self.check_user_agent)
+        self.blocked.settings_requested.connect(self.settings_requested)
         cache_buttons = QHBoxLayout()
         cache_buttons.addWidget(self.update_button)
         cache_buttons.addWidget(self.cache_cancel_button)
@@ -384,7 +386,7 @@ class NewReportView(QWidget):
 
     @property
     def offline(self) -> bool:
-        """No download can work: the developer constants are unusable."""
+        """No download can work: the User-Agent settings are unusable."""
         return self._user_agent_error is not None
 
     def set_player(self, account: Account | None) -> None:
@@ -403,7 +405,7 @@ class NewReportView(QWidget):
         self.refresh()
 
     def check_user_agent(self) -> None:
-        """Read the developer constants again (no network) and update the controls."""
+        """Build the User-Agent again (no network) and update the controls."""
         try:
             self._services.check_user_agent()
         except UserAgentError as exc:
@@ -603,10 +605,14 @@ class NewReportView(QWidget):
         self.refresh()
 
     def _on_settings(self, settings: Settings) -> None:
-        """Preview again only when a setting it depends on changed (not, say, the volume)."""
+        """Preview again only when a setting it depends on changed (not, say, the volume);
+        while offline, check whether the User-Agent settings were fixed."""
         inputs = _preview_inputs(settings)
-        if inputs != self._preview_inputs:
-            self._preview_inputs = inputs
+        changed = inputs != self._preview_inputs
+        self._preview_inputs = inputs
+        if self.offline and not self.busy:
+            self.check_user_agent()  # previews again too
+        elif changed:
             self.refresh()
 
     # --- cache actions ---------------------------------------------------------------------

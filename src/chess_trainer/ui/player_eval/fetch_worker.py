@@ -38,7 +38,7 @@ class FetchWorker(QObject):
     error = Signal(object)
     """The exception: a `NetworkError`, an `AccountError`, or another failure."""
     user_agent_error = Signal(str)
-    """`developer_constants.json` is missing or invalid; the message names the file and rule."""
+    """The User-Agent's username or email is missing or invalid; the message names the problem."""
 
     def __init__(self, job: Job, cancel: threading.Event, max_requests: int | None = None) -> None:
         super().__init__()
