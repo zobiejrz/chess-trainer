@@ -9,6 +9,7 @@ from chess_trainer.about import (
     asset_credits,
     library_credits,
 )
+from chess_trainer.openings import read_bundled_openings
 from chess_trainer.pieceset import bundled_piece_set
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, loads, normalize_board
 from chess_trainer.storage.library import read_bundled_default
@@ -27,6 +28,16 @@ def test_asset_credits_come_from_the_assets_metadata() -> None:
     assert chime.name == "Daily-goal chime" and chime.license == "CC0-1.0"
     assert icon.license == "CC0-1.0"
     assert eco.name == "Opening names" and eco.license == "CC0-1.0" and len(eco.sources) == 1
+
+
+def test_bundled_openings_are_credited_from_their_metadata() -> None:
+    default = loads(read_bundled_default())
+    openings = [loads(data) for data in read_bundled_openings()]
+    puzzles, opening, pieces, *_ = asset_credits(default, [bundled_piece_set()], openings)
+    assert opening.name == "Opening: Counter Damiano Defense"
+    assert opening.detail == f"{len(openings[0].puzzles)} lines"
+    assert opening.license == "CC0-1.0" and opening.author is None and opening.sources == ()
+    assert puzzles.name.startswith("Puzzles: ") and pieces.name.startswith("Pieces: ")
 
 
 def test_set_without_licence_metadata() -> None:

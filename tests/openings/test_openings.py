@@ -71,7 +71,7 @@ def opening(name: str, side: str) -> Opening:
 
 def test_missing_folder_is_created_and_empty(tmp_path: Path, store: EventStore) -> None:
     folder = tmp_path / "openings"
-    scan = OpeningLibrary(folder, store).scan()
+    scan = OpeningLibrary(folder, store, bundled=None).scan()
     assert folder.is_dir()
     assert scan.openings == () and scan.problems == ()
 
@@ -83,7 +83,7 @@ def test_loads_openings_with_their_metadata(tmp_path: Path, store: EventStore) -
     black = opening_set("Sicilian", BLACK_LINES, {SIDE_KEY: "black"})
     write(folder, "a.wpset", white)
     write(folder, "b.WPSET", black)
-    scan = OpeningLibrary(folder, store).scan()
+    scan = OpeningLibrary(folder, store, bundled=None).scan()
     assert scan.problems == ()
     ruy, sicilian = scan.openings
     assert (ruy.name, ruy.side, ruy.line_count) == ("Ruy Lopez", chess.WHITE, 2)
@@ -116,7 +116,7 @@ def test_a_file_that_is_not_an_opening_is_a_problem(
     write(folder, "bad.wpset", opening_set("Bad", lines, metadata))
     write(folder, "good.wpset", opening_set("Good", BLACK_LINES, {SIDE_KEY: "black"}))
     (folder / "junk.wpset").write_bytes(b"not zstd")
-    scan = OpeningLibrary(folder, store).scan()
+    scan = OpeningLibrary(folder, store, bundled=None).scan()
     assert [o.name for o in scan.openings] == ["Good"]
     problems = {p.path.name: p for p in scan.problems}
     assert set(problems) == {"bad.wpset", "junk.wpset"}
@@ -129,7 +129,7 @@ def test_id_collisions_follow_the_set_rules(tmp_path: Path, store: EventStore) -
     set_id = uuid.uuid4()
     write(folder, "a.wpset", opening_set("First", BLACK_LINES, {SIDE_KEY: "black"}, set_id))
     write(folder, "b.wpset", opening_set("Second", BLACK_LINES, {SIDE_KEY: "black"}, set_id))
-    scan = OpeningLibrary(folder, store).scan()
+    scan = OpeningLibrary(folder, store, bundled=None).scan()
     assert [o.name for o in scan.openings] == ["First"]
     assert [p.kind for p in scan.problems] == [ProblemKind.DUPLICATE]
 
@@ -146,7 +146,7 @@ def test_a_rebuilt_opening_keeps_its_id_and_progress(tmp_path: Path, store: Even
         "gp.wpset",
         opening_set("Grand Prix attack", WHITE_LINES[:1], {SIDE_KEY: "white"}, set_id),
     )
-    library = OpeningLibrary(folder, store)
+    library = OpeningLibrary(folder, store, bundled=None)
     library.scan()
     store.record_cycle_started(set_id, 1, {"kind": "halving"})
     shown = store.record_puzzle_shown(set_id, 0)

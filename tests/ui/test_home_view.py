@@ -94,7 +94,7 @@ def sets_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def library(sets_dir: Path, store: EventStore) -> SetLibrary:
-    return SetLibrary(sets_dir, store, bundled=lambda: wpset(DEFAULT_ID, "Default", 3))
+    return SetLibrary(sets_dir, store, bundled=lambda: (wpset(DEFAULT_ID, "Default", 3),))
 
 
 @pytest.fixture
@@ -520,7 +520,7 @@ def test_problem_files_are_listed_and_removable(
     home.refresh()
     rows = home.problem_rows()
     assert [row.name_label.text() for row in rows] == ["broken.wpset", "copy.wpset"]
-    assert "bundled default set" in rows[1].message_label.text()
+    assert "bundled set" in rows[1].message_label.text()
     assert home.problems_caption.isVisible()
     dialogs.answers = [True]
     rows[0].remove_button.click()

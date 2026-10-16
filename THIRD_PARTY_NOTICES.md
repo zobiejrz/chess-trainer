@@ -70,6 +70,14 @@ licence text and SHA-1 checksums of each set are in
 - **Licence**: CC0-1.0 (public domain dedication)
 - **Notes**: see `resources/icons/LICENSE.md`.
 
+## Bundled openings
+
+- **Files**: `src/chess_trainer/resources/openings/*.wpset`
+- **Author**: chess-trainer contributors (original to this project; built from
+  `scripts/openings/*.pgn` by `scripts/build_default_openings.py`, SPEC §14.2)
+- **Licence**: CC0-1.0 (public domain dedication)
+- **Notes**: each set's `license` metadata records it.
+
 ## Opening names
 
 - **Files**: `src/chess_trainer/resources/eco/eco.tsv`

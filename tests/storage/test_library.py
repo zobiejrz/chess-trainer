@@ -51,7 +51,7 @@ def sets_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def library(sets_dir: Path, store: EventStore) -> SetLibrary:
-    return SetLibrary(sets_dir, store, bundled=lambda: wpset(DEFAULT_ID, "Default", 3))
+    return SetLibrary(sets_dir, store, bundled=lambda: (wpset(DEFAULT_ID, "Default", 3),))
 
 
 def write(path: Path, data: bytes) -> Path:
@@ -134,7 +134,7 @@ def test_bundled_set_wins_id_collision(library: SetLibrary, sets_dir: Path) -> N
     (problem,) = scan.problems
     assert problem.kind is ProblemKind.DUPLICATE
     assert problem.set_id == DEFAULT_ID
-    assert "bundled default set" in problem.message
+    assert "bundled set" in problem.message
 
 
 def test_first_file_name_wins_id_collision(library: SetLibrary, sets_dir: Path) -> None:
@@ -207,9 +207,9 @@ def test_changed_file_does_not_win_collision(
 
 
 def test_changed_bundled_set_is_an_error(sets_dir: Path, store: EventStore) -> None:
-    SetLibrary(sets_dir, store, bundled=lambda: wpset(DEFAULT_ID, "Default")).scan()
+    SetLibrary(sets_dir, store, bundled=lambda: (wpset(DEFAULT_ID, "Default"),)).scan()
     library = SetLibrary(
-        sets_dir, store, bundled=lambda: wpset(DEFAULT_ID, "Default", puzzle=OTHER_PUZZLE)
+        sets_dir, store, bundled=lambda: (wpset(DEFAULT_ID, "Default", puzzle=OTHER_PUZZLE),)
     )
     with pytest.raises(DigestMismatchError):
         library.scan()
@@ -281,7 +281,7 @@ def test_add_rejects_sets_already_present(
     write(sets_dir / "mine.wpset", wpset(USER_ID))
     with pytest.raises(DuplicateSetError, match=r"mine\.wpset"):
         library.add(write(tmp_path / "again.wpset", wpset(USER_ID)))
-    with pytest.raises(DuplicateSetError, match="default set"):
+    with pytest.raises(DuplicateSetError, match="bundled set"):
         library.add(write(tmp_path / "default.wpset", wpset(DEFAULT_ID, "Default", 3)))
     assert [p.name for p in sets_dir.iterdir()] == ["mine.wpset"]
 

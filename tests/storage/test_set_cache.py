@@ -226,7 +226,7 @@ def test_library_decodes_each_payload_once(
     sets_dir.mkdir()
     (sets_dir / "edge.wpset").write_bytes(data)
     cache = DecodedSetCache(tmp_path / "cache")
-    first = SetLibrary(sets_dir, store, bundled=lambda: data, cache=cache).scan()
+    first = SetLibrary(sets_dir, store, bundled=lambda: (data,), cache=cache).scan()
     assert [entry.name for entry in first.sets] == ["Edge cases ✓"]  # the duplicate id is
     assert len(first.problems) == 1  # the user file, which also decoded from the cache
 
@@ -234,6 +234,6 @@ def test_library_decodes_each_payload_once(
         raise AssertionError("decoded again")
 
     monkeypatch.setattr("chess_trainer.storage.library.decode_payload", no_decoding)
-    again = SetLibrary(sets_dir, store, bundled=lambda: data, cache=cache).scan()
+    again = SetLibrary(sets_dir, store, bundled=lambda: (data,), cache=cache).scan()
     assert again.sets[0].puzzle_set == first.sets[0].puzzle_set
     assert again.sets[0].digest == first.sets[0].digest

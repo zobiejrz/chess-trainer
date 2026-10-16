@@ -56,10 +56,11 @@ from chess_trainer.openings import (
     OpeningLibrary,
     OpeningMode,
     OpeningTrainer,
+    read_bundled_openings,
 )
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.scheduling import CycleManager
-from chess_trainer.setfile import PuzzleSet, SetFileError
+from chess_trainer.setfile import PuzzleSet, SetFileError, loads
 from chess_trainer.settings import AppPaths, Settings, SettingsStore
 from chess_trainer.solving import ReviewSession, Trainer
 from chess_trainer.storage import (
@@ -547,7 +548,11 @@ class MainWindow(QMainWindow):
             folders.append((tr("about.pieces_folder"), self._pieces_dir))
         pieces = scan_renderable(self._pieces_dir).sets.values()
         dialog = self._about_dialog = AboutDialog(
-            asset_credits(library.default_entry().puzzle_set, pieces),
+            asset_credits(
+                library.default_entry().puzzle_set,
+                pieces,
+                [loads(data) for data in read_bundled_openings()],
+            ),
             library_credits(),
             folders,
             parent=self,

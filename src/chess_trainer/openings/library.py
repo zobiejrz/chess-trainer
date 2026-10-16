@@ -2,27 +2,40 @@
 See SPEC.md §14.1, §14.2 and §14.4.
 
 An opening is an ordinary `.wpset` file whose metadata names the side the user plays. The files
-are loaded by the puzzle-set library (`SetLibrary`) without a bundled set, with `check_opening`
-refusing a file that is not an opening, so every rule of §4.2 (problems, id collisions, digests)
-applies unchanged.
+are loaded by the puzzle-set library (`SetLibrary`) with the bundled openings as its bundled sets
+and `check_opening` refusing a file that is not an opening, so every rule of §4.2 (problems, id
+collisions, digests) applies unchanged.
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from importlib import resources
 from pathlib import Path
 
 import chess
 
 from chess_trainer.setfile import PuzzleSet, SetFileError
 from chess_trainer.storage import EventStore, SetEntry, SetLibrary, SetProblem
+from chess_trainer.storage.library import SET_SUFFIX
 from chess_trainer.storage.set_cache import DecodedSetCache
 
 SIDE_KEY = "opening.side"
 FEN_KEY = "opening.fen"
 SIDES = {"white": chess.WHITE, "black": chess.BLACK}
+
+
+def read_bundled_openings() -> tuple[bytes, ...]:
+    """The bundled openings' file bytes in file-name order, read through `importlib.resources`
+    (§4.1, §14.2)."""
+    folder = resources.files("chess_trainer.resources").joinpath("openings")
+    files = sorted(
+        (item for item in folder.iterdir() if item.name.lower().endswith(SET_SUFFIX)),
+        key=lambda item: item.name,
+    )
+    return tuple(item.read_bytes() for item in files)
 
 
 def opening_side(puzzle_set: PuzzleSet) -> chess.Color:
@@ -81,6 +94,11 @@ class Opening:
         return self.entry.puzzle_set
 
     @property
+    def bundled(self) -> bool:
+        """Built into the app (no file in the openings folder; cannot be removed)."""
+        return self.entry.bundled
+
+    @property
     def line_count(self) -> int:
         return len(self.entry.puzzle_set.puzzles)
 
@@ -93,29 +111,45 @@ class Opening:
 @dataclass(frozen=True, slots=True)
 class OpeningScan:
     openings: tuple[Opening, ...]
-    """In file-name order."""
+    """The bundled openings, then the folder's in file-name order."""
     problems: tuple[SetProblem, ...]
     listed: bool = True
     """Whether the openings folder could be listed; if not, there are no openings at all."""
 
 
 class OpeningLibrary:
-    """Every opening file in `openings_dir` (§14.2)."""
+    """The bundled openings plus every opening file in `openings_dir` (§14.2)."""
 
     def __init__(
-        self, openings_dir: Path, store: EventStore, *, cache: DecodedSetCache | None = None
+        self,
+        openings_dir: Path,
+        store: EventStore,
+        *,
+        bundled: Callable[[], Sequence[bytes]] | None = read_bundled_openings,
+        cache: DecodedSetCache | None = None,
     ) -> None:
-        """`cache` keeps decoded files between runs (§4.2)."""
+        """`bundled` reads the bundled openings' bytes (`None`: none); `cache` keeps decoded
+        files between runs (§4.2)."""
         self._library = SetLibrary(
-            openings_dir, store, bundled=None, accept=check_opening, allow_append=True, cache=cache
+            openings_dir,
+            store,
+            bundled=bundled,
+            accept=check_opening,
+            allow_append=True,
+            cache=cache,
         )
 
     @property
     def directory(self) -> Path:
         return self._library.sets_dir
 
+    def bundled(self) -> tuple[Opening, ...]:
+        """The bundled openings; raises `SetFileError` for a broken install."""
+        return tuple(Opening.of(entry) for entry in self._library.bundled_entries())
+
     def scan(self) -> OpeningScan:
-        """(Re)scan the folder (created if missing); never raises for a bad file."""
+        """(Re)scan the folder (created if missing); never raises for a bad user file, only
+        for a broken install (a bundled opening that does not load)."""
         scan = self._library.scan()
         return OpeningScan(
             tuple(Opening.of(entry) for entry in scan.sets), scan.problems, scan.listed

@@ -366,6 +366,7 @@ work):
 ```
 chess_trainer/resources/
   sets/default.wpset
+  openings/*.wpset            (bundled openings, §14.2)
   pieces/<id>/manifest.json, *.svg, LICENSE.md
   sounds/move.ogg, capture.ogg, wrong.ogg, solved.ogg, goal.wav, LICENSE.md
   icons/app.png, LICENSE.md
@@ -1171,8 +1172,8 @@ display only; nothing is recorded and the solver is not affected.
   links to the user puzzle-set and piece-set folders (§4.1); and every bundled
   asset and library with its author, licence (SPDX) and source (§9.3). Asset
   credits are read from the assets' own metadata where they have it (the
-  default set's `.wpset` metadata, piece-set manifests, including installed
-  user piece sets); the sounds and icon, which have none, use constants that
+  `.wpset` metadata of the default set and of each bundled opening, §14.2,
+  piece-set manifests, including installed user piece sets); the sounds and icon, which have none, use constants that
   match their `LICENSE.md`. Library versions are read from the installed
   distributions.
 - **Startup failure**: if the app cannot start (a damaged bundled default set,
@@ -1371,7 +1372,9 @@ One folder per piece set. The folder name is the piece-set **id**
   redistribution, recorded in its manifest/metadata *and* in
   `THIRD_PARTY_NOTICES.md` (author, source URL, licence, files).
 - The default puzzle set is derived from the Lichess puzzle database
-  (CC0-1.0); its `.wpset` metadata records `license` and `source`.
+  (CC0-1.0); its `.wpset` metadata records `license` and `source`. The bundled
+  openings (§14.2) are original to this project (CC0-1.0); their metadata
+  records `license`.
 - Assets without a verified licence MUST NOT be committed.
 - The About dialog (§8) shows these licences, and those of the libraries the
   app runs on, to the user.
@@ -2809,9 +2812,9 @@ profile, which a report does not hold. fpdf2 (with defusedxml) is a runtime depe
 
 Opening training drills the user's own opening repertoire with the puzzle machinery: an
 *opening* is an ordinary `.wpset` file (§3) whose puzzles are the repertoire's *lines*, trained
-in the solving view with the puzzle events (§5, §7) in a learn and a practice mode (§14.3, §14.5). Nothing is
-bundled; the user builds the files (e.g. with `wpset`, §14.1) and drops them into the openings
-folder; *opening folders* (§14.7) group openings that fit together, and a folder's repertoire
+in the solving view with the puzzle events (§5, §7) in a learn and a practice mode (§14.3, §14.5). A few
+openings are bundled with the app (§14.2); the user builds others (e.g. with `wpset`, §14.1) and
+drops them into the openings folder; *opening folders* (§14.7) group openings that fit together, and a folder's repertoire
 can be practised as a whole from the first move (§14.8). The opening training page shows the
 openings and folders the user *pinned*; libraries list all of them (§14.9). The Qt-free code is
 the `openings` package; the UI is `ui/opening_view.py`, `ui/opening_library.py`,
@@ -2846,8 +2849,9 @@ line's pre-setup position (§10.2).
 
 ### 14.2 Loading
 
-Openings are loaded from `user_data_dir/openings/` (§4.1), created when missing, by the set
-library of §4.2 without a bundled set: the same scan (extension matched case-insensitively, dot
+Openings are the *bundled openings* plus the files in `user_data_dir/openings/` (§4.1), created
+when missing, loaded by the set library of §4.2 with the bundled openings as its bundled sets:
+the same scan (extension matched case-insensitively, dot
 files ignored, decoded files cached by size and mtime), the same registration in `known_sets`
 with its digest check (§3.7), the same id-collision rule (lexicographically first file name
 wins) and the same robustness (an unreadable, invalid or non-opening file is a listed problem,
@@ -2858,6 +2862,28 @@ opening are keyed by its `set_id` like any set. The folder is rescanned each tim
 page is shown and, while it is shown, whenever the folder or a file in it changes (watched, as
 §4.2; a burst of changes rescans once). There is no import or remove in the app: the page shows
 the folder and the files are managed by hand.
+
+**Bundled openings** are `resources/openings/*.wpset` (§4.1), read through `importlib.resources`
+in file-name order and listed before the folder's openings. Like the default puzzle set (§4.2)
+they are read-only, always available and cannot be removed: they are not in the openings folder,
+so they have no file to show ("Show in file manager" is left out of their menu, §14.9), and a
+file in the folder with the id of a bundled opening is a listed problem (the bundled opening
+wins the collision). Their events, pins and folder membership work as for any opening. A bundled
+opening that does not load or is not an opening is a broken install (an error, not a problem).
+They are built by `scripts/build_default_openings.py` from the checked-in PGN files in
+`scripts/openings/` (one game per line with the `FEN` header of §14.1, setup move first), with
+a fixed `set_id`, name, tier `Lines`, and metadata `license` (`CC0-1.0`), `opening.side` and
+`opening.fen` from the script's recipe; the build is deterministic, `--check` verifies the
+bundled files are up to date, and the script refuses to replace a bundled file whose lines
+would change other than by appending (§3.7). The bundled openings:
+
+| File | Name | Side | `set_id` | Lines |
+|---|---|---|---|---|
+| `counter_damiano_defense.wpset` | Counter Damiano Defense | white | `9d540e09-ae3c-4202-b349-f07e77f67b30` | 27 |
+
+The Counter Damiano Defense was first a file in the user's openings folder; it was bundled with
+the same `set_id` and lines (only the metadata changed: `license` added, `source` dropped), so
+its progress, pins and folders carry over.
 
 ### 14.3 Attempts and progress
 
@@ -3215,7 +3241,8 @@ The opening page shows only pinned items (§14.4); every opening and every folde
 - **Menus**: a right click on a card or a library row opens its menu (`ui/opening_commands.py`).
   An opening: "Train"; "Statistics" (that opening's line statistics, §14.6); "Add to folder…";
   "In *n* folders", a sub-menu of the folders holding it, each opening that folder's page (or
-  "In no folder", disabled); "Show in file manager" (the folder holding the opening's file);
+  "In no folder", disabled); "Show in file manager" (the folder holding the opening's file; not
+  for a bundled opening, §14.2);
   "Pin" or "Unpin". A folder: "Open"; "Rename…", "Choose icon…", "Remove icon" (enabled only
   with an icon) and "Edit folder", as on the folder's page (§14.7); "Pin" or "Unpin"; "Delete
   folder…", which asks first as "Edit folder"'s "Delete folder" does (§14.7), then deletes the

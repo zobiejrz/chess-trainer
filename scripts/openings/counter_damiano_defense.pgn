@@ -1,0 +1,188 @@
+[Event "Counter Damiano Defense, line 1"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6 5. Qxe5+ Qe7 6. Qxh8 *
+
+[Event "Counter Damiano Defense, line 2"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6 5. Qxe5+ Ne7 6. Qxh8 *
+
+[Event "Counter Damiano Defense, line 3"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6 5. Qxe5+ Be7 6. Qxh8 *
+
+[Event "Counter Damiano Defense, line 4"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6 5. Qxe5+ Kf7 6. Bc4+ d5 7. Bxd5+ Be6 8. Qxe6+ Kg7 9. Qf7+ Kh6 10. d3+ Qg5 11. Qxf8+ Kh5 12. Bxg5 Kxg5 13. h4+ Kh5 14. Qf4 g5 15. Qxg5# *
+
+[Event "Counter Damiano Defense, line 5"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ g6 5. Qxe5+ Kf7 6. Bc4+ d5 7. Bxd5+ Qxd5 8. Qxd5+ *
+
+[Event "Counter Damiano Defense, line 6"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ Ke7 5. Qxe5+ Kf7 6. Bc4+ d5 7. Bxd5+ Kg6 8. Qg3+ Qg5 9. Qxc7 *
+
+[Event "Counter Damiano Defense, line 7"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ Ke7 5. Qxe5+ Kf7 6. Bc4+ d5 7. Bxd5+ Kg6 8. Qg3+ Kf6 9. Qf4+ *
+
+[Event "Counter Damiano Defense, line 8"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ Ke7 5. Qxe5+ Kf7 6. Bc4+ d5 7. Bxd5+ Kg6 8. Qg3+ Kh6 9. d4+ *
+
+[Event "Counter Damiano Defense, line 9"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 fxe5 4. Qh5+ Ke7 5. Qxe5+ Kf7 6. Bc4+ Kg6 7. Qf5+ Kh6 8. h4 *
+
+[Event "Counter Damiano Defense, line 10"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Qe7 4. Nf3 *
+
+[Event "Counter Damiano Defense, line 11"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 d6 4. Qh5+ g6 5. Nxg6 hxg6 6. Qxh8 *
+
+[Event "Counter Damiano Defense, line 12"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 d6 4. Qh5+ Ke7 5. Qf7# *
+
+[Event "Counter Damiano Defense, line 13"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 g6 4. Nf3 *
+
+[Event "Counter Damiano Defense, line 14"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Nc6 4. Qh5+ g6 5. Nxg6 *
+
+[Event "Counter Damiano Defense, line 15"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Nc6 4. Qh5+ Ke7 5. Qf7+ Kd6 6. Nc4+ Kc5 7. Qd5+ Kb4 8. a3+ Ka4 9. b3# *
+
+[Event "Counter Damiano Defense, line 16"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Ne7 4. Nf3 *
+
+[Event "Counter Damiano Defense, line 17"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 h5 4. Ng6 *
+
+[Event "Counter Damiano Defense, line 18"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Bd6 4. Qh5+ g6 5. Nxg6 *
+
+[Event "Counter Damiano Defense, line 19"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Bd6 4. Qh5+ Ke7 5. Qf7# *
+
+[Event "Counter Damiano Defense, line 20"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 c6 4. Qh5+ g6 5. Nxg6 *
+
+[Event "Counter Damiano Defense, line 21"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 c6 4. Qh5+ Ke7 5. Qf7+ Kd6 6. Nc4+ Kc7 7. d4 *
+
+[Event "Counter Damiano Defense, line 22"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 c6 4. Qh5+ Ke7 5. Qf7+ Kd6 6. Nc4+ Kc5 7. Nc3 *
+
+[Event "Counter Damiano Defense, line 23"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 d5 4. Qh5+ g6 5. Nxg6 *
+
+[Event "Counter Damiano Defense, line 24"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 d5 4. Qh5+ Ke7 5. Qf7+ Kd6 6. Qxd5+ Ke7 7. Qf7+ Kd6 8. Nc4+ *
+
+[Event "Counter Damiano Defense, line 25"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Bc5 4. Qh5+ g6 5. Nxg6 *
+
+[Event "Counter Damiano Defense, line 26"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Bc5 4. Qh5+ Ke7 5. Qf7+ Kd6 6. Nc4+ Kc6 7. Qd5+ Kb5 8. a4+ Kb4 9. c3+ Kb3 10. Ne3# *
+
+[Event "Counter Damiano Defense, line 27"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+
+1... e5 2. Nf3 f6 3. Nxe5 Nh6 4. Nf3 *

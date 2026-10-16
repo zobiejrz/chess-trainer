@@ -950,6 +950,11 @@
         "one": "{count:,} puzzle",
         "other": "{count:,} puzzles"
       },
+      "credit_opening": "Opening: {name}",
+      "credit_line_count": {
+        "one": "{count:,} line",
+        "other": "{count:,} lines"
+      },
       "credit_pieces": "Pieces: {name}",
       "bundled_piece_set": "Bundled piece set",
       "piece_set_folder": "Piece set folder {id!r}",

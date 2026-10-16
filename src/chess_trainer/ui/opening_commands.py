@@ -149,8 +149,8 @@ class OpeningCommands(QObject):
     def opening_menu(
         self, opening: Opening, saved: FolderScan, parent: QWidget | None = None
     ) -> QMenu:
-        """Train, Statistics, Add to folder…, the folders holding it, Show in file manager,
-        Pin or Unpin."""
+        """Train, Statistics, Add to folder…, the folders holding it, Show in file manager (not
+        for a bundled opening, which has no file), Pin or Unpin."""
         menu = QMenu(parent)
         _action(menu, tr("openings.train"), lambda: self.train_requested.emit(opening))
         _action(menu, tr("openings.statistics"), lambda: self.lines_requested.emit(opening))
@@ -163,7 +163,8 @@ class OpeningCommands(QObject):
                 _action(sub, folder.name, partial(self.folder_requested.emit, folder))
         else:
             _action(menu, tr("openings.menu.in_no_folder"), lambda: None).setEnabled(False)
-        _action(menu, tr("openings.menu.show_in_file_manager"), lambda: self.show_file(opening))
+        if not opening.bundled:
+            _action(menu, tr("openings.menu.show_in_file_manager"), lambda: self.show_file(opening))
         menu.addSeparator()
         self._pin_action(menu, Pin.opening(opening.set_id), saved)
         return menu

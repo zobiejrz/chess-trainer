@@ -1,10 +1,10 @@
-"""Puzzle-set discovery: the bundled default set plus user `.wpset` files. See SPEC.md §4.2.
+"""Puzzle-set discovery: the bundled sets plus user `.wpset` files. See SPEC.md §4.2.
 
 Every set that loads is registered in `known_sets`, which enforces §3.7 (same id, same
 content). A user file that cannot be read or decoded, for whatever reason, becomes a
 `SetProblem`; it never stops the scan or the app. Removal goes through an injected `trash`
 function so this module stays Qt-free; the UI passes one built on `QFile.moveToTrash`.
-The same library, without a bundled set and with an `accept` check, loads the openings (§14.2).
+The same library, with the bundled openings and an `accept` check, loads the openings (§14.2).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import logging
 import os
 import tempfile
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from importlib import resources
@@ -40,6 +40,10 @@ def read_bundled_default() -> bytes:
     return resources.files("chess_trainer.resources").joinpath("sets", "default.wpset").read_bytes()
 
 
+def _bundled_default() -> tuple[bytes, ...]:
+    return (read_bundled_default(),)
+
+
 class ProblemKind(StrEnum):
     INVALID = "invalid"
     """Unreadable, or fails a §3 check."""
@@ -56,7 +60,7 @@ class SetEntry:
     puzzle_set: PuzzleSet
     digest: bytes
     path: Path | None
-    """File in the user sets folder; `None` for the bundled default set."""
+    """File in the user sets folder; `None` for a bundled set."""
 
     @property
     def set_id(self) -> uuid.UUID:
@@ -84,7 +88,8 @@ class SetProblem:
 @dataclass(frozen=True, slots=True)
 class LibraryScan:
     sets: tuple[SetEntry, ...]
-    """The default set first (if the library has one), then user sets in file-name order."""
+    """The bundled sets first (the default set, if the library has one), then user sets in
+    file-name order."""
     problems: tuple[SetProblem, ...]
     listed: bool = True
     """Whether the sets folder could be listed; if not, the scan has no user sets at all."""
@@ -102,7 +107,7 @@ class SetLibraryError(Exception):
 
 
 class ProtectedSetError(SetLibraryError):
-    """The bundled default set cannot be removed."""
+    """A bundled set cannot be removed."""
 
 
 class DuplicateSetError(SetLibraryError):
@@ -140,19 +145,19 @@ def _parse(data: bytes, cache: DecodedSetCache | None = None) -> tuple[PuzzleSet
 
 
 class SetLibrary:
-    """The bundled default set plus every `*.wpset` file in `sets_dir`."""
+    """The bundled sets plus every `*.wpset` file in `sets_dir`."""
 
     def __init__(
         self,
         sets_dir: Path,
         store: EventStore,
         *,
-        bundled: Callable[[], bytes] | None = read_bundled_default,
+        bundled: Callable[[], Sequence[bytes]] | None = _bundled_default,
         accept: Callable[[PuzzleSet], None] | None = None,
         allow_append: bool = False,
         cache: DecodedSetCache | None = None,
     ) -> None:
-        """`bundled` reads the default set's bytes; `None`: no default set (openings, §14.2).
+        """`bundled` reads the bundled sets' bytes, the default set first; `None`: none.
         `accept` may refuse a decoded user file by raising `SetFileError` (a listed problem).
         `allow_append` accepts a file whose lines extend a known version's (openings, §3.7).
         `cache` keeps decoded sets between runs (§4.2); `None` decodes every time."""
@@ -162,20 +167,20 @@ class SetLibrary:
         self._read_bundled = bundled
         self._accept = accept
         self._allow_append = allow_append
-        self._bundled: SetEntry | None = None
+        self._bundled: tuple[SetEntry, ...] | None = None
         self._cache: dict[Path, _Loaded] = {}
 
     def scan(self) -> LibraryScan:
         """(Re)scan the sets folder. Decoded files are cached by size and mtime.
 
-        Raises if the bundled default set itself cannot be loaded (a broken install).
+        Raises if a bundled set itself cannot be loaded (a broken install).
         """
         sets: list[SetEntry] = []
         winners: dict[uuid.UUID, SetEntry] = {}
-        if self._read_bundled is not None:
-            default = self.default_entry()
-            sets.append(default)
-            winners[default.set_id] = default
+        for entry in self.bundled_entries():
+            if entry.set_id not in winners:
+                sets.append(entry)
+                winners[entry.set_id] = entry
         problems: list[SetProblem] = []
         listed = self._user_files()
         files = listed or []
@@ -187,7 +192,7 @@ class SetLibrary:
                 continue
             winner = winners.get(pset.set_id)
             if winner is not None:
-                where = "the bundled default set" if winner.path is None else winner.path.name
+                where = "a bundled set" if winner.path is None else winner.path.name
                 problems.append(
                     SetProblem(
                         path,
@@ -221,7 +226,7 @@ class SetLibrary:
             self._accept(pset)
         existing = self.scan().get(pset.set_id)
         if existing is not None:
-            where = "the default set" if existing.path is None else existing.path.name
+            where = "a bundled set" if existing.path is None else existing.path.name
             raise DuplicateSetError(f"{pset.name!r} is already in the library as {where}")
         self._register(pset, digest)
         destination = self._free_name(source)
@@ -238,7 +243,7 @@ class SetLibrary:
     def remove(self, target: SetEntry | SetProblem, trash: Callable[[Path], None]) -> None:
         """Remove a user set (or a problem file) with `trash`; history is kept (§4.2)."""
         if target.path is None:
-            raise ProtectedSetError("the default set cannot be removed")
+            raise ProtectedSetError("a bundled set cannot be removed")
         trash(target.path)
         self._cache.pop(target.path, None)
 
@@ -246,12 +251,24 @@ class SetLibrary:
 
     def default_entry(self) -> SetEntry:
         """The bundled default set (registered); raises `SetFileError` for a broken install."""
-        if self._read_bundled is None:
+        bundled = self.bundled_entries()
+        if not bundled:
             raise SetLibraryError("this library has no bundled set")
+        return bundled[0]
+
+    def bundled_entries(self) -> tuple[SetEntry, ...]:
+        """The bundled sets (registered), as `bundled` lists them; raises `SetFileError` for a
+        broken install: a bundled set that does not decode or that `accept` refuses."""
         if self._bundled is None:
-            pset, digest = _parse(self._read_bundled(), self._decoded)
-            self._bundled = SetEntry(pset, digest, None)
-        self._register(self._bundled.puzzle_set, self._bundled.digest)
+            entries = []
+            for data in () if self._read_bundled is None else self._read_bundled():
+                pset, digest = _parse(data, self._decoded)
+                if self._accept is not None:
+                    self._accept(pset)
+                entries.append(SetEntry(pset, digest, None))
+            self._bundled = tuple(entries)
+        for entry in self._bundled:
+            self._register(entry.puzzle_set, entry.digest)
         return self._bundled
 
     def _register(self, pset: PuzzleSet, digest: bytes) -> None:

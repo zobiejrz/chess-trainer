@@ -41,6 +41,7 @@ from chess_trainer.openings.library import (
     by_side,
     check_opening,
     opening_side,
+    read_bundled_openings,
     representative_board,
     sort_key,
 )
@@ -127,6 +128,7 @@ __all__ = [
     "opening_side",
     "pin_move_index",
     "practice_weight",
+    "read_bundled_openings",
     "read_progress",
     "repertoire",
     "representative_board",

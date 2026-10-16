@@ -1,12 +1,12 @@
 """What the About dialog lists: bundled assets and libraries with their licences. See SPEC.md §8,
 §9.3.
 
-Asset credits are read from the assets' own metadata (the default set's `.wpset` metadata, each
-piece set's manifest) where it exists; sounds and the icon have no metadata container, so their
-credits are constants next to the files' `LICENSE.md`. Library licences are fixed SPDX
-expressions (package metadata is inconsistent, and a frozen build may not ship it); versions are
-read from the installed distributions when available. Credit texts are in the current
-language (§8.1); names, licences and sources are not translated.
+Asset credits are read from the assets' own metadata (the `.wpset` metadata of the default set
+and the bundled openings, each piece set's manifest) where it exists; sounds and the icon have
+no metadata container, so their credits are constants next to the files' `LICENSE.md`. Library
+licences are fixed SPDX expressions (package metadata is inconsistent, and a frozen build may
+not ship it); versions are read from the installed distributions when available. Credit texts
+are in the current language (§8.1); names, licences and sources are not translated.
 """
 
 from __future__ import annotations
@@ -125,18 +125,36 @@ def _sources(source: str | None) -> tuple[str, ...]:
     return (source,) if source else ()
 
 
-def asset_credits(default_set: PuzzleSet, piece_sets: Iterable[PieceSet]) -> list[Credit]:
-    """The bundled default set, the given piece sets, the sounds, the icon and the opening
-    names (§9.3)."""
-    meta = default_set.metadata
+def _set_credit(name: str, detail: str, puzzle_set: PuzzleSet) -> Credit:
+    meta = puzzle_set.metadata
+    return Credit(
+        name,
+        detail,
+        meta.get("license", UNKNOWN_LICENSE),
+        meta.get("author"),
+        _sources(meta.get("source")),
+    )
+
+
+def asset_credits(
+    default_set: PuzzleSet, piece_sets: Iterable[PieceSet], openings: Iterable[PuzzleSet] = ()
+) -> list[Credit]:
+    """The bundled default set, the bundled openings, the given piece sets, the sounds, the
+    icon and the opening names (§9.3)."""
     credits = [
-        Credit(
+        _set_credit(
             tr("about.credit_puzzles", name=default_set.name),
             tr("about.credit_puzzle_count", count=len(default_set.puzzles)),
-            meta.get("license", UNKNOWN_LICENSE),
-            meta.get("author"),
-            _sources(meta.get("source")),
+            default_set,
         )
+    ]
+    credits += [
+        _set_credit(
+            tr("about.credit_opening", name=opening.name),
+            tr("about.credit_line_count", count=len(opening.puzzles)),
+            opening,
+        )
+        for opening in openings
     ]
     credits += [
         Credit(
