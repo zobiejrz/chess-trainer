@@ -111,6 +111,7 @@
         }
       },
       "your_move": "Your move: {move}",
+      "add_tip": "Add a folder or an opening",
       "import": "Import Opening",
       "import_tip": "Open the openings folder: put opening files (.wpset) there",
       "new_folder": "New folder",
@@ -238,7 +239,7 @@
         "search_openings": "Search openings",
         "search_folders": "Search folders",
         "no_openings": "No openings yet. Put opening files (.wpset) in the openings folder and they appear here.",
-        "no_folders": "No folders yet. Make one with “New folder” on the opening training page.",
+        "no_folders": "No folders yet. Make one with “+” above.",
         "no_match": "Nothing matches “{query}”.",
         "no_side_match": "None of your openings is played as this side.",
         "side_all": "All",

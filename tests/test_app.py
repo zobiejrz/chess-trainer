@@ -819,9 +819,10 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
 
     solving.back_button.click()
     assert window.current_view() is window.openings
-    window.openings.stats_button.click()
+    window.openings.all_openings_button.click()  # the statistics are in the openings library
+    window.opening_library.stats_button.click()
     assert window.current_view() is window.opening_stats
-    assert window.opening_stats.back_button.text() == "← Opening training"
+    assert window.opening_stats.back_button.text() == "← Openings"
     assert window.sidebar.current_page() is Page.OPENINGS
     assert window.opening_stats.openings[0].name == "Open game"
     window.opening_stats.table.cellClicked.emit(0, 0)
@@ -831,6 +832,8 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     window.opening_lines.back_button.click()
     assert window.current_view() is window.opening_stats
     window.opening_stats.back_button.click()
+    assert window.current_view() is window.opening_library
+    window.opening_library.back_button.click()
     assert window.current_view() is window.openings
 
     window.sidebar.page_buttons[Page.PUZZLE_SETS].click()  # a puzzle set goes home again
@@ -908,8 +911,11 @@ def test_the_openings_library_trains_and_shows_statistics_one_level_up(
     assert window.current_view() is library
     window.sidebar.page_buttons[Page.OPENINGS].click()
     assert window.current_view() is window.openings
-    window.openings.stats_button.click()
-    window.opening_stats.back_button.click()  # a new trail: back to the opening page
+    window.openings.all_openings_button.click()
+    library.stats_button.click()
+    window.opening_stats.back_button.click()  # a new trail: back to the library, then the page
+    assert window.current_view() is library
+    library.back_button.click()
     assert window.current_view() is window.openings
     window.close()
 

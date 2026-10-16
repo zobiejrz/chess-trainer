@@ -293,7 +293,6 @@ class MainWindow(QMainWindow):
         openings.train_requested.connect(self.open_opening)
         openings.folder_requested.connect(self.open_opening_folder)
         openings.lines_requested.connect(self.open_opening_lines)
-        openings.stats_requested.connect(self.open_opening_stats)
         openings.openings_library_requested.connect(self.open_opening_library)
         openings.folders_library_requested.connect(self.open_folder_library)
 
@@ -310,6 +309,7 @@ class MainWindow(QMainWindow):
         library.folder_requested.connect(self.open_opening_folder)
         library.lines_requested.connect(self.open_opening_lines)
         library.back_requested.connect(self.opening_back)
+        library.stats_requested.connect(self.open_opening_stats)
 
     def _connect_opening_stats(self, opening_stats: OpeningStatsView) -> None:
         opening_stats.back_requested.connect(self.opening_back)

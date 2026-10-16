@@ -22,7 +22,13 @@ from PySide6.QtGui import (
     QTransform,
 )
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import QStyle, QStyleOptionToolButton, QToolButton, QWidget
+from PySide6.QtWidgets import (
+    QPushButton,
+    QStyle,
+    QStyleOptionToolButton,
+    QToolButton,
+    QWidget,
+)
 
 from chess_trainer.i18n import tr_key
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -336,6 +342,51 @@ def draw_pin(painter: QPainter, rect: QRectF, colour: QColor, pinned: bool) -> N
     painter.setBrush(colour if pinned else Qt.BrushStyle.NoBrush)
     painter.drawPath(pin_path(rect))
     painter.restore()
+
+
+def plus_path(rect: QRectF) -> QPainterPath:
+    """A plus sign as two strokes centred in `rect`."""
+    half = min(rect.width(), rect.height()) / 2
+    centre = rect.center()
+    path = QPainterPath()
+    path.moveTo(centre.x() - half, centre.y())
+    path.lineTo(centre.x() + half, centre.y())
+    path.moveTo(centre.x(), centre.y() - half)
+    path.lineTo(centre.x(), centre.y() + half)
+    return path
+
+
+class AddButton(QPushButton):
+    """A square push button showing a plus sign instead of text (the opening pages' "+",
+    §14.4, §14.9), as tall as a text button of its style. The page sets the tooltip and
+    accessible name."""
+
+    ICON_SIZE = 14
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def sizeHint(self) -> QSize:
+        height = super().sizeHint().height()  # an empty text still counts a line's height
+        return QSize(height, height)
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        group = QPalette.ColorGroup.Active if self.isEnabled() else QPalette.ColorGroup.Disabled
+        pen = QPen(self.palette().color(group, QPalette.ColorRole.ButtonText), 2)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        side = float(self.ICON_SIZE)
+        centre = QRectF(self.rect()).center()
+        rect = QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side)
+        painter.drawPath(plus_path(rect))
+        painter.end()
 
 
 PIN_COLOUR = "#d9534f"

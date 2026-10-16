@@ -7,9 +7,9 @@ hint says how to pin. An opening card has a thumbnail of the representative posi
 user's side, the name, the learn and practice progress as one two-layer bar with "learn% /
 practice%" under it and "Train" (a click on the card does the same); a folder card has its icon
 or a mosaic of its openings, their combined progress and "Open". Every card has a pin toggle
-and a right-click menu (`OpeningCommands`). Beside the title, "Import Opening" opens the openings
-folder in the file manager, "Statistics" the opening statistics and "New folder" the dialog
-that makes an opening folder. A folder's page shows its openings' cards under "Playing as White"
+and a right-click menu (`OpeningCommands`). Beside the title, "+" opens a menu with "New folder"
+(the dialog that makes an opening folder) and "Import Opening" (the openings folder in the file
+manager). A folder's page shows its openings' cards under "Playing as White"
 and "Playing as Black", "Play as White" and "Play as Black" to practise its repertoire from the
 first move (§14.8), "Edit folder", "Rename…", "Choose icon…", "Remove icon" and "Pin" or "Unpin".
 The folder is rescanned and the progress reread each time a page shows, while it is shown
@@ -98,7 +98,7 @@ from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.folder_icon import icon_pixmap
 from chess_trainer.ui.formatting import SIDE_NAMES, format_score
 from chess_trainer.ui.i18n import Texts, on_language_changed
-from chess_trainer.ui.icons import NavIcon, PinButton, nav_path
+from chess_trainer.ui.icons import AddButton, NavIcon, PinButton, nav_path
 from chess_trainer.ui.mini_board import MiniBoards
 from chess_trainer.ui.opening_commands import IconChooser, OpeningCommands, OpeningSource
 from chess_trainer.ui.opening_folder_dialog import (
@@ -656,9 +656,11 @@ class OpeningPage(QWidget):
         choose_icon: IconChooser | None = None,
         pick_folder: FolderPicker | None = None,
         open_folder: Callable[[Path], object] = open_in_file_manager,
+        choose_folder: FolderChooser | None = None,
     ) -> None:
         """`folders` keeps the opening folders and pins (default: `openings.json` in the
-        openings folder); the rest are `OpeningCommands`' dialogs and file manager."""
+        openings folder); `choose_folder` shows the "New folder" dialog (default: the modal
+        `FolderDialog`); the rest are `OpeningCommands`' dialogs and file manager."""
         super().__init__(parent)
         self._openings = openings
         self._progress = progress
@@ -667,6 +669,7 @@ class OpeningPage(QWidget):
         self._folders = folders or FolderStore(openings.directory)
         self._dialogs: Dialogs = dialogs or QtDialogs(self)
         self._open_folder = open_folder
+        self._choose_folder = choose_folder or qt_folder_chooser(self)
         self.commands = OpeningCommands(
             openings,
             self._folders,
@@ -751,6 +754,40 @@ class OpeningPage(QWidget):
     def set_piece_sets(self, piece_sets: PieceSetScan) -> None:
         self._piece_sets = piece_sets
         self.apply_settings(self._settings.current)
+
+    def new_folder(self) -> OpeningFolder | None:
+        """Ask for a folder's name and openings and save it (§14.7); the folder, if one was
+        made."""
+        scan = self._openings.scan()
+        self._show_scan(scan)
+        if self._folder_scan.problem is not None:
+            self._dialogs.error(
+                tr("openings.folder_save_failed_title"),
+                tr(
+                    "openings.folder_save_failed",
+                    error=f"{self._folders.path.name}: {self._folder_scan.problem}",
+                ),
+            )
+            return None
+        request = FolderRequest(scan.openings, self.folders, conflicts(scan.openings))
+        chosen = self._choose_folder(request)
+        if chosen is None:
+            return None
+        try:
+            folder = self._folders.create(chosen.name, chosen.set_ids)
+        except FolderError as exc:
+            _log.warning("saving the opening folder %r failed: %s", chosen.name, exc)
+            self._dialogs.error(
+                tr("openings.folder_save_failed_title"),
+                tr("openings.folder_save_failed", error=exc),
+            )
+            return None
+        self.refresh()
+        return folder
+
+    def import_openings(self) -> None:
+        """ "Import Opening": open the openings folder in the file manager (§14.2)."""
+        self._open_folder(self._openings.directory)
 
     def menu_for(self, card: PinnableCard) -> QMenu:
         """The card's right-click menu (`OpeningCommands`)."""
@@ -883,10 +920,8 @@ class OpeningPage(QWidget):
 
 class OpeningView(OpeningPage):
     """The opening training page (§14.4): the pinned folders and openings, the libraries'
-    links, the title row's buttons and the files that did not load."""
+    links, the title row's "+" and the files that did not load."""
 
-    stats_requested = Signal()
-    """The user asked for the opening statistics (§14.6)."""
     openings_library_requested = Signal()
     """Show the library of every opening (§14.9)."""
     folders_library_requested = Signal()
@@ -924,37 +959,23 @@ class OpeningView(OpeningPage):
             choose_icon=choose_icon,
             pick_folder=pick_folder,
             open_folder=open_folder,
+            choose_folder=choose_folder,
         )
-        self._choose_folder = choose_folder or qt_folder_chooser(self)
         self.pinned_cards: list[PinnableCard] = []
         """The pinned folders' and openings' cards, in the pins' order."""
 
         self.title_label = QLabel()
         self.title_label.setObjectName("title")
         self._texts.bind(self.title_label.setText, "openings.title")
-        self.stats_button = QPushButton()
-        self.stats_button.setObjectName("statsButton")
-        self.stats_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._texts.bind(self.stats_button.setText, "openings.statistics")
-        self._texts.bind(self.stats_button.setToolTip, "openings.statistics_tip")
-        self.stats_button.clicked.connect(lambda: self.stats_requested.emit())
-        self.import_button = QPushButton()
-        self.import_button.setObjectName("statsButton")
-        self.import_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._texts.bind(self.import_button.setText, "openings.import")
-        self._texts.bind(self.import_button.setToolTip, "openings.import_tip")
-        self.import_button.clicked.connect(lambda: self._open_folder(self._openings.directory))
-        self.new_folder_button = QPushButton()
-        self.new_folder_button.setObjectName("statsButton")
-        self.new_folder_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._texts.bind(self.new_folder_button.setText, "openings.new_folder")
-        self.new_folder_button.clicked.connect(self.new_folder)
+        self.add_button = AddButton()
+        self.add_button.setObjectName("statsButton")
+        self._texts.bind(self.add_button.setToolTip, "openings.add_tip")
+        self._texts.bind(self.add_button.setAccessibleName, "openings.add_tip")
+        self.add_button.clicked.connect(self._show_add_menu)
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
         title_row.addWidget(self.title_label, 1)
-        title_row.addWidget(self.import_button, 0, Qt.AlignmentFlag.AlignVCenter)
-        title_row.addWidget(self.stats_button, 0, Qt.AlignmentFlag.AlignVCenter)
-        title_row.addWidget(self.new_folder_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        title_row.addWidget(self.add_button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.intro_label = QLabel()
         self.intro_label.setObjectName("muted")
         self.intro_label.setWordWrap(True)
@@ -1028,10 +1049,6 @@ class OpeningView(OpeningPage):
             not self.pinned_cards and bool(self._scan.openings or self.folders)
         )
         self.pin_board.setVisible(bool(self.pinned_cards))
-        self.new_folder_button.setEnabled(not empty)
-        self.new_folder_button.setToolTip(
-            tr("openings.new_folder_empty_tip") if empty else tr("openings.new_folder_tip")
-        )
         self.all_openings_button.setText(
             tr("openings.all_openings", count=len(self._scan.openings))
         )
@@ -1048,41 +1065,36 @@ class OpeningView(OpeningPage):
         self.problems_label.setVisible(bool(problems))
         self.problems_label.setText("\n".join(problems))
 
-    def new_folder(self) -> OpeningFolder | None:
-        """Ask for a folder's name and openings and save it (§14.7); the folder, if one was
-        made."""
-        scan = self._openings.scan()
-        self._show_scan(scan)
-        if self._folder_scan.problem is not None:
-            self._dialogs.error(
-                tr("openings.folder_save_failed_title"),
-                tr(
-                    "openings.folder_save_failed",
-                    error=f"{self._folders.path.name}: {self._folder_scan.problem}",
-                ),
-            )
-            return None
-        request = FolderRequest(scan.openings, self.folders, conflicts(scan.openings))
-        chosen = self._choose_folder(request)
-        if chosen is None:
-            return None
-        try:
-            folder = self._folders.create(chosen.name, chosen.set_ids)
-        except FolderError as exc:
-            _log.warning("saving the opening folder %r failed: %s", chosen.name, exc)
-            self._dialogs.error(
-                tr("openings.folder_save_failed_title"),
-                tr("openings.folder_save_failed", error=exc),
-            )
-            return None
-        self.refresh()
-        return folder
+    def add_menu(self) -> QMenu:
+        """The "+" button's menu: "New folder" (disabled without any opening) and "Import
+        Opening"."""
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        empty = not self._scan.openings
+        new_folder = menu.addAction(tr("openings.new_folder"))
+        new_folder.setEnabled(not empty)
+        new_folder.setToolTip(
+            tr("openings.new_folder_empty_tip") if empty else tr("openings.new_folder_tip")
+        )
+        new_folder.triggered.connect(self.new_folder)
+        import_action = menu.addAction(tr("openings.import"))
+        import_action.setToolTip(tr("openings.import_tip"))
+        import_action.triggered.connect(self.import_openings)
+        return menu
 
     def drop_card(self, card: PinnableCard, pos: QPoint) -> bool:
         """Drop `card` at `pos` of the pin board, as a drag and drop does; whether it moved."""
         return self.pin_board.drop(card.pin, pos)
 
     # --- internals -------------------------------------------------------------------------
+
+    def _show_add_menu(self) -> None:
+        """The "+" button's menu, right-aligned under the button."""
+        menu = self.add_menu()
+        button = self.add_button
+        pos = QPoint(button.width() - menu.sizeHint().width(), button.height())
+        menu.exec(button.mapToGlobal(pos))
+        menu.deleteLater()
 
     def _show_scan(self, scan: OpeningScan) -> None:
         for problem in scan.problems:

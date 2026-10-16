@@ -17,7 +17,7 @@ from PySide6.QtGui import (
     QMouseEvent,
 )
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.clock import ManualClock
@@ -202,6 +202,8 @@ def make_library(
     settings: SettingsStore,
     *,
     dialogs: Dialogs | None = None,
+    opened: list[Path] | None = None,
+    choose_folder: FolderChooser | None = None,
 ) -> LibraryPage:
     page = LibraryPage(
         kind,
@@ -210,6 +212,8 @@ def make_library(
         settings,
         scan_renderable(None),
         dialogs=dialogs,
+        open_folder=lambda path: (opened if opened is not None else []).append(path),
+        choose_folder=choose_folder,
     )
     qtbot.addWidget(page)
     page.resize(900, 700)
@@ -595,16 +599,54 @@ def test_line_statistics_tabulate_the_practice_window(
     ]
 
 
-def test_import_opening_opens_the_folder_left_of_statistics(
+def test_the_title_row_has_only_the_add_button(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
+    """§14.4: "+" beside the title opens "New folder" and "Import Opening"; the latter opens
+    the openings folder."""
     write_opening(folder, "Ruy", "white")  # also offered when there are openings
     opened: list[Path] = []
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store, opened=opened)
-    assert view.import_button.text() == "Import Opening" and view.import_button.isVisible()
-    assert view.import_button.x() < view.stats_button.x()
-    view.import_button.click()
+    assert view.add_button.isVisible() and view.add_button.toolTip() == "Add a folder or an opening"
+    assert view.add_button.text() == "" and view.add_button.width() == view.add_button.height()
+    content = view.scroll_area.widget()
+    assert content is not None
+    buttons = content.findChildren(QPushButton)
+    assert [b for b in buttons if b.isVisible() and b.y() == view.add_button.y()] == [
+        view.add_button
+    ]
+    menu = view.add_menu()
+    assert [a.text() for a in menu.actions()] == ["New folder", "Import Opening"]
+    menu.actions()[1].trigger()
     assert opened == [folder]
+
+
+def test_the_page_does_not_scroll_sideways_when_narrow(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    write_opening(folder, "Ruy", "white")
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    view.resize(360, 700)  # narrower than the title and the old three buttons
+    qtbot.waitUntil(lambda: view.scroll_area.viewport().width() <= 360)
+    content = view.scroll_area.widget()
+    assert content is not None and content.minimumSizeHint().width() <= 360
+    assert view.scroll_area.horizontalScrollBar().maximum() == 0
+
+
+def test_the_openings_library_has_import_and_statistics(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """§14.9: "Import Opening" left of "Statistics" beside the openings library's title."""
+    write_opening(folder, "Ruy", "white")
+    opened: list[Path] = []
+    page = make_library(qtbot, LibraryKind.OPENINGS, folder, store, settings, opened=opened)
+    assert page.import_button.text() == "Import Opening" and page.import_button.isVisible()
+    assert page.stats_button.text() == "Statistics" and page.stats_button.isVisible()
+    assert page.import_button.x() < page.stats_button.x() and not page.add_button.isVisible()
+    page.import_button.click()
+    assert opened == [folder]
+    with qtbot.waitSignal(page.stats_requested):
+        page.stats_button.click()
 
 
 # --- opening folders (§14.7) -----------------------------------------------------------------
@@ -728,17 +770,17 @@ def test_qt_folder_chooser(qtbot: QtBot, folder: Path, store: EventStore, accept
     assert result == (FolderChoice("Mine", (ids["Caro"],)) if accept else None)
 
 
-def test_new_folder_is_right_of_statistics_and_counts_in_the_folders_tile(
+def test_new_folder_from_the_add_menu_counts_in_the_folders_tile(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     ids = repertoire_folder(folder)
     chooser = Chooser(FolderChoice(" Tournament ", (ids["Italian"], ids["Caro"])))
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store, choose_folder=chooser)
-    assert view.new_folder_button.text() == "New folder"
-    assert view.new_folder_button.x() > view.stats_button.x()
     assert view.folder_cards == [] and view.all_folders_button.text() == "All folders (0)"
 
-    view.new_folder_button.click()
+    new_folder = view.add_menu().actions()[0]
+    assert new_folder.text() == "New folder" and new_folder.isEnabled()
+    new_folder.trigger()
     [request] = chooser.requests
     assert {o.name for o in request.openings} == {"Italian", "Spanish", "London", "Caro"}
     assert request.conflicts[ids["Italian"]] == {ids["Spanish"], ids["London"]}
@@ -761,7 +803,25 @@ def test_new_folder_is_disabled_without_openings(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
-    assert not view.new_folder_button.isEnabled()
+    new_folder = view.add_menu().actions()[0]
+    assert not new_folder.isEnabled()
+    assert new_folder.toolTip() == "Put opening files in the openings folder first"
+    page = make_library(qtbot, LibraryKind.FOLDERS, folder, store, settings)
+    assert not page.add_button.isEnabled()
+
+
+def test_the_folders_library_add_button_makes_a_folder(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """§14.9: the folders library's only title button, "+", makes a folder, listed at once."""
+    ids = repertoire_folder(folder)
+    chooser = Chooser(FolderChoice("Weekend", (ids["Caro"],)))
+    page = make_library(qtbot, LibraryKind.FOLDERS, folder, store, settings, choose_folder=chooser)
+    assert page.add_button.isVisible() and page.add_button.isEnabled()
+    assert not page.import_button.isVisible() and not page.stats_button.isVisible()
+    assert page.add_button.toolTip() == "Make a folder of openings that fit together"
+    page.add_button.click()
+    assert len(chooser.requests) == 1 and page.row_names() == ["[W]", "Weekend"]
 
 
 def test_a_cancelled_dialog_saves_nothing(

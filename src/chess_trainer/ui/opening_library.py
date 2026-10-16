@@ -11,7 +11,9 @@ letter. A row shows the thumbnail, the name, the side and lines (an opening) or 
 openings (a folder), the two-layer progress bar with "learn% / practice%" and a pin toggle; a
 click trains the opening or opens the folder, a click on the pin pins or unpins it, a right
 click opens the same menu as a card (`OpeningCommands`). Which rows there are is decided by
-`openings.catalog_rows`.
+`openings.catalog_rows`. Beside the title, the openings library has "Import Opening" (the
+openings folder in the file manager) and "Statistics" (the opening statistics); the folders
+library has "+", which makes a folder.
 """
 
 from __future__ import annotations
@@ -85,9 +87,14 @@ from chess_trainer.ui.back import BackButton
 from chess_trainer.ui.dialogs import Dialogs
 from chess_trainer.ui.dual_progress import paint_dual_progress
 from chess_trainer.ui.formatting import format_score
-from chess_trainer.ui.icons import PIN_COLOUR, draw_pin
+from chess_trainer.ui.icons import PIN_COLOUR, AddButton, draw_pin
 from chess_trainer.ui.opening_commands import IconChooser, OpeningSource
-from chess_trainer.ui.opening_folder_dialog import FolderEditor, FolderPicker, FolderRenamer
+from chess_trainer.ui.opening_folder_dialog import (
+    FolderChooser,
+    FolderEditor,
+    FolderPicker,
+    FolderRenamer,
+)
 from chess_trainer.ui.opening_view import (
     BACK_TO_OPENINGS,
     OpeningPage,
@@ -393,9 +400,13 @@ class CatalogList(QListView):
 
 
 class LibraryPage(OpeningPage):
-    """The library of every opening or of every folder (§14.9)."""
+    """The library of every opening or of every folder (§14.9). Beside the title, the openings
+    library has "Import Opening" and "Statistics", the folders library a "+" that makes a
+    folder."""
 
     back_requested = Signal()
+    stats_requested = Signal()
+    """The user asked for the opening statistics (§14.6)."""
 
     def __init__(
         self,
@@ -413,6 +424,7 @@ class LibraryPage(OpeningPage):
         choose_icon: IconChooser | None = None,
         pick_folder: FolderPicker | None = None,
         open_folder: Callable[[Path], object] = open_in_file_manager,
+        choose_folder: FolderChooser | None = None,
     ) -> None:
         super().__init__(
             openings,
@@ -427,6 +439,7 @@ class LibraryPage(OpeningPage):
             choose_icon=choose_icon,
             pick_folder=pick_folder,
             open_folder=open_folder,
+            choose_folder=choose_folder,
         )
         self.kind = kind
         self._progress_by_id: dict[uuid.UUID, OpeningProgress] = {}
@@ -443,6 +456,31 @@ class LibraryPage(OpeningPage):
         self.title_label = QLabel()
         self.title_label.setObjectName("title")
         self._texts.bind(self.title_label.setText, title_key)
+        self.import_button = QPushButton()
+        self.import_button.setObjectName("statsButton")
+        self.import_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._texts.bind(self.import_button.setText, "openings.import")
+        self._texts.bind(self.import_button.setToolTip, "openings.import_tip")
+        self.import_button.clicked.connect(self.import_openings)
+        self.stats_button = QPushButton()
+        self.stats_button.setObjectName("statsButton")
+        self.stats_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._texts.bind(self.stats_button.setText, "openings.statistics")
+        self._texts.bind(self.stats_button.setToolTip, "openings.statistics_tip")
+        self.stats_button.clicked.connect(lambda: self.stats_requested.emit())
+        self.add_button = AddButton()
+        self.add_button.setObjectName("statsButton")
+        self._texts.bind(self.add_button.setAccessibleName, "openings.new_folder")
+        self.add_button.clicked.connect(self.new_folder)
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.addWidget(self.title_label, 1)
+        for button in (self.import_button, self.stats_button, self.add_button):
+            title_row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
+        of_openings = kind is LibraryKind.OPENINGS
+        self.import_button.setVisible(of_openings)
+        self.stats_button.setVisible(of_openings)
+        self.add_button.setVisible(not of_openings)
         self.search_edit = QLineEdit()
         self.search_edit.setClearButtonEnabled(True)
         self._texts.bind(self.search_edit.setPlaceholderText, search_key)
@@ -497,7 +535,7 @@ class LibraryPage(OpeningPage):
         layout.setContentsMargins(24, 16, 24, 16)
         layout.setSpacing(8)
         layout.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(self.title_label)
+        layout.addLayout(title_row)
         layout.addLayout(toolbar)
         layout.addWidget(self.list, 1)
         layout.addWidget(self.empty_label, 1)
@@ -618,6 +656,11 @@ class LibraryPage(OpeningPage):
         for side, key in SIDE_FILTERS:
             if (button := self.side_buttons.get(side)) is not None:
                 button.setText(tr(key))
+        no_openings = not self._scan.openings
+        self.add_button.setEnabled(not no_openings)
+        self.add_button.setToolTip(
+            tr("openings.new_folder_empty_tip") if no_openings else tr("openings.new_folder_tip")
+        )
         self._show_empty()
         self.list.viewport().update()
 

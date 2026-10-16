@@ -2893,10 +2893,12 @@ A folder card is described in §14.7. Below the cards, "All openings (*n*)" and 
 panel with rounded corners, a shade darker than the page, with a horizontal line between them;
 each row's text is at its left and a chevron pointing right at its right. The panel is as wide
 as the page up to `560` pixels, and centred when the page is wider. To the right of
-the page's title, "Import Opening" opens the openings folder in the file manager (created if
-missing; the files are added there by hand, §14.2), "Statistics" beside it opens the opening
-statistics (§14.6), and "New folder" to its right makes an opening folder (§14.7; disabled
-without any opening). Each time the page scans the openings folder it also prunes the pins
+the page's title is a single square "+" button (tooltip "Add a folder or an opening"); a click
+opens a menu under it, right-aligned with it, of "New folder", which makes an opening folder
+(§14.7; disabled without any opening, its tooltip then saying to add opening files first), and
+"Import Opening", which opens the openings folder in the file manager (created if missing; the
+files are added there by hand, §14.2). The opening statistics (§14.6) are opened from the
+openings library (§14.9). Each time the page scans the openings folder it also prunes the pins
 (§14.7). Without any opening the page says so and names the openings folder, with "Open
 folder". Files that do not load are listed under "Not loaded" with their error. Progress is read
 again whenever the page is shown and after "Erase data".
@@ -3144,7 +3146,11 @@ The opening page shows only pinned items (§14.4); every opening and every folde
 - **Libraries**: "Opening training › Openings" lists every loaded opening, "Opening training ›
   Folders" every folder (`ui/opening_library.py`); the links of §14.4 open them. Each has a
   back button, the title, a search field, for openings a White / Black / All filter (All by
-  default), "Sort by" with a sort box, and the list. Each library is a list view over a model,
+  default), "Sort by" with a sort box, and the list. To the right of the title, the openings
+  library has "Import Opening" (as in the opening page's "+" menu, §14.4) and "Statistics",
+  which opens the opening statistics (§14.6); the folders library has a single square "+"
+  button (tooltip "Make a folder of openings that fit together") that makes an opening folder
+  as "New folder" does (§14.7; disabled without any opening). Each library is a list view over a model,
   its rows painted by a delegate, so only the rows in view are drawn; a row's thumbnail is made
   when the row first comes into view and then cached (a folder's until the next scan or a
   change to the folders, the boards as in §14.4), so a library stays smooth with hundreds of
