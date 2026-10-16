@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.clock import ManualClock
@@ -258,8 +259,13 @@ def test_the_page_rereads_the_figures_when_shown(
     assert [row[0] for _, rows in shown(view) for row in rows] == ["King and queen against king"]
 
 
-def test_the_back_button_asks_for_endgame_training(qtbot: QtBot, view: EndgameStatsView) -> None:
+def test_the_back_button_asks_for_endgame_training(
+    qtbot: QtBot, view: EndgameStatsView, german: Path
+) -> None:
     assert view.back_button.text() == "\u2190 Endgame training"
+    set_language("de")  # a new language keeps the platform Back shortcut
+    set_language("en")
+    assert view.back_button.shortcut() == QKeySequence(QKeySequence.StandardKey.Back)
     with qtbot.waitSignal(view.back_requested):
         view.back_button.click()
 

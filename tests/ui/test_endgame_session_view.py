@@ -9,7 +9,7 @@ from pathlib import Path
 import chess
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
@@ -653,6 +653,9 @@ def test_texts_follow_the_language(
     assert view.resign_button.text() == "Aufgeben"
     set_language("en")
     assert view.status_label.text() == "Your move"
+    back = QKeySequence(QKeySequence.StandardKey.Back)  # kept through the new texts
+    for button in (view.back_button, view.result_back_button, view.error_back_button):
+        assert button.shortcut() == back
 
 
 def test_every_page_renders(qtbot: QtBot, start: Callable[..., EndgameSessionView]) -> None:

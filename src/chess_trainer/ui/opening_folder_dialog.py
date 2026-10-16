@@ -5,7 +5,10 @@ that conflict with it (`openings.conflicts`: a different move in a position of b
 never holds two answers to one position. The name must be unlike the other folders' names
 (case-insensitively); "Create" (or "Save") is enabled once the name is valid and the folder has
 an opening. Editing starts from the folder as it is, keeps its openings that are not loaded, and
-has "Delete folder", which asks first. The dialog only edits values; the page saves the folder.
+has "Delete folder", which asks first. The "Rename folder" dialog asks only for a new name under
+the same rules. "Add to folder" chooses one folder for an opening, graying out the folders that
+hold it already or hold an opening that conflicts with it. The dialogs only edit values; the page
+saves the folder.
 """
 
 from __future__ import annotations
@@ -23,6 +26,8 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -31,7 +36,14 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer.i18n import tr, tr_key
-from chess_trainer.openings import NameProblem, Opening, OpeningFolder, name_problem, sort_key
+from chess_trainer.openings import (
+    NameProblem,
+    Opening,
+    OpeningFolder,
+    matches,
+    name_problem,
+    sort_key,
+)
 from chess_trainer.openings.folders import MAX_NAME_LENGTH, clean_name
 from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.formatting import SIDE_NAMES
@@ -51,6 +63,14 @@ NAME_PROBLEMS = {
 
 
 @dataclass(frozen=True, slots=True)
+class FolderChoice:
+    """What the dialog chose: the folder's name and openings (the page saves them)."""
+
+    name: str
+    set_ids: tuple[uuid.UUID, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class FolderRequest:
     openings: tuple[Opening, ...]
     """The openings to choose from."""
@@ -66,11 +86,14 @@ class FolderAction(Enum):
     """The user asked for the edited folder to be deleted, and confirmed it."""
 
 
-FolderChooser = Callable[[FolderRequest], OpeningFolder | None]
+FolderChooser = Callable[[FolderRequest], FolderChoice | None]
 """Shows the "New folder" dialog; the new folder's name and openings, or `None` if cancelled."""
-FolderEditor = Callable[[FolderRequest], OpeningFolder | FolderAction | None]
+FolderEditor = Callable[[FolderRequest], FolderChoice | FolderAction | None]
 """Shows the "Edit folder" dialog; the folder's new name and openings, `FolderAction.DELETE`,
 or `None` if cancelled."""
+FolderRenamer = Callable[[OpeningFolder, tuple[OpeningFolder, ...]], str | None]
+"""Shows the "Rename folder" dialog for a folder among all folders; the new name, or `None` if
+cancelled."""
 Confirm = Callable[[str, str, str], bool]
 """`(title, text, action)` → whether the user accepted (`Dialogs.confirm`)."""
 
@@ -89,9 +112,7 @@ class FolderDialog(QDialog):
         self._confirm = confirm or QtDialogs(self).confirm
         self._openings = sorted(request.openings, key=lambda o: (not o.side, sort_key(o)))
         editing = request.folder
-        self._others = tuple(
-            f for f in request.folders if editing is None or f.name != editing.name
-        )
+        self._others = tuple(f for f in request.folders if editing is None or f.id != editing.id)
         loaded = {o.set_id for o in self._openings}
         self._unloaded = (
             () if editing is None else tuple(i for i in editing.set_ids if i not in loaded)
@@ -209,16 +230,16 @@ class FolderDialog(QDialog):
             if self._check(row).checkState() == Qt.CheckState.Checked
         )
 
-    def folder(self) -> OpeningFolder:
+    def folder(self) -> FolderChoice:
         """The folder as the dialog has it. An edited folder keeps the order of the openings it
         had (the ones not loaded too); newly checked ones follow, top to bottom."""
         selected = self.selected()
         if self.request.folder is None:
-            return OpeningFolder(self.name(), selected)
+            return FolderChoice(self.name(), selected)
         kept = set(selected) | set(self._unloaded)
         before = tuple(i for i in self.request.folder.set_ids if i in kept)
         added = tuple(i for i in selected if i not in before)
-        return OpeningFolder(self.name(), before + added)
+        return FolderChoice(self.name(), before + added)
 
     def set_checked(self, row: int, checked: bool) -> None:
         """Check or uncheck a row, as a click on its check box would (only if it is enabled)."""
@@ -294,7 +315,67 @@ class FolderDialog(QDialog):
         self.accept_button.setEnabled(problem is None and has_openings)
 
 
-def _run(dialog: FolderDialog) -> OpeningFolder | FolderAction | None:
+class RenameDialog(QDialog):
+    """A folder's new name: unlike every other folder's (case-insensitively), as in
+    `FolderDialog`; "Rename" is enabled only for a valid name."""
+
+    def __init__(
+        self,
+        folder: OpeningFolder,
+        folders: tuple[OpeningFolder, ...],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._others = tuple(f for f in folders if f.id != folder.id)
+        self.setWindowTitle(tr("openings.rename_dialog.title"))
+        self.setModal(True)
+        name_label = QLabel(tr("openings.folder_dialog.name"))
+        self.name_edit = QLineEdit(folder.name)
+        self.name_edit.setMaxLength(MAX_NAME_LENGTH)
+        self.name_edit.setPlaceholderText(tr("openings.folder_dialog.name_placeholder"))
+        self.name_edit.selectAll()
+        self.name_edit.textChanged.connect(lambda _text: self._update())
+        name_label.setBuddy(self.name_edit)
+        name_row = QHBoxLayout()
+        name_row.setContentsMargins(0, 0, 0, 0)
+        name_row.addWidget(name_label)
+        name_row.addWidget(self.name_edit, 1)
+        self.status_label = QLabel()
+        self.status_label.setObjectName("muted")
+        self.status_label.setWordWrap(True)
+        self.cancel_button = QPushButton(tr("common.cancel"))
+        self.cancel_button.setAutoDefault(False)
+        self.cancel_button.clicked.connect(self.reject)
+        self.accept_button = QPushButton(tr("openings.rename_dialog.rename"))
+        self.accept_button.setObjectName("primaryButton")
+        self.accept_button.setDefault(True)
+        self.accept_button.clicked.connect(self.accept)
+        buttons = QHBoxLayout()
+        buttons.addWidget(self.status_label, 1)
+        buttons.addWidget(self.cancel_button)
+        buttons.addWidget(self.accept_button)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 16)
+        layout.setSpacing(10)
+        layout.addLayout(name_row)
+        layout.addLayout(buttons)
+        self.resize(420, self.sizeHint().height())
+        self._update()
+
+    def name(self) -> str:
+        return clean_name(self.name_edit.text())
+
+    def _update(self) -> None:
+        problem = name_problem(self.name_edit.text(), self._others)
+        self.status_label.setText(
+            ""
+            if problem is None
+            else tr(NAME_PROBLEMS[problem], name=self.name(), max=MAX_NAME_LENGTH)
+        )
+        self.accept_button.setEnabled(problem is None)
+
+
+def _run(dialog: FolderDialog) -> FolderChoice | FolderAction | None:
     try:
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None
@@ -304,15 +385,132 @@ def _run(dialog: FolderDialog) -> OpeningFolder | FolderAction | None:
 
 
 def qt_folder_chooser(parent: QWidget) -> FolderChooser:
-    def choose(request: FolderRequest) -> OpeningFolder | None:
+    def choose(request: FolderRequest) -> FolderChoice | None:
         result = _run(FolderDialog(request, parent))
-        return result if isinstance(result, OpeningFolder) else None
+        return result if isinstance(result, FolderChoice) else None
 
     return choose
 
 
 def qt_folder_editor(parent: QWidget, confirm: Confirm | None = None) -> FolderEditor:
-    def edit(request: FolderRequest) -> OpeningFolder | FolderAction | None:
+    def edit(request: FolderRequest) -> FolderChoice | FolderAction | None:
         return _run(FolderDialog(request, parent, confirm=confirm))
 
     return edit
+
+
+def qt_folder_renamer(parent: QWidget) -> FolderRenamer:
+    def rename(folder: OpeningFolder, folders: tuple[OpeningFolder, ...]) -> str | None:
+        dialog = RenameDialog(folder, folders, parent)
+        try:
+            return dialog.name() if dialog.exec() == QDialog.DialogCode.Accepted else None
+        finally:
+            dialog.deleteLater()
+
+    return rename
+
+
+@dataclass(frozen=True, slots=True)
+class FolderTarget:
+    """A folder the "Add to folder" dialog lists, and why it cannot take the opening."""
+
+    folder: OpeningFolder
+    blocked: str | None = None
+    """Shown as the row's tooltip when the row is grayed out; `None`: the opening can go in."""
+
+
+FolderPicker = Callable[[Opening, tuple[FolderTarget, ...]], uuid.UUID | None]
+"""Shows the "Add to folder" dialog for an opening; the chosen folder's id, or `None`."""
+
+
+class AddToFolderDialog(QDialog):
+    """Choose a folder for an opening (§14.9): every folder by name, with a search field; a
+    folder that already holds the opening or holds one that conflicts with it is grayed out,
+    its tooltip saying why. "Add" (or a double click) chooses the selected folder."""
+
+    def __init__(
+        self,
+        opening: Opening,
+        targets: tuple[FolderTarget, ...],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.targets = targets
+        self.setWindowTitle(tr("openings.add_dialog.title"))
+        self.setModal(True)
+        intro = QLabel(tr("openings.add_dialog.intro", name=opening.name))
+        intro.setObjectName("muted")
+        intro.setWordWrap(True)
+        self.search_edit = QLineEdit()
+        self.search_edit.setPlaceholderText(tr("openings.library.search_folders"))
+        self.search_edit.setClearButtonEnabled(True)
+        self.search_edit.textChanged.connect(self._filter)
+        self.list = QListWidget()
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        for target in targets:
+            item = QListWidgetItem(target.folder.name)
+            item.setData(Qt.ItemDataRole.UserRole, target.folder.id)
+            if target.blocked is not None:
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
+                item.setToolTip(target.blocked)
+            self.list.addItem(item)
+        self.list.currentItemChanged.connect(lambda *_args: self._update())
+        self.list.itemDoubleClicked.connect(self._double_clicked)
+        self.empty_label = QLabel(tr("openings.add_dialog.no_folders"))
+        self.empty_label.setObjectName("muted")
+        self.empty_label.setWordWrap(True)
+        self.empty_label.setVisible(not targets)
+        self.cancel_button = QPushButton(tr("common.cancel"))
+        self.cancel_button.setAutoDefault(False)
+        self.cancel_button.clicked.connect(self.reject)
+        self.accept_button = QPushButton(tr("openings.add_dialog.add"))
+        self.accept_button.setObjectName("primaryButton")
+        self.accept_button.setDefault(True)
+        self.accept_button.clicked.connect(self.accept)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        buttons.addWidget(self.cancel_button)
+        buttons.addWidget(self.accept_button)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 16)
+        layout.setSpacing(10)
+        layout.addWidget(intro)
+        layout.addWidget(self.search_edit)
+        layout.addWidget(self.list, 1)
+        layout.addWidget(self.empty_label)
+        layout.addLayout(buttons)
+        self.resize(420, 460)
+        self._update()
+
+    def chosen(self) -> uuid.UUID | None:
+        """The selected folder, if it can take the opening."""
+        item = self.list.currentItem()
+        if item is None or item.isHidden() or not item.flags() & Qt.ItemFlag.ItemIsEnabled:
+            return None
+        value = item.data(Qt.ItemDataRole.UserRole)
+        return value if isinstance(value, uuid.UUID) else None
+
+    def _filter(self, text: str) -> None:
+        for row in range(self.list.count()):
+            item = self.list.item(row)
+            item.setHidden(not matches(item.text(), text))
+        self._update()
+
+    def _double_clicked(self, item: QListWidgetItem) -> None:
+        self.list.setCurrentItem(item)
+        if self.chosen() is not None:
+            self.accept()
+
+    def _update(self) -> None:
+        self.accept_button.setEnabled(self.chosen() is not None)
+
+
+def qt_folder_picker(parent: QWidget) -> FolderPicker:
+    def pick(opening: Opening, targets: tuple[FolderTarget, ...]) -> uuid.UUID | None:
+        dialog = AddToFolderDialog(opening, targets, parent)
+        try:
+            return dialog.chosen() if dialog.exec() == QDialog.DialogCode.Accepted else None
+        finally:
+            dialog.deleteLater()
+
+    return pick

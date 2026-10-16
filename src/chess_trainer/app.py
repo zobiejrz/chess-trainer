@@ -79,6 +79,7 @@ from chess_trainer.ui.home_view import HomeView
 from chess_trainer.ui.i18n import on_language_changed
 from chess_trainer.ui.icons import app_icon
 from chess_trainer.ui.language_dialog import pick_language_on_first_launch
+from chess_trainer.ui.opening_trail import Crumb, Place, Trail
 from chess_trainer.ui.pieces import scan_renderable
 from chess_trainer.ui.plan_dialog import PlanChooser
 from chess_trainer.ui.player_eval.players import PlayerRegistry
@@ -101,6 +102,7 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.ui.endgame_session_view import EndgameSessionView
     from chess_trainer.ui.endgame_stats_view import EndgameStatsView
     from chess_trainer.ui.endgame_view import EndgameView
+    from chess_trainer.ui.opening_library import LibraryPage
     from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
     from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
     from chess_trainer.ui.player_eval.page import PlayerEvalPage
@@ -126,6 +128,8 @@ LAZY_PAGES = (
     "opening_stats",
     "opening_lines",
     "opening_folder",
+    "opening_library",
+    "folder_library",
     "endgames",
     "endgame_session",
     "endgame_stats",
@@ -133,10 +137,23 @@ LAZY_PAGES = (
     "analysis",
 )
 """The pages built on first use, in the order they join the window's stack."""
+OPENING_PAGES = (
+    "openings",
+    "opening_stats",
+    "opening_lines",
+    "opening_folder",
+    "opening_library",
+    "folder_library",
+)
+"""The pages that mark "Opening training" in the sidebar."""
 
 
 class _ShowsPieces(Protocol):
     def set_piece_sets(self, piece_sets: PieceSetScan) -> None: ...
+
+
+class _ShowsProgress(Protocol):
+    def update_progress(self) -> None: ...
 
 
 class _Stops(Protocol):
@@ -152,6 +169,8 @@ class PageFactories:
     opening_stats: PageFactory[OpeningStatsView]
     opening_lines: PageFactory[OpeningLineStatsView]
     opening_folder: PageFactory[OpeningFolderView]
+    opening_library: PageFactory[LibraryPage]
+    folder_library: PageFactory[LibraryPage]
     endgames: PageFactory[EndgameView]
     endgame_session: PageFactory[EndgameSessionView]
     endgame_stats: PageFactory[EndgameStatsView]
@@ -194,9 +213,8 @@ class MainWindow(QMainWindow):
         self._factories = pages
         self._built: dict[str, QWidget] = {}
         """The pages of `LAZY_PAGES` built so far, by name."""
-        self._opening_origin: QWidget | None = None
-        """The page an opening was opened from, where the solving view's back returns (`None`:
-        the openings page)."""
+        self._trail = Trail()
+        """The opening training pages the user came through, where back returns (§14.9)."""
         self._opening_trainer_for = opening_trainer_for
         self._piece_sets = piece_sets or scan_renderable(pieces_dir)
         """The scan the views use (a page built later gets it too): a rescan that finds the same
@@ -274,19 +292,31 @@ class MainWindow(QMainWindow):
     def _connect_openings(self, openings: OpeningView) -> None:
         openings.train_requested.connect(self.open_opening)
         openings.folder_requested.connect(self.open_opening_folder)
+        openings.lines_requested.connect(self.open_opening_lines)
         openings.stats_requested.connect(self.open_opening_stats)
+        openings.openings_library_requested.connect(self.open_opening_library)
+        openings.folders_library_requested.connect(self.open_folder_library)
 
     def _connect_opening_folder(self, folder: OpeningFolderView) -> None:
         folder.train_requested.connect(self.open_opening)
-        folder.back_requested.connect(self.show_openings)
+        folder.folder_requested.connect(self.open_opening_folder)
+        folder.lines_requested.connect(self.open_opening_lines)
+        folder.back_requested.connect(self.opening_back)
         folder.practice_requested.connect(self.open_repertoire_practice)
+        folder.folder_shown.connect(self._trail.rename)
+
+    def _connect_library(self, library: LibraryPage) -> None:
+        library.train_requested.connect(self.open_opening)
+        library.folder_requested.connect(self.open_opening_folder)
+        library.lines_requested.connect(self.open_opening_lines)
+        library.back_requested.connect(self.opening_back)
 
     def _connect_opening_stats(self, opening_stats: OpeningStatsView) -> None:
-        opening_stats.back_requested.connect(self.show_openings)
+        opening_stats.back_requested.connect(self.opening_back)
         opening_stats.opening_requested.connect(self.open_opening_lines)
 
     def _connect_opening_lines(self, opening_lines: OpeningLineStatsView) -> None:
-        opening_lines.back_requested.connect(self.open_opening_stats)
+        opening_lines.back_requested.connect(self.opening_back)
 
     def _connect_endgames(self, endgames: EndgameView) -> None:
         endgames.play_requested.connect(self.open_endgame_session)
@@ -353,6 +383,14 @@ class MainWindow(QMainWindow):
         )
 
     @property
+    def opening_library(self) -> LibraryPage:
+        return self._page("opening_library", self._factories.opening_library, self._connect_library)
+
+    @property
+    def folder_library(self) -> LibraryPage:
+        return self._page("folder_library", self._factories.folder_library, self._connect_library)
+
+    @property
     def endgames(self) -> EndgameView:
         return self._page("endgames", self._factories.endgames, self._connect_endgames)
 
@@ -415,6 +453,8 @@ class MainWindow(QMainWindow):
             "endgames",
             "openings",
             "opening_folder",
+            "opening_library",
+            "folder_library",
             "player_eval",
             "analysis",
         ):
@@ -484,8 +524,9 @@ class MainWindow(QMainWindow):
             self.endgame_stats.refresh()
         if self.built("openings") is not None:
             self.openings.update_progress()
-        if self.built("opening_folder") is not None:
-            self.opening_folder.update_progress()
+        for name in ("opening_folder", "opening_library", "folder_library"):
+            if (page := self.built(name)) is not None:
+                cast(_ShowsProgress, page).update_progress()
         if self.built("opening_stats") is not None:
             self.opening_stats.refresh()
         if self.built("opening_lines") is not None:
@@ -532,7 +573,7 @@ class MainWindow(QMainWindow):
         name = next((n for n, page in self._built.items() if page is view), None)
         if name in ("endgames", "endgame_session", "endgame_stats"):
             self.sidebar.set_current(Page.ENDGAMES)
-        elif name in ("openings", "opening_stats", "opening_lines", "opening_folder") or opening:
+        elif name in OPENING_PAGES or opening:
             self.sidebar.set_current(Page.OPENINGS)
         elif name == "player_eval":
             self.sidebar.set_current(Page.PLAYER_EVAL)
@@ -589,29 +630,72 @@ class MainWindow(QMainWindow):
         return dialog
 
     def show_openings(self) -> None:
+        """The opening training page, as the bottom of a new trail (§14.9)."""
+        self._trail.reset()
+        self._show_crumb()
+
+    def opening_back(self) -> None:
+        """Back one place in opening training (§14.9)."""
+        self._trail.back()
+        self._show_crumb()
+
+    def _go(self, crumb: Crumb) -> None:
+        self._trail.go(crumb)
+        self._show_crumb()
+
+    def _show_crumb(self) -> None:
+        """Show the trail's current place, its back button naming the place below it."""
         self._leave_solving()
-        self._show_view(self.openings)
+        crumb, back = self._trail.current, self._trail.back_label()
+        view: QWidget
+        if crumb.place is Place.OPENINGS:
+            view = self.opening_library
+            self.opening_library.back_button.set_label(back)
+        elif crumb.place is Place.FOLDERS:
+            view = self.folder_library
+            self.folder_library.back_button.set_label(back)
+        elif crumb.place is Place.FOLDER and crumb.folder is not None:
+            view = self.opening_folder
+            self.opening_folder.back_button.set_label(back)
+            self.opening_folder.show_folder(crumb.folder)
+        elif crumb.place is Place.STATS:
+            view = self.opening_stats
+            self.opening_stats.back_button.set_label(back)
+        elif crumb.place is Place.LINES and crumb.opening is not None:
+            view = self.opening_lines
+            self.opening_lines.back_button.set_label(back)
+            self.opening_lines.show_opening(crumb.opening)
+        elif crumb.place is Place.TRAINING:  # training is left by back: never shown again
+            self.opening_back()
+            return
+        else:
+            view = self.openings
+        self._show_view(view)
         self._set_title(None)
+
+    def open_opening_library(self) -> None:
+        """Show the library of every opening (§14.9)."""
+        self._go(Crumb(Place.OPENINGS))
+
+    def open_folder_library(self) -> None:
+        """Show the library of every folder (§14.9)."""
+        self._go(Crumb(Place.FOLDERS))
 
     def open_opening_folder(self, folder: OpeningFolder) -> None:
         """Show `folder`'s page (§14.7)."""
-        self.opening_folder.show_folder(folder)
-        self._show_view(self.opening_folder)
-        self._set_title(None)
+        self._go(Crumb(Place.FOLDER, folder=folder))
 
     def open_opening_stats(self) -> None:
         """Show the opening statistics (§14.6), read afresh."""
-        self._show_view(self.opening_stats)
-        self._set_title(None)
+        self._go(Crumb(Place.STATS))
 
     def open_opening_lines(self, opening: Opening) -> None:
         """Show `opening`'s line statistics (§14.6)."""
-        self.opening_lines.show_opening(opening)
-        self._show_view(self.opening_lines)
-        self._set_title(None)
+        self._go(Crumb(Place.LINES, opening=opening))
 
     def open_opening(self, opening: Opening) -> None:
-        """Train `opening` in the solving view, in the mode it was last trained in (§14.5)."""
+        """Train `opening` in the solving view, in the mode it was last trained in (§14.5); its
+        back button returns to the page it was opened from."""
         self._leave_solving()
         try:
             trainer = self._opening_trainer_for(
@@ -623,10 +707,8 @@ class MainWindow(QMainWindow):
                 tr("openings.open_failed_title"), tr("openings.open_failed", error=exc)
             )
             return
-        self.solving.set_opening(trainer)
-        origin = self.current_view()
-        folder = self.built("opening_folder")
-        self._opening_origin = origin if folder is not None and origin is folder else None
+        self._trail.go(Crumb(Place.TRAINING))
+        self.solving.set_opening(trainer, back=self._trail.back_label())
         self._show_view(self.solving)
         self._set_title(tr_key("app.title_set"), opening.name)
         self.solving.load_next()
@@ -640,8 +722,9 @@ class MainWindow(QMainWindow):
 
         self._leave_solving()
         sets = [opening.puzzle_set for opening in openings]
-        self.solving.set_practice(RepertoirePractice(name, side, sets, self._store.clock))
-        self._opening_origin = self.opening_folder
+        practice = RepertoirePractice(name, side, sets, self._store.clock)
+        self._trail.go(Crumb(Place.TRAINING))
+        self.solving.set_practice(practice, back=self._trail.back_label())
         self._show_view(self.solving)
         self._set_title(tr_key("app.title_set"), name)
         self.solving.load_next()
@@ -654,13 +737,7 @@ class MainWindow(QMainWindow):
     def _solving_back(self) -> None:
         """The solving view's back: to the page its set came from."""
         if self.solving.opening is not None or self.solving.practice is not None:
-            folder = self.built("opening_folder")
-            if folder is not None and self._opening_origin is folder:
-                self._leave_solving()
-                self._show_view(self.opening_folder)
-                self._set_title(None)
-            else:
-                self.show_openings()
+            self.opening_back()
         else:
             self.show_home()
 
@@ -800,7 +877,7 @@ def create_main_window(
         home = HomeView(library, trainer_for, settings, dialogs=dialogs, plan=plan)
         players = PlayerRegistry(settings)
         opening_library = OpeningLibrary(paths.openings_dir, store, cache=decoded)
-        folder_store = FolderStore(paths.opening_folders_file)
+        folder_store = FolderStore(paths.openings_dir)
 
         def opening_trainer_for(pset: PuzzleSet, mode: OpeningMode | None) -> OpeningTrainer:
             return OpeningTrainer(store, cycles, pset, mode=mode)
@@ -924,6 +1001,32 @@ def _page_factories(
             dialogs=dialogs,
         )
 
+    def openings_library_page(pieces: PieceSetScan) -> LibraryPage:
+        from chess_trainer.ui.opening_library import LibraryKind, LibraryPage
+
+        return LibraryPage(
+            LibraryKind.OPENINGS,
+            opening_library,
+            opening_progress,
+            settings,
+            pieces,
+            folders=folder_store,
+            dialogs=dialogs,
+        )
+
+    def folders_library_page(pieces: PieceSetScan) -> LibraryPage:
+        from chess_trainer.ui.opening_library import LibraryKind, LibraryPage
+
+        return LibraryPage(
+            LibraryKind.FOLDERS,
+            opening_library,
+            opening_progress,
+            settings,
+            pieces,
+            folders=folder_store,
+            dialogs=dialogs,
+        )
+
     def opening_folder(pieces: PieceSetScan) -> OpeningFolderView:
         from chess_trainer.ui.opening_view import OpeningFolderView
 
@@ -998,6 +1101,8 @@ def _page_factories(
         opening_stats=opening_stats,
         opening_lines=opening_lines,
         opening_folder=opening_folder,
+        opening_library=openings_library_page,
+        folder_library=folders_library_page,
         endgames=endgames,
         endgame_session=endgame_session,
         endgame_stats=endgame_stats,

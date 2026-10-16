@@ -14,13 +14,12 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QShowEvent
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QPushButton,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -37,6 +36,7 @@ from chess_trainer.openings import (
 )
 from chess_trainer.settings import SettingsStore
 from chess_trainer.storage import StorageError
+from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.formatting import SIDE_NAMES, format_score
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -121,12 +121,7 @@ class _Page(QWidget):
     def __init__(self, back: str, back_tip: str, columns: int, parent: QWidget | None) -> None:
         super().__init__(parent)
         self._texts = Texts()
-        self.back_button = QPushButton()
-        self.back_button.setObjectName("backButton")
-        self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.back_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
-        self._texts.bind(self.back_button.setText, back)
-        self._texts.bind(self.back_button.setToolTip, back_tip)
+        self.back_button = BackButton(BackLabel(back, back_tip))
         self.back_button.clicked.connect(lambda: self.back_requested.emit())
         self.title_label = QLabel()
         self.title_label.setObjectName("title")

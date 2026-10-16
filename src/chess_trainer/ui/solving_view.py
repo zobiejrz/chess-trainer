@@ -94,6 +94,7 @@ from chess_trainer.solving import (
 from chess_trainer.storage import StorageError
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
+from chess_trainer.ui.back import BackLabel
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.formatting import cycle_name, format_elapsed, format_score
@@ -145,8 +146,8 @@ def _label(text: str = "", name: str | None = None) -> QLabel:
     return label
 
 
-BACK_HOME = (tr_key("common.back_home"), tr_key("common.back_home_tip"))
-BACK_OPENINGS = (tr_key("openings.back"), tr_key("openings.back_tip"))
+BACK_HOME = BackLabel(tr_key("common.back_home"), tr_key("common.back_home_tip"))
+BACK_OPENINGS = BackLabel(tr_key("openings.back"), tr_key("openings.back_tip"))
 Solver = PuzzleSolver | RepertoireSolver
 """What can be on the board: a puzzle or opening line, or a game of repertoire practice."""
 PRACTICE_CAPTIONS = {
@@ -196,8 +197,8 @@ class SolvingView(QWidget):
         """The line selector's header rows: the group each one heads."""
         self._practice: RepertoirePractice | None = None
         """The repertoire being practised (§14.8); then `_opening` is `None`."""
-        self._back_keys = BACK_HOME
-        """The back button's text and tooltip keys while training."""
+        self._back = BACK_HOME
+        """The back button's text and tooltip while training."""
         self._goal_popup = goal_popup or qt_goal_popup(self)
         self._pending_goal: DailyGoal | None = None
         self._settings = settings
@@ -465,10 +466,10 @@ class SolvingView(QWidget):
     def trainer(self) -> Trainer:
         return self._trainer
 
-    def set_trainer(self, trainer: Trainer, *, back: tuple[str, str] = BACK_HOME) -> None:
+    def set_trainer(self, trainer: Trainer, *, back: BackLabel = BACK_HOME) -> None:
         """Switch to another set; call `load_next` to present its next puzzle. `back` names the
         back button's text and tooltip (an opening returns to opening training, §14.5)."""
-        self._back_keys = back
+        self._back = back
         self._cancel_pending()
         self._set_interactive(False)
         self._trainer = trainer
@@ -486,11 +487,9 @@ class SolvingView(QWidget):
         """The opening being trained (§14.5), or `None` while training a puzzle set."""
         return self._opening
 
-    def set_opening(
-        self, opening: OpeningTrainer, *, back: tuple[str, str] = BACK_OPENINGS
-    ) -> None:
+    def set_opening(self, opening: OpeningTrainer, *, back: BackLabel = BACK_OPENINGS) -> None:
         """Train `opening` (§14.5); call `load_next` to present its next line."""
-        self._back_keys = back
+        self._back = back
         self._cancel_pending()
         self._set_interactive(False)
         self._opening = opening
@@ -509,10 +508,10 @@ class SolvingView(QWidget):
         return self._practice
 
     def set_practice(
-        self, practice: RepertoirePractice, *, back: tuple[str, str] = BACK_OPENINGS
+        self, practice: RepertoirePractice, *, back: BackLabel = BACK_OPENINGS
     ) -> None:
         """Practise `practice`'s repertoire (§14.8); call `load_next` to start a game."""
-        self._back_keys = back
+        self._back = back
         self._cancel_pending()
         self._set_interactive(False)
         self._opening = None
@@ -1036,20 +1035,23 @@ class SolvingView(QWidget):
         self._mode_texts()
         self._update_review_buttons()
 
+    def _set_back_text(self, text: str, tip: str) -> None:
+        # `setText` replaces the shortcut with the text's mnemonic (none, as "&" is escaped)
+        self.back_button.setText(text.replace("&", "&&"))
+        self.back_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
+        self.back_button.setToolTip(tip)
+
     def _mode_texts(self) -> None:
         """The texts that depend on the mode, in the current language."""
         review = self._review
         if review is None:
-            text, tip = self._back_keys
-            self.back_button.setText(tr(text))
-            self.back_button.setToolTip(tr(tip))
+            self._set_back_text(self._back.text(), self._back.tip())
             opening = self._opening is not None or self._practice is not None
             self.next_button.setText(
                 tr(tr_key("openings.next") if opening else tr_key("solving.next"))
             )
             return
-        self.back_button.setText(tr("review.back"))
-        self.back_button.setToolTip(tr("review.back_tip"))
+        self._set_back_text(tr("review.back"), tr("review.back_tip"))
         self.review_label.setText(
             tr("review.label", number=review.puzzle_index + 1, set=review.puzzle_set.name)
         )

@@ -304,3 +304,77 @@ def platform_icon(platform: str, size: int = 20, gap: int = 0) -> QIcon:
     painter.drawPath(pawn)
     painter.end()
     return QIcon(pixmap)
+
+
+def pin_path(rect: QRectF) -> QPainterPath:
+    """A push pin leaning right, inside `rect`: a head, a body and the needle."""
+    path = QPainterPath()
+    path.moveTo(8.5, 3)
+    path.lineTo(15.5, 3)
+    path.moveTo(10, 3)
+    path.lineTo(9.5, 10)
+    path.lineTo(6.5, 13.5)
+    path.lineTo(17.5, 13.5)
+    path.lineTo(14.5, 10)
+    path.lineTo(14, 3)
+    path.moveTo(12, 13.5)
+    path.lineTo(12, 21)
+    scale = min(rect.width(), rect.height()) / 24
+    transform = QTransform().translate(rect.center().x(), rect.center().y())
+    transform = transform.rotate(30).scale(scale, scale).translate(-12, -12)
+    return transform.map(path)
+
+
+def draw_pin(painter: QPainter, rect: QRectF, colour: QColor, pinned: bool) -> None:
+    """The pin icon in `colour`, filled when `pinned`, an outline otherwise."""
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(colour, max(1.2, rect.width() / 12))
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(colour if pinned else Qt.BrushStyle.NoBrush)
+    painter.drawPath(pin_path(rect))
+    painter.restore()
+
+
+PIN_COLOUR = "#d9534f"
+"""A pinned item's pin."""
+
+
+class PinButton(QToolButton):
+    """A checkable pin: filled and red while the item is pinned, a faint outline otherwise
+    (§14.9). The page sets the tooltip."""
+
+    ICON_SIZE = 18
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("pinButton")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAutoRaise(True)
+        self.setFixedSize(self.ICON_SIZE + 10, self.ICON_SIZE + 10)
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.ICON_SIZE + 10, self.ICON_SIZE + 10)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        back = self.palette().color(QPalette.ColorRole.Base)
+        back.setAlpha(230 if self.underMouse() or self.isChecked() else 170)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(back)
+        painter.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
+        side = float(self.ICON_SIZE)
+        centre = QRectF(self.rect()).center()
+        rect = QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side)
+        colour = (
+            QColor(PIN_COLOUR)
+            if self.isChecked()
+            else self.palette().color(QPalette.ColorRole.ButtonText)
+        )
+        draw_pin(painter, rect, colour, self.isChecked())
+        painter.end()

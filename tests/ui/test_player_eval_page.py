@@ -14,13 +14,13 @@ import chess
 import chess.engine
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget, QWidgetAction
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.analysis import Opened
 from chess_trainer.clock import Instant, ManualClock
-from chess_trainer.i18n import tr
+from chess_trainer.i18n import set_language, tr
 from chess_trainer.openings import Opening as RepertoireOpening
 from chess_trainer.player_eval.adapters.base import ProfileStats, TimeClassStats
 from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
@@ -500,7 +500,7 @@ def test_no_games_says_so(qtbot: QtBot, store: SettingsStore, tmp_path: Path) ->
 
 
 def test_a_clicked_game_opens_on_the_analysis_board(
-    qtbot: QtBot, store: SettingsStore, tmp_path: Path
+    qtbot: QtBot, store: SettingsStore, tmp_path: Path, german: Path
 ) -> None:
     with_players(store, ME)
     cache_games(tmp_path, [game(0), game(1, white=False, outcome=Outcome.WIN)])
@@ -537,6 +537,9 @@ def test_a_clicked_game_opens_on_the_analysis_board(
     view.first_button.click()
     assert view.board.board().fen() == chess.STARTING_FEN
 
+    set_language("de")  # a new language keeps the platform Back shortcut
+    set_language("en")
+    assert view.back_button.shortcut() == QKeySequence(QKeySequence.StandardKey.Back)
     view.back_button.click()
     assert not page.viewing_game and page.sections.currentIndex() == Section.SUMMARY
 

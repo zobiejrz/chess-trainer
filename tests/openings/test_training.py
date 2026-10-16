@@ -8,13 +8,17 @@ from itertools import pairwise
 import chess
 import pytest
 
-from chess_trainer.clock import ManualClock
+from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.openings import (
     LEARN_WINDOW,
     PRACTICE_WINDOW,
+    Attempt,
+    LineProgress,
     OpeningMode,
+    OpeningProgress,
     OpeningTrainer,
     attempts,
+    combined_progress,
     line_san,
     read_progress,
 )
@@ -151,6 +155,25 @@ def test_a_line_is_learned_after_two_attempts_the_latest_clean(
     assert not learned()  # practice does not count toward learning
 
 
+def test_last_trained_is_the_latest_attempt_in_either_mode(
+    store: EventStore, clock: ManualClock, pset: PuzzleSet
+) -> None:
+    trainer = make_trainer(store, pset, OpeningMode.LEARN)
+    assert trainer.progress().last_trained is None
+    play(trainer, clock, 2)
+    first = trainer.progress().lines[2].last_attempt
+    assert first is not None and trainer.progress().last_trained == first
+    clock.advance(seconds=60)
+    trainer.set_mode(OpeningMode.PRACTICE)
+    play(trainer, clock, 5)
+    progress = trainer.progress()
+    last = progress.lines[5].last_attempt
+    assert last is not None and last.ts_ms > first.ts_ms
+    assert progress.last_trained == last and progress.lines[0].last_attempt is None
+    trainer.solver_for(1).mark_shown()  # unfinished: no attempt
+    assert trainer.progress().last_trained == last
+
+
 def test_the_learn_window_rolls_over_the_unlearned_lines(
     store: EventStore, clock: ManualClock, pset: PuzzleSet
 ) -> None:
@@ -233,3 +256,17 @@ def test_the_practice_window_keeps_the_last_30_attempts(
 def test_line_names_start_from_the_initial_position() -> None:
     assert line_san(BLACK_LINE) == "1. e4 c5"
     assert line_san(WHITE_LINE) == "1. e4 e5 2. Nf3 Nc6 3. Bb5"
+
+
+def test_combined_progress_weighs_each_opening_by_its_lines() -> None:
+    """§14.7: a folder's progress is its openings' lines taken together."""
+    clean = Attempt(0, OpeningMode.PRACTICE, Instant(0, 0), 0, 1000)
+
+    def line(learned: bool, practice: tuple[Attempt, ...] = ()) -> LineProgress:
+        return LineProgress(0, 2 if learned else 0, learned, practice, None)
+
+    big = OpeningProgress((line(True), line(True), line(False)))  # 2/3 learned, no practice
+    small = OpeningProgress((line(False, (clean,)),))  # nothing learned, practice 1
+    combined = combined_progress([big, small])
+    assert combined.learn == 2 / 4 and combined.practice == 1 / 4
+    assert combined_progress([]).learn == 0 and combined_progress([]).practice == 0

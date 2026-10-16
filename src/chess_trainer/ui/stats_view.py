@@ -21,7 +21,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QKeySequence, QPainter, QPainterPath, QPalette, QShowEvent
+from PySide6.QtGui import QPainter, QPainterPath, QPalette, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -66,6 +66,7 @@ from chess_trainer.stats import (
 )
 from chess_trainer.storage import EventStore
 from chess_trainer.storage.queries import Accuracy
+from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.charts import (
     SECOND_STEPS,
     SPARKLINE_ROLE,
@@ -561,12 +562,9 @@ class StatsView(QWidget):
         self._stale = False
         """The language changed while the view was hidden."""
 
-        self.back_button = QPushButton()
-        self._texts.bind(self.back_button.setText, "common.back_home")
-        self.back_button.setObjectName("backButton")
-        self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.back_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
-        self._texts.bind(self.back_button.setToolTip, "common.back_home_tip")
+        self.back_button = BackButton(
+            BackLabel(tr_key("common.back_home"), tr_key("common.back_home_tip"))
+        )
         self.back_button.clicked.connect(lambda: self.home_requested.emit())
         self.title_label = _label("", "title")
         self.subtitle_label = _label("", "muted")

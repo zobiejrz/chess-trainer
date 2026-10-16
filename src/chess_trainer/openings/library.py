@@ -95,6 +95,8 @@ class OpeningScan:
     openings: tuple[Opening, ...]
     """In file-name order."""
     problems: tuple[SetProblem, ...]
+    listed: bool = True
+    """Whether the openings folder could be listed; if not, there are no openings at all."""
 
 
 class OpeningLibrary:
@@ -115,7 +117,9 @@ class OpeningLibrary:
     def scan(self) -> OpeningScan:
         """(Re)scan the folder (created if missing); never raises for a bad file."""
         scan = self._library.scan()
-        return OpeningScan(tuple(Opening.of(entry) for entry in scan.sets), scan.problems)
+        return OpeningScan(
+            tuple(Opening.of(entry) for entry in scan.sets), scan.problems, scan.listed
+        )
 
 
 @dataclass(frozen=True, slots=True)

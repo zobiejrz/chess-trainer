@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QShowEvent
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer.i18n import tr
+from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.flow_layout import FlowLayout
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.widgets import ComboBox
@@ -166,12 +167,7 @@ class StatsCardsView(QWidget):
         self._cards: list[tuple[str, list[StatsCard]]] = []
         self._texts = Texts()
 
-        self.back_button = QPushButton()
-        self._texts.bind(self.back_button.setText, keys.back)
-        self.back_button.setObjectName("backButton")
-        self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.back_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
-        self._texts.bind(self.back_button.setToolTip, keys.back_tip)
+        self.back_button = BackButton(BackLabel(keys.back, keys.back_tip))
         self.back_button.clicked.connect(lambda: self.back_requested.emit())
         self.title_label = _label(name="title")
         self._texts.bind(self.title_label.setText, keys.title)

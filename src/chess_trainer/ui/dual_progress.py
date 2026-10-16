@@ -1,7 +1,8 @@
 """An opening's two-layer progress bar: learn in yellow, practice in green on top. See SPEC.md
 §14.3.
 
-Used on the opening cards, in the training panel and in the opening statistics table.
+Used on the opening cards, in the training panel, the opening statistics table and the library
+rows.
 """
 
 from __future__ import annotations
@@ -61,15 +62,28 @@ class DualProgressBar(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        rect = QRectF(self.rect())
-        radius = rect.height() / 2
-        painter.setBrush(self.palette().color(QPalette.ColorRole.Mid))
-        painter.drawRoundedRect(rect, radius, radius)
-        for fraction, colour in ((self._learn, LEARN_COLOUR), (self._practice, PRACTICE_COLOUR)):
-            if fraction > 0:
-                width = max(rect.height(), rect.width() * fraction)
-                painter.setBrush(QColor(colour))
-                painter.drawRoundedRect(QRectF(0, 0, width, rect.height()), radius, radius)
+        track = self.palette().color(QPalette.ColorRole.Mid)
+        paint_dual_progress(painter, QRectF(self.rect()), self._learn, self._practice, track)
         painter.end()
+
+
+def paint_dual_progress(
+    painter: QPainter, rect: QRectF, learn: float, practice: float, track: QColor
+) -> None:
+    """The bar into `rect`: the `track` colour, learn over it, practice over that (also drawn
+    by the library rows' delegate, §14.9)."""
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    radius = rect.height() / 2
+    painter.setBrush(track)
+    painter.drawRoundedRect(rect, radius, radius)
+    for fraction, colour in ((learn, LEARN_COLOUR), (practice, PRACTICE_COLOUR)):
+        fraction = max(0.0, min(1.0, fraction))
+        if fraction > 0:
+            width = max(rect.height(), rect.width() * fraction)
+            painter.setBrush(QColor(colour))
+            painter.drawRoundedRect(
+                QRectF(rect.x(), rect.y(), width, rect.height()), radius, radius
+            )
+    painter.restore()

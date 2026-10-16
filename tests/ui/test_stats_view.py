@@ -7,11 +7,12 @@ from pathlib import Path
 import chess
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.clock import Instant, ManualClock
+from chess_trainer.i18n import set_language
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
 from chess_trainer.settings import SettingsStore
 from chess_trainer.stats import CycleDetail, CycleRow, PuzzleFilter, PuzzleRow
@@ -290,6 +291,14 @@ def test_play_button_requests_a_review_of_its_row(
 def test_back_button(qtbot: QtBot, view: StatsView) -> None:
     with qtbot.waitSignal(view.home_requested):
         view.back_button.click()
+
+
+def test_the_back_shortcut_survives_a_language_switch(view: StatsView, german: Path) -> None:
+    """`setText` replaces a button's shortcut: a new language must not drop Back (§8)."""
+    set_language("de")
+    set_language("en")
+    assert view.back_button.text() == "← Puzzle sets"
+    assert view.back_button.shortcut() == QKeySequence(QKeySequence.StandardKey.Back)
 
 
 def test_formatting() -> None:

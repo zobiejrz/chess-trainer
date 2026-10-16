@@ -384,6 +384,9 @@ def test_unlistable_sets_folder_is_not_fatal(
     monkeypatch.setattr(Path, "iterdir", refuse)
     scan = library.scan()
     assert [e.set_id for e in scan.sets] == [DEFAULT_ID] and not scan.problems
+    assert not scan.listed
+    monkeypatch.undo()
+    assert library.scan().listed
 
 
 # --- without a bundled set, with an acceptance check (openings, SPEC §14.2) ----------------

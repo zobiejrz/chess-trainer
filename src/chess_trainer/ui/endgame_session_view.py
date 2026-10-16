@@ -75,6 +75,7 @@ from chess_trainer.storage import StorageError
 from chess_trainer.tablebase import TablebaseService
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
+from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.formatting import format_elapsed
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -262,8 +263,9 @@ class EndgameSessionView(QWidget):
         return button
 
     def _back_button(self, key: str) -> QPushButton:
-        button = self._button(key, self.back_requested.emit)
-        button.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
+        """A plain button (not the `#backButton` link) with the platform Back shortcut."""
+        button = BackButton(BackLabel(key), name="")
+        button.clicked.connect(self.back_requested.emit)
         return button
 
     def _build_panel(self) -> None:

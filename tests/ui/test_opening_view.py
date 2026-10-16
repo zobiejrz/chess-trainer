@@ -1,4 +1,5 @@
-"""The opening page, the opening statistics pages and opening folders (SPEC §14.4, §14.6, §14.7)."""
+"""The opening page, the libraries, the opening statistics pages and opening folders (SPEC §14.4,
+§14.6, §14.7, §14.9)."""
 
 import os
 import uuid
@@ -6,15 +7,24 @@ from pathlib import Path
 
 import chess
 import pytest
-from PySide6.QtCore import QPointF, Qt, QTimer
-from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QTimer
+from PySide6.QtGui import (
+    QColor,
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDragMoveEvent,
+    QImage,
+    QMouseEvent,
+)
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.clock import ManualClock
 from chess_trainer.openings import (
-    FOLDERS_FILE,
+    OPENINGS_FILE,
     SIDE_KEY,
+    CatalogSort,
     FolderStore,
     Opening,
     OpeningFolder,
@@ -22,6 +32,7 @@ from chess_trainer.openings import (
     OpeningMode,
     OpeningProgress,
     OpeningTrainer,
+    Pin,
     conflicts,
     read_progress,
 )
@@ -30,16 +41,31 @@ from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps
 from chess_trainer.settings import SettingsStore
 from chess_trainer.storage import EventStore
 from chess_trainer.ui.dialogs import Dialogs
+from chess_trainer.ui.folder_icon import ICON_SIZE
+from chess_trainer.ui.opening_commands import find_action
 from chess_trainer.ui.opening_folder_dialog import (
+    AddToFolderDialog,
     FolderAction,
+    FolderChoice,
     FolderChooser,
     FolderDialog,
+    FolderPicker,
+    FolderRenamer,
     FolderRequest,
+    FolderTarget,
+    RenameDialog,
     qt_folder_chooser,
     qt_folder_editor,
+    qt_folder_renamer,
 )
+from chess_trainer.ui.opening_library import LibraryKind, LibraryPage, pin_rect
 from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
-from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
+from chess_trainer.ui.opening_view import (
+    LINKS_MAX_WIDTH,
+    PIN_MIME_FORMAT,
+    OpeningFolderView,
+    OpeningView,
+)
 from chess_trainer.ui.pieces import scan_renderable
 
 AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
@@ -125,6 +151,8 @@ def make_view(
     *,
     choose_folder: FolderChooser | None = None,
     dialogs: Dialogs | None = None,
+    pick_folder: FolderPicker | None = None,
+    rename_folder: FolderRenamer | None = None,
 ) -> OpeningView:
     view = OpeningView(
         library,
@@ -134,11 +162,22 @@ def make_view(
         open_folder=lambda path: (opened if opened is not None else []).append(path),
         choose_folder=choose_folder,
         dialogs=dialogs,
+        pick_folder=pick_folder,
+        rename_folder=rename_folder,
     )
     qtbot.addWidget(view)
     view.resize(900, 700)
     view.show()
     return view
+
+
+def pin_openings(folder: Path, store: EventStore, *names: str) -> None:
+    """Pin the openings of these file names, in this order."""
+    openings = OpeningLibrary(folder, store).scan().openings
+    by_stem = {o.entry.path.stem: o.set_id for o in openings if o.entry.path is not None}
+    folders = FolderStore(folder)
+    for name in names:
+        folders.pin(Pin.opening(by_stem[name]))
 
 
 def test_empty_folder_says_so_and_opens_it(
@@ -148,62 +187,291 @@ def test_empty_folder_says_so_and_opens_it(
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store, opened=opened)
     assert folder.is_dir()
     assert view.empty_label.isVisible() and str(folder) in view.empty_label.text()
-    assert view.sections == [] and not view.problems_label.isVisible()
+    assert view.pinned_cards == [] and not view.problems_label.isVisible()
+    assert not view.pins_hint.isVisible()  # nothing to pin
+    assert view.all_openings_button.text() == "All openings (0)"
     view.folder_button.click()
     assert opened == [folder]
 
 
-def test_cards_under_side_headers_sorted_alphabetically(
+def make_library(
+    qtbot: QtBot,
+    kind: LibraryKind,
+    folder: Path,
+    store: EventStore,
+    settings: SettingsStore,
+    *,
+    dialogs: Dialogs | None = None,
+) -> LibraryPage:
+    page = LibraryPage(
+        kind,
+        OpeningLibrary(folder, store),
+        lambda o: progress_of(store, o),
+        settings,
+        scan_renderable(None),
+        dialogs=dialogs,
+    )
+    qtbot.addWidget(page)
+    page.resize(900, 700)
+    page.show()
+    return page
+
+
+def test_the_page_shows_only_the_pins_in_their_order(
     qtbot: QtBot, folder: Path, store: EventStore, clock: ManualClock, settings: SettingsStore
 ) -> None:
+    """§14.4: pinned folders and openings, mixed, in the pins' order; the libraries' tiles."""
     for name, side in [("sicilian", "black"), ("Ruy", "white"), ("Caro", "black")]:
         write_opening(folder, name, side)
     (folder / "broken.wpset").write_bytes(b"nope")
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
-    caro_opening = next(o for o in view.openings if o.name == "Caro")
+    assert view.pinned_cards == [] and view.pins_hint.isVisible()
+    assert view.pins_hint.text().startswith("Pin openings and folders to keep them here")
+    assert view.all_openings_button.text() == "All openings (3)"
+    assert view.all_folders_button.text() == "All folders (0)"
+    assert view.problems_label.isVisible() and "broken.wpset" in view.problems_label.text()
+
+    caro_opening = next(o for o in view.all_openings if o.name == "Caro")
     play(store, clock, caro_opening, OpeningMode.LEARN, 0)
     play(store, clock, caro_opening, OpeningMode.LEARN, 0)  # learned: two clean attempts
     play(store, clock, caro_opening, OpeningMode.PRACTICE, 1)  # one clean practice attempt
+    weekend = FolderStore(folder).create("Weekend", [caro_opening.set_id])
+    pin_openings(folder, store, "sicilian")
+    FolderStore(folder).pin(Pin.folder(weekend.id))
+    pin_openings(folder, store, "Caro")
     view.refresh()
-    assert not view.empty_label.isVisible()
-    assert [s.name_label.text() for s in view.sections] == ["Playing as White", "Playing as Black"]
-    assert [[c.name_label.text() for c in s.cards] for s in view.sections] == [
-        ["Ruy"],
-        ["Caro", "sicilian"],
-    ]
-    caro = view.sections[1].cards[0]
+    assert not view.pins_hint.isVisible() and view.pin_board.isVisible()
+    assert [c.name_label.text() for c in view.pinned_cards] == ["sicilian", "Weekend", "Caro"]
+    assert view.cards == [view.pinned_cards[0], view.pinned_cards[2]]
+    assert view.folder_cards == [view.pinned_cards[1]]
+    assert all(c.pin_button.isChecked() for c in view.pinned_cards)
+    assert view.all_folders_button.text() == "All folders (1)"
+    caro = view.cards[1]
     assert caro.progress_label.text() == "50% / 50%"
     assert caro.progress_label.toolTip() == "Learned: 50% · Practice: 50%"
     assert (caro.progress_bar.learn, caro.progress_bar.practice) == (0.5, 0.5)
-    ruy = view.sections[0].cards[0]
-    assert (ruy.progress_bar.learn, ruy.progress_bar.practice) == (0, 0)
     assert caro.board_label.pixmap() is not None and not caro.board_label.pixmap().isNull()
-    assert view.problems_label.isVisible() and "broken.wpset" in view.problems_label.text()
+    assert view.folder_cards[0].progress_label.text() == "50% / 50%"  # the folder's
+    links = view.library_links  # stacked in one panel, at most LINKS_MAX_WIDTH, centred
+    opening_link, folder_link = links.links
+    assert opening_link.x() == folder_link.x() and opening_link.y() < folder_link.y()
+    view.resize(1400, 700)
+    qtbot.waitUntil(lambda: links.width() == LINKS_MAX_WIDTH)
+    centre = links.mapTo(view, links.rect().center()).x()
+    assert abs(centre - view.scroll_area.viewport().width() // 2) <= 2
+    view.resize(420, 700)
+    qtbot.waitUntil(lambda: links.width() < LINKS_MAX_WIDTH)
+    asked: list[str] = []
+    view.openings_library_requested.connect(lambda: asked.append("openings"))
+    view.folders_library_requested.connect(lambda: asked.append("folders"))
+    view.all_openings_button.click()
+    view.all_folders_button.click()
+    assert asked == ["openings", "folders"]
 
 
-def test_a_side_without_openings_has_no_header(
+def test_a_pin_toggle_unpins_a_card(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
+    write_opening(folder, "Ruy", "white")
     write_opening(folder, "Caro", "black")
+    pin_openings(folder, store, "Ruy", "Caro")
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
-    assert [s.name_label.text() for s in view.sections] == ["Playing as Black"]
+    ruy = view.cards[0]
+    assert ruy.pin_button.toolTip() == "Unpin from Opening training"
+    ruy.pin_button.click()
+    assert [c.opening.name for c in view.cards] == ["Caro"]
+    assert FolderStore(folder).load().pins == (view.cards[0].pin,)
+    view.cards[0].pin_button.click()
+    assert view.pinned_cards == [] and view.pins_hint.isVisible()
+
+
+def test_dropping_a_card_moves_its_pin(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """§14.9: the insertion index under the cursor, saved with `move_pin`."""
+    for name in ("A", "B", "C"):
+        write_opening(folder, name, "white")
+    pin_openings(folder, store, "A", "B", "C")
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    view.resize(1200, 700)
+    qtbot.waitUntil(lambda: view.cards[2].x() > view.cards[1].x() > view.cards[0].x())
+    a, b, c = view.cards
+
+    def names() -> list[str]:
+        return [card.opening.name for card in view.cards]
+
+    right_of_c = QPoint(c.x() + c.width() + 4, c.y() + 10)
+    assert view.pin_board.drop_target(a.pin, right_of_c) == (0, 3)
+    assert view.drop_card(a, right_of_c)
+    qtbot.waitUntil(lambda: names() == ["B", "C", "A"])
+    b, c, a = view.cards
+    assert not view.drop_card(b, QPoint(b.x() + 5, b.y() + 10))  # where it is: nothing
+    assert view.drop_card(a, QPoint(b.x() + b.width() // 2 - 2, b.y() + 10))  # before B
+    qtbot.waitUntil(lambda: names() == ["A", "B", "C"])
+    pins = FolderStore(folder).load().pins
+    assert pins == tuple(card.pin for card in view.cards)
+
+
+def test_the_drop_marker_shows_where_a_card_goes(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    for name in ("A", "B"):
+        write_opening(folder, name, "white")
+    pin_openings(folder, store, "A", "B")
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    view.resize(1200, 700)
+    qtbot.waitUntil(lambda: view.cards[1].x() > view.cards[0].x())
+    a, b = view.cards
+    board = view.pin_board
+    mime = QMimeData()
+    mime.setData(PIN_MIME_FORMAT, f"opening:{a.opening.set_id}".encode("ascii"))
+    position = QPointF(b.x() + b.width() - 5, b.y() + 20)
+    actions = Qt.DropAction.MoveAction
+    buttons, keys = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    enter = QDragEnterEvent(position.toPoint(), actions, mime, buttons, keys)
+    QApplication.sendEvent(board, enter)
+    assert enter.isAccepted()
+    QApplication.sendEvent(board, QDragMoveEvent(position.toPoint(), actions, mime, buttons, keys))
+    assert board.marker.isVisible()
+    assert b.x() + b.width() <= board.marker.geometry().center().x() <= b.x() + b.width() + 12
+    QApplication.sendEvent(board, QDragLeaveEvent())
+    assert not board.marker.isVisible()
+
+
+def test_the_libraries_list_everything_with_letter_headers(
+    qtbot: QtBot, folder: Path, store: EventStore, clock: ManualClock, settings: SettingsStore
+) -> None:
+    for name, side in [("sicilian", "black"), ("Ruy", "white"), ("Caro", "black")]:
+        write_opening(folder, name, side)
+    write_opening(folder, "Grunfeld", "black", title="Grünfeld")
+    page = make_library(qtbot, LibraryKind.OPENINGS, folder, store, settings)
+    assert page.title_label.text() == "Opening training \u203a Openings"
+    assert page.back_button.text() == "← Opening training"
+    assert page.row_names() == ["[C]", "Caro", "[G]", "Grünfeld", "[R]", "Ruy", "[S]", "sicilian"]
+    caro = page.items[[i.name for i in page.items].index("Caro")]
+    assert page.subtitle(caro) == "Black · 2 lines"
+    assert page.model.flags(page.model.index(0, 0)) == Qt.ItemFlag.NoItemFlags  # a header
+
+    page.search_edit.setText("grun")  # filters as you type, ignoring the accent
+    assert page.row_names() == ["[G]", "Grünfeld"]
+    page.search_edit.setText("")
+    page.set_side(chess.WHITE)
+    assert page.row_names() == ["[R]", "Ruy"] and page.side_buttons[chess.WHITE].isChecked()
+    page.search_edit.setText("caro")
+    assert page.rows == () and page.empty_label.isVisible()
+    assert page.empty_label.text() == "Nothing matches “caro”."
+    page.search_edit.setText("")
+    page.side_buttons[None].click()
+
+    ruy = next(o for o in OpeningLibrary(folder, store).scan().openings if o.name == "Ruy")
+    play(store, clock, ruy, OpeningMode.LEARN, 0)
+    page.refresh()
+    assert [s for s in (page.sort_combo.itemText(i) for i in range(4))] == [
+        "Name",
+        "Progress",
+        "Last trained",
+        "Line count",
+    ]
+    page.set_sort(CatalogSort.LAST_TRAINED)
+    assert page.row_names()[0] == "Ruy"  # no headers; the only one trained first
+    page.set_sort(CatalogSort.COUNT)
+    assert page.row_names()[-1] == "Ruy"  # 1 line; the others have 2
+
+
+def test_library_rows_train_pin_and_open_a_menu(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    write_opening(folder, "Ruy", "white")
+    write_opening(folder, "Caro", "black")
+    page = make_library(qtbot, LibraryKind.OPENINGS, folder, store, settings)
+    seen: list[Opening] = []
+    page.train_requested.connect(seen.append)
+    row = page.row_of("Ruy")
+    rect = page.list.visualRect(page.model.index(row, 0))
+    QTest.mouseClick(
+        page.list.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        rect.center(),
+    )
+    assert [o.name for o in seen] == ["Ruy"]
+
+    scroll_before = page.list.verticalScrollBar().value()
+    QTest.mouseClick(
+        page.list.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        pin_rect(rect).center(),
+    )
+    assert len(seen) == 1  # the pin is not a click on the row
+    [pin] = FolderStore(folder).load().pins
+    assert pin.id == seen[0].set_id and page.is_pinned(pin)
+    assert page.list.verticalScrollBar().value() == scroll_before
+    assert page.toggle_pin_row(page.row_of("Ruy"))  # and off again
+    assert FolderStore(folder).load().pins == ()
+
+    menu = page.menu_for_row(page.row_of("Caro"))
+    assert menu is not None
+    assert [a.text() for a in menu.actions() if a.text()] == [
+        "Train",
+        "Statistics",
+        "Add to folder…",
+        "In no folder",
+        "Show in file manager",
+        "Pin",
+    ]
+    assert page.menu_for_row(0) is None  # a letter header has no menu
+    page.activateWindow()
+    qtbot.waitUntil(page.isActiveWindow)
+    page.search_edit.setText("ca")
+    page.list.setFocus()
+    QTest.keyClick(page.list, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)  # Ctrl+F
+    assert page.search_edit.hasFocus() and page.search_edit.selectedText() == "ca"
+
+
+def test_the_folder_library_lists_folders_with_their_progress(
+    qtbot: QtBot, folder: Path, store: EventStore, clock: ManualClock, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    folders.create("Weekend", [ids["Caro"], ids["London"]])
+    folders.create("Blitz", [ids["Italian"]])
+    caro = next(o for o in OpeningLibrary(folder, store).scan().openings if o.name == "Caro")
+    for _ in range(2):
+        play(store, clock, caro, OpeningMode.LEARN, 0)
+    page = make_library(qtbot, LibraryKind.FOLDERS, folder, store, settings)
+    assert page.title_label.text() == "Opening training \u203a Folders"
+    assert page.side_buttons == {}
+    assert page.row_names() == ["[B]", "Blitz", "[W]", "Weekend"]
+    weekend = page.items[1]
+    assert (weekend.count, page.subtitle(weekend)) == (2, "2 openings")
+    assert weekend.learn == pytest.approx(1 / 3)  # 1 of 3 lines learned
+    assert weekend.last_trained_ms is not None and page.items[0].last_trained_ms is None
+    page.set_sort(CatalogSort.LAST_TRAINED)
+    assert page.row_names() == ["Weekend", "Blitz"]
+    shown: list[OpeningFolder] = []
+    page.folder_requested.connect(shown.append)
+    page.activate_row(page.row_of("Blitz"))
+    assert [f.name for f in shown] == ["Blitz"]
+    assert not page.thumbnail(weekend, 48, 1.0).isNull()
 
 
 def test_rescans_when_shown(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
-    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
-    assert view.cards == []
+    page = make_library(qtbot, LibraryKind.OPENINGS, folder, store, settings)
+    assert page.items == [] and page.empty_label.text().startswith("No openings yet")
     write_opening(folder, "Ruy", "white")
-    view.hide()
-    view.show()
-    assert [c.opening.name for c in view.cards] == ["Ruy"]
+    page.hide()
+    page.show()
+    assert [i.name for i in page.items] == ["Ruy"]
 
 
 def test_train_button_and_card_click_ask_for_the_opening(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     write_opening(folder, "Ruy", "white")
+    pin_openings(folder, store, "Ruy")
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
     [card] = view.cards
     seen: list[Opening] = []
@@ -228,19 +496,18 @@ def test_train_button_and_card_click_ask_for_the_opening(
 def test_train_does_not_train_a_file_that_was_replaced(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
-    """§14.4: a card whose file was rebuilt with another set id refreshes the page instead of
+    """§14.4: a row whose file was rebuilt with another set id refreshes the page instead of
     training (and recording progress for) the version that is gone."""
     old_id = write_opening(folder, "Grand Prix", "white")
-    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
-    [card] = view.cards
-    view._rescan.blockSignals(True)  # only the train-time rescan may notice the change
+    page = make_library(qtbot, LibraryKind.OPENINGS, folder, store, settings)
+    page._rescan.blockSignals(True)  # only the train-time rescan may notice the change
     new_id = write_opening(folder, "Grand Prix", "white")
     seen: list[Opening] = []
-    view.train_requested.connect(seen.append)
-    card.train_button.click()
+    page.train_requested.connect(seen.append)
+    page.activate_row(page.row_of("Grand Prix"))
     assert seen == []
-    assert [c.opening.set_id for c in view.cards] == [new_id] != [old_id]
-    view.cards[0].train_button.click()
+    assert [i.pin.id for i in page.items] == [new_id] != [old_id]
+    page.activate_row(page.row_of("Grand Prix"))
     assert [o.set_id for o in seen] == [new_id]
 
 
@@ -248,6 +515,7 @@ def test_train_uses_the_file_as_it_is_now(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     set_id = write_opening(folder, "Grand Prix", "white", title="Grand Prix attack")
+    pin_openings(folder, store, "Grand Prix")
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
     [card] = view.cards
     view._rescan.blockSignals(True)
@@ -263,13 +531,13 @@ def test_a_visible_page_follows_the_folder(
 ) -> None:
     """§14.2: the folder is watched; a file added, rebuilt or removed shows up at once."""
     write_opening(folder, "Ruy", "white")
-    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    page = make_library(qtbot, LibraryKind.OPENINGS, folder, store, settings)
     write_opening(folder, "Sicilian", "black")
-    qtbot.waitUntil(lambda: [c.opening.name for c in view.cards] == ["Ruy", "Sicilian"])
+    qtbot.waitUntil(lambda: [i.name for i in page.items] == ["Ruy", "Sicilian"])
     new_id = write_opening(folder, "Ruy", "white")  # rebuilt in place with a new id
-    qtbot.waitUntil(lambda: new_id in [c.opening.set_id for c in view.cards])
+    qtbot.waitUntil(lambda: new_id in [i.pin.id for i in page.items])
     (folder / "Sicilian.wpset").unlink()
-    qtbot.waitUntil(lambda: [c.opening.name for c in view.cards] == ["Ruy"])
+    qtbot.waitUntil(lambda: [i.name for i in page.items] == ["Ruy"])
 
 
 # --- the statistics pages --------------------------------------------------------------------
@@ -367,11 +635,11 @@ def repertoire_folder(folder: Path) -> dict[str, uuid.UUID]:
 class Chooser:
     """Stands in for the "New folder" dialog: records each request and answers `answer`."""
 
-    def __init__(self, answer: OpeningFolder | None) -> None:
+    def __init__(self, answer: FolderChoice | None) -> None:
         self.answer = answer
         self.requests: list[FolderRequest] = []
 
-    def __call__(self, request: FolderRequest) -> OpeningFolder | None:
+    def __call__(self, request: FolderRequest) -> FolderChoice | None:
         self.requests.append(request)
         return self.answer
 
@@ -390,9 +658,12 @@ class Errors:
         self.errors.append(text)
 
 
+MAIN_ID = uuid.UUID("0f0f0f0f-0000-4000-8000-000000000001")
+
+
 def make_dialog(qtbot: QtBot, folder: Path, store: EventStore) -> FolderDialog:
     openings = OpeningLibrary(folder, store).scan().openings
-    request = FolderRequest(openings, (OpeningFolder("Main", ()),), conflicts(openings))
+    request = FolderRequest(openings, (OpeningFolder(MAIN_ID, "Main", ()),), conflicts(openings))
     dialog = FolderDialog(request)
     qtbot.addWidget(dialog)
     return dialog
@@ -436,7 +707,7 @@ def test_dialog_needs_a_new_name_and_an_opening(
     dialog.set_checked(row_of(dialog, "London"), True)
     assert dialog.status_label.text() == "1 opening checked"
     assert dialog.accept_button.isEnabled()
-    assert dialog.folder() == OpeningFolder("Weekend", (ids["London"],))
+    assert dialog.folder() == FolderChoice("Weekend", (ids["London"],))
 
 
 @pytest.mark.parametrize("accept", [True, False])
@@ -454,29 +725,29 @@ def test_qt_folder_chooser(qtbot: QtBot, folder: Path, store: EventStore, accept
     QTimer.singleShot(0, answer)
     openings = OpeningLibrary(folder, store).scan().openings
     result = qt_folder_chooser(parent)(FolderRequest(openings, (), {}))
-    assert result == (OpeningFolder("Mine", (ids["Caro"],)) if accept else None)
+    assert result == (FolderChoice("Mine", (ids["Caro"],)) if accept else None)
 
 
-def test_new_folder_is_right_of_statistics_and_shows_under_folders(
+def test_new_folder_is_right_of_statistics_and_counts_in_the_folders_tile(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     ids = repertoire_folder(folder)
-    chooser = Chooser(OpeningFolder(" Tournament ", (ids["Italian"], ids["Caro"])))
+    chooser = Chooser(FolderChoice(" Tournament ", (ids["Italian"], ids["Caro"])))
     view = make_view(qtbot, OpeningLibrary(folder, store), settings, store, choose_folder=chooser)
     assert view.new_folder_button.text() == "New folder"
     assert view.new_folder_button.x() > view.stats_button.x()
-    assert view.folders_section is None and view.folder_cards == []
+    assert view.folder_cards == [] and view.all_folders_button.text() == "All folders (0)"
 
     view.new_folder_button.click()
     [request] = chooser.requests
     assert {o.name for o in request.openings} == {"Italian", "Spanish", "London", "Caro"}
     assert request.conflicts[ids["Italian"]] == {ids["Spanish"], ids["London"]}
-    assert FolderStore(folder / FOLDERS_FILE).load().folders == (
-        OpeningFolder("Tournament", (ids["Italian"], ids["Caro"])),
-    )
-    section = view.folders_section
-    assert section is not None and section.name_label.text() == "Folders"
-    qtbot.waitUntil(lambda: 0 < section.height() < view.sections[0].y())  # above the sides
+    [saved] = FolderStore(folder).load().folders
+    assert (saved.name, saved.set_ids) == ("Tournament", (ids["Italian"], ids["Caro"]))
+    assert view.all_folders_button.text() == "All folders (1)"
+    assert view.folder_cards == []  # not pinned: not on the page
+    FolderStore(folder).pin(Pin.folder(saved.id))
+    view.refresh()
     [card] = view.folder_cards
     assert card.name_label.text() == "Tournament" and card.count_label.text() == "2 openings"
     assert card.board_label.pixmap() is not None and not card.board_label.pixmap().isNull()
@@ -501,22 +772,22 @@ def test_a_cancelled_dialog_saves_nothing(
         qtbot, OpeningLibrary(folder, store), settings, store, choose_folder=Chooser(None)
     )
     assert view.new_folder() is None
-    assert not (folder / FOLDERS_FILE).exists() and view.folder_cards == []
+    assert not (folder / OPENINGS_FILE).exists() and view.folder_cards == []
 
 
 def test_a_damaged_folders_file_is_listed_and_kept(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     ids = repertoire_folder(folder)
-    (folder / FOLDERS_FILE).write_text("{oops", encoding="utf-8")
-    chooser, errors = Chooser(OpeningFolder("Mine", (ids["Caro"],))), Errors()
+    (folder / OPENINGS_FILE).write_text("{oops", encoding="utf-8")
+    chooser, errors = Chooser(FolderChoice("Mine", (ids["Caro"],))), Errors()
     view = make_view(
         qtbot, OpeningLibrary(folder, store), settings, store, choose_folder=chooser, dialogs=errors
     )
-    assert view.problems_label.isVisible() and "folders.json" in view.problems_label.text()
+    assert view.problems_label.isVisible() and "openings.json" in view.problems_label.text()
     assert view.new_folder() is None
     assert chooser.requests == [] and len(errors.errors) == 1
-    assert (folder / FOLDERS_FILE).read_text(encoding="utf-8") == "{oops"
+    assert (folder / OPENINGS_FILE).read_text(encoding="utf-8") == "{oops"
 
 
 def test_folder_page_shows_only_the_folders_openings(
@@ -532,7 +803,8 @@ def test_folder_page_shows_only_the_folders_openings(
     )
     qtbot.addWidget(view)
     view.show()
-    view.show_folder(OpeningFolder("Tournament", (ids["Caro"], ids["Italian"], gone)))
+    folders = FolderStore(folder)
+    view.show_folder(folders.create("Tournament", (ids["Caro"], ids["Italian"], gone)))
     assert view.title_label.text() == "Tournament"
     assert [s.name_label.text() for s in view.sections] == ["Playing as White", "Playing as Black"]
     assert [[c.opening.name for c in s.cards] for s in view.sections] == [["Italian"], ["Caro"]]
@@ -547,7 +819,7 @@ def test_folder_page_shows_only_the_folders_openings(
     view.back_button.click()
     assert back == [True]
 
-    view.show_folder(OpeningFolder("Gone", (gone,)))
+    view.show_folder(folders.create("Gone", (gone,)))
     assert view.sections == [] and view.empty_label.isVisible()
 
 
@@ -566,7 +838,8 @@ def test_play_as_a_side_asks_for_the_folders_openings_of_that_side(
     qtbot.addWidget(view)
     view.resize(900, 700)
     view.show()
-    view.show_folder(OpeningFolder("Tournament", (ids["London"], ids["Caro"], ids["Italian"])))
+    folders = FolderStore(folder)
+    view.show_folder(folders.create("Tournament", (ids["London"], ids["Caro"], ids["Italian"])))
     white, black = view.play_buttons[chess.WHITE], view.play_buttons[chess.BLACK]
     assert (white.text(), black.text()) == ("Play as White", "Play as Black")
     assert white.isEnabled() and black.isEnabled()
@@ -580,7 +853,7 @@ def test_play_as_a_side_asks_for_the_folders_openings_of_that_side(
         ("Tournament", chess.BLACK, ["Caro"]),
     ]
 
-    view.show_folder(OpeningFolder("Club", (ids["Caro"],)))
+    view.show_folder(folders.create("Club", (ids["Caro"],)))
     assert not white.isEnabled() and black.isEnabled()
     assert white.toolTip() == "None of this folder's openings is played as White"
     (folder / "Caro.wpset").unlink()  # gone before the click: the page is shown as it is
@@ -595,11 +868,11 @@ def test_play_as_a_side_asks_for_the_folders_openings_of_that_side(
 class Editor:
     """Stands in for the "Edit folder" dialog: records each request and answers `answer`."""
 
-    def __init__(self, answer: OpeningFolder | FolderAction | None) -> None:
+    def __init__(self, answer: FolderChoice | FolderAction | None) -> None:
         self.answer = answer
         self.requests: list[FolderRequest] = []
 
-    def __call__(self, request: FolderRequest) -> OpeningFolder | FolderAction | None:
+    def __call__(self, request: FolderRequest) -> FolderChoice | FolderAction | None:
         self.requests.append(request)
         return self.answer
 
@@ -613,7 +886,7 @@ def make_edit_dialog(
 ) -> FolderDialog:
     """`confirm` answers the delete question, one answer per question."""
     openings = OpeningLibrary(folder, store).scan().openings
-    others = (OpeningFolder("Main", ()), editing)
+    others = (OpeningFolder(MAIN_ID, "Main", ()), editing)
     request = FolderRequest(openings, others, conflicts(openings), editing)
     answers = confirm if confirm is not None else []
     dialog = FolderDialog(request, confirm=lambda title, text, action: answers.pop(0))
@@ -626,7 +899,7 @@ def test_edit_dialog_starts_from_the_folder_and_keeps_openings_not_loaded(
 ) -> None:
     ids = repertoire_folder(folder)
     gone = uuid.uuid4()
-    editing = OpeningFolder("Tournament", (ids["Caro"], gone, ids["Italian"]))
+    editing = OpeningFolder(uuid.uuid4(), "Tournament", (ids["Caro"], gone, ids["Italian"]))
     dialog = make_edit_dialog(qtbot, folder, store, editing)
     dialog.show()
     assert dialog.windowTitle() == "Edit folder" and dialog.accept_button.text() == "Save"
@@ -641,7 +914,8 @@ def test_edit_dialog_starts_from_the_folder_and_keeps_openings_not_loaded(
     )
     assert dialog.delete_button.isVisible() and dialog.delete_button.text() == "Delete folder"
     assert dialog.delete_button.y() > dialog.accept_button.y()  # at the bottom
-    assert dialog.folder() == editing and dialog.accept_button.isEnabled()
+    assert dialog.folder() == FolderChoice(editing.name, editing.set_ids)
+    assert dialog.accept_button.isEnabled()
 
     dialog.name_edit.setText("main")
     assert not dialog.accept_button.isEnabled()  # another folder's name
@@ -650,16 +924,18 @@ def test_edit_dialog_starts_from_the_folder_and_keeps_openings_not_loaded(
     dialog.set_checked(row_of(dialog, "Italian"), False)
     dialog.set_checked(row_of(dialog, "London"), True)
     # kept openings in their order, then the newly checked ones
-    assert dialog.folder() == OpeningFolder("TOURNAMENT", (ids["Caro"], gone, ids["London"]))
+    assert dialog.folder() == FolderChoice("TOURNAMENT", (ids["Caro"], gone, ids["London"]))
     dialog.set_checked(row_of(dialog, "London"), False)
     dialog.set_checked(row_of(dialog, "Caro"), False)
-    assert dialog.folder() == OpeningFolder("TOURNAMENT", (gone,))  # still holds an opening
+    assert dialog.folder() == FolderChoice("TOURNAMENT", (gone,))  # still holds an opening
     assert dialog.accept_button.isEnabled()
 
 
 def test_edit_dialog_needs_an_opening(qtbot: QtBot, folder: Path, store: EventStore) -> None:
     ids = repertoire_folder(folder)
-    dialog = make_edit_dialog(qtbot, folder, store, OpeningFolder("Solo", (ids["Caro"],)))
+    dialog = make_edit_dialog(
+        qtbot, folder, store, OpeningFolder(uuid.uuid4(), "Solo", (ids["Caro"],))
+    )
     assert not dialog.unloaded_label.isVisibleTo(dialog)
     dialog.set_checked(row_of(dialog, "Caro"), False)
     assert dialog.status_label.text() == "Check at least one opening."
@@ -678,7 +954,7 @@ def test_new_folder_dialog_has_no_delete_button(
 def test_delete_folder_asks_first(qtbot: QtBot, folder: Path, store: EventStore) -> None:
     ids = repertoire_folder(folder)
     answers = [False, True]
-    editing = OpeningFolder("Solo", (ids["Caro"],))
+    editing = OpeningFolder(uuid.uuid4(), "Solo", (ids["Caro"],))
     dialog = make_edit_dialog(qtbot, folder, store, editing, answers)
     dialog.delete_button.click()
     assert not dialog.deleted and dialog.result() != FolderDialog.DialogCode.Accepted
@@ -708,7 +984,7 @@ def test_qt_folder_editor(qtbot: QtBot, folder: Path, store: EventStore, delete:
 
     QTimer.singleShot(0, answer)
     openings = OpeningLibrary(folder, store).scan().openings
-    editing = OpeningFolder("Solo", (ids["Caro"],))
+    editing = OpeningFolder(uuid.uuid4(), "Solo", (ids["Caro"],))
     request = FolderRequest(openings, (editing,), {}, editing)
     result = qt_folder_editor(parent, confirm)(request)
     if delete:
@@ -718,7 +994,7 @@ def test_qt_folder_editor(qtbot: QtBot, folder: Path, store: EventStore, delete:
             "Only the folder is removed: its openings and their progress are kept."
         ]
     else:
-        assert result == OpeningFolder("Renamed", (ids["Caro"],)) and asked == []
+        assert result == FolderChoice("Renamed", (ids["Caro"],)) and asked == []
 
 
 def make_folder_view(
@@ -747,10 +1023,10 @@ def test_edit_folder_saves_the_new_name_and_openings(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     ids = repertoire_folder(folder)
-    folders = FolderStore(folder / FOLDERS_FILE)
-    folders.create("Blitz", [ids["London"]])
+    folders = FolderStore(folder)
+    blitz = folders.create("Blitz", [ids["London"]])
     shown = folders.create("Tournament", [ids["Italian"]])
-    editor = Editor(OpeningFolder(" Weekend ", (ids["Caro"], ids["London"])))
+    editor = Editor(FolderChoice(" Weekend ", (ids["Caro"], ids["London"])))
     view = make_folder_view(qtbot, folder, store, settings, editor)
     view.show_folder(shown)
     assert view.edit_button.text() == "Edit folder"
@@ -760,8 +1036,8 @@ def test_edit_folder_saves_the_new_name_and_openings(
     [request] = editor.requests
     assert request.folder == shown and [f.name for f in request.folders] == ["Blitz", "Tournament"]
     assert request.conflicts[ids["Italian"]] == {ids["Spanish"], ids["London"]}
-    saved = OpeningFolder("Weekend", (ids["Caro"], ids["London"]))
-    assert folders.load().folders == (OpeningFolder("Blitz", (ids["London"],)), saved)
+    saved = OpeningFolder(shown.id, "Weekend", (ids["Caro"], ids["London"]))  # the same id
+    assert folders.load().folders == (blitz, saved)
     assert view.folder == saved and view.title_label.text() == "Weekend"
     assert [[c.opening.name for c in s.cards] for s in view.sections] == [["London"], ["Caro"]]
 
@@ -778,8 +1054,8 @@ def test_delete_folder_goes_back_and_keeps_the_openings_and_progress(
     play(store, clock, caro, OpeningMode.LEARN, 0)
     before = progress_of(store, caro)
     assert before.lines[0].learn_attempts == 1
-    folders = FolderStore(folder / FOLDERS_FILE)
-    folders.create("Other", [ids["Caro"]])
+    folders = FolderStore(folder)
+    other = folders.create("Other", [ids["Caro"]])
     shown = folders.create("Tournament", [ids["Caro"], ids["Italian"]])
     view = make_folder_view(qtbot, folder, store, settings, Editor(FolderAction.DELETE))
     view.show_folder(shown)
@@ -788,7 +1064,7 @@ def test_delete_folder_goes_back_and_keeps_the_openings_and_progress(
 
     assert view.edit_folder() is FolderAction.DELETE
     assert back == [True] and view.folder is None
-    assert folders.load().folders == (OpeningFolder("Other", (ids["Caro"],)),)
+    assert folders.load().folders == (other,)
     assert {p.stem for p in folder.glob("*.wpset")} == set(ids)
     assert progress_of(store, caro) == before
 
@@ -797,7 +1073,7 @@ def test_a_cancelled_edit_changes_nothing(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     ids = repertoire_folder(folder)
-    folders = FolderStore(folder / FOLDERS_FILE)
+    folders = FolderStore(folder)
     shown = folders.create("Tournament", [ids["Caro"]])
     content = folders.path.read_text(encoding="utf-8")
     view = make_folder_view(qtbot, folder, store, settings, Editor(None))
@@ -810,7 +1086,7 @@ def test_edit_folder_reports_a_damaged_file_or_a_folder_that_is_gone(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     ids = repertoire_folder(folder)
-    folders = FolderStore(folder / FOLDERS_FILE)
+    folders = FolderStore(folder)
     shown = folders.create("Tournament", [ids["Caro"]])
     editor, errors = Editor(FolderAction.DELETE), Errors()
     view = make_folder_view(qtbot, folder, store, settings, editor, errors)
@@ -828,3 +1104,405 @@ def test_edit_folder_reports_a_damaged_file_or_a_folder_that_is_gone(
     assert view.edit_folder() is None
     assert editor.requests == [] and back == [True]
     assert errors.errors[1] == "The folder “Tournament” no longer exists."
+
+
+# --- folder progress, renaming, icons and ids (§14.7) ----------------------------------------
+
+
+def test_a_folder_card_shows_its_openings_progress_weighted_by_lines(
+    qtbot: QtBot, folder: Path, store: EventStore, clock: ManualClock, settings: SettingsStore
+) -> None:
+    """Caro has 2 lines, both learned; the London 1 line, practised clean: 2 of 3 lines learned
+    (67%, not the openings' mean of 50%) and a practice score of 1 over 3 lines (33%)."""
+    ids = repertoire_folder(folder)
+    openings = {o.name: o for o in OpeningLibrary(folder, store).scan().openings}
+    for index in (0, 1):
+        for _ in range(2):
+            play(store, clock, openings["Caro"], OpeningMode.LEARN, index)
+    play(store, clock, openings["London"], OpeningMode.PRACTICE, 0)
+    folders = FolderStore(folder)
+    weekend_folder = folders.create("Weekend", [ids["Caro"], ids["London"], uuid.uuid4()])
+    folders.pin(Pin.folder(folders.create("Unplayed", [ids["Italian"]]).id))
+    folders.pin(Pin.folder(weekend_folder.id))
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    unplayed, weekend = view.folder_cards
+    assert weekend.progress_label.text() == "67% / 33%"
+    assert weekend.progress_label.toolTip() == "Learned: 67% · Practice: 33%"
+    assert weekend.progress_bar.learn == pytest.approx(2 / 3)
+    assert weekend.progress_bar.practice == pytest.approx(1 / 3)
+    qtbot.waitUntil(
+        lambda: 0 < weekend.progress_bar.y() < weekend.progress_label.y() < weekend.count_label.y()
+    )
+    assert (unplayed.progress_bar.learn, unplayed.progress_bar.practice) == (0, 0)
+    assert unplayed.progress_label.text() == "0% / 0%"
+
+
+def write_picture(path: Path, width: int, height: int) -> Path:
+    """Three vertical bands: red, green (the centre) and blue."""
+    image = QImage(width, height, QImage.Format.Format_RGB32)
+    third = width // 3
+    for x in range(width):
+        colour = "red" if x < third else "green" if x < width - third else "blue"
+        for y in range(height):
+            image.setPixelColor(x, y, QColor(colour))
+    assert image.save(str(path))
+    return path
+
+
+def make_folder_page(
+    qtbot: QtBot,
+    folder: Path,
+    store: EventStore,
+    settings: SettingsStore,
+    *,
+    rename: list[str | None] | None = None,
+    icons: list[Path | None] | None = None,
+    dialogs: Dialogs | None = None,
+) -> OpeningFolderView:
+    """`rename` answers the "Rename folder" dialog, `icons` the icon file dialog, in turn."""
+    renames, pictures = rename or [], icons or []
+    view = OpeningFolderView(
+        OpeningLibrary(folder, store),
+        lambda o: progress_of(store, o),
+        settings,
+        scan_renderable(None),
+        rename_folder=lambda current, folders: renames.pop(0),
+        choose_icon=lambda: pictures.pop(0),
+        dialogs=dialogs,
+    )
+    qtbot.addWidget(view)
+    view.resize(900, 700)
+    view.show()
+    return view
+
+
+def test_rename_keeps_the_id_pin_and_icon(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    folders.create("Blitz", [ids["London"]])
+    shown = folders.create("Tournament", [ids["Caro"]])
+    folders.pin(Pin.folder(shown.id))
+    folders.save_icon(shown.id, b"icon")
+    errors = Errors()
+    view = make_folder_page(
+        qtbot, folder, store, settings, rename=[" Weekend ", None, "blitz"], dialogs=errors
+    )
+    view.show_folder(shown)
+    assert view.rename_button.text() == "Rename…"
+    assert view.rename_button.x() > view.edit_button.x()  # beside "Edit folder"
+
+    view.rename_button.click()
+    assert view.title_label.text() == "Weekend" and view.folder is not None
+    assert view.folder.id == shown.id and view.folder.set_ids == shown.set_ids
+    saved = folders.load()
+    assert sorted(f.name for f in saved.folders) == ["Blitz", "Weekend"]
+    assert saved.pins == (Pin.folder(shown.id),)
+    assert folders.icon_path(shown.id).read_bytes() == b"icon"
+
+    assert view.rename_folder() is None  # cancelled
+    assert view.rename_folder() is None and len(errors.errors) == 1  # taken: refused
+    assert "taken" in errors.errors[0] and view.title_label.text() == "Weekend"
+
+
+def test_rename_dialog_checks_the_name(qtbot: QtBot) -> None:
+    current = OpeningFolder(uuid.uuid4(), "Tournament", ())
+    dialog = RenameDialog(current, (OpeningFolder(MAIN_ID, "Main", ()), current))
+    qtbot.addWidget(dialog)
+    assert dialog.windowTitle() == "Rename folder" and dialog.accept_button.text() == "Rename"
+    assert dialog.name_edit.text() == "Tournament" and dialog.accept_button.isEnabled()
+    dialog.name_edit.setText(" MAIN ")
+    assert not dialog.accept_button.isEnabled()
+    assert dialog.status_label.text() == "A folder named “MAIN” already exists."
+    dialog.name_edit.setText("")
+    assert not dialog.accept_button.isEnabled()
+    assert dialog.status_label.text() == "Name the folder."
+    dialog.name_edit.setText("TOURNAMENT ")  # its own name in another case
+    assert dialog.accept_button.isEnabled() and dialog.status_label.text() == ""
+    assert dialog.name() == "TOURNAMENT"
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_qt_folder_renamer(qtbot: QtBot, accept: bool) -> None:
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    current = OpeningFolder(uuid.uuid4(), "Old", ())
+
+    def answer() -> None:
+        dialog = QApplication.activeModalWidget()
+        assert isinstance(dialog, RenameDialog)
+        dialog.name_edit.setText("New")
+        (dialog.accept_button if accept else dialog.cancel_button).click()
+
+    QTimer.singleShot(0, answer)
+    assert qt_folder_renamer(parent)(current, (current,)) == ("New" if accept else None)
+
+
+def test_choose_icon_saves_a_centred_square_and_remove_icon_deletes_it(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore, tmp_path: Path
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    shown = folders.create("Tournament", [ids["Caro"]])
+    picture = write_picture(tmp_path / "wide.png", 600, 200)
+    view = make_folder_page(qtbot, folder, store, settings, icons=[None, picture])
+    view.show_folder(shown)
+    assert view.icon_button.text() == "Choose icon…" and view.remove_icon_button.text() == (
+        "Remove icon"
+    )
+    assert not view.remove_icon_button.isEnabled()
+
+    assert not view.choose_icon()  # cancelled
+    assert not folders.icon_path(shown.id).exists()
+    view.icon_button.click()
+    icon = QImage(str(folders.icon_path(shown.id)))
+    assert (icon.width(), icon.height()) == (ICON_SIZE, ICON_SIZE)
+    for x in (2, ICON_SIZE // 2, ICON_SIZE - 3):  # only the green centre is left
+        assert icon.pixelColor(x, ICON_SIZE // 2).green() > 100
+        assert icon.pixelColor(x, ICON_SIZE // 2).red() < 50
+    assert view.remove_icon_button.isEnabled()
+
+    view.remove_icon_button.click()
+    assert not folders.icon_path(shown.id).exists() and not view.remove_icon_button.isEnabled()
+
+
+def test_a_picture_that_cannot_be_read_changes_nothing(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore, tmp_path: Path
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    shown = folders.create("Tournament", [ids["Caro"]])
+    folders.save_icon(shown.id, b"old icon")
+    bad = tmp_path / "bad.png"
+    bad.write_bytes(b"not a picture")
+    errors = Errors()
+    view = make_folder_page(
+        qtbot, folder, store, settings, icons=[bad, tmp_path / "missing.png"], dialogs=errors
+    )
+    view.show_folder(shown)
+    assert not view.choose_icon()
+    assert not view.choose_icon()
+    assert errors.errors == [
+        "“bad.png” is not a picture that can be read. The icon was not changed.",
+        "“missing.png” is not a picture that can be read. The icon was not changed.",
+    ]
+    assert folders.icon_path(shown.id).read_bytes() == b"old icon"
+
+
+def test_a_folder_card_shows_its_icon_or_else_the_mosaic(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore, tmp_path: Path
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    shown = folders.create("Tournament", [ids["Caro"], ids["Italian"]])
+    folders.pin(Pin.folder(shown.id))
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store)
+    [card] = view.folder_cards
+    mosaic = card.board_label.pixmap().toImage()
+    assert not card.has_icon
+
+    picture = write_picture(tmp_path / "wide.png", 300, 100)
+    folders.icon_path(shown.id).parent.mkdir()
+    folders.icon_path(shown.id).write_bytes(picture.read_bytes())
+    view.refresh()
+    [card] = view.folder_cards
+    assert card.has_icon and card.board_label.pixmap().toImage() != mosaic
+    centre = card.board_label.pixmap().toImage()
+    assert centre.pixelColor(centre.width() // 2, centre.height() // 2).green() > 100
+
+    folders.icon_path(shown.id).write_bytes(b"damaged")
+    view.refresh()
+    [card] = view.folder_cards
+    assert not card.has_icon and card.board_label.pixmap().toImage() == mosaic
+
+
+def test_deleting_a_folder_removes_its_icon(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    shown = folders.create("Tournament", [ids["Caro"]])
+    folders.save_icon(shown.id, b"icon")
+    folders.pin(Pin.folder(shown.id))
+    view = make_folder_view(qtbot, folder, store, settings, Editor(FolderAction.DELETE))
+    view.show_folder(shown)
+    assert view.edit_folder() is FolderAction.DELETE
+    assert not folders.icon_path(shown.id).exists() and folders.load().pins == ()
+
+
+def test_the_folder_page_follows_its_folder_by_id(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """Renamed or changed elsewhere, the page shows the folder as it is; gone, it goes back."""
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    shown = folders.create("Tournament", [ids["Caro"]])
+    view = make_folder_page(qtbot, folder, store, settings)
+    view.show_folder(shown)
+    folders.update(shown.id, "Weekend", [ids["Caro"], ids["Italian"]])
+    view.refresh()
+    assert view.title_label.text() == "Weekend"
+    assert [[c.opening.name for c in s.cards] for s in view.sections] == [["Italian"], ["Caro"]]
+
+    folders.delete(shown.id)
+    with qtbot.waitSignal(view.back_requested):
+        view.refresh()
+    assert view.folder is None
+
+
+# --- menus, add to folder and the folder's pin (§14.9) ----------------------------------------
+
+
+class Confirming(Errors):
+    """Dialogs that answer every question with yes."""
+
+    def confirm(self, title: str, text: str, action: str) -> bool:
+        self.errors.append(f"asked: {text}")
+        return True
+
+
+def test_an_opening_menu_trains_shows_statistics_and_its_folders(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    folders.create("Weekend", [ids["Caro"]])
+    folders.create("Blitz", [ids["Caro"], ids["London"]])
+    pin_openings(folder, store, "Caro")
+    opened: list[Path] = []
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store, opened=opened)
+    [card] = view.cards
+    trained: list[Opening] = []
+    lines: list[Opening] = []
+    shown: list[OpeningFolder] = []
+    view.train_requested.connect(trained.append)
+    view.lines_requested.connect(lines.append)
+    view.folder_requested.connect(shown.append)
+    menu = view.menu_for(card)
+    for text in ("Train", "Statistics", "Weekend", "Show in file manager"):
+        action = find_action(menu, text)
+        assert action is not None, text
+        action.trigger()
+    assert [o.name for o in trained] == [o.name for o in lines] == ["Caro"]
+    assert [f.name for f in shown] == ["Weekend"]
+    assert opened == [folder]
+    sub = find_action(menu, "In 2 folders")
+    assert sub is not None and sub.menu() is not None
+    unpin = find_action(menu, "Unpin")
+    assert unpin is not None
+    unpin.trigger()
+    assert view.cards == [] and folders.load().pins == ()
+
+
+def test_add_to_folder_grays_out_folders_that_hold_it_or_conflict(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    folders.create("Has it", [ids["Italian"]])
+    folders.create("Spanish", [ids["Spanish"]])  # conflicts with the Italian
+    open_folder = folders.create("Open", [ids["Caro"]])
+    pin_openings(folder, store, "Italian")
+    asked: list[tuple[str, tuple[FolderTarget, ...]]] = []
+
+    def pick(opening: Opening, targets: tuple[FolderTarget, ...]) -> uuid.UUID | None:
+        asked.append((opening.name, targets))
+        return open_folder.id
+
+    view = make_view(qtbot, OpeningLibrary(folder, store), settings, store, pick_folder=pick)
+    action = find_action(view.menu_for(view.cards[0]), "Add to folder…")
+    assert action is not None
+    action.trigger()
+    [(name, targets)] = asked
+    assert name == "Italian"
+    assert [(t.folder.name, t.blocked) for t in targets] == [
+        ("Has it", "Italian is in this folder already"),
+        ("Open", None),
+        ("Spanish", "Plays a different move than Spanish in the same position"),
+    ]
+    assert folders.load().get(open_folder.id) == OpeningFolder(
+        open_folder.id, "Open", (ids["Caro"], ids["Italian"])
+    )
+
+
+def test_the_add_to_folder_dialog(qtbot: QtBot, folder: Path, store: EventStore) -> None:
+    repertoire_folder(folder)
+    [opening, *_] = OpeningLibrary(folder, store).scan().openings
+    good = OpeningFolder(uuid.uuid4(), "Grünfeld lines", ())
+    blocked = OpeningFolder(uuid.uuid4(), "Blitz", ())
+    dialog = AddToFolderDialog(opening, (FolderTarget(blocked, "no"), FolderTarget(good)))
+    qtbot.addWidget(dialog)
+    assert not dialog.accept_button.isEnabled()
+    dialog.list.setCurrentRow(0)
+    assert dialog.chosen() is None and not dialog.accept_button.isEnabled()
+    assert dialog.list.item(0).toolTip() == "no"
+    dialog.search_edit.setText("grun")
+    assert dialog.list.item(0).isHidden() and not dialog.list.item(1).isHidden()
+    dialog.list.setCurrentRow(1)
+    assert dialog.chosen() == good.id and dialog.accept_button.isEnabled()
+
+
+def test_a_folder_menu_renames_pins_and_deletes_after_asking(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    shown = folders.create("Weekend", [ids["Caro"]])
+    folders.pin(Pin.folder(shown.id))
+    dialogs = Confirming()
+    view = make_view(
+        qtbot,
+        OpeningLibrary(folder, store),
+        settings,
+        store,
+        dialogs=dialogs,
+        rename_folder=lambda current, others: "Club",
+    )
+    [card] = view.folder_cards
+    menu = view.menu_for(card)
+    assert [a.text() for a in menu.actions() if a.text()] == [
+        "Open",
+        "Rename…",
+        "Choose icon…",
+        "Remove icon",
+        "Edit folder",
+        "Unpin",
+        "Delete folder…",
+    ]
+    remove = find_action(menu, "Remove icon")
+    assert remove is not None and not remove.isEnabled()  # no icon
+    opened: list[OpeningFolder] = []
+    view.folder_requested.connect(opened.append)
+    for text in ("Open", "Rename…"):
+        action = find_action(menu, text)
+        assert action is not None
+        action.trigger()
+    assert [f.name for f in opened] == ["Weekend"]
+    assert [c.folder.name for c in view.folder_cards] == ["Club"]
+    delete = find_action(view.menu_for(view.folder_cards[0]), "Delete folder…")
+    assert delete is not None
+    delete.trigger()
+    assert dialogs.errors[0].startswith("asked: Delete the folder “Club”?")
+    assert folders.load().folders == () and view.folder_cards == []
+    assert len(OpeningLibrary(folder, store).scan().openings) == 4  # the openings stay
+
+
+def test_the_folder_page_pins_its_folder_and_its_openings(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    shown = folders.create("Weekend", [ids["Caro"]])
+    view = make_folder_page(qtbot, folder, store, settings)
+    view.show_folder(shown)
+    assert view.pin_button.text() == "Pin"
+    view.pin_button.click()
+    assert view.pin_button.text() == "Unpin" and folders.load().pins == (Pin.folder(shown.id),)
+    [card] = view.cards
+    assert not card.pin_button.isChecked()
+    card.pin_button.click()
+    assert folders.load().pins == (Pin.folder(shown.id), Pin.opening(ids["Caro"]))
+    assert view.cards[0].pin_button.isChecked()
+    assert view.toggle_pin()  # unpin the folder
+    assert folders.load().pins == (Pin.opening(ids["Caro"]),)

@@ -89,6 +89,7 @@ from chess_trainer.player_eval.stats.stats import (
 from chess_trainer.settings import Settings, SettingsStore
 from chess_trainer.solving import MoveHistory
 from chess_trainer.ui.annotations import AnnotationColor
+from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import AnalysisButton, NavButton, NavIcon, SidebarIcon, sidebar_icon
@@ -340,12 +341,9 @@ class GameView(QWidget):
         self.panel = QFrame()
         self.panel.setObjectName("panel")
         self.panel.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-        self.back_button = QPushButton()
-        self.back_button.setObjectName("backButton")
-        self.back_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._texts.bind(self.back_button.setText, "player_eval.game.back")
-        self._texts.bind(self.back_button.setToolTip, "player_eval.game.back_tip")
-        self.back_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Back))
+        self.back_button = BackButton(
+            BackLabel(tr_key("player_eval.game.back"), tr_key("player_eval.game.back_tip"))
+        )
         self.back_button.clicked.connect(self.back_requested)
         self.top_label = _label("gameSide")
         self.bottom_label = _label("gameSide")

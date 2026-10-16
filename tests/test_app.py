@@ -11,7 +11,7 @@ from unittest.mock import Mock
 import chess
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
-from PySide6.QtGui import QImage, QMouseEvent
+from PySide6.QtGui import QImage, QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -27,7 +27,7 @@ from chess_trainer.app import (
 )
 from chess_trainer.clock import ManualClock
 from chess_trainer.endgames import Attempt, Role
-from chess_trainer.openings import FolderStore, OpeningMode
+from chess_trainer.openings import FolderStore, OpeningMode, Pin
 from chess_trainer.pieceset.folder import bundled_pieces_root
 from chess_trainer.scheduling import HalvingStrategy, Plan
 from chess_trainer.setfile import (
@@ -49,6 +49,7 @@ from chess_trainer.ui.analysis.dialogs import Unsaved
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.goal_dialog import GoalChoice
+from chess_trainer.ui.opening_commands import find_action
 from chess_trainer.ui.opening_folder_dialog import FolderDialog
 from chess_trainer.ui.settings_dialog import CloseChoice
 from chess_trainer.ui.sidebar import Page
@@ -769,6 +770,7 @@ def opening_window(
     sections = (Section("All", 0, len(lines)),)
     opening = PuzzleSet(OPENING_ID, "Open game", ("All",), sections, lines, side)
     (paths.openings_dir / "open.wpset").write_bytes(dumps(opening))
+    FolderStore(paths.openings_dir).pin(Pin.opening(OPENING_ID))  # on the opening page
     window = open_window(qtbot, paths, clock)
     window.settings.update(
         animation_ms=0,
@@ -818,10 +820,12 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     assert window.current_view() is window.openings
     window.openings.stats_button.click()
     assert window.current_view() is window.opening_stats
+    assert window.opening_stats.back_button.text() == "← Opening training"
     assert window.sidebar.current_page() is Page.OPENINGS
     assert window.opening_stats.openings[0].name == "Open game"
     window.opening_stats.table.cellClicked.emit(0, 0)
     assert window.current_view() is window.opening_lines
+    assert window.opening_lines.back_button.text() == "← Opening statistics"
     assert window.opening_lines.texts()[0][:3] == ["1", "1. e4 e5", "1"]
     window.opening_lines.back_button.click()
     assert window.current_view() is window.opening_stats
@@ -840,26 +844,71 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
 def test_an_opening_folder_opens_its_page_and_training_returns_to_it(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
-    """§14.7: a folder card opens the folder's page; an opening trained from there returns to
-    it, and its back button to the opening page."""
+    """§14.9: Opening training, Folders, a folder, training: back goes one level at a time,
+    each back button naming the place it returns to."""
     window = opening_window(qtbot, tmp_path, clock)
-    FolderStore(AppPaths.under(tmp_path).opening_folders_file).create("Weekend", [OPENING_ID])
+    FolderStore(AppPaths.under(tmp_path).openings_dir).create("Weekend", [OPENING_ID])
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    [card] = window.openings.folder_cards
-    card.open_button.click()
+    window.openings.all_folders_button.click()
+    library = window.folder_library
+    assert window.current_view() is library
+    assert window.sidebar.current_page() is Page.OPENINGS
+    assert library.back_button.text() == "← Opening training"
+    library.activate_row(library.row_of("Weekend"))
     folder_page = window.opening_folder
     assert window.current_view() is folder_page
     assert window.sidebar.current_page() is Page.OPENINGS
     assert folder_page.title_label.text() == "Weekend"
+    assert folder_page.back_button.text() == "← Folders"
+    back = QKeySequence(QKeySequence.StandardKey.Back)
+    assert folder_page.back_button.shortcut() == back  # the platform Back shortcut too
     [opening_card] = folder_page.cards
     opening_card.train_button.click()
     assert window.current_view() is window.solving
+    assert window.solving.back_button.text() == "← Weekend"
+    assert window.solving.back_button.shortcut() == back
     window.solving.back_button.click()
     assert window.current_view() is folder_page
+    assert folder_page.back_button.text() == "← Folders"
     folder_page.back_button.click()
+    assert window.current_view() is library
+    library.back_button.click()
     assert window.current_view() is window.openings
+
     window.openings.cards[0].train_button.click()  # from the opening page: back to it
+    assert window.solving.back_button.text() == "← Opening training"
     window.solving.back_button.click()
+    assert window.current_view() is window.openings
+    window.close()
+
+
+def test_the_openings_library_trains_and_shows_statistics_one_level_up(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """§14.9: training or a row's "Statistics" from the openings library returns to it; the
+    sidebar starts a new trail."""
+    window = opening_window(qtbot, tmp_path, clock)
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.all_openings_button.click()
+    library = window.opening_library
+    assert window.current_view() is library
+    library.activate_row(library.row_of("Open game"))
+    assert window.solving.back_button.text() == "← Openings"
+    window.solving.back_button.click()
+    assert window.current_view() is library
+    menu = library.menu_for_row(library.row_of("Open game"))
+    assert menu is not None
+    statistics = find_action(menu, "Statistics")
+    assert statistics is not None
+    statistics.trigger()
+    assert window.current_view() is window.opening_lines
+    assert window.opening_lines.back_button.text() == "← Openings"
+    window.opening_lines.back_button.click()
+    assert window.current_view() is library
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    assert window.current_view() is window.openings
+    window.openings.stats_button.click()
+    window.opening_stats.back_button.click()  # a new trail: back to the opening page
     assert window.current_view() is window.openings
     window.close()
 
@@ -870,10 +919,10 @@ def test_an_opening_folder_is_renamed_and_deleted_from_its_page(
     """§14.7: "Edit folder" renames the folder; "Delete folder" asks, removes it and goes back
     to the opening page, which no longer lists it; the opening stays."""
     window = opening_window(qtbot, tmp_path, clock)
-    folders = FolderStore(AppPaths.under(tmp_path).opening_folders_file)
+    folders = FolderStore(AppPaths.under(tmp_path).openings_dir)
     folders.create("Weekend", [OPENING_ID])
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    window.openings.folder_cards[0].open_button.click()
+    window.open_opening_folder(folders.load().folders[0])
     folder_page = window.opening_folder
 
     def rename() -> None:
@@ -903,7 +952,8 @@ def test_an_opening_folder_is_renamed_and_deleted_from_its_page(
     folder_page.edit_button.click()
     assert folders.load().folders == ()
     assert window.current_view() is window.openings
-    assert window.openings.folder_cards == [] and len(window.openings.cards) == 1
+    assert window.openings.all_folders_button.text() == "All folders (0)"
+    assert len(window.openings.cards) == 1
     window.close()
 
 
@@ -928,7 +978,8 @@ def test_repertoire_practice_plays_a_folder_from_the_first_move_and_records_noth
         {"opening.side": "white"},
     )
     (paths.openings_dir / "italian.wpset").write_bytes(dumps(italian))
-    FolderStore(paths.opening_folders_file).create("Weekend", [OPENING_ID, white_id])
+    weekend = FolderStore(paths.openings_dir).create("Weekend", [OPENING_ID, white_id])
+    FolderStore(paths.openings_dir).pin(Pin.folder(weekend.id))
     window.sidebar.page_buttons[Page.OPENINGS].click()
     window.openings.folder_cards[0].open_button.click()
     folder_page = window.opening_folder
@@ -940,6 +991,7 @@ def test_repertoire_practice_plays_a_folder_from_the_first_move_and_records_noth
     assert window.sidebar.current_page() is Page.OPENINGS and window.sidebar.collapsed
     assert window.windowTitle() == f"Weekend — {APP_NAME}"
     assert solving.set_label.text() == "Weekend" and solving.next_button.text() == "Next line"
+    assert solving.back_button.text() == "← Weekend"
     assert solving.practice_label.isVisible() and solving.practice_label.text() == (
         "Repertoire as Black · 2 lines\nPractice only: nothing is recorded"
     )

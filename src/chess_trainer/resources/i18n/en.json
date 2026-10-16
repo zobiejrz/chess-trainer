@@ -116,7 +116,6 @@
       "new_folder": "New folder",
       "new_folder_tip": "Make a folder of openings that fit together",
       "new_folder_empty_tip": "Put opening files in the openings folder first",
-      "folders": "Folders",
       "folder_count": {
         "one": "{count} opening",
         "other": "{count} openings"
@@ -126,6 +125,7 @@
       "folder_save_failed_title": "Cannot create the folder",
       "folder_save_failed": "The folder could not be saved: {error}",
       "folder_edit_failed_title": "Cannot save the folder",
+      "folder_rename_failed_title": "Cannot rename the folder",
       "folder_delete_failed_title": "Cannot delete the folder",
       "folder_delete_failed": "The folder could not be deleted: {error}",
       "folder_gone": "The folder “{name}” no longer exists.",
@@ -144,6 +144,16 @@
           "other": "{count} openings checked"
         },
         "conflict_tip": "Plays a different move than {names} in the same position"
+      },
+      "rename_dialog": {
+        "title": "Rename folder",
+        "rename": "Rename"
+      },
+      "icon": {
+        "choose_title": "Choose an icon for the folder",
+        "file_filter": "Pictures (*.png *.PNG *.jpg *.JPG *.jpeg *.JPEG *.gif *.bmp *.webp);;All files (*)",
+        "failed_title": "Cannot change the icon",
+        "unreadable": "“{name}” is not a picture that can be read. The icon was not changed."
       },
       "edit_dialog": {
         "title": "Edit folder",
@@ -178,11 +188,78 @@
       "folder_page": {
         "edit": "Edit folder",
         "edit_tip": "Rename the folder, change its openings or delete it",
+        "rename": "Rename…",
+        "rename_tip": "Give the folder a new name",
+        "choose_icon": "Choose icon…",
+        "choose_icon_tip": "Show a picture of your own on the folder's card",
+        "remove_icon": "Remove icon",
+        "remove_icon_tip": "Show the folder's openings on its card again",
         "empty": "None of this folder's openings is loaded. Put their files back in the openings folder.",
         "missing": {
           "one": "{count} opening of this folder is not loaded.",
           "other": "{count} openings of this folder are not loaded."
-        }
+        },
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "back": "← {name}",
+        "back_tip": "Back to the folder {name}"
+      },
+      "pins_hint": "Pin openings and folders to keep them here: click the pin on a card, or on a row of “All openings” or “All folders”.",
+      "all_openings": "All openings ({count})",
+      "all_openings_tip": "Search and sort every opening",
+      "all_folders": "All folders ({count})",
+      "all_folders_tip": "Search and sort every folder",
+      "pin_tip": "Pin to Opening training",
+      "unpin_tip": "Unpin from Opening training",
+      "pin_failed_title": "Cannot change the pins",
+      "add_failed_title": "Cannot add to the folder",
+      "menu": {
+        "add_to_folder": "Add to folder…",
+        "in_folders": {
+          "one": "In {count} folder",
+          "other": "In {count} folders"
+        },
+        "in_no_folder": "In no folder",
+        "show_in_file_manager": "Show in file manager",
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "delete_folder": "Delete folder…"
+      },
+      "add_dialog": {
+        "title": "Add to folder",
+        "intro": "Choose a folder for {name}. Folders that hold it already, or hold an opening that plays a different move in one of its positions, are grayed out.",
+        "no_folders": "There are no folders yet. Make one with “New folder” on the opening training page.",
+        "add": "Add",
+        "already_in": "{name} is in this folder already"
+      },
+      "library": {
+        "openings_title": "Opening training › Openings",
+        "folders_title": "Opening training › Folders",
+        "search_openings": "Search openings",
+        "search_folders": "Search folders",
+        "no_openings": "No openings yet. Put opening files (.wpset) in the openings folder and they appear here.",
+        "no_folders": "No folders yet. Make one with “New folder” on the opening training page.",
+        "no_match": "Nothing matches “{query}”.",
+        "no_side_match": "None of your openings is played as this side.",
+        "side_all": "All",
+        "side_white": "White",
+        "side_black": "Black",
+        "sort_label": "Sort by",
+        "sort": {
+          "name": "Name",
+          "progress": "Progress",
+          "last_trained": "Last trained",
+          "lines": "Line count",
+          "openings": "Number of openings"
+        },
+        "opening_subtitle": {
+          "one": "{side} · {count} line",
+          "other": "{side} · {count} lines"
+        },
+        "back_openings": "← Openings",
+        "back_openings_tip": "Back to all openings",
+        "back_folders": "← Folders",
+        "back_folders_tip": "Back to all folders"
       }
     },
     "endgames": {

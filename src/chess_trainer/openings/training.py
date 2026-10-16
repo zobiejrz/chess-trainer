@@ -64,6 +64,8 @@ class LineProgress:
     """The practice window: the latest `PRACTICE_WINDOW` practice attempts, oldest first."""
     last_shown: int | None
     """Event id of the line's latest presentation in learn mode (finished or not)."""
+    last_attempt: Instant | None = None
+    """When the line's latest attempt (either mode) was shown; `None` if it has none."""
 
     @property
     def practice_score(self) -> float:
@@ -107,6 +109,12 @@ class OpeningProgress:
     def practice(self) -> float:
         """Mean practice score of the lines."""
         return fmean(line.practice_score for line in self.lines) if self.lines else 0.0
+
+    @property
+    def last_trained(self) -> Instant | None:
+        """When the latest attempt of any line was shown; `None` if never trained."""
+        moments = [line.last_attempt for line in self.lines if line.last_attempt is not None]
+        return max(moments, key=lambda at: at.ts_ms, default=None)
 
     def window(self) -> tuple[int, ...]:
         """The rolling learn window: the first `LEARN_WINDOW` unlearned lines in set order."""
@@ -175,6 +183,7 @@ def opening_progress(events: Sequence[Event], line_count: int) -> OpeningProgres
                 learned=len(learn) >= LEARN_ATTEMPTS and learn[-1].clean,
                 practice=tuple(practice[-PRACTICE_WINDOW:]),
                 last_shown=last_shown.get(index),
+                last_attempt=mine[-1].at if mine else None,
             )
         )
     return OpeningProgress(tuple(lines))
@@ -182,6 +191,12 @@ def opening_progress(events: Sequence[Event], line_count: int) -> OpeningProgres
 
 def read_progress(store: EventStore, set_id: uuid.UUID, line_count: int) -> OpeningProgress:
     return opening_progress(store.events(set_id, types=PUZZLE_EVENT_TYPES), line_count)
+
+
+def combined_progress(progresses: Iterable[OpeningProgress]) -> OpeningProgress:
+    """Several openings' progress as one (a folder's, §14.7): all their lines together, so each
+    opening weighs as many lines as it has."""
+    return OpeningProgress(tuple(line for progress in progresses for line in progress.lines))
 
 
 def line_start(puzzle: Puzzle) -> tuple[chess.Board, list[chess.Move]]:

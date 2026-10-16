@@ -86,6 +86,8 @@ class LibraryScan:
     sets: tuple[SetEntry, ...]
     """The default set first (if the library has one), then user sets in file-name order."""
     problems: tuple[SetProblem, ...]
+    listed: bool = True
+    """Whether the sets folder could be listed; if not, the scan has no user sets at all."""
 
     @property
     def default(self) -> SetEntry:
@@ -175,7 +177,8 @@ class SetLibrary:
             sets.append(default)
             winners[default.set_id] = default
         problems: list[SetProblem] = []
-        files = self._user_files()
+        listed = self._user_files()
+        files = listed or []
         for path in files:
             try:
                 pset, digest = self._load(path)
@@ -203,7 +206,7 @@ class SetLibrary:
             winners[pset.set_id] = entry
             sets.append(entry)
         self._cache = {path: self._cache[path] for path in files if path in self._cache}
-        return LibraryScan(tuple(sets), tuple(problems))
+        return LibraryScan(tuple(sets), tuple(problems), listed is not None)
 
     def add(self, source: Path) -> SetEntry:
         """Validate `source` fully, then copy it into the sets folder (§4.2).
@@ -261,7 +264,8 @@ class SetLibrary:
             allow_append=self._allow_append,
         )
 
-    def _user_files(self) -> list[Path]:
+    def _user_files(self) -> list[Path] | None:
+        """The set files in the folder, in name order; `None` if it cannot be listed."""
         try:
             self.sets_dir.mkdir(parents=True, exist_ok=True)
             files = [
@@ -273,7 +277,7 @@ class SetLibrary:
             ]
         except OSError as exc:
             _log.warning("cannot list the sets folder %s: %s", self.sets_dir, exc)
-            return []
+            return None
         return sorted(files, key=lambda path: path.name)
 
     def _load(self, path: Path) -> tuple[PuzzleSet, bytes]:
