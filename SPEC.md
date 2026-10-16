@@ -1080,11 +1080,14 @@ display only; nothing is recorded and the solver is not affected.
   sidebar's icons (puzzle piece, open book, king, bar chart, gear, question mark) are line-art SVGs
   written in code and drawn in the palette's button-text colour, so they
   follow the light and dark looks.
-- **Settings dialog**: a non-modal window with a preview board.
+- **Settings dialog**: a non-modal window with tabs along the top, left to
+  right: **General** (*Appearance*, *Sound*, *Danger zone*), **Board** (with a
+  preview board), **Moves** and **Evaluation**. A tab that is too tall scrolls
+  down. The dialog keeps its tab while the app runs.
   - *Pending changes*: edits are pending — shown in the controls and the
     preview board, but neither saved nor applied — until **Apply** saves
-    them all at once (§9.1) and the app applies them. Buttons at the bottom:
-    **Reset**, **Apply**, **Close**. Apply is disabled (greyed out) while
+    them all at once (§9.1) and the app applies them. Buttons at the bottom,
+    below the tabs and shared by all of them: **Reset**, **Apply**, **Close**. Apply is disabled (greyed out) while
     nothing is pending; an edit undone by hand leaves nothing pending.
     Reset loads the default values of every setting in the dialog, except
     the language and the remembered custom colours, as pending edits. Closing
@@ -1095,7 +1098,8 @@ display only; nothing is recorded and the solver is not affected.
     Settings saved elsewhere while the dialog is open show up in every
     control the user has not edited.
   - *Appearance*: theme — System, Light or Dark; language — every available
-    language by its own name (§8.1).
+    language by its own name (§8.1); *Streamer mode* — "Hide usernames"
+    (`streamer_mode`, §13.3).
   - *Board*: colour presets shown as swatches — Ocean (the default,
     `#f6f5f4` / `#3584e4`), Brown (`#f0d9b5` / `#b58863`), Green, Blue, Slate,
     Purple, Coral — then a
@@ -1143,7 +1147,6 @@ display only; nothing is recorded and the solver is not affected.
       add widget is the one the player page's onboarding uses too (§13.12). Player edits act at once,
       outside Apply; a shared player list announces every change (also
       changes saved elsewhere) so pages that show players follow.
-    - *Streamer mode*: "Hide usernames" (`streamer_mode`, §13.3).
     - *Downloads*: Ask, Always or Never (`player_eval.download`).
     - *Stockfish*: the engine's path (empty: `stockfish` on `PATH`) with
       Browse…, and below it the engine that would be used or why there is
@@ -2494,7 +2497,7 @@ The sidebar's "Evaluation" page (§8 Navigation).
   of the settings dialog (§8), nothing else. Adding the first player shows the summary.
 - **Header**: at the top left, the selected player (platform badge + username) opening a
   menu of every player with its badge (the selected one checked and bold), then, after a
-  small blank gap, a plain **Manage players…** row that opens the settings dialog scrolled to the player list (focused; the username
+  small blank gap, a plain **Manage players…** row that opens the settings dialog's Evaluation tab at the player list (focused; the username
   field without players). The selection starts at the default player, stays for the run
   of the app while the player is listed and falls back to the default when it is removed.
   At the top right, the page's navigation: **Summary**, **Reports**, **New report**

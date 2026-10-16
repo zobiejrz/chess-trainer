@@ -626,7 +626,7 @@ class MainWindow(QMainWindow):
     def manage_players(self) -> SettingsDialog:
         """Open the settings at the player list (the player page's "Manage players…")."""
         dialog = self.open_settings()
-        dialog.show_player_eval_section()
+        dialog.show_players()
         return dialog
 
     def show_openings(self) -> None:

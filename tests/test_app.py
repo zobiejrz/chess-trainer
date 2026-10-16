@@ -52,7 +52,7 @@ from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.goal_dialog import GoalChoice
 from chess_trainer.ui.opening_commands import find_action
 from chess_trainer.ui.opening_folder_dialog import FolderDialog
-from chess_trainer.ui.settings_dialog import CloseChoice
+from chess_trainer.ui.settings_dialog import CloseChoice, SettingsTab
 from chess_trainer.ui.sidebar import Page
 from chess_trainer.ui.stats_view import PuzzleColumn
 
@@ -713,10 +713,8 @@ def test_player_evaluation_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock
 
     dialog = window.manage_players()
     assert dialog.isVisible() and dialog.player_list is not None
-    title = dialog.player_eval_title
-    viewport = dialog._scroll.viewport()
-    top = title.mapTo(viewport, title.rect().topLeft()).y()
-    assert 0 <= top < viewport.height()  # scrolled to the section
+    assert dialog.current_tab() is SettingsTab.EVALUATION
+    assert dialog.player_list.isVisible()
     assert dialog.player_list.players == ()
     dialog.close()
     window.sidebar.page_buttons[Page.PUZZLE_SETS].click()

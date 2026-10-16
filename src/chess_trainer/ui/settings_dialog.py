@@ -1,20 +1,23 @@
 """The settings dialog: look, language, board, moves and sound. See SPEC.md §8, §9.1, §9.2.
 
-Controls edit a `SettingsDraft`; nothing is saved or applied until Apply, and the Apply button
-is enabled only while something is pending. Reset loads the defaults as pending edits; closing
-with pending edits asks whether to apply or discard them. A small preview board shows the
-pending colours, piece set and animation speed. Settings saved elsewhere show up in every
-control the user has not edited. The dialog is not modal, so the board stays usable behind it.
-Installed piece sets are rescanned whenever the dialog is shown and whenever the user
-piece-set folder changes. Player evaluation lists the user's accounts (edited at once, outside
-Apply), the download policy and the Stockfish engine (§13.3, §13.10, §13.11). The danger zone
-erases all training history after a confirmation.
+The settings are grouped in tabs: General, Board, Moves and Evaluation; the buttons below them
+act on every tab. Controls edit a `SettingsDraft`; nothing is saved or applied until Apply, and
+the Apply button is enabled only while something is pending. Reset loads the defaults as
+pending edits; closing with pending edits asks whether to apply or discard them. A small
+preview board on the Board tab shows the pending colours, piece set and animation speed.
+Settings saved elsewhere show up in every control the user has not edited. The dialog is not
+modal, so the board stays usable behind it. Installed piece sets are rescanned whenever the
+dialog is shown and whenever the user piece-set folder changes. The Evaluation tab lists the
+user's accounts (edited at once, outside Apply), the download policy and the Stockfish engine
+(§13.3, §13.10, §13.11). The danger zone, on the General tab, erases all training history
+after a confirmation.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from enum import Enum
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +33,7 @@ from PySide6.QtGui import (
     QShowEvent,
 )
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QButtonGroup,
     QColorDialog,
     QDialog,
@@ -45,6 +49,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSlider,
     QSpinBox,
+    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -118,6 +123,23 @@ DOWNLOAD_KEYS = {
 }
 EngineChooser = Callable[[str], str | None]
 """`(title)` → the chosen engine executable, or `None` if cancelled."""
+
+
+class SettingsTab(Enum):
+    """The dialog's tabs, left to right; the value is the tab's index."""
+
+    GENERAL = 0
+    BOARD = 1
+    MOVES = 2
+    EVALUATION = 3
+
+
+TAB_KEYS = {
+    SettingsTab.GENERAL: tr_key("settings.general"),
+    SettingsTab.BOARD: tr_key("settings.board"),
+    SettingsTab.MOVES: tr_key("settings.moves"),
+    SettingsTab.EVALUATION: tr_key("player_eval.settings.title"),
+}
 
 _STYLE = f"""
 #sectionTitle {{ font-size: 15px; font-weight: 600; }}
@@ -536,30 +558,14 @@ class SettingsDialog(QDialog):
         self.preview.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._preview_position()
 
-        form = QWidget()
-        form_layout = QVBoxLayout(form)
-        form_layout.setContentsMargins(0, 0, 8, 0)
-        form_layout.setSpacing(10)
-        form_layout.addLayout(self._build_appearance())
-        form_layout.addWidget(self._rule())
-        form_layout.addLayout(self._build_board())
-        form_layout.addWidget(self._rule())
-        form_layout.addLayout(self._build_moves())
-        form_layout.addWidget(self._rule())
-        form_layout.addLayout(self._build_sound())
-        form_layout.addWidget(self._rule())
-        form_layout.addLayout(self._build_player_eval())
-        form_layout.addWidget(self._rule())
-        form_layout.addLayout(self._build_danger_zone())
-        form_layout.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setWidget(form)
-        self._scroll = scroll
-        scrollbar = scroll.verticalScrollBar().sizeHint().width()
-        scroll.setMinimumWidth(form.minimumSizeHint().width() + scrollbar)  # scroll down only
+        general = QVBoxLayout()
+        general.addLayout(self._build_appearance())
+        general.addWidget(self._rule())
+        general.addLayout(self._build_sound())
+        danger_rule = self._rule()
+        general.addWidget(danger_rule)
+        general.addLayout(self._build_danger_zone())
+        danger_rule.setVisible(self._erase_data is not None)
 
         preview_column = QVBoxLayout()
         preview_column.addWidget(self.preview)
@@ -567,6 +573,20 @@ class SettingsDialog(QDialog):
         self._texts.bind(preview_label.setText, "settings.preview")
         preview_column.addWidget(preview_label, 0, Qt.AlignmentFlag.AlignHCenter)
         preview_column.addStretch(1)
+        board = QHBoxLayout()
+        board.setSpacing(24)
+        board.addLayout(preview_column)
+        board.addLayout(self._build_board(), 1)
+
+        self.tabs = QTabWidget()
+        for tab, content in (
+            (SettingsTab.GENERAL, general),
+            (SettingsTab.BOARD, board),
+            (SettingsTab.MOVES, self._build_moves()),
+            (SettingsTab.EVALUATION, self._build_player_eval()),
+        ):
+            self.tabs.addTab(self._page(content), "")
+            self._texts.bind(partial(self.tabs.setTabText, tab.value), TAB_KEYS[tab])
 
         self.reset_button = QPushButton()
         self._texts.bind(self.reset_button.setText, "settings.reset")
@@ -587,14 +607,10 @@ class SettingsDialog(QDialog):
         footer.addWidget(self.apply_button)
         footer.addWidget(self.close_button)
 
-        body = QHBoxLayout()
-        body.setSpacing(24)
-        body.addLayout(preview_column)
-        body.addWidget(scroll, 1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 16)
         layout.setSpacing(16)
-        layout.addLayout(body, 1)
+        layout.addWidget(self.tabs, 1)
         layout.addLayout(footer)
         self.setStyleSheet(_STYLE)
         self.resize(780, 620)
@@ -613,6 +629,23 @@ class SettingsDialog(QDialog):
         on_language_changed(self, self.retranslate)
 
     # -- sections ---------------------------------------------------------------------------
+
+    @staticmethod
+    def _page(content: QBoxLayout) -> QScrollArea:
+        """A tab: `content` at the top, scrolling down (never sideways) when it is too tall."""
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.addLayout(content)
+        layout.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(page)
+        scrollbar = scroll.verticalScrollBar().sizeHint().width()
+        scroll.setMinimumWidth(page.minimumSizeHint().width() + scrollbar)
+        return scroll
 
     @staticmethod
     def _rule() -> QFrame:
@@ -666,9 +699,14 @@ class SettingsDialog(QDialog):
         language_row = QHBoxLayout()
         language_row.addWidget(self.language_combo)
         language_row.addStretch(1)
+        self.streamer_box = Toggle()
+        self._texts.bind(self.streamer_box.setText, "player_eval.settings.streamer_hide")
+        self._texts.bind(self.streamer_box.setToolTip, "player_eval.settings.streamer_tip")
+        self.streamer_box.toggled.connect(lambda on: self._edit(streamer_mode=on))
         form = self._form()
         self._row(form, tr_key("settings.theme"), segments)
         self._row(form, tr_key("settings.language"), language_row)
+        self._row(form, tr_key("player_eval.settings.streamer"), self.streamer_box)
         column = QVBoxLayout()
         column.addWidget(_section(self._texts, tr_key("settings.appearance")))
         column.addLayout(form)
@@ -753,7 +791,6 @@ class SettingsDialog(QDialog):
         toggles.addWidget(self.legal_moves_box)
         self._row(form, tr_key("settings.show"), toggles)
         column = QVBoxLayout()
-        column.addWidget(_section(self._texts, tr_key("settings.board")))
         column.addLayout(form)
         return column
 
@@ -785,7 +822,6 @@ class SettingsDialog(QDialog):
         note = _muted()
         self._texts.bind(note.setText, "settings.moves_note")
         column = QVBoxLayout()
-        column.addWidget(_section(self._texts, tr_key("settings.moves")))
         column.addWidget(note)
         column.addLayout(form)
         return column
@@ -845,12 +881,6 @@ class SettingsDialog(QDialog):
             )
             self._row(form, tr_key("player_eval.settings.players"), self.player_list)
 
-        self.streamer_box = Toggle()
-        self._texts.bind(self.streamer_box.setText, "player_eval.settings.streamer_hide")
-        self._texts.bind(self.streamer_box.setToolTip, "player_eval.settings.streamer_tip")
-        self.streamer_box.toggled.connect(lambda on: self._edit(streamer_mode=on))
-        self._row(form, tr_key("player_eval.settings.streamer"), self.streamer_box)
-
         self.download_group, self.download_buttons, download_row = self._segments(
             DOWNLOAD_KEYS, lambda policy: self._edit(player_eval_download=policy)
         )
@@ -904,21 +934,23 @@ class SettingsDialog(QDialog):
         note = _muted()
         self._texts.bind(note.setText, "player_eval.settings.note")
         column = QVBoxLayout()
-        self.player_eval_title = _section(self._texts, tr_key("player_eval.settings.title"))
-        column.addWidget(self.player_eval_title)
         column.addWidget(note)
         column.addLayout(form)
         return column
 
-    def show_player_eval_section(self) -> None:
-        """Scroll to the player-evaluation section and focus the player list (or, without
-        players, the username field)."""
-        form = self._scroll.widget()
-        assert form is not None
-        form.adjustSize()
-        bar = self._scroll.verticalScrollBar()
-        top = self.player_eval_title.mapTo(form, self.player_eval_title.rect().topLeft())
-        bar.setValue(min(bar.maximum(), max(0, top.y() - 8)))
+    def current_tab(self) -> SettingsTab:
+        return SettingsTab(self.tabs.currentIndex())
+
+    def show_tab(self, tab: SettingsTab) -> None:
+        self.tabs.setCurrentIndex(tab.value)
+
+    def show_players(self) -> None:
+        """Show the Evaluation tab and focus the player list (or, without players, the
+        username field)."""
+        self.show_tab(SettingsTab.EVALUATION)
+        page = self.tabs.currentWidget()
+        assert isinstance(page, QScrollArea)
+        page.verticalScrollBar().setValue(0)  # the player list is at the top
         players = self.player_list
         if players is not None:
             target = players.list if players.players else players.add_widget.username

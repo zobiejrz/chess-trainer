@@ -733,6 +733,7 @@
     },
     "settings": {
       "preview": "Preview",
+      "general": "General",
       "appearance": "Appearance",
       "theme": "Theme",
       "theme_system": "System",

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.i18n import set_language
@@ -22,6 +22,7 @@ from chess_trainer.ui.settings_dialog import (
     CloseChoice,
     MsSlider,
     SettingsDialog,
+    SettingsTab,
     format_ms,
     qt_ask_close,
 )
@@ -149,6 +150,47 @@ def test_format_ms() -> None:
     assert format_ms(250, "Off") == "250 ms"
     assert format_ms(1000, "Off") == "1 s"
     assert format_ms(1500, "Off") == "1.5 s"
+
+
+def test_settings_are_grouped_in_tabs(qtbot: QtBot) -> None:
+    dialog = make_dialog(qtbot, SettingsStore(None))
+    tabs = dialog.tabs
+    names = [tabs.tabText(i) for i in range(tabs.count())]
+    assert names == ["General", "Board", "Moves", "Evaluation"]
+    assert [tab.value for tab in SettingsTab] == list(range(tabs.count()))
+    assert dialog.current_tab() is SettingsTab.GENERAL
+
+    def tab_of(widget: QWidget) -> SettingsTab:
+        pages = {tab: tabs.widget(tab.value) for tab in SettingsTab}
+        return next(t for t, page in pages.items() if page and page.isAncestorOf(widget))
+
+    assert tab_of(dialog.theme_buttons[AppTheme.DARK]) is SettingsTab.GENERAL
+    assert tab_of(dialog.language_combo) is SettingsTab.GENERAL
+    assert tab_of(dialog.streamer_box) is SettingsTab.GENERAL
+    assert tab_of(dialog.sound_box) is SettingsTab.GENERAL
+    assert tab_of(dialog.erase_button) is SettingsTab.GENERAL
+    assert tab_of(dialog.preview) is SettingsTab.BOARD
+    assert tab_of(dialog.piece_combo) is SettingsTab.BOARD
+    assert tab_of(dialog.animation_slider) is SettingsTab.MOVES
+    assert tab_of(dialog.auto_advance_box) is SettingsTab.MOVES
+    assert tab_of(dialog.engine_depth_spin) is SettingsTab.EVALUATION
+    for button in (dialog.reset_button, dialog.apply_button, dialog.close_button):
+        assert not tabs.isAncestorOf(button)  # shared by every tab
+
+
+def test_tab_names_follow_the_language(qtbot: QtBot) -> None:
+    dialog = make_dialog(qtbot, SettingsStore(None))
+    dialog.tabs.setTabText(0, "")
+    dialog.retranslate()
+    assert dialog.tabs.tabText(0) == "General"
+
+
+def test_show_players_opens_the_evaluation_tab(qtbot: QtBot) -> None:
+    dialog = make_dialog(qtbot, SettingsStore(None))
+    dialog.show()
+    dialog.show_tab(SettingsTab.BOARD)
+    dialog.show_players()
+    assert dialog.current_tab() is SettingsTab.EVALUATION
 
 
 def test_controls_show_the_current_settings(qtbot: QtBot) -> None:
