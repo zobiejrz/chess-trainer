@@ -2924,12 +2924,23 @@ Opening a card trains the opening in the solving view (§7, §8): the same board
   With every line learned, learn mode says so and offers practice.
 - **Practice mode** shows the move to play only after a mistake: the wrong move is taken back as
   usual and the status line shows the move until the user plays it; otherwise it reads "Your
-  move". Lines come in
-  random order: every line once in a shuffled order, then a new shuffle (the line shown last is
-  not the first of the next round), held in memory for the session.
+  move". Lines come in a *weighted random order* that favours weak and long-unpractised lines:
+  each next line is drawn at random from every line but the one presented just before it (the
+  line on the board when the mode was switched, or one chosen in the line selector, counts too),
+  each with a chance proportional to its *practice weight*
+
+  > weight = (`0.2` + (1 − *score*)) × (1 + min(*days*, `28`) / `7`)
+
+  where *score* is the line's practice score (§14.3) and *days* the local days (§6.1, rollover
+  hour) from the day of its latest practice attempt to today (below 0, after the clock went back,
+  counts as 0). An unpractised line (empty practice window) has score 0 and *days* `28`, the
+  highest weight (`6.0`); a perfect line practised today has the lowest (`0.2`), so every line
+  keeps a chance. Weights are read from the event log before each draw (a mistake raises a
+  line's chance at once); only the line presented last is held in memory. An opening of one line
+  presents it every time.
 - **Line selector**: a list of every line (number and moves in SAN, learned lines marked) in the
-  panel; choosing one presents it in the current mode, out of the window or shuffle order. The
-  next line after it follows the mode's rule again.
+  panel; choosing one presents it in the current mode, out of the window or the weighted order.
+  The next line after it follows the mode's rule again.
   - **Groups**: the lines are grouped by the moves they share. Grouping starts with every line in
     one group; while a group has more than `8` lines and splitting it keeps at most `12` groups, the
     largest such group (the first in set order on a tie) is split where its lines first differ

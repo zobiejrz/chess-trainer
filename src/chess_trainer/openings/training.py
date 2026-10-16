@@ -2,7 +2,8 @@
 
 Everything is derived from the opening's puzzle events: a presentation (`puzzle_shown`) carries
 its mode in `data`, an *attempt* is a completed presentation. Learn mode works through a rolling
-window of the first unlearned lines; practice mode deals every line in a shuffled order. The
+window of the first unlearned lines; practice mode draws lines at random, weighted toward weak
+and long-unpractised ones (`practice_weight`). The
 `OpeningTrainer` hands out `PuzzleSolver`s whose `puzzle_shown` is tagged with the mode, and keeps
 the opening's one hidden run alive (events need a current cycle, §5.4).
 """
@@ -13,12 +14,13 @@ import random
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from enum import StrEnum
 from statistics import fmean
 
 import chess
 
-from chess_trainer.clock import Clock, Instant
+from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR, Clock, Instant
 from chess_trainer.scheduling import CycleManager, Plan, default_strategy
 from chess_trainer.setfile import Puzzle, PuzzleSet
 from chess_trainer.solving.solver import PuzzleSolver
@@ -32,6 +34,12 @@ LEARN_ATTEMPTS = 2
 """Learn attempts a line needs (the latest without a mistake) to count as learned."""
 PRACTICE_WINDOW = 30
 """Practice attempts kept per line."""
+PRACTICE_FLOOR = 0.2
+"""Practice weight of a perfect line practised today: every line keeps a chance."""
+STALE_DAYS = 7
+"""Days without practice that add the line's base practice weight once more."""
+STALE_CAP = 28
+"""Days without practice after which the practice weight stops growing."""
 
 
 class OpeningMode(StrEnum):
@@ -126,6 +134,35 @@ class OpeningProgress:
         if not window:
             return None
         return min(window, key=lambda i: (self.lines[i].last_shown or -1, i))
+
+
+def practice_weight(
+    line: LineProgress, today: date, rollover_hour: int = DEFAULT_ROLLOVER_HOUR
+) -> float:
+    """The line's chance in practice mode, relative to the others (§14.5):
+    `(PRACTICE_FLOOR + 1 - score) * (1 + min(days, STALE_CAP) / STALE_DAYS)`, `days` being the
+    local days since its latest practice attempt; an unpractised line has score 0 and
+    `STALE_CAP` days."""
+    last = line.last_practiced
+    days = STALE_CAP if last is None else (today - last.local_day(rollover_hour)).days
+    days = min(max(days, 0), STALE_CAP)
+    return (PRACTICE_FLOOR + 1 - line.practice_score) * (1 + days / STALE_DAYS)
+
+
+def next_practice(
+    progress: OpeningProgress,
+    last: int | None,
+    today: date,
+    rng: random.Random,
+    rollover_hour: int = DEFAULT_ROLLOVER_HOUR,
+) -> int | None:
+    """A line drawn by `practice_weight`, never `last` unless it is the only line; `None`
+    without lines."""
+    lines = [line for line in progress.lines if line.index != last] or list(progress.lines)
+    if not lines:
+        return None
+    weights = [practice_weight(line, today, rollover_hour) for line in lines]
+    return rng.choices(lines, weights)[0].index
 
 
 def _mode(event: Event) -> OpeningMode:
@@ -262,7 +299,6 @@ class OpeningTrainer:
         self._cycles = cycles
         self.puzzle_set = puzzle_set
         self._rng = rng or random.Random()
-        self._bag: list[int] = []
         self._last: int | None = None
         if mode is None:
             mode = OpeningMode.LEARN if self.progress().window() else OpeningMode.PRACTICE
@@ -290,13 +326,13 @@ class OpeningTrainer:
         """The next line of the mode; `None` in learn mode once every line is learned."""
         if self.mode is OpeningMode.LEARN:
             return self.progress().next_learn()
-        if not self._bag:
-            bag = list(range(self.line_count))
-            self._rng.shuffle(bag)
-            if len(bag) > 1 and bag[-1] == self._last:  # popped from the end: not twice in a row
-                bag[0], bag[-1] = bag[-1], bag[0]
-            self._bag = bag
-        self._last = self._bag.pop()
+        self._last = next_practice(
+            self.progress(),
+            self._last,
+            self._cycles.today(),
+            self._rng,
+            self._cycles.rollover_hour,
+        )
         return self._last
 
     def next_solver(self) -> PuzzleSolver | None:

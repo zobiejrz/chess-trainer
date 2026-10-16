@@ -1,6 +1,7 @@
 import hashlib
 import importlib.util
 import logging
+import random
 import shutil
 import sqlite3
 import threading
@@ -27,7 +28,7 @@ from chess_trainer.app import (
 )
 from chess_trainer.clock import ManualClock
 from chess_trainer.endgames import Attempt, Role
-from chess_trainer.openings import FolderStore, OpeningMode, Pin
+from chess_trainer.openings import FolderStore, OpeningMode, OpeningTrainer, Pin
 from chess_trainer.pieceset.folder import bundled_pieces_root
 from chess_trainer.scheduling import HalvingStrategy, Plan
 from chess_trainer.setfile import (
@@ -1053,6 +1054,63 @@ def test_practice_shows_the_move_only_after_a_mistake_and_the_selector_picks_a_l
     solving.back_button.click()  # the mode is kept for the next time
     window.openings.cards[0].train_button.click()
     assert solving.mode_buttons[OpeningMode.PRACTICE].isChecked()
+    window.close()
+
+
+class DrawRecorder(random.Random):
+    """A seeded random source that records each practice draw: its weights and the line."""
+
+    def __init__(self) -> None:
+        super().__init__(3)
+        self.draws: list[tuple[dict[int, float], int]] = []
+
+    def choices(self, population, weights=None, *, cum_weights=None, k=1):  # type: ignore[no-untyped-def]
+        assert weights is not None
+        picked = super().choices(population, weights, cum_weights=cum_weights, k=k)
+        weighted = {line.index: round(w, 6) for line, w in zip(population, weights, strict=True)}
+        self.draws.append((weighted, picked[0].index))
+        return picked
+
+
+def test_practice_draws_weak_and_unpractised_lines_more_often(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """§14.5: practice draws each line by its practice weight, read from the log."""
+    lines = (black_line("e4 e5"), black_line("d4 d5"), black_line("c4 c5"))
+    window = opening_window(qtbot, tmp_path, clock, lines)
+    rng = DrawRecorder()
+    make_trainer = window._opening_trainer_for
+
+    def seeded(pset: PuzzleSet, mode: OpeningMode | None) -> OpeningTrainer:
+        trainer = make_trainer(pset, mode)
+        trainer._rng = rng
+        return trainer
+
+    window._opening_trainer_for = seeded
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.cards[0].train_button.click()  # learn mode: line 1
+    solving = window.solving
+    solving.mode_buttons[OpeningMode.PRACTICE].click()  # nothing practised: equal weights
+    assert rng.draws[-1][0] == {1: 6.0, 2: 6.0}  # never the line just on the board
+    assert solving.puzzle_label.text() == f"Opening #{rng.draws[-1][1] + 1} of 3"
+
+    for index, (wrong, right) in enumerate((("", "e7e5"), ("", "d7d5"), ("a7a6", "c7c5"))):
+        solving.choose_line(index)
+        qtbot.waitUntil(lambda: solving.board.is_interactive())
+        if wrong:
+            make_move(window, wrong)
+            qtbot.waitUntil(lambda: solving.board.is_interactive())
+        make_move(window, right)
+        assert solving.status_text() == "Solved"
+    clock.advance(days=7)
+    solving.next_button.click()  # two clean lines a week ago, the last one missed
+    weights, picked = rng.draws[-1]
+    assert weights == {0: 0.4, 1: 0.4}  # the line just played is left out
+    assert solving.puzzle_label.text() == f"Opening #{picked + 1} of 3"
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    make_move(window, "e7e5" if picked == 0 else "d7d5")
+    solving.next_button.click()
+    assert rng.draws[-1][0] == {1 - picked: 0.4, 2: 2.4}  # weak and a week old: 6x the chance
     window.close()
 
 

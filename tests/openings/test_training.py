@@ -3,6 +3,8 @@
 
 import random
 import uuid
+from collections import Counter
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 
 import chess
@@ -11,7 +13,10 @@ import pytest
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.openings import (
     LEARN_WINDOW,
+    PRACTICE_FLOOR,
     PRACTICE_WINDOW,
+    STALE_CAP,
+    STALE_DAYS,
     Attempt,
     LineProgress,
     OpeningMode,
@@ -20,6 +25,8 @@ from chess_trainer.openings import (
     attempts,
     combined_progress,
     line_san,
+    next_practice,
+    practice_weight,
     read_progress,
 )
 from chess_trainer.scheduling import CycleManager
@@ -216,18 +223,130 @@ def test_learn_mode_is_done_when_every_line_is_learned(
 # --- practice mode ---------------------------------------------------------------------------
 
 
-def test_practice_deals_every_line_once_per_round_never_twice_in_a_row(
-    store: EventStore, pset: PuzzleSet
+class RecordingRandom(random.Random):
+    """A seeded random source that records each weighted draw as (line, weight) pairs."""
+
+    def __init__(self, seed: int = 1) -> None:
+        super().__init__(seed)
+        self.draws: list[dict[int, float]] = []
+
+    def choices(self, population, weights=None, *, cum_weights=None, k=1):  # type: ignore[no-untyped-def]
+        assert weights is not None
+        self.draws.append({line.index: w for line, w in zip(population, weights, strict=True)})
+        return super().choices(population, weights, cum_weights=cum_weights, k=k)
+
+
+DAY = date(2026, 10, 3)
+
+
+def practised(index: int, *results: tuple[int, int]) -> LineProgress:
+    """Line `index` with practice attempts `(days ago, mistakes)`, oldest first, at noon UTC."""
+    noon = datetime(2026, 10, 3, 12, tzinfo=UTC)
+    at = [Instant.from_datetime(noon - timedelta(days=ago)) for ago, _ in results]
+    window = tuple(
+        Attempt(index, OpeningMode.PRACTICE, when, m, 1)
+        for when, (_, m) in zip(at, results, strict=True)
+    )
+    return LineProgress(index, 0, False, window, None, window[-1].at if window else None)
+
+
+def test_the_practice_weight_grows_with_weakness_and_days_since_practice() -> None:
+    assert (PRACTICE_FLOOR, STALE_DAYS, STALE_CAP) == (0.2, 7, 28)
+
+    def weight(*results: tuple[int, int]) -> float:
+        return practice_weight(practised(0, *results), DAY)
+
+    assert weight() == pytest.approx(6.0)  # unpractised: the highest weight
+    assert weight((0, 0)) == pytest.approx(0.2)  # perfect today: the floor
+    assert weight((7, 0)) == pytest.approx(0.4)
+    assert weight((28, 0)) == pytest.approx(1.0)
+    assert weight((90, 0)) == pytest.approx(1.0)  # capped at 28 days
+    assert weight((0, 0), (0, 1)) == pytest.approx(0.7)  # score 0.5
+    assert weight((0, 2)) == pytest.approx(1.2)  # score 0
+    assert weight((40, 2)) == pytest.approx(6.0)  # weakest and stalest equals unpractised
+    assert weight((0, 0), (14, 1)) == pytest.approx(0.7 * 3)  # days count from the latest
+    assert weight((-3, 0)) == pytest.approx(0.2)  # the clock went back: 0 days
+
+
+def test_the_practice_weight_counts_local_days_with_the_rollover_hour() -> None:
+    late = Instant.from_datetime(datetime(2026, 10, 2, 2, 30, tzinfo=UTC))  # 02:30 on the 2nd
+    line = LineProgress(0, 0, False, (Attempt(0, OpeningMode.PRACTICE, late, 0, 1),), None, late)
+    assert practice_weight(line, DAY, rollover_hour=4) == pytest.approx(0.2 * (1 + 2 / 7))
+    assert practice_weight(line, DAY, rollover_hour=0) == pytest.approx(0.2 * (1 + 1 / 7))
+
+
+def test_next_practice_draws_by_weight_and_never_repeats_the_last_line() -> None:
+    progress = OpeningProgress((practised(0, (0, 0)), practised(1, (0, 1)), practised(2)))
+    rng = RecordingRandom()
+    for last in (None, 0, 1, 2):
+        drawn = next_practice(progress, last, DAY, rng)
+        assert drawn != last
+    assert rng.draws == [
+        {0: pytest.approx(0.2), 1: pytest.approx(1.2), 2: pytest.approx(6.0)},
+        {1: pytest.approx(1.2), 2: pytest.approx(6.0)},
+        {0: pytest.approx(0.2), 2: pytest.approx(6.0)},
+        {0: pytest.approx(0.2), 1: pytest.approx(1.2)},
+    ]
+    counts = Counter(next_practice(progress, None, DAY, random.Random(seed)) for seed in range(600))
+    assert counts[2] > counts[1] > counts[0] > 0  # every line keeps a chance
+
+
+def test_next_practice_edge_cases() -> None:
+    one = OpeningProgress((practised(0, (0, 0)),))
+    assert next_practice(one, 0, DAY, random.Random()) == 0  # the only line, every time
+    assert next_practice(OpeningProgress(()), None, DAY, random.Random()) is None
+    perfect = OpeningProgress(tuple(practised(i, (0, 0)) for i in range(4)))
+    rng = RecordingRandom()
+    drawn = {next_practice(perfect, 3, DAY, rng) for _ in range(100)}
+    assert drawn == {0, 1, 2}  # equal weights: any line but the last
+    assert all(w == pytest.approx(0.2) for d in rng.draws for w in d.values())
+
+
+def test_practice_mode_draws_weak_and_stale_lines_from_the_log(
+    store: EventStore, clock: ManualClock
 ) -> None:
-    orders = set()
-    for seed in range(20):
+    pset = opening_set(3)
+    store.register_set(pset.set_id, bytes(32), pset.name, 3)
+    rng = RecordingRandom()
+    trainer = OpeningTrainer(store, CycleManager(store), pset, mode=OpeningMode.PRACTICE, rng=rng)
+    trainer.next_index()
+    assert rng.draws[-1] == {i: pytest.approx(6.0) for i in range(3)}  # nothing practised yet
+    for index in range(3):
+        play(trainer, clock, index)
+    trainer.next_index()  # read again from the log: last shown was line 2
+    assert rng.draws[-1] == {0: pytest.approx(0.2), 1: pytest.approx(0.2)}
+    play(trainer, clock, 1, mistakes=1)  # a mistake raises the line's chance right away
+    trainer.next_index()
+    assert rng.draws[-1] == {0: pytest.approx(0.2), 2: pytest.approx(0.2)}
+    play(trainer, clock, 0)
+    trainer.next_index()
+    assert rng.draws[-1] == {1: pytest.approx(0.7), 2: pytest.approx(0.2)}
+    clock.advance(days=14)  # staleness through the injected clock
+    play(trainer, clock, 2)
+    trainer.next_index()
+    assert rng.draws[-1] == {0: pytest.approx(0.6), 1: pytest.approx(2.1)}
+
+
+def test_practice_never_repeats_a_line_chosen_from_the_selector(
+    store: EventStore, clock: ManualClock, pset: PuzzleSet
+) -> None:
+    for seed in range(10):
         trainer = make_trainer(store, pset, OpeningMode.PRACTICE, seed)
-        dealt = [trainer.next_index() for _ in range(24)]
-        for start in range(0, 24, 8):
-            assert sorted(dealt[start : start + 8]) == list(range(8))  # type: ignore[type-var]
+        dealt = [trainer.next_index() for _ in range(30)]
         assert all(a != b for a, b in pairwise(dealt))
-        orders.add(tuple(dealt[:8]))
-    assert len(orders) > 1  # random
+        trainer.solver_for(5)  # chosen in the line selector
+        assert trainer.next_index() != 5
+
+
+def test_a_one_line_opening_practises_its_line_every_time(
+    store: EventStore, clock: ManualClock
+) -> None:
+    pset = opening_set(1)
+    store.register_set(pset.set_id, bytes(32), pset.name, 1)
+    trainer = make_trainer(store, pset, OpeningMode.PRACTICE)
+    for _ in range(3):
+        assert trainer.next_index() == 0
+        play(trainer, clock, 0)
 
 
 def test_the_practice_window_keeps_the_last_30_attempts(
