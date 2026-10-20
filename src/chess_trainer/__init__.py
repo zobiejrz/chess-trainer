@@ -1,6 +1,6 @@
 """Desktop chess trainer: Woodpecker-method puzzles, endgames, openings, game reports."""
 
-__version__ = "0.9.0"
+__version__ = "0.11.0"
 """The app's version: the only place it is set (pyproject.toml reads it via hatch)."""
 
 APP_NAME = "Chess Trainer"
