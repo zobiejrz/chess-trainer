@@ -2874,7 +2874,8 @@ file in the folder with the id of a bundled opening is a listed problem (the bun
 wins the collision). Their events, pins and folder membership work as for any opening. A bundled
 opening that does not load or is not an opening is a broken install (an error, not a problem).
 They are built by `scripts/build_default_openings.py` from the checked-in PGN files in
-`scripts/openings/` (one game per line with the `FEN` header of §14.1, setup move first), with
+`scripts/openings/` (one game per line with the `FEN` header of §14.1, setup move first; runs of
+games with the same `StudyName` header are the sections, labelled by it, §10.2), with
 a fixed `set_id`, name, tier `Lines`, and metadata `license` (`CC0-1.0`), `opening.side` and
 `opening.fen` from the script's recipe; the build is deterministic, `--check` verifies the
 bundled files are up to date, and the script refuses to replace a bundled file whose lines
@@ -2882,11 +2883,15 @@ would change other than by appending (§3.7). The bundled openings:
 
 | File | Name | Side | `set_id` | Lines |
 |---|---|---|---|---|
+| `alien_gambit.wpset` | Alien Gambit | white | `08d225b7-fe06-4a13-b906-3eea690d148c` | 83 |
 | `counter_damiano_defense.wpset` | Counter Damiano Defense | white | `9d540e09-ae3c-4202-b349-f07e77f67b30` | 27 |
+| `halloween_gambit.wpset` | Halloween Gambit | white | `61d0fa8e-959a-4cef-afad-e3a76177abdb` | 32 |
 
-The Counter Damiano Defense was first a file in the user's openings folder; it was bundled with
-the same `set_id` and lines (only the metadata changed: `license` added, `source` dropped), so
-its progress, pins and folders carry over.
+Each was first a file in the user's openings folder; it was bundled with the same `set_id`,
+lines and sections (only the metadata changed: `license` added, `source` and `description`
+dropped), so its progress, pins and folders carry over. The Alien Gambit's sections are
+Caro-Kann and French, the Halloween Gambit's 5...Ng6 and 5...Nc6; the Counter Damiano Defense
+has one.
 
 ### 14.3 Attempts and progress
 

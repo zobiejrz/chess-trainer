@@ -4,10 +4,12 @@
 
 Each opening's lines are the games of `scripts/openings/<file>.pgn`, in file order: a `FEN`
 header with the position before the opponent's setup move, then the setup move and the user's
-repertoire moves (§14.1). The build is deterministic: the same PGN and recipe always give the
-same bytes. A published opening's lines may only grow at the end under its SET_ID (SPEC §3.7),
-so this script refuses to overwrite a bundled file whose lines would change or be removed; to
-publish different lines, give the opening a new SET_ID (its progress starts at 0).
+repertoire moves (§14.1); runs of games with the same `StudyName` header are the sections,
+labelled by it (one section `Lines` without one). The build is deterministic: the same PGN and
+recipe always give the same bytes. A published opening's lines may only grow at the end under
+its SET_ID (SPEC §3.7), so this script refuses to overwrite a bundled file whose lines would
+change or be removed; to publish different lines, give the opening a new SET_ID (its progress
+starts at 0).
 """
 
 from __future__ import annotations
@@ -52,11 +54,25 @@ class BundledOpening:
 
 OPENINGS: tuple[BundledOpening, ...] = (
     BundledOpening(
+        "alien_gambit",
+        uuid.UUID("08d225b7-fe06-4a13-b906-3eea690d148c"),
+        "Alien Gambit",
+        "white",
+        "rnbqkb1r/pp2pNp1/2p2n1p/8/3P4/8/PPP2PPP/R1BQKBNR b KQkq - 0 6",
+    ),
+    BundledOpening(
         "counter_damiano_defense",
         uuid.UUID("9d540e09-ae3c-4202-b349-f07e77f67b30"),
         "Counter Damiano Defense",
         "white",
         "rnbqkbnr/pppp2pp/5p2/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3",
+    ),
+    BundledOpening(
+        "halloween_gambit",
+        uuid.UUID("61d0fa8e-959a-4cef-afad-e3a76177abdb"),
+        "Halloween Gambit",
+        "white",
+        "r1bqkb1r/pppp1ppp/2n2n2/4N3/4P3/2N5/PPPP1PPP/R1BQKB1R b KQkq - 0 4",
     ),
 )
 

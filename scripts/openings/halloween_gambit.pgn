@@ -1,0 +1,287 @@
+[Event "Halloween Gambit, line 1"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d5 8.
+Bxd5 c6 9. Bb3 Be6 10. O-O *
+
+[Event "Halloween Gambit, line 2"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d5 8.
+Bxd5 c6 9. Bb3 Bb4 10. O-O *
+
+[Event "Halloween Gambit, line 3"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d5 8.
+Bxd5 N8e7 9. Be4 c6 10. h4 *
+
+[Event "Halloween Gambit, line 4"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d5 8.
+Bxd5 N8e7 9. Be4 Nf5 10. Be3 *
+
+[Event "Halloween Gambit, line 5"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d5 8.
+Bxd5 Be6 9. Bxb7 Rb8 10. Bc6+ Bd7 11. Be4 Bb4 12. h4 *
+
+[Event "Halloween Gambit, line 6"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d5 8.
+Bxd5 Bb4 9. Qf3 Bxc3+ 10. bxc3 Be6 11. Bxb7 Rb8 12. Bc6+ Bd7 13. Bd5 *
+
+[Event "Halloween Gambit, line 7"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d5 8.
+Bxd5 Bb4 9. Qf3 Bxc3+ 10. bxc3 Qe7 11. Bxb7 Bxb7 12. Qxb7 Rd8 13. Qxa7 *
+
+[Event "Halloween Gambit, line 8"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d5 8.
+Bxd5 Bb4 9. Qf3 Be6 10. Bxb7 Rb8 11. Bc6+ Kf8 12. Be3 *
+
+[Event "Halloween Gambit, line 9"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d6 8. Qf3
+Be6 9. Qxb7 Bxc4 10. Qc6+ Ke7 11. Qxc4 dxe5 12. dxe5 Nxe5 13. Qe2 *
+
+[Event "Halloween Gambit, line 10"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d6 8. Qf3
+Be6 9. Qxb7 Bxc4 10. Qc6+ Qd7 11. Qxa8+ *
+
+[Event "Halloween Gambit, line 11"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d6 8. Qf3
+Be6 9. Qxb7 Rb8 10. Bb5+ Bd7 11. Bxd7+ Kxd7 12. Qxa7 *
+
+[Event "Halloween Gambit, line 12"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d6 8. Qf3
+Be6 9. Qxb7 N8e7 10. Bb5+ *
+
+[Event "Halloween Gambit, line 13"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d6 8. Qf3
+Qd7 9. O-O c6 10. exd6 Bxd6 11. Re1+ *
+
+[Event "Halloween Gambit, line 14"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d6 8. Qf3
+Qd7 9. O-O dxe5 10. dxe5 *
+
+[Event "Halloween Gambit, line 15"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 d6 8. Qf3
+Qe7 9. O-O dxe5 10. Re1 *
+
+[Event "Halloween Gambit, line 16"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 Bb4 8.
+Qf3 Qe7 9. h4 h5 10. Bg5 *
+
+[Event "Halloween Gambit, line 17"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 Bb4 8.
+Qf3 Qe7 9. h4 Bxc3+ 10. bxc3 d6 11. h5 Nf8 12. Ba3 *
+
+[Event "Halloween Gambit, line 18"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 Bb4 8.
+Qf3 Bxc3+ 9. bxc3 Qe7 10. h4 *
+
+[Event "Halloween Gambit, line 19"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 Bb4 8.
+Qf3 d5 9. Bxd5 *
+
+[Event "Halloween Gambit, line 20"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 c6 8. Qf3
+d5 9. exd6 Nf6 10. O-O Bxd6 11. Re1+ Be7 12. d5 *
+
+[Event "Halloween Gambit, line 21"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 c6 8. Qf3
+d5 9. exd6 Be6 10. d5 cxd5 11. Nxd5 *
+
+[Event "Halloween Gambit, line 22"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Ng6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Ng6 6. e5 Ng8 7. Bc4 c6 8. Qf3
+Qe7 9. Ne4 *
+
+[Event "Halloween Gambit, line 23"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Ne5 7. f4 Ng6 8. e5
+Ng8 9. d6 cxd6 10. exd6 Qf6 11. Nb5 Kd8 12. Be3 *
+
+[Event "Halloween Gambit, line 24"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Ne5 7. f4 Ng6 8. e5
+Ng8 9. d6 cxd6 10. exd6 Qf6 11. Nb5 Nxf4 12. Nc7+ *
+
+[Event "Halloween Gambit, line 25"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Ne5 7. f4 Ng6 8. e5
+Ng8 9. d6 cxd6 10. exd6 Qb6 11. Nb5 Kd8 12. f5 *
+
+[Event "Halloween Gambit, line 26"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Ne5 7. f4 Ng6 8. e5
+Bb4 9. exf6 Qxf6 10. Bd3 *
+
+[Event "Halloween Gambit, line 27"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Bb4 7. dxc6 bxc6 8.
+Bd3 d5 9. exd5 cxd5 10. O-O O-O 11. Bg5 c6 12. Qf3 *
+
+[Event "Halloween Gambit, line 28"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Bb4 7. dxc6 bxc6 8.
+Bd3 O-O 9. O-O d5 10. exd5 *
+
+[Event "Halloween Gambit, line 29"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Bb4 7. dxc6 Nxe4 8.
+Qd4 Qe7 9. Be3 *
+
+[Event "Halloween Gambit, line 30"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Bb4 7. dxc6 Nxe4 8.
+Qd4 Bxc3+ 9. bxc3 *
+
+[Event "Halloween Gambit, line 31"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Nb8 7. e5 Ng8 8. d6
+cxd6 9. exd6 Qf6 10. Nb5 Na6 11. Bc4 *
+
+[Event "Halloween Gambit, line 32"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "5...Nc6"]
+
+1... e5 2. Nf3 Nc6 3. Nc3 Nf6 4. Nxe5 Nxe5 5. d4 Nc6 6. d5 Nb8 7. e5 Ng8 8. d6
+Nc6 9. Nb5 cxd6 10. exd6 Bxd6 11. Nxd6+ Kf8 12. Bc4 *

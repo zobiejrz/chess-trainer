@@ -823,7 +823,8 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     assert window.opening_stats.back_button.text() == "← Openings"
     assert window.sidebar.current_page() is Page.OPENINGS
     names = [opening.name for opening in window.opening_stats.openings]
-    assert names == ["Counter Damiano Defense", "Open game"]  # the bundled opening too
+    bundled = ["Alien Gambit", "Counter Damiano Defense", "Halloween Gambit"]
+    assert names == [*bundled, "Open game"]  # the bundled openings too
     window.opening_stats.table.cellClicked.emit(names.index("Open game"), 0)
     assert window.current_view() is window.opening_lines
     assert window.opening_lines.back_button.text() == "← Opening statistics"

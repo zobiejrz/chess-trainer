@@ -1482,7 +1482,7 @@ def test_a_bundled_opening_has_no_file_to_show(
     qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
 ) -> None:
     library = OpeningLibrary(folder, store)
-    [bundled] = library.scan().openings
+    bundled = library.scan().openings[0]
     FolderStore(folder).pin(Pin.opening(bundled.set_id))
     view = make_view(qtbot, library, settings, store)
     [card] = view.cards

@@ -33,10 +33,15 @@ def test_asset_credits_come_from_the_assets_metadata() -> None:
 def test_bundled_openings_are_credited_from_their_metadata() -> None:
     default = loads(read_bundled_default())
     openings = [loads(data) for data in read_bundled_openings()]
-    puzzles, opening, pieces, *_ = asset_credits(default, [bundled_piece_set()], openings)
-    assert opening.name == "Opening: Counter Damiano Defense"
-    assert opening.detail == f"{len(openings[0].puzzles)} lines"
-    assert opening.license == "CC0-1.0" and opening.author is None and opening.sources == ()
+    puzzles, *credited, pieces = asset_credits(default, [bundled_piece_set()], openings)[:5]
+    assert [credit.name for credit in credited] == [
+        "Opening: Alien Gambit",
+        "Opening: Counter Damiano Defense",
+        "Opening: Halloween Gambit",
+    ]
+    for credit, opening in zip(credited, openings, strict=True):
+        assert credit.detail == f"{len(opening.puzzles)} lines"
+        assert credit.license == "CC0-1.0" and credit.author is None and credit.sources == ()
     assert puzzles.name.startswith("Puzzles: ") and pieces.name.startswith("Pieces: ")
 
 

@@ -1,0 +1,765 @@
+[Event "Alien Gambit, line 1"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qxd4 12. Qe2 Qe4 13. Qxe4 Nxe4 14. Bf4
+*
+
+[Event "Alien Gambit, line 2"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qxd4 12. Qe2 Qg4 13. Qxg4 Nxg4 14. Bf4
+Nf6 15. Rfe1 *
+
+[Event "Alien Gambit, line 3"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 cxd4 12. Re1 Qe8 13. Nf4 Bd6 14. Nxe6
+Bxe6 15. Rxe6 *
+
+[Event "Alien Gambit, line 4"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 cxd4 12. Re1 Qe8 13. Nf4 Nd8 14. Qxd4 *
+
+[Event "Alien Gambit, line 5"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 cxd4 12. Re1 Bd6 13. Rxe6 Bxe6 14.
+Bxe6+ Kh7 15. Qd3 *
+
+[Event "Alien Gambit, line 6"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 cxd4 12. Re1 Nd5 13. Qh5 *
+
+[Event "Alien Gambit, line 7"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qe8 12. Nf4 g5 13. Nd3 Na5 14. Ne5 *
+
+[Event "Alien Gambit, line 8"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qe8 12. Nf4 cxd4 13. Re1 *
+
+[Event "Alien Gambit, line 9"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Qxd4 11. Qe2 Qe4 12. Qxe4 Nxe4 13. Ng6 Nd6 14. Bd3
+*
+
+[Event "Alien Gambit, line 10"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Qxd4 11. Qe2 Qe4 12. Qxe4 Nxe4 13. Ng6 Nc6 14. Bf4
+*
+
+[Event "Alien Gambit, line 11"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Qxd4 11. Qe2 Qe4 12. Qxe4 Nxe4 13. Ng6 Rh7 14. Re1
+*
+
+[Event "Alien Gambit, line 12"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O Qxd4 11. Qe2 Nc6 12. Ng6 *
+
+[Event "Alien Gambit, line 13"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O cxd4 11. Re1 Nc6 12. Ng6 *
+
+[Event "Alien Gambit, line 14"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. O-O cxd4 11. Re1 Bd6 12. Ng6 *
+
+[Event "Alien Gambit, line 15"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Re8 11. Ne5+ Kg8 12. Qf3 Qc7 13. Qg3 *
+
+[Event "Alien Gambit, line 16"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Re8 11. Ne5+ Kg8 12. Qf3 Qe7 13. Qg3 *
+
+[Event "Alien Gambit, line 17"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Re8 11. Ne5+ Kg8 12. Qf3 Bxe5 13. dxe5 Nd5 14. Qg4
+*
+
+[Event "Alien Gambit, line 18"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Re8 11. Ne5+ Kg8 12. Qf3 Nf8 13. Bxh6 gxh6 14. Qg3+
+*
+
+[Event "Alien Gambit, line 19"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Re8 11. Ne5+ Bxe5 12. dxe5 Nd5 13. Qh5+ Kg8 14.
+Bxh6 Nf8 15. Bxg7 *
+
+[Event "Alien Gambit, line 20"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Qc7 11. Qe2 Re8 12. Ne5+ Kg8 13. c3 b6 14. Qe3 *
+
+[Event "Alien Gambit, line 21"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Qc7 11. Qe2 Re8 12. Ne5+ Kg8 13. c3 c5 14. Qe3 *
+
+[Event "Alien Gambit, line 22"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Qc7 11. Qe2 Re8 12. Ne5+ Bxe5 13. dxe5 Nd5 14. Qh5+
+*
+
+[Event "Alien Gambit, line 23"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Qc7 11. Qe2 Re8 12. Ne5+ Nxe5 13. dxe5 *
+
+[Event "Alien Gambit, line 24"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Rf8 11. Ne5+ Kg8 12. Qf3 Bxe5 13. dxe5 Nd5 14. Qg3
+*
+
+[Event "Alien Gambit, line 25"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Rf8 11. Ne5+ Kg8 12. Qf3 Nd5 13. Qg3 *
+
+[Event "Alien Gambit, line 26"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Rf8 11. Ne5+ Kg8 12. Qf3 Nxe5 13. dxe5 *
+
+[Event "Alien Gambit, line 27"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Rf8 11. Ne5+ Kg8 12. Qf3 Qe7 13. Qg3 *
+
+[Event "Alien Gambit, line 28"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Nbd7 10. Re1 Rf8 11. Ne5+ Bxe5 12. dxe5 Nd5 13. Qh5+ Kg8 14.
+Bxh6 *
+
+[Event "Alien Gambit, line 29"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Rf8 10. Re1 Kg8 11. Ne5 Bxe5 12. dxe5 Nd5 13. Qg4 Qe7 14. Bxh6 *
+
+[Event "Alien Gambit, line 30"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Rf8 10. Re1 Kg8 11. Ne5 Bxe5 12. dxe5 Nd5 13. Qg4 Qe8 14. Bxh6 *
+
+[Event "Alien Gambit, line 31"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Rf8 10. Re1 Kg8 11. Ne5 Nbd7 12. Qf3 *
+
+[Event "Alien Gambit, line 32"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Re8 10. Re1 Kg8 11. Ne5 Nbd7 12. Qf3 *
+
+[Event "Alien Gambit, line 33"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Re8 10. Re1 Kg8 11. Ne5 Bxe5 12. dxe5 Nd5 13. Qg4 *
+
+[Event "Alien Gambit, line 34"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Bd6 9. O-O Re8 10. Re1 Nbd7 11. Ne5+ *
+
+[Event "Alien Gambit, line 35"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 Nbd7 9. O-O Bd6 10. Re1 *
+
+[Event "Alien Gambit, line 36"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 c5 9. c3 Nc6 10. O-O cxd4 11. cxd4 Bd6 12. Re1 Re8 13. Ne5+ Kg8 14. Qf3 *
+
+[Event "Alien Gambit, line 37"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 c5 9. c3 Nc6 10. O-O cxd4 11. cxd4 Bd6 12. Re1 Rf8 13. Ne5+ *
+
+[Event "Alien Gambit, line 38"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 c5 9. c3 Nc6 10. O-O Bd6 11. Re1 Re8 12. Ne5+ *
+
+[Event "Alien Gambit, line 39"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 c5 9. c3 Nc6 10. O-O Bd6 11. Re1 Rf8 12. Ne5+ *
+
+[Event "Alien Gambit, line 40"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 e6 8.
+Bd3 c5 9. c3 cxd4 10. cxd4 Nc6 11. O-O *
+
+[Event "Alien Gambit, line 41"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. g4 b5 11. Bb3 Be4 12. Bxe6+ Kh7 13. g5 hxg5 14. Nf7 *
+
+[Event "Alien Gambit, line 42"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. g4 b5 11. Bb3 Be4 12. Bxe6+ Kh7 13. g5 Bb4+ 14. c3 *
+
+[Event "Alien Gambit, line 43"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. g4 b5 11. Bb3 c5 12. gxf5 c4 13. fxe6 cxb3 14. axb3 *
+
+[Event "Alien Gambit, line 44"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. g4 b5 11. Bb3 c5 12. gxf5 c4 13. fxe6 Nc6 14. Nxc6 *
+
+[Event "Alien Gambit, line 45"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. g4 Be4 11. Bxe6+ Kh7 12. g5 Qe7 13. Bf7 hxg5 14. Qd2 *
+
+[Event "Alien Gambit, line 46"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. g4 Be4 11. Bxe6+ Kh7 12. g5 hxg5 13. Nf7 Qe7 14. Nxg5+
+*
+
+[Event "Alien Gambit, line 47"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ e6 10. g4 Be4 11. Bxe6+ Kh7 12. g5 Bxh1 13. g6# *
+
+[Event "Alien Gambit, line 48"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ Nd5 10. Qh5 Be6 11. Bd3 *
+
+[Event "Alien Gambit, line 49"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ Kh7 10. g4 Bg6 11. Nxg6 *
+
+[Event "Alien Gambit, line 50"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Kg8 9. Bc4+ Kh7 10. g4 Be4 11. g5 hxg5 12. Nf7 Qd7 13. Nxg5+ *
+
+[Event "Alien Gambit, line 51"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Ke8 9. Bc4 e6 10. g4 Be4 11. f3 Bd5 12. Qd3 Bxc4 13. Qg6+ *
+
+[Event "Alien Gambit, line 52"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Ke8 9. Bc4 e6 10. g4 Be4 11. f3 Bd5 12. Qd3 Qe7 13. Qg6+ *
+
+[Event "Alien Gambit, line 53"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Ke8 9. Bc4 e6 10. g4 Bh7 11. Bxe6 Qe7 12. Bf7+ *
+
+[Event "Alien Gambit, line 54"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bf5 8.
+Ne5+ Ke8 9. Bc4 e6 10. g4 b5 11. Bb3 *
+
+[Event "Alien Gambit, line 55"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Nbd7 8.
+Bd3 e6 9. O-O *
+
+[Event "Alien Gambit, line 56"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bg4 8.
+Ne5+ Kg8 9. Bc4+ e6 10. Nxg4 Nxg4 11. Qxg4 *
+
+[Event "Alien Gambit, line 57"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bg4 8.
+Ne5+ Kg8 9. Bc4+ Kh7 10. Qd3+ g6 11. Qxg6# *
+
+[Event "Alien Gambit, line 58"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bg4 8.
+Ne5+ Kg8 9. Bc4+ Kh7 10. Qd3+ Bf5 11. Qxf5+ g6 12. Qxg6# *
+
+[Event "Alien Gambit, line 59"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bg4 8.
+Ne5+ Ke8 9. Nxg4 Nxg4 10. Qxg4 *
+
+[Event "Alien Gambit, line 60"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nd7 5. Ng5 h6 6. Ne6 Qb6 7. Ne2 *
+
+[Event "Alien Gambit, line 61"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "Caro-Kann"]
+
+1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nd7 5. Ng5 h6 6. Ne6 fxe6 7. Qh5+ g6 8.
+Qxg6# *
+
+[Event "Alien Gambit, line 62"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 Rf8 9. O-O Kg8 10. Re1 Nc6 11. c3 Re8 12. Ne5 *
+
+[Event "Alien Gambit, line 63"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 Rf8 9. O-O Kg8 10. Re1 Nc6 11. c3 Bd7 12. Ne5 *
+
+[Event "Alien Gambit, line 64"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 Nc6 9. O-O Rf8 10. Re1 Kg8 11. c3 *
+
+[Event "Alien Gambit, line 65"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 Nc6 9. O-O Re8 10. Re1 Kg8 11. c3 e5 12. Bc4+ *
+
+[Event "Alien Gambit, line 66"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 Nc6 9. O-O Re8 10. Re1 e5 11. Bc4+ *
+
+[Event "Alien Gambit, line 67"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 Re8 9. O-O Kg8 10. Re1 *
+
+[Event "Alien Gambit, line 68"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 b6 9. O-O Rf8 10. Re1 Bb7 11. Ne5+ Bxe5 12. dxe5 Nfd7 13. Qh5+ Kg8 14. Bxh6
+Nxe5 15. Rxe5 *
+
+[Event "Alien Gambit, line 69"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 b6 9. O-O Rf8 10. Re1 Bb7 11. Ne5+ Bxe5 12. dxe5 Nfd7 13. Qh5+ Ke7 14. Bg5+
+hxg5 15. Qxg5+ *
+
+[Event "Alien Gambit, line 70"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 b6 9. O-O Rf8 10. Re1 Bb7 11. Ne5+ Bxe5 12. dxe5 Nd5 13. Qh5+ Kg8 14. Bxh6
+gxh6 15. Qg6+ *
+
+[Event "Alien Gambit, line 71"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Bd6 8.
+Bd3 c6 9. O-O *
+
+[Event "Alien Gambit, line 72"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Nc6 8.
+Bd3 Bd6 9. O-O *
+
+[Event "Alien Gambit, line 73"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Nc6 8.
+Bd3 Nxd4 9. Nxd4 Qxd4 10. Bg6+ Kxg6 11. Qxd4 *
+
+[Event "Alien Gambit, line 74"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8. c3
+cxd4 9. cxd4 Nc6 10. Bd3 Bb4+ 11. Bd2 *
+
+[Event "Alien Gambit, line 75"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8. c3
+cxd4 9. cxd4 Nc6 10. Bd3 Bd6 11. O-O Re8 12. Re1 *
+
+[Event "Alien Gambit, line 76"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8. c3
+cxd4 9. cxd4 Nc6 10. Bd3 Bd6 11. O-O Rf8 12. Re1 *
+
+[Event "Alien Gambit, line 77"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8. c3
+Nc6 9. Bd3 cxd4 10. cxd4 *
+
+[Event "Alien Gambit, line 78"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Nbd7 8.
+Bd3 Bd6 9. O-O Rf8 10. Re1 Kg8 11. Ne5 Bxe5 12. dxe5 *
+
+[Event "Alien Gambit, line 79"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Nbd7 8.
+Bd3 Bd6 9. O-O Re8 10. Re1 Kg8 11. Ne5 Bxe5 12. dxe5 Nd5 13. Qg4 Kh8 14. Bxh6
+gxh6 15. Qg6 *
+
+[Event "Alien Gambit, line 80"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 Nbd7 8.
+Bd3 Bd6 9. O-O Re8 10. Re1 Kg8 11. Ne5 Nxe5 12. dxe5 *
+
+[Event "Alien Gambit, line 81"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nd7 5. Bd3 Ngf6 6. Ng5 Be7 7. N1f3 h6 8.
+Nxf7 Kxf7 9. O-O Rf8 10. Re1 *
+
+[Event "Alien Gambit, line 82"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nd7 5. Bd3 Ngf6 6. Ng5 Be7 7. N1f3 h6 8.
+Nxf7 Kxf7 9. O-O Re8 10. Re1 Bd6 11. Ne5+ Bxe5 12. dxe5 Nd5 13. Qh5+ Kg8 14.
+Bxh6 Nf8 15. Bxg7 *
+
+[Event "Alien Gambit, line 83"]
+[Result "*"]
+[FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+[SetUp "1"]
+[StudyName "French"]
+
+1... e6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nd7 5. Bd3 Ngf6 6. Ng5 Be7 7. N1f3 h6 8.
+Nxf7 Kxf7 9. O-O Re8 10. Re1 Bd6 11. Ne5+ Bxe5 12. dxe5 Nd5 13. Qh5+ Kg8 14.
+Bxh6 gxh6 15. Qg6+ *
