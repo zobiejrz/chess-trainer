@@ -16,12 +16,13 @@ from chess_trainer.scheduling import (
     FixedPerDayStrategy,
     HalvingStrategy,
     Plan,
+    RunStatus,
 )
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_board
 from chess_trainer.settings import SettingsStore
 from chess_trainer.solving import Trainer, Verdict
-from chess_trainer.storage import EventStore, EventType, SetEntry, SetLibrary
-from chess_trainer.ui.home_view import RESCAN_DELAY_MS, HomeView, SetCard
+from chess_trainer.storage import EventStore, EventType, SetEntry, SetLibrary, queries
+from chess_trainer.ui.home_view import RESCAN_DELAY_MS, HomeView, SetCard, SetRow
 from chess_trainer.ui.plan_dialog import PlanRequest
 
 DEFAULT_ID = uuid.UUID("de4a0175-0000-4000-8000-000000000000")
@@ -155,6 +156,12 @@ def card(home: HomeView, set_id: uuid.UUID) -> SetCard:
     return found
 
 
+def row(home: HomeView, set_id: uuid.UUID) -> SetRow:
+    found = home.row(set_id)
+    assert found is not None
+    return found
+
+
 def add_user_set(home: HomeView, tmp_path: Path, dialogs: FakeDialogs, name: str = "Mine") -> Path:
     source = tmp_path / "downloads" / "mine.wpset"
     source.parent.mkdir(exist_ok=True)
@@ -183,19 +190,40 @@ def solve_next(store: EventStore, cycles: CycleManager, set_id: uuid.UUID) -> No
 
 
 def test_lists_the_default_set_without_a_run(home: HomeView) -> None:
-    [only] = home.cards()
+    assert home.cycles_title.text() == "Training cycles"
+    assert home.cards() == [] and home.cycles_hint.isVisible()
+    assert "Plan training cycle…" in home.cycles_hint.text()
+    assert home.sets_title.text() == "Puzzle sets"
+    [only] = home.rows()
     assert only.entry.bundled
     assert only.name_label.text() == "Default"
-    assert only.meta_label.text() == "3 puzzles · Built-in set"
-    assert only.cycle_label.text() == "Not started yet"
-    assert only.day_label.text() == "Plan your cycles to begin"
-    assert only.today_label.isHidden() and only.today_bar.isHidden()
-    assert only.primary_button.text() == "Plan cycles…"
+    assert only.name_label.toolTip() == "3 puzzles · Built-in set"
+    assert only.play_button.accessibleName() == "Play Default"
+    assert only.train_action.isVisible()
     assert not only.remove_action.isEnabled()
-    assert not only.new_cycle_action.isVisible() and not only.restart_action.isVisible()
-    assert not only.edit_plan_action.isVisible()
-    assert only.property("active") is True
     assert home.problem_rows() == [] and home.problems_caption.isHidden()
+
+
+def test_play_asks_for_free_play(qtbot: QtBot, home: HomeView, store: EventStore) -> None:
+    with qtbot.waitSignal(home.play_requested) as requested:
+        row(home, DEFAULT_ID).play_button.click()
+    assert requested.args[0].set_id == DEFAULT_ID
+    assert store.events(DEFAULT_ID) == []  # playing starts no run
+    assert home.cards() == []
+
+
+def test_every_set_has_a_row_and_only_trained_sets_a_card(
+    home: HomeView, tmp_path: Path, dialogs: FakeDialogs, cycles: CycleManager
+) -> None:
+    add_user_set(home, tmp_path, dialogs)
+    cycles.start_cycle(USER_ID)
+    home.refresh()
+    assert [r.entry.set_id for r in home.rows()] == [DEFAULT_ID, USER_ID]
+    assert [r.property("first") for r in home.rows()] == [True, False]
+    assert [c.entry.set_id for c in home.cards()] == [USER_ID]
+    assert home.cycles_hint.isHidden()
+    assert row(home, DEFAULT_ID).train_action.isVisible()
+    assert not row(home, USER_ID).train_action.isVisible()  # already training
 
 
 def test_starting_plans_the_run_and_stays_home(
@@ -204,7 +232,7 @@ def test_starting_plans_the_run_and_stays_home(
     opened: list[SetEntry] = []
     home.open_requested.connect(opened.append)
     planner.plan = Plan(FixedDaysStrategy(14, 3), today(clock))
-    card(home, DEFAULT_ID).primary_button.click()
+    row(home, DEFAULT_ID).train_action.trigger()
     [request] = planner.requests
     assert (request.set_name, request.puzzle_count, request.today) == ("Default", 3, today(clock))
     assert request.strategy == HalvingStrategy() and not request.editing
@@ -213,10 +241,15 @@ def test_starting_plans_the_run_and_stays_home(
     assert state is not None and state.program_cycle == 1
     assert state.strategy == FixedDaysStrategy(14, 3)
     ready = card(home, DEFAULT_ID)
+    assert ready.primary_button.hasFocus()
+    assert ready.name_label.text() == "Default"
+    assert ready.meta_label.text() == "3 puzzles · Built-in set"
+    assert ready.property("active") is True
+    assert not row(home, DEFAULT_ID).train_action.isVisible()
     assert ready.cycle_label.text() == "Cycle 1 of 3 · 0 / 3 solved"
     assert ready.day_label.text() == "Day 1 of 14"
     assert ready.primary_button.text() == "Start"
-    assert ready.edit_plan_action.isVisible() and ready.restart_action.isVisible()
+    assert ready.edit_plan_action.isVisible() and ready.delete_action.isVisible()
     with qtbot.waitSignal(home.open_requested) as signal:
         ready.primary_button.click()
     assert signal.args[0].set_id == DEFAULT_ID
@@ -227,16 +260,17 @@ def test_cancelled_plan_starts_nothing(
     home: HomeView, cycles: CycleManager, planner: Planner
 ) -> None:
     planner.plan = None
-    card(home, DEFAULT_ID).primary_button.click()
+    row(home, DEFAULT_ID).train_action.trigger()
+    assert len(planner.requests) == 1
     assert cycles.state(DEFAULT_ID) is None
-    assert card(home, DEFAULT_ID).primary_button.text() == "Plan cycles…"
+    assert home.cards() == [] and row(home, DEFAULT_ID).train_action.isVisible()
 
 
 def test_planned_start_in_the_future(
     qtbot: QtBot, home: HomeView, cycles: CycleManager, planner: Planner, clock: ManualClock
 ) -> None:
     planner.plan = Plan(HalvingStrategy(), today(clock) + timedelta(days=3))
-    card(home, DEFAULT_ID).primary_button.click()
+    row(home, DEFAULT_ID).train_action.trigger()
     waiting = card(home, DEFAULT_ID)
     assert waiting.day_label.text() == "Starts on 6 Oct"
     assert waiting.today_label.isHidden()
@@ -252,8 +286,7 @@ def test_planned_start_in_the_future(
 
 
 def test_statistics_button(qtbot: QtBot, home: HomeView, cycles: CycleManager) -> None:
-    button = card(home, DEFAULT_ID).stats_button
-    assert not button.isEnabled()  # nothing to show before cycle 1
+    assert home.card(DEFAULT_ID) is None  # no card, so no statistics, before cycle 1
     cycles.start_cycle(DEFAULT_ID)
     home.refresh()
     button = card(home, DEFAULT_ID).stats_button
@@ -275,7 +308,10 @@ def test_cycle_in_progress_shows_day_and_quota(
     assert current.today_label.text() == "1 / 1 today · goal reached"
     assert (current.today_bar.value(), current.today_bar.maximum()) == (1, 1)
     assert current.primary_button.text() == "Continue"
-    assert current.new_cycle_action.isVisible() and current.restart_action.isVisible()
+    assert [action.text() for action in current.menu.actions()] == [
+        "Edit plan…",
+        "Delete training cycle…",
+    ]
     with qtbot.waitSignal(home.open_requested):
         current.primary_button.click()
     state = cycles.state(DEFAULT_ID)
@@ -306,85 +342,67 @@ def test_complete_cycle_offers_the_next(
     assert done.day_label.text() == "Cycle 1 complete"
     assert done.today_label.isHidden()
     assert done.primary_button.text() == "Start cycle 2"
-    assert not done.new_cycle_action.isVisible()
     with qtbot.waitSignal(home.open_requested):
         done.primary_button.click()
     state = cycles.state(DEFAULT_ID)
     assert state is not None and (state.cycle, state.program_cycle) == (2, 2)
 
 
-def test_abandon_needs_confirmation(
-    qtbot: QtBot, home: HomeView, cycles: CycleManager, dialogs: FakeDialogs
-) -> None:
-    cycles.start_cycle(DEFAULT_ID)
-    home.refresh()
-    dialogs.answers = [False]
-    card(home, DEFAULT_ID).new_cycle_action.trigger()
-    assert "3 unsolved puzzles" in dialogs.questions[-1]
-    assert "start cycle 2" in dialogs.questions[-1]
-    state = cycles.state(DEFAULT_ID)
-    assert state is not None and state.cycle == 1
-    dialogs.answers = [True]
-    with qtbot.waitSignal(home.open_requested):
-        card(home, DEFAULT_ID).new_cycle_action.trigger()
-    state = cycles.state(DEFAULT_ID)
-    assert state is not None and (state.cycle, state.program_cycle) == (2, 2)
-
-
-def test_restart_archives_the_run_and_plans_a_new_one(
-    home: HomeView,
-    store: EventStore,
-    cycles: CycleManager,
-    dialogs: FakeDialogs,
-    planner: Planner,
-    clock: ManualClock,
+def test_delete_training_cycle_needs_confirmation(
+    home: HomeView, store: EventStore, cycles: CycleManager, dialogs: FakeDialogs
 ) -> None:
     cycles.start_cycle(DEFAULT_ID)
     solve_next(store, cycles, DEFAULT_ID)
-    cycles.start_cycle(DEFAULT_ID, abandon=True)
     home.refresh()
-    opened: list[SetEntry] = []
-    home.open_requested.connect(opened.append)
+    dialogs.answers = [False]
+    card(home, DEFAULT_ID).delete_action.trigger()
+    assert "“Default”" in dialogs.questions[-1] and "History" in dialogs.questions[-1]
+    assert cycles.state(DEFAULT_ID) is not None and home.card(DEFAULT_ID) is not None
     dialogs.answers = [True]
+    card(home, DEFAULT_ID).delete_action.trigger()
+    assert cycles.state(DEFAULT_ID) is None
+    assert home.cards() == [] and home.cycles_hint.isVisible()
+    assert row(home, DEFAULT_ID).train_action.isVisible()  # the set stays; plan a new one
+    [run] = cycles.runs(DEFAULT_ID)
+    assert run.status is RunStatus.DELETED
+    assert queries.cycle_summaries(store, DEFAULT_ID)[0].solved == 1  # its history is kept
+
+
+def test_a_new_run_after_deleting_one(
+    home: HomeView, cycles: CycleManager, dialogs: FakeDialogs, planner: Planner, clock: ManualClock
+) -> None:
+    cycles.start_cycle(DEFAULT_ID)
+    home.refresh()
+    dialogs.answers = [True]
+    card(home, DEFAULT_ID).delete_action.trigger()
     planner.plan = Plan(FixedPerDayStrategy(2, 4), today(clock))
-    card(home, DEFAULT_ID).restart_action.trigger()
-    assert "archived" in dialogs.questions[-1] and "previous run" in dialogs.questions[-1]
-    assert opened == []
-    first, second = cycles.runs(DEFAULT_ID)
-    assert first.archived and first.cycles == (1, 2)
-    assert not second.archived and second.cycles == (3,)
-    state = cycles.state(DEFAULT_ID)
-    assert state is not None and (state.cycle, state.program_cycle) == (3, 1)
-    assert state.solved == 0  # the new run starts from scratch
+    row(home, DEFAULT_ID).train_action.trigger()
     restarted = card(home, DEFAULT_ID)
     assert restarted.cycle_label.text() == "Cycle 1 of 4 · 0 / 3 solved"
     assert restarted.primary_button.text() == "Start"
+    assert [run.status for run in cycles.runs(DEFAULT_ID)] == [
+        RunStatus.DELETED,
+        RunStatus.ACTIVE,
+    ]
 
 
-def test_restart_needs_confirmation(
-    home: HomeView, cycles: CycleManager, dialogs: FakeDialogs, planner: Planner
+def test_a_completed_plan_leaves_the_training_cycles(
+    home: HomeView, store: EventStore, cycles: CycleManager, planner: Planner, clock: ManualClock
 ) -> None:
-    cycles.start_cycle(DEFAULT_ID)
+    planner.plan = Plan(CustomStrategy((2,)), today(clock))
+    row(home, DEFAULT_ID).train_action.trigger()
+    for _ in range(3):
+        solve_next(store, cycles, DEFAULT_ID)
     home.refresh()
-    dialogs.answers = [False]
-    card(home, DEFAULT_ID).restart_action.trigger()
-    assert planner.requests == [] and len(cycles.runs(DEFAULT_ID)) == 1
-    assert not cycles.runs(DEFAULT_ID)[0].archived
+    assert home.cards() == [] and row(home, DEFAULT_ID).train_action.isVisible()
+    [run] = cycles.runs(DEFAULT_ID)
+    assert run.status is RunStatus.COMPLETED
 
 
-def test_restart_with_the_plan_cancelled_leaves_no_active_run(
-    home: HomeView, cycles: CycleManager, dialogs: FakeDialogs, planner: Planner
-) -> None:
-    cycles.start_cycle(DEFAULT_ID)
-    home.refresh()
-    dialogs.answers = [True]
-    planner.plan = None
-    card(home, DEFAULT_ID).restart_action.trigger()
-    assert cycles.state(DEFAULT_ID) is None
-    idle = card(home, DEFAULT_ID)
-    assert idle.cycle_label.text() == "No active run"
-    assert idle.primary_button.text() == "Plan cycles…"
-    assert idle.stats_button.isEnabled()  # the archived run is still in the statistics
+def test_history_button(qtbot: QtBot, home: HomeView) -> None:
+    assert home.history_button.text() == "History"
+    with qtbot.waitSignal(home.history_requested):
+        home.history_button.click()
 
 
 def test_edit_plan_of_the_active_run(
@@ -420,9 +438,15 @@ def test_edit_plan_without_changes_records_nothing(
 
 
 def test_active_set_is_highlighted(
-    home: HomeView, tmp_path: Path, dialogs: FakeDialogs, settings: SettingsStore
+    home: HomeView,
+    tmp_path: Path,
+    dialogs: FakeDialogs,
+    settings: SettingsStore,
+    cycles: CycleManager,
 ) -> None:
     add_user_set(home, tmp_path, dialogs)
+    cycles.start_cycle(DEFAULT_ID)
+    cycles.start_cycle(USER_ID)
     settings.update(active_set_id=USER_ID)
     home.refresh()
     assert card(home, USER_ID).property("active") is True
@@ -433,17 +457,18 @@ def test_active_set_is_highlighted(
 # --- import --------------------------------------------------------------------------------
 
 
-def test_import_copies_the_file_and_adds_a_card(
+def test_import_copies_the_file_and_adds_a_row(
     home: HomeView, tmp_path: Path, sets_dir: Path, dialogs: FakeDialogs
 ) -> None:
     source = add_user_set(home, tmp_path, dialogs)
     assert dialogs.errors == []
     assert (sets_dir / "mine.wpset").read_bytes() == source.read_bytes()
-    assert [c.entry.set_id for c in home.cards()] == [DEFAULT_ID, USER_ID]
-    added = card(home, USER_ID)
-    assert added.meta_label.text() == "2 puzzles · mine.wpset"
+    assert [r.entry.set_id for r in home.rows()] == [DEFAULT_ID, USER_ID]
+    assert home.cards() == []
+    added = row(home, USER_ID)
+    assert added.name_label.toolTip() == "2 puzzles · mine.wpset"
     assert added.remove_action.isEnabled()
-    assert added.primary_button.hasFocus()
+    assert added.play_button.hasFocus()
 
 
 def test_import_cancelled(home: HomeView, sets_dir: Path, dialogs: FakeDialogs) -> None:
@@ -461,7 +486,7 @@ def test_import_rejects_invalid_files(
     home.import_set()
     assert len(dialogs.errors) == 1 and dialogs.errors[0].startswith("bad.wpset was not imported")
     assert list(sets_dir.iterdir()) == []
-    assert len(home.cards()) == 1
+    assert len(home.rows()) == 1
 
 
 def test_import_rejects_a_set_already_in_the_library(
@@ -486,16 +511,30 @@ def test_remove_trashes_the_file_and_keeps_history(
 ) -> None:
     add_user_set(home, tmp_path, dialogs)
     cycles.start_cycle(USER_ID)
+    home.refresh()
     dialogs.answers = [False]
-    card(home, USER_ID).remove_action.trigger()
+    row(home, USER_ID).remove_action.trigger()
     assert trash.calls == [] and home.card(USER_ID) is not None
     dialogs.answers = [True]
-    card(home, USER_ID).remove_action.trigger()
-    assert "“Mine”" in dialogs.questions[-1]
+    row(home, USER_ID).remove_action.trigger()
+    assert "“Mine”" in dialogs.questions[-1] and "training cycle ends" in dialogs.questions[-1]
     assert trash.calls == [sets_dir / "mine.wpset"]
-    assert home.card(USER_ID) is None and list(sets_dir.iterdir()) == []
-    add_user_set(home, tmp_path, dialogs)  # re-adding restores progress
-    assert card(home, USER_ID).cycle_label.text().startswith("Cycle 1")
+    assert home.card(USER_ID) is None and home.row(USER_ID) is None
+    assert list(sets_dir.iterdir()) == []
+    [run] = cycles.runs(USER_ID)  # the run ended with the set, and stays in the History
+    assert run.status is RunStatus.SET_REMOVED
+    add_user_set(home, tmp_path, dialogs)  # re-added: no active run, a new one can be planned
+    assert home.card(USER_ID) is None and row(home, USER_ID).train_action.isVisible()
+
+
+def test_removing_a_set_without_a_run_records_nothing(
+    home: HomeView, tmp_path: Path, dialogs: FakeDialogs, store: EventStore
+) -> None:
+    add_user_set(home, tmp_path, dialogs)
+    dialogs.answers = [True]
+    row(home, USER_ID).remove_action.trigger()
+    assert "training cycle" not in dialogs.questions[-1]
+    assert home.row(USER_ID) is None and store.events(USER_ID) == []
 
 
 def test_remove_without_a_trash_asks_to_delete(
@@ -504,12 +543,12 @@ def test_remove_without_a_trash_asks_to_delete(
     add_user_set(home, tmp_path, dialogs)
     trash.works = False
     dialogs.answers = [True, False]
-    card(home, USER_ID).remove_action.trigger()
+    row(home, USER_ID).remove_action.trigger()
     assert "could not be moved to the trash" in dialogs.questions[-1]
-    assert (sets_dir / "mine.wpset").exists() and home.card(USER_ID) is not None
+    assert (sets_dir / "mine.wpset").exists() and home.row(USER_ID) is not None
     dialogs.answers = [True, True]
-    card(home, USER_ID).remove_action.trigger()
-    assert not (sets_dir / "mine.wpset").exists() and home.card(USER_ID) is None
+    row(home, USER_ID).remove_action.trigger()
+    assert not (sets_dir / "mine.wpset").exists() and home.row(USER_ID) is None
 
 
 def test_problem_files_are_listed_and_removable(
@@ -530,9 +569,9 @@ def test_problem_files_are_listed_and_removable(
 
 def test_files_dropped_into_the_folder_appear(qtbot: QtBot, home: HomeView, sets_dir: Path) -> None:
     (sets_dir / "dropped.wpset").write_bytes(wpset(USER_ID, "Dropped"))
-    qtbot.waitUntil(lambda: home.card(USER_ID) is not None, timeout=5000)
+    qtbot.waitUntil(lambda: home.row(USER_ID) is not None, timeout=5000)
     (sets_dir / "dropped.wpset").unlink()
-    qtbot.waitUntil(lambda: home.card(USER_ID) is None, timeout=5000)
+    qtbot.waitUntil(lambda: home.row(USER_ID) is None, timeout=5000)
 
 
 def test_a_hidden_screen_reads_a_changed_folder_when_shown(
@@ -541,6 +580,6 @@ def test_a_hidden_screen_reads_a_changed_folder_when_shown(
     home.hide()
     (sets_dir / "dropped.wpset").write_bytes(wpset(uuid.uuid4(), "Dropped", 2))
     qtbot.wait(RESCAN_DELAY_MS * 3)
-    assert not any(c.entry.name == "Dropped" for c in home.cards())  # nothing read while hidden
+    assert not any(r.entry.name == "Dropped" for r in home.rows())  # nothing read while hidden
     home.show()
-    assert any(c.entry.name == "Dropped" for c in home.cards())
+    assert any(r.entry.name == "Dropped" for r in home.rows())

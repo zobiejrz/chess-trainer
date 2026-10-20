@@ -1,9 +1,13 @@
-"""The home screen: every puzzle set with its cycle and today's quota, plus set management.
+"""The home screen: training cycles, then every puzzle set, plus set management.
 
-See SPEC.md §4.2 and §8. Each set is a card: its current cycle, the day of the cycle, today's
-quota and progress, and a start/continue button. Sets are imported and removed here; the sets
-folder is watched so files dropped in or deleted by hand show up at once. Cycle and quota
-figures come from the Qt-free `Trainer`; files go through `SetLibrary`.
+See SPEC.md §4.2 and §8. "Training cycles" has a card for each set with an active run (Woodpecker
+training): its current cycle, the day of the cycle, today's quota and progress, a start/continue
+button, and a menu to edit the plan or delete the run; "History" beside its title opens the ended
+runs. "Puzzle sets" lists every loadable set as a row with a play button (free play, §7.3) and a
+menu to plan a training cycle or remove the set (which ends its run). Sets are imported and
+removed here; the sets folder is watched so files dropped in or deleted by hand
+show up at once. Cycle and quota figures come from the Qt-free `Trainer`; files go through
+`SetLibrary`.
 """
 
 from __future__ import annotations
@@ -29,12 +33,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer.i18n import format_day_month, tr
+from chess_trainer.i18n import format_day_month, tr, tr_key
 from chess_trainer.scheduling import CycleInProgressError, PlanError, RunInProgressError
 from chess_trainer.setfile import PuzzleSet, SetFileError
 from chess_trainer.settings import SettingsStore
 from chess_trainer.solving import Trainer, TrainingStatus
 from chess_trainer.storage import (
+    ArchiveReason,
     LibraryScan,
     SetEntry,
     SetLibrary,
@@ -45,6 +50,7 @@ from chess_trainer.storage import (
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_trainer.ui.formatting import cycle_name
 from chess_trainer.ui.i18n import Texts, on_language_changed
+from chess_trainer.ui.icons import PlayButton
 from chess_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
 
 CONTENT_WIDTH = 720
@@ -53,10 +59,13 @@ RESCAN_DELAY_MS = 250
 
 _STYLE = """
 #title { font-size: 22px; font-weight: 600; }
-#setCard, #problem { border: 1px solid palette(mid); border-radius: 8px;
-                     background: palette(base); }
+#setCard, #problem, #setTable { border: 1px solid palette(mid); border-radius: 8px;
+                                background: palette(base); }
 #setCard[active="true"] { border: 2px solid palette(highlight); }
 #setName { font-size: 16px; font-weight: 600; }
+#setRow { background: transparent; }
+#setRow[first="false"] { border-top: 1px solid palette(mid); }
+#rowName { font-size: 15px; }
 #statsButton { padding: 8px 12px; }
 #menuButton { font-size: 18px; padding: 2px 8px; }
 #menuButton::menu-indicator { image: none; }
@@ -78,7 +87,7 @@ def move_to_trash(path: Path) -> bool:
 def cycle_text(status: TrainingStatus) -> str:
     cycle = status.cycle
     if cycle is None:
-        return tr("home.no_run") if status.has_history else tr("home.no_plan")
+        return ""
     solved = tr("cycle.solved", solved=cycle.solved, total=cycle.puzzle_count)
     return f"{cycle_name(cycle)} · {solved}"
 
@@ -87,11 +96,9 @@ def day_text(status: TrainingStatus) -> str:
     """Days elapsed in the cycle against its length, when it starts, or how it ended."""
     cycle, day = status.cycle, status.cycle_day
     if cycle is None or day is None:
-        return tr("home.plan_to_begin")
+        return ""
     if status.not_started:
         return tr("home.starts_on", date=format_day_month(cycle.start_day))
-    if cycle.program_complete:
-        return tr("home.program_complete")
     if cycle.complete:
         return tr("home.cycle_complete", cycle=cycle.program_cycle)
     text = tr("home.day", day=day, length=cycle.length_days)
@@ -113,10 +120,10 @@ def today_text(status: TrainingStatus) -> str:
 
 
 def primary_text(status: TrainingStatus) -> str:
-    """The card's main action: plan a run, start or continue solving, or the next cycle."""
+    """The card's main action: start or continue solving, or the run's next cycle."""
     cycle = status.cycle
     if cycle is None:
-        return tr("home.plan")
+        return ""
     if cycle.complete:
         return tr("cycle.start", cycle=cycle.program_cycle + 1)
     if status.not_started:
@@ -137,8 +144,26 @@ def _label(text: str = "", name: str | None = None) -> QLabel:
 # --- widgets -------------------------------------------------------------------------------
 
 
+def _source(entry: SetEntry) -> str:
+    """The set's size and where it comes from: "3 puzzles · Built-in set"."""
+    count = len(entry.puzzle_set.puzzles)
+    source = tr("home.built_in") if entry.bundled else (entry.path.name if entry.path else "")
+    return f"{tr('home.puzzle_count', count=count)} · {source}"
+
+
+def _menu_button(menu: QMenu) -> QToolButton:
+    button = QToolButton()
+    button.setObjectName("menuButton")
+    button.setText("⋯")
+    button.setToolTip(tr("home.more_actions"))
+    button.setAutoRaise(True)
+    button.setMenu(menu)
+    button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    return button
+
+
 class SetCard(QFrame):
-    """One loadable set on the home screen."""
+    """A set under "Training cycles": its run, cycle and today's progress (§8)."""
 
     def __init__(self, entry: SetEntry, status: TrainingStatus, *, active: bool) -> None:
         super().__init__()
@@ -147,10 +172,8 @@ class SetCard(QFrame):
         self.setObjectName("setCard")
         self.setProperty("active", active)
 
-        count = len(entry.puzzle_set.puzzles)
-        source = tr("home.built_in") if entry.bundled else (entry.path.name if entry.path else "")
         self.name_label = _label(entry.name, "setName")
-        self.meta_label = _label(f"{tr('home.puzzle_count', count=count)} · {source}", "muted")
+        self.meta_label = _label(_source(entry), "muted")
         self.cycle_label = _label(cycle_text(status))
         self.day_label = _label(day_text(status))
         self.today_label = _label(today_text(status))
@@ -162,8 +185,9 @@ class SetCard(QFrame):
         target = max(1, quota.quota) if quota is not None else 1
         self.today_bar.setRange(0, target)
         self.today_bar.setValue(min(target, quota.solved_today) if quota is not None else 0)
-        self.today_bar.setVisible(bool(self.today_label.text()))
-        self.today_label.setVisible(bool(self.today_label.text()))
+        if not self.today_label.text():
+            self.today_bar.hide()
+            self.today_label.hide()
 
         self.primary_button = QPushButton(primary_text(status))
         self.primary_button.setObjectName("primaryButton")
@@ -171,40 +195,15 @@ class SetCard(QFrame):
         self.primary_button.setAutoDefault(True)
         self.stats_button = QPushButton(tr("home.statistics"))
         self.stats_button.setObjectName("statsButton")
-        self.stats_button.setEnabled(status.has_history)
-        self.stats_button.setToolTip(
-            tr("home.statistics_tip") if status.has_history else tr("home.statistics_disabled_tip")
-        )
+        self.stats_button.setToolTip(tr("home.statistics_tip"))
         if status.not_started and status.cycle is not None:
             start = format_day_month(status.cycle.start_day)
             self.primary_button.setToolTip(tr("home.start_early_tip", date=start))
 
         self.menu = QMenu(self)
-        cycle = status.cycle
-        in_progress = cycle is not None and not cycle.complete
         self.edit_plan_action = self.menu.addAction(tr("home.edit_plan_action"))
-        self.edit_plan_action.setVisible(cycle is not None)
-        self.new_cycle_action = self.menu.addAction(
-            tr("home.abandon_action", cycle=cycle.program_cycle + 1)
-            if cycle
-            else tr("home.new_cycle_action")
-        )
-        self.new_cycle_action.setVisible(in_progress)
-        self.restart_action = self.menu.addAction(tr("home.restart_action"))
-        self.restart_action.setVisible(cycle is not None)
-        if cycle is not None:
-            self.menu.addSeparator()
-        self.remove_action = self.menu.addAction(tr("home.remove_action"))
-        self.remove_action.setEnabled(not entry.bundled)
-        if entry.bundled:
-            self.remove_action.setText(tr("home.remove_built_in"))
-        self.menu_button = QToolButton()
-        self.menu_button.setObjectName("menuButton")
-        self.menu_button.setText("⋯")
-        self.menu_button.setToolTip(tr("home.more_actions"))
-        self.menu_button.setAutoRaise(True)
-        self.menu_button.setMenu(self.menu)
-        self.menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.delete_action = self.menu.addAction(tr("home.delete_action"))
+        self.menu_button = _menu_button(self.menu)
 
         details = QVBoxLayout()
         details.setSpacing(4)
@@ -230,6 +229,38 @@ class SetCard(QFrame):
         layout.setColumnStretch(0, 1)
 
 
+class SetRow(QFrame):
+    """A set under "Puzzle sets": its name, a play button (free play, §7.3) and a menu to plan a
+    training cycle or remove the set (§8). `first` leaves out the line above the row."""
+
+    def __init__(self, entry: SetEntry, status: TrainingStatus, *, first: bool) -> None:
+        super().__init__()
+        self.entry = entry
+        self.setObjectName("setRow")
+        self.setProperty("first", first)
+        self.name_label = _label(entry.name, "rowName")
+        self.name_label.setToolTip(_source(entry))
+        self.play_button = PlayButton()
+        self.play_button.setToolTip(tr("home.play_tip"))
+        self.play_button.setAccessibleName(tr("home.play_name", set=entry.name))
+
+        self.menu = QMenu(self)
+        self.train_action = self.menu.addAction(tr("home.train_action"))
+        self.train_action.setVisible(status.needs_plan)  # one run per set at a time
+        self.remove_action = self.menu.addAction(tr("home.remove_action"))
+        self.remove_action.setEnabled(not entry.bundled)
+        if entry.bundled:
+            self.remove_action.setText(tr("home.remove_built_in"))
+        self.menu_button = _menu_button(self.menu)
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(18, 8, 12, 8)
+        layout.setSpacing(8)
+        layout.addWidget(self.name_label, 1)
+        layout.addWidget(self.play_button)
+        layout.addWidget(self.menu_button)
+
+
 class ProblemRow(QFrame):
     """A file in the sets folder that is not loaded, with the reason (§4.2)."""
 
@@ -249,11 +280,15 @@ class ProblemRow(QFrame):
 
 
 class HomeView(QWidget):
-    """Every set with its progress; opening a set emits `open_requested(SetEntry)`, its
-    statistics `stats_requested(SetEntry)`. The cards are rebuilt after a language switch."""
+    """Training cycles and every set; training a set emits `open_requested(SetEntry)`, playing
+    it freely `play_requested(SetEntry)`, its statistics `stats_requested(SetEntry)`, the
+    History button `history_requested`. The cards and rows are rebuilt after a language
+    switch."""
 
     open_requested = Signal(object)
+    play_requested = Signal(object)
     stats_requested = Signal(object)
+    history_requested = Signal()
 
     def __init__(
         self,
@@ -275,24 +310,38 @@ class HomeView(QWidget):
         self._dialogs: Dialogs = dialogs or QtDialogs(self)
         self._trash = trash
         self._cards: list[SetCard] = []
+        self._set_rows: list[SetRow] = []
         self._problems: list[ProblemRow] = []
         self._stale = False
         """The language changed while the screen was hidden."""
 
         self._texts = Texts()
-        self.title_label = _label(name="title")
-        self._texts.bind(self.title_label.setText, "home.title")
+        self.cycles_title = _label(name="title")
+        self._texts.bind(self.cycles_title.setText, "home.cycles_title")
+        self.history_button = QPushButton()
+        self._texts.bind(self.history_button.setText, "home.history")
+        self._texts.bind(self.history_button.setToolTip, "home.history_tip")
+        self.history_button.clicked.connect(lambda: self.history_requested.emit())
+        self.cycles_hint = _label(name="muted")
+        self._texts.bind(self.cycles_hint.setText, "home.no_cycles")
+        self.sets_title = _label(name="title")
+        self._texts.bind(self.sets_title.setText, "home.title")
         self.import_button = QPushButton()
         self._texts.bind(self.import_button.setText, "home.import")
         self.import_button.setShortcut(QKeySequence(QKeySequence.StandardKey.Open))
         self._texts.bind(self.import_button.setToolTip, "home.import_tip")
         self.import_button.clicked.connect(self.import_set)
         header = QHBoxLayout()
-        header.addWidget(self.title_label, 1)
+        header.addWidget(self.sets_title, 1)
         header.addWidget(self.import_button)
 
         self._list = QVBoxLayout()
         self._list.setSpacing(12)
+        self.sets_table = QFrame()
+        self.sets_table.setObjectName("setTable")
+        self._row_list = QVBoxLayout(self.sets_table)
+        self._row_list.setContentsMargins(0, 0, 0, 0)
+        self._row_list.setSpacing(0)
         self.problems_caption = _label(name="caption")
         self._texts.bind(self.problems_caption.setText, "home.not_loaded")
         self._problem_list = QVBoxLayout()
@@ -304,9 +353,17 @@ class HomeView(QWidget):
         column_layout = QVBoxLayout(column)
         column_layout.setContentsMargins(24, 24, 24, 24)
         column_layout.setSpacing(12)
+        cycles_header = QHBoxLayout()
+        cycles_header.addWidget(self.cycles_title, 1)
+        cycles_header.addWidget(self.history_button)
+        column_layout.addLayout(cycles_header)
+        column_layout.addSpacing(4)
+        column_layout.addWidget(self.cycles_hint)
+        column_layout.addLayout(self._list)
+        column_layout.addSpacing(24)
         column_layout.addLayout(header)
         column_layout.addSpacing(4)
-        column_layout.addLayout(self._list)
+        column_layout.addWidget(self.sets_table)
         column_layout.addSpacing(12)
         column_layout.addWidget(self.problems_caption)
         column_layout.addLayout(self._problem_list)
@@ -348,11 +405,17 @@ class HomeView(QWidget):
     def card(self, set_id: uuid.UUID) -> SetCard | None:
         return next((card for card in self._cards if card.entry.set_id == set_id), None)
 
+    def rows(self) -> list[SetRow]:
+        return list(self._set_rows)
+
+    def row(self, set_id: uuid.UUID) -> SetRow | None:
+        return next((row for row in self._set_rows if row.entry.set_id == set_id), None)
+
     def problem_rows(self) -> list[ProblemRow]:
         return list(self._problems)
 
     def refresh(self) -> LibraryScan:
-        """Rescan the sets folder and rebuild every card from the event log."""
+        """Rescan the sets folder and rebuild every card and row from the event log."""
         self._rescan.stop()
         scan = self._library.scan()
         sets_dir = str(self._library.sets_dir)
@@ -364,12 +427,24 @@ class HomeView(QWidget):
         active = active or scan.default
         focused = self.focusWidget()
         had_focus = focused is not None and self.isAncestorOf(focused)
-        for widget in (*self._cards, *self._problems):
+        for widget in (*self._cards, *self._set_rows, *self._problems):
             widget.hide()
             widget.deleteLater()
-        self._cards = [self._make_card(entry, entry is active) for entry in scan.sets]
+        statuses = [self._trainer_for(entry.puzzle_set).status() for entry in scan.sets]
+        self._cards = [
+            self._make_card(entry, status, entry is active)
+            for entry, status in zip(scan.sets, statuses, strict=True)
+            if status.cycle is not None  # an active run: Woodpecker training (§8)
+        ]
         for card in self._cards:
             self._list.addWidget(card)
+        self.cycles_hint.setVisible(not self._cards)
+        self._set_rows = [
+            self._make_row(entry, status, first=number == 0)
+            for number, (entry, status) in enumerate(zip(scan.sets, statuses, strict=True))
+        ]
+        for set_row in self._set_rows:
+            self._row_list.addWidget(set_row)
         self._problems = [self._make_problem_row(problem) for problem in scan.problems]
         for row in self._problems:
             self._problem_list.addWidget(row)
@@ -379,11 +454,11 @@ class HomeView(QWidget):
         return scan
 
     def retranslate(self) -> None:
-        """Show every text in the current language (§8.1); rebuilds the cards now if the
-        screen is showing, else when it is next shown."""
+        """Show every text in the current language (§8.1); rebuilds the cards and rows now if
+        the screen is showing, else when it is next shown."""
         self._texts.apply()
         self._stale = not self.isVisible()
-        if not self._stale and (self._cards or self._problems):
+        if not self._stale and (self._set_rows or self._problems):
             self.refresh()
 
     def showEvent(self, event: QShowEvent) -> None:
@@ -421,15 +496,20 @@ class HomeView(QWidget):
 
     # -- actions ----------------------------------------------------------------------------
 
-    def _make_card(self, entry: SetEntry, active: bool) -> SetCard:
-        card = SetCard(entry, self._trainer_for(entry.puzzle_set).status(), active=active)
+    def _make_card(self, entry: SetEntry, status: TrainingStatus, active: bool) -> SetCard:
+        card = SetCard(entry, status, active=active)
         card.primary_button.clicked.connect(lambda: self._primary(card))
         card.stats_button.clicked.connect(lambda: self.stats_requested.emit(card.entry))
         card.edit_plan_action.triggered.connect(lambda: self.edit_plan(card.entry))
-        card.new_cycle_action.triggered.connect(lambda: self._abandon(card))
-        card.restart_action.triggered.connect(lambda: self.restart(card.entry))
-        card.remove_action.triggered.connect(lambda: self._remove(card.entry))
+        card.delete_action.triggered.connect(lambda: self.delete_cycle(card.entry))
         return card
+
+    def _make_row(self, entry: SetEntry, status: TrainingStatus, *, first: bool) -> SetRow:
+        row = SetRow(entry, status, first=first)
+        row.play_button.clicked.connect(lambda: self.play_requested.emit(row.entry))
+        row.train_action.triggered.connect(lambda: self.plan_run(row.entry))
+        row.remove_action.triggered.connect(lambda: self._remove(row.entry))
+        return row
 
     def _make_problem_row(self, problem: SetProblem) -> ProblemRow:
         row = ProblemRow(problem)
@@ -437,9 +517,7 @@ class HomeView(QWidget):
         return row
 
     def _primary(self, card: SetCard) -> None:
-        if card.status.needs_plan:
-            self.plan_run(card.entry)
-        elif card.status.can_start_cycle:
+        if card.status.can_start_cycle:
             self._start_cycle(card.entry)
         else:
             self.open_requested.emit(card.entry)
@@ -462,22 +540,23 @@ class HomeView(QWidget):
         self._focus(entry.set_id)
         return True
 
-    def restart(self, entry: SetEntry) -> bool:
-        """Confirm, archive the active run (kept as a previous run) and plan a new one."""
+    def delete_cycle(self, entry: SetEntry) -> bool:
+        """Confirm, then end the active run as deleted: its card goes, the set stays under
+        Puzzle sets and the run is listed in the History (§8). Whether it was deleted."""
         if not self._dialogs.confirm(
-            tr("home.restart_title"),
-            tr("home.restart_text", set=entry.name),
-            tr("home.restart_confirm"),
+            tr("home.delete_cycle_title"),
+            tr("home.delete_cycle_text", set=entry.name),
+            tr("home.delete_cycle_confirm"),
         ):
             return False
         try:
-            self._trainer_for(entry.puzzle_set).archive_run()
+            self._trainer_for(entry.puzzle_set).archive_run(ArchiveReason.DELETED)
         except StorageError as exc:
-            self._dialogs.error(tr("home.plan_failed_title"), str(exc))
+            self._dialogs.error(tr("home.delete_cycle_failed_title"), str(exc))
             self.refresh()
             return False
         self.refresh()
-        return self.plan_run(entry)
+        return True
 
     def edit_plan(self, entry: SetEntry) -> bool:
         """Change the plan for the current and remaining cycles of the active run."""
@@ -507,29 +586,10 @@ class HomeView(QWidget):
         self._focus(entry.set_id)
         return True
 
-    def _abandon(self, card: SetCard) -> None:
-        """Start the next cycle of the run early, abandoning the current one."""
-        cycle = card.status.cycle
-        if cycle is None or cycle.complete:
-            return
-        if not self._dialogs.confirm(
-            tr("home.abandon_title"),
-            tr(
-                "home.abandon_text",
-                cycle=cycle.program_cycle,
-                set=card.entry.name,
-                count=cycle.puzzle_count - cycle.solved,
-                next=cycle.program_cycle + 1,
-            ),
-            tr("home.abandon_confirm"),
-        ):
-            return
-        self._start_cycle(card.entry, abandon=True)
-
-    def _start_cycle(self, entry: SetEntry, *, abandon: bool = False) -> None:
+    def _start_cycle(self, entry: SetEntry) -> None:
         """Start the run's next cycle and open the set."""
         try:
-            self._trainer_for(entry.puzzle_set).start_cycle(abandon=abandon)
+            self._trainer_for(entry.puzzle_set).start_cycle()
         except (StorageError, CycleInProgressError) as exc:
             self._dialogs.error(tr("home.start_failed_title"), str(exc))
             self.refresh()
@@ -537,11 +597,17 @@ class HomeView(QWidget):
         self.open_requested.emit(entry)
 
     def _remove(self, target: SetEntry | SetProblem) -> None:
-        """Move a user set (or a problem file) to the trash; its history is kept (§4.2)."""
+        """Move a user set (or a problem file) to the trash; its active run ends and stays in
+        the History, with the rest of its history (§4.2, §8)."""
         if target.path is None:
             return  # the built-in set; its action is disabled
+        trainer = None
         if isinstance(target, SetEntry):
-            question = tr("home.remove_set_text", set=target.name, file=target.path.name)
+            trainer = self._trainer_for(target.puzzle_set)
+            if trainer.status().cycle is None:
+                trainer = None
+            key = tr_key("home.remove_training_text") if trainer else tr_key("home.remove_set_text")
+            question = tr(key, set=target.name, file=target.path.name)
         else:
             question = tr("home.remove_file_text", file=target.path.name)
         if not self._dialogs.confirm(tr("home.remove_title"), question, tr("home.remove_confirm")):
@@ -555,6 +621,12 @@ class HomeView(QWidget):
                 tr("home.remove_failed_title"),
                 tr("home.remove_failed", file=target.path.name, error=exc),
             )
+        else:
+            if trainer is not None:
+                try:
+                    trainer.archive_run(ArchiveReason.SET_REMOVED)
+                except StorageError as exc:
+                    self._dialogs.error(tr("home.delete_cycle_failed_title"), str(exc))
         self.refresh()
 
     def _trash_or_delete(self, path: Path) -> None:
@@ -570,8 +642,11 @@ class HomeView(QWidget):
         path.unlink()
 
     def _focus(self, set_id: uuid.UUID) -> None:
-        card = self.card(set_id)
-        if card is None:
-            return
-        card.primary_button.setFocus()
-        self.scroll_area.ensureWidgetVisible(card)
+        """The set's card under "Training cycles", else its row under "Puzzle sets"."""
+        card, row = self.card(set_id), self.row(set_id)
+        if card is not None:
+            card.primary_button.setFocus()
+            self.scroll_area.ensureWidgetVisible(card)
+        elif row is not None:
+            row.play_button.setFocus()
+            self.scroll_area.ensureWidgetVisible(row)

@@ -100,17 +100,17 @@ def test_main_window_follows_the_language_setting(
     window = create_main_window(paths, clock=clock, sound_backend=SilentBackend())
     qtbot.addWidget(window)
     window.show()
-    [card] = window.home.cards()
+    [row] = window.home.rows()
     window.settings.update(language="de")
     assert current_language().code == "de"
-    assert window.home.title_label.text() == "Puzzlesätze"
-    [card] = window.home.cards()  # rebuilt in German
-    assert card.primary_button.text() == "Zyklen planen…"
-    assert card.meta_label.text().endswith("Aufgaben · Built-in set")
-    window.open_set(card.entry)
-    assert window.windowTitle() == f"{card.entry.name} · {APP_NAME}"
+    assert window.home.sets_title.text() == "Puzzlesätze"
+    assert window.home.cycles_title.text() == "Training cycles"  # not in the German file
+    [row] = window.home.rows()  # rebuilt in German
+    assert row.name_label.toolTip().endswith("Aufgaben · Built-in set")
+    window.open_set(row.entry)
+    assert window.windowTitle() == f"{row.entry.name} · {APP_NAME}"
     window.settings.update(language="en")
-    assert window.windowTitle() == f"{card.entry.name} — {APP_NAME}"
+    assert window.windowTitle() == f"{row.entry.name} — {APP_NAME}"
     window.close()
 
 
@@ -121,7 +121,7 @@ def test_saved_language_applies_at_startup(
     SettingsStore(paths.settings_file).update(language="de")
     window = create_main_window(paths, clock=clock, sound_backend=SilentBackend())
     qtbot.addWidget(window)
-    assert window.home.title_label.text() == "Puzzlesätze"
+    assert window.home.sets_title.text() == "Puzzlesätze"
     window.close()
 
 

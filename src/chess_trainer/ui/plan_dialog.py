@@ -1,10 +1,10 @@
 """The "Plan your cycles" dialog: strategy, one row per cycle, start day. See SPEC.md §6.3, §8.
 
 Picking a strategy fills the table from it (`scheduling.plan_rows`): each cycle's length in days
-and the puzzles a day that follow. Editing a length turns the plan into a custom one. Starting a
-set (or restarting it) opens the dialog for a new run; "Edit plan" opens it for the active run,
-where the cycles already done and the start day are fixed. The dialog only edits values; the
-home screen records the plan.
+and the puzzles a day that follow. Editing a length turns the plan into a custom one. Every plan
+has a fixed number of cycles. "Plan training cycle…" opens the dialog for a new run; "Edit plan"
+opens it for the active run, where the cycles already done and the start day are fixed. The
+dialog only edits values; the home screen records the plan.
 """
 
 from __future__ import annotations

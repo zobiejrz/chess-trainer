@@ -43,18 +43,31 @@ def test_halving_is_the_default() -> None:
 def test_fixed_days() -> None:
     strategy = FixedDaysStrategy(5)
     assert lengths(strategy, cycles=3) == [5, 5, 5]
-    assert strategy.planned_cycles is None
-    assert strategy.to_config() == {"kind": "fixed_days", "days": 5}
+    assert strategy.planned_cycles == 6  # every plan ends
+    assert strategy.to_config() == {"kind": "fixed_days", "days": 5, "cycles": 6}
+    assert FixedDaysStrategy(5, 3).planned_cycles == 3
 
 
 def test_fixed_per_day() -> None:
     strategy = FixedPerDayStrategy(25)
     assert strategy.cycle_length_days(1, 1128) == 46  # ceil(1128 / 25)
     assert strategy.cycle_length_days(3, 100) == 4
-    assert strategy.planned_cycles is None
+    assert strategy.planned_cycles == 6
     assert strategy.daily_quota(ctx(remaining=100, remaining_days=1)) == 25
     assert strategy.daily_quota(ctx(remaining=7, remaining_days=3)) == 7
-    assert strategy.to_config() == {"kind": "fixed_per_day", "per_day": 25}
+    assert strategy.to_config() == {"kind": "fixed_per_day", "per_day": 25, "cycles": 6}
+
+
+def test_configs_without_cycles_plan_six() -> None:
+    """Recorded before the number of cycles was required (§6.3)."""
+    assert strategy_from_config({"kind": "fixed_days", "days": 7}) == FixedDaysStrategy(7, 6)
+    assert strategy_from_config({"kind": "fixed_per_day", "per_day": 9}).planned_cycles == 6
+
+
+@pytest.mark.parametrize("cycles", [None, 0, 101, True])
+def test_cycles_are_required(cycles: object) -> None:
+    with pytest.raises(StrategyConfigError):
+        FixedDaysStrategy(7, cycles)  # type: ignore[arg-type]
 
 
 def test_custom() -> None:
@@ -109,6 +122,7 @@ def test_registry() -> None:
         {"kind": "fixed_days", "days": "3"},
         {"kind": "fixed_days", "days": 3651},
         {"kind": "fixed_days", "days": 3, "extra": 1},
+        {"kind": "fixed_days", "days": 3, "cycles": 0},
         {"kind": "fixed_per_day", "per_day": 0},
         {"kind": "custom", "days": []},
         {"kind": "custom", "days": "28"},
@@ -156,8 +170,8 @@ def test_register_a_new_strategy(monkeypatch: pytest.MonkeyPatch) -> None:
             return ctx.remaining
 
         @property
-        def planned_cycles(self) -> int | None:
-            return None
+        def planned_cycles(self) -> int:
+            return 4
 
         def to_config(self) -> dict[str, object]:
             return {"kind": self.kind}

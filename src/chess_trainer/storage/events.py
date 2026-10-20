@@ -6,8 +6,8 @@ no matter what the caller does. Strategy configs are stored as opaque JSON here;
 is the scheduling layer's job.
 
 Reads of `events()` are kept until the log changes: the store is its only writer, so every
-append (and `erase_history`) drops them, and SQLite's `data_version` tells when another
-connection (a second instance of the app) committed. The views read the same history again
+append (and `erase_history`, `delete_run`) drops them, and SQLite's `data_version` tells when
+another connection (a second instance of the app) committed. The views read the same history again
 and again (the statistics several times per refresh), and building `Event`s is most of it.
 """
 
@@ -47,6 +47,15 @@ class EventType(StrEnum):
     PUZZLE_SOLVED = "puzzle_solved"
     GOAL_REACHED = "goal_reached"
     RUN_ARCHIVED = "run_archived"
+
+
+class ArchiveReason(StrEnum):
+    """Why a run was archived (`run_archived`'s `data["reason"]`, §5.4)."""
+
+    DELETED = "deleted"
+    """The user deleted the training cycle."""
+    SET_REMOVED = "set_removed"
+    """The user removed the set from the app."""
 
 
 PUZZLE_EVENT_TYPES = frozenset(
@@ -209,6 +218,37 @@ class EventStore:
             self._log_changed()
         self._conn.execute("VACUUM")
 
+    def delete_run(
+        self, set_id: uuid.UUID, cycles: Collection[int], *, archive_previous: bool = False
+    ) -> None:
+        """Permanently delete every event of `set_id` in `cycles` (one run's cycles): the user
+        deleting a run from the history (§5.1, §8).
+
+        Besides `erase_history`, the only way events are ever removed: a whole run at once,
+        never single rows. The append-only trigger is lifted and restored inside one
+        transaction. `archive_previous` then archives the run that has become the set's latest
+        (one ended only by the deleted run starting, §5.4), so it does not become active again.
+        The file is vacuumed so no deleted row lingers.
+        """
+        if not cycles:
+            return
+        numbers = sorted(set(cycles))
+        with transaction(self._conn) as conn:
+            self.require_set(set_id)
+            conn.execute("DROP TRIGGER events_no_delete")
+            conn.execute(
+                f"DELETE FROM events WHERE set_id = ? AND cycle IN "
+                f"({', '.join('?' * len(numbers))})",
+                (set_id.bytes, *numbers),
+            )
+            conn.execute(EVENTS_NO_DELETE)
+            self._log_changed()
+            latest = self.current_cycle(set_id)
+            if archive_previous and latest is not None and not self.run_archived(set_id):
+                data = _json({"reason": ArchiveReason.DELETED.value})
+                self._insert(EventType.RUN_ARCHIVED, set_id, latest, data=data)
+        self._conn.execute("VACUUM")
+
     # --- endgame statistics (§12.12) ------------------------------------------------------
 
     def record_endgame_attempt(
@@ -359,12 +399,13 @@ class EventStore:
                 raise EventRejectedError("the run is archived; a new run starts at cycle 1")
             return self._insert(EventType.CYCLE_STARTED, set_id, (latest or 0) + 1, data=data)
 
-    def record_run_archived(self, set_id: uuid.UUID) -> Event:
-        """End the set's current run; its history is kept as a previous run (§5.4, §8)."""
+    def record_run_archived(self, set_id: uuid.UUID, reason: ArchiveReason) -> Event:
+        """End the set's current run; its history is kept as an ended run (§5.4, §8)."""
+        data = _json({"reason": ArchiveReason(reason).value})
         with transaction(self._conn):
             self.require_set(set_id)
             cycle = self._require_cycle(set_id)
-            return self._insert(EventType.RUN_ARCHIVED, set_id, cycle, data="{}")
+            return self._insert(EventType.RUN_ARCHIVED, set_id, cycle, data=data)
 
     def record_schedule_changed(self, set_id: uuid.UUID, strategy: Mapping[str, object]) -> Event:
         """Replace the strategy of the current cycle from today on."""
@@ -522,6 +563,22 @@ class EventStore:
         """The current cycle of the active run; `None` without one (none yet, or archived)."""
         cycle = self.current_cycle(set_id)
         return None if cycle is None or self.run_archived(set_id) else cycle
+
+    def sets_with_runs(self) -> list[uuid.UUID]:
+        """Every set with a `cycle_started` event, in the order of their first one."""
+        rows = self._conn.execute(
+            "SELECT set_id FROM events WHERE type = ? GROUP BY set_id ORDER BY MIN(id)",
+            (EventType.CYCLE_STARTED,),
+        ).fetchall()
+        return [uuid.UUID(bytes=row[0]) for row in rows]
+
+    def has_tagged_presentations(self, set_id: uuid.UUID) -> bool:
+        """Whether any `puzzle_shown` of the set carries `data`: only an opening's do (§14.3)."""
+        row = self._conn.execute(
+            "SELECT 1 FROM events WHERE set_id = ? AND type = ? AND data IS NOT NULL LIMIT 1",
+            (set_id.bytes, EventType.PUZZLE_SHOWN),
+        ).fetchone()
+        return row is not None
 
     def event(self, event_id: int) -> Event | None:
         row = self._conn.execute(

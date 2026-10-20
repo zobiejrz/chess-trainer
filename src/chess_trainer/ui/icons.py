@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer.i18n import tr_key
+from chess_trainer.ui.appearance import GREEN
 from chess_trainer.ui.i18n import Texts, on_language_changed
 
 EYEDROPPER_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -274,6 +275,62 @@ class AnalysisButton(QToolButton):
         rect = QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side)
         colour = self.palette().color(QPalette.ColorRole.ButtonText)
         draw_sidebar_icon(painter, SidebarIcon.ANALYSIS, rect, colour)
+        painter.end()
+
+
+def play_path(rect: QRectF) -> QPainterPath:
+    """A play triangle pointing right, centred (by its area) in `rect`."""
+    half = min(rect.width(), rect.height()) / 2
+    centre = rect.center()
+    left = centre.x() - half * 0.7
+    path = QPainterPath()
+    path.moveTo(left, centre.y() - half)
+    path.lineTo(centre.x() + half * 0.9, centre.y())
+    path.lineTo(left, centre.y() + half)
+    path.closeSubpath()
+    return path
+
+
+class PlayButton(QToolButton):
+    """A round green button with a white play triangle (the home screen's puzzle sets, §8):
+    lighter under the mouse, darker while pressed, ringed while it has keyboard focus. The page
+    sets the tooltip and accessible name."""
+
+    SIDE = 30
+    ICON_SIZE = 10
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("playButton")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAutoRaise(True)
+        self.setFixedSize(self.SIDE, self.SIDE)
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.SIDE, self.SIDE)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        fill = QColor(GREEN)
+        if self.isDown():
+            fill = fill.darker(115)
+        elif self.underMouse():
+            fill = fill.lighter(112)
+        circle = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
+        if self.hasFocus():
+            painter.setPen(QPen(self.palette().color(QPalette.ColorRole.Highlight), 2))
+        else:
+            painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawEllipse(circle)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("#ffffff"))
+        side = float(self.ICON_SIZE)
+        centre = circle.center()
+        rect = QRectF(centre.x() - side / 2 + 1, centre.y() - side / 2, side, side)
+        painter.drawPath(play_path(rect))
         painter.end()
 
 

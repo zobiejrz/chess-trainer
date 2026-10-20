@@ -409,7 +409,9 @@ class NewReportView(QWidget):
         try:
             self._services.check_user_agent()
         except UserAgentError as exc:
-            self._user_agent_error = exc
+            # without its traceback, whose frame holds `self`: that cycle would leave the view
+            # to the garbage collector, which may run in a worker thread (a crash in shiboken)
+            self._user_agent_error = exc.with_traceback(None)
         else:
             self._user_agent_error = None
         self.refresh()

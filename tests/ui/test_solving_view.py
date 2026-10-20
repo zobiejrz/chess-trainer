@@ -1,3 +1,4 @@
+import random
 import shutil
 from pathlib import Path
 
@@ -12,11 +13,18 @@ from chess_trainer.analysis import Opened
 from chess_trainer.clock import ManualClock
 from chess_trainer.pieceset import scan_piece_sets
 from chess_trainer.pieceset.folder import bundled_pieces_root
-from chess_trainer.scheduling import CycleManager
+from chess_trainer.scheduling import CustomStrategy, CycleManager, Plan
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.settings import BoardColours, Settings, SettingsStore
-from chess_trainer.solving import DailyGoal, ReviewSession, SolvePhase, Trainer, TrainingStatus
-from chess_trainer.storage import EventStore, EventType, queries
+from chess_trainer.solving import (
+    DailyGoal,
+    FreePlay,
+    ReviewSession,
+    SolvePhase,
+    Trainer,
+    TrainingStatus,
+)
+from chess_trainer.storage import ArchiveReason, EventStore, EventType, queries
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.board import SquareMark
 from chess_trainer.ui.formatting import format_elapsed
@@ -142,10 +150,29 @@ def test_without_a_run_points_to_the_plan(view: SolvingView) -> None:
 def test_cycle_label_counts_within_the_run(view: SolvingView) -> None:
     start(view)
     assert view.cycle_label.text().startswith("Cycle 1 of 6 · due ")
-    view.trainer.archive_run()
+    view.trainer.archive_run(ArchiveReason.DELETED)
     view.trainer.start_cycle()  # a new run: cycle 2 in the log, cycle 1 of the run
     view.load_next()
     assert view.cycle_label.text().startswith("Cycle 1 of 6 · due ")
+
+
+def test_the_last_planned_cycle_ends_the_run(view: SolvingView, popup: Popup) -> None:
+    trainer = view.trainer
+    trainer.start_run(Plan(CustomStrategy((2,)), trainer.status_day()))
+    view.load_next()
+    for _ in range(3):
+        solver = view.solver
+        assert solver is not None
+        for uci in SOLUTIONS[solver.puzzle_index]:
+            play(view, uci)
+        if view.next_button.isEnabled():
+            view.next_button.click()
+    assert view.status_text() == "Training cycle complete!"
+    assert view.cycle_label.text() == "Training cycle complete · see the History"
+    assert not view.next_button.isEnabled() and not view.start_cycle_button.isVisible()
+    assert popup.shown == []  # the run has ended: no daily goal any more
+    view.load_next()  # coming back to it: nothing to solve
+    assert view.solver is None and view.status_text() == "Training cycle complete!"
 
 
 def test_start_cycle_presents_first_puzzle(
@@ -952,6 +979,95 @@ def nav_state(view: SolvingView) -> tuple[bool, bool, bool, bool]:
 
 def stack(view: SolvingView) -> list[str]:
     return [move.uci() for move in view.board.board().move_stack]
+
+
+# --- free play (§7.3) ------------------------------------------------------------------------
+
+SOLUTIONS = {0: ("d7d5", "d8d5"), 1: ("g1f3", "f1b5"), 2: ("g7g8n",)}
+"""The user's moves of each puzzle of the `puzzle_set` fixture."""
+
+
+def free_play(view: SolvingView, puzzle_set: PuzzleSet, clock: ManualClock) -> FreePlay:
+    session = FreePlay(puzzle_set, clock, random.Random(3))
+    view.set_free_play(session)
+    view.load_next()
+    return session
+
+
+def solve(view: SolvingView) -> None:
+    solver = view.solver
+    assert solver is not None
+    for uci in SOLUTIONS[solver.puzzle_index]:
+        play(view, uci)
+
+
+def test_free_play_panel(view: SolvingView, puzzle_set: PuzzleSet, clock: ManualClock) -> None:
+    start(view)
+    free_play(view, puzzle_set, clock)
+    assert view.free_play is not None and view.review is None
+    assert view.review_label.text() == "Free play" and view.review_note.isVisible()
+    assert view.set_label.text() == "Three puzzles"
+    assert view.practice_label.text() == "1 of 3 puzzles this round"
+    assert not view.cycle_label.isVisible() and not view.start_cycle_button.isVisible()
+    assert view.puzzle_label.isVisible() and view.section_label.isVisible()
+    assert view.analysis_button.isVisible() and not view.reset_button.isVisible()
+    assert view.show_solution_button.isVisible() and not view.stats_button.isVisible()
+    assert view.back_button.text() == "← Puzzle sets"
+    assert view.board.is_interactive()
+
+    view.set_trainer(view.trainer)  # back to training: the cycle panel again
+    view.load_next()
+    assert view.free_play is None
+    assert view.cycle_label.isVisible() and not view.review_label.isVisible()
+    assert not view.show_solution_button.isVisible() and not view.analysis_button.isVisible()
+
+
+def test_free_play_goes_round_the_set_and_records_nothing(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    store: EventStore,
+    puzzle_set: PuzzleSet,
+    clock: ManualClock,
+    popup: Popup,
+) -> None:
+    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    start(view)  # a run with a quota of 1: free play still never meets it
+    session = free_play(view, puzzle_set, clock)
+    seen: list[int] = []
+    for number in (1, 2, 3):
+        solver = view.solver
+        assert solver is not None
+        seen.append(solver.puzzle_index)
+        assert view.practice_label.text() == f"{number} of 3 puzzles this round"
+        solve(view)
+        assert view.solver is not solver  # auto-advanced at once (no delay)
+    assert sorted(seen) == [0, 1, 2]
+    assert session.round == 2 and view.practice_label.text() == "1 of 3 puzzles this round"
+    assert attempts(store, puzzle_set) == [] and popup.shown == []
+
+
+def test_free_play_show_solution_waits_for_next(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    puzzle_set: PuzzleSet,
+    clock: ManualClock,
+) -> None:
+    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    free_play(view, puzzle_set, clock)
+    solver = view.solver
+    assert solver is not None and not view.next_button.isEnabled()
+    view.show_solution_button.click()
+    qtbot.waitUntil(lambda: solver.phase is SolvePhase.SOLVED)
+    assert view.status_text() == "Solution shown"
+    assert view.solver is solver and view.next_button.isEnabled()  # no auto-advance
+    assert not view.show_solution_button.isVisible()
+    with qtbot.waitSignal(view.analysis_requested, timeout=1000) as blocker:
+        view.analysis_button.click()
+    assert blocker.args[0].name == f"Three puzzles {solver.puzzle_index + 1}"
+    view.next_button.click()
+    assert view.solver is not solver and view.show_solution_button.isVisible()
 
 
 def test_nav_buttons_form_a_centred_row_above_next(view: SolvingView) -> None:

@@ -14,7 +14,7 @@ import logging
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from importlib import resources
 from importlib.resources.abc import Traversable
 
@@ -309,6 +309,15 @@ def format_day_month(day: date) -> str:
 def format_day_month_year(day: date) -> str:
     """`3 Oct 2026` in English."""
     return tr("date.day_month_year", **_date_params(day))
+
+
+def format_day_month_year_time(moment: datetime) -> str:
+    """`3 Oct 2026, 14:05` in English (24-hour clock)."""
+    return tr(
+        "date.day_month_year_time",
+        **_date_params(moment.date()),
+        time=f"{moment.hour:02d}:{moment.minute:02d}",
+    )
 
 
 def format_weekday_day_month(day: date) -> str:

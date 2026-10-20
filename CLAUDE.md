@@ -121,8 +121,10 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   `tests/test_package.py` enforces this for every core package; add new core
   packages to its list. Core logic must be testable without a display.
 - **The event log is append-only.** Never UPDATE/DELETE `events` (triggers
-  forbid it). The sole exception is `EventStore.erase_history()` (the user's
-  "Erase data", SPEC §5.1), which wipes the whole log at once. Never store a derived metric as a source of truth; compute it
+  forbid it). The only exceptions are `EventStore.erase_history()` (the user's
+  "Erase data", which wipes the whole log at once) and `EventStore.delete_run()`
+  (the user deleting one ended run from the History, all of its events at once),
+  SPEC §5.1. Never store a derived metric as a source of truth; compute it
   from events. Cache tables must be rebuildable from events.
 - **Puzzle identity is `(set_id, puzzle_index)`.** Never key anything by file
   path or name. Puzzle order within a set is meaningful; never reorder.

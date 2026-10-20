@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from chess_trainer.scheduling.strategies import (
+    DEFAULT_CYCLES,
     MAX_CYCLES,
     CustomStrategy,
     FixedDaysStrategy,
@@ -20,8 +21,6 @@ from chess_trainer.scheduling.strategies import (
     ScheduleStrategy,
 )
 
-DEFAULT_CYCLES = 6
-"""Planned cycles for the strategies that have no list of their own (as many as halving)."""
 DEFAULT_FIXED_DAYS = 14
 DEFAULT_PER_DAY = 25
 MAX_START_AHEAD_DAYS = 365
@@ -53,10 +52,9 @@ def per_day(strategy: ScheduleStrategy, days: int, puzzle_count: int) -> int:
 
 
 def plan_rows(strategy: ScheduleStrategy, puzzle_count: int) -> list[PlannedCycle]:
-    """One row per planned cycle (`DEFAULT_CYCLES` for an open-ended strategy)."""
-    count = strategy.planned_cycles or DEFAULT_CYCLES
+    """One row per planned cycle."""
     rows = []
-    for number in range(1, count + 1):
+    for number in range(1, strategy.planned_cycles + 1):
         days = strategy.cycle_length_days(number, puzzle_count)
         rows.append(PlannedCycle(number, days, per_day(strategy, days, puzzle_count)))
     return rows

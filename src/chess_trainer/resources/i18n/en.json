@@ -605,7 +605,8 @@
     "app": {
       "title_set": "{set} — {app}",
       "title_stats": "{set} statistics — {app}",
-      "title_review": "{set} review — {app}"
+      "title_review": "{set} review — {app}",
+      "title_history": "History — {app}"
     },
     "startup": {
       "damaged_set": "The built-in puzzle set is damaged, so the app cannot start. Please reinstall {app}.\n\nDetails: {details}",
@@ -635,7 +636,6 @@
         "other": "{count:,} puzzles"
       },
       "built_in": "Built-in set",
-      "program_complete": "Program complete! You can keep going with another cycle",
       "cycle_complete": "Cycle {cycle} complete",
       "day": "Day {day} of {length}",
       "overdue": {
@@ -647,22 +647,12 @@
       "continue": "Continue",
       "statistics": "Statistics",
       "statistics_tip": "Cycle and puzzle statistics",
-      "statistics_disabled_tip": "Start a cycle to collect statistics",
-      "abandon_action": "Abandon and start cycle {cycle}…",
-      "new_cycle_action": "Start new cycle…",
-      "restart_action": "Restart…",
       "remove_action": "Remove set…",
       "remove_built_in": "Remove set (the built-in set cannot be removed)",
       "more_actions": "More actions",
       "remove_problem": "Remove…",
       "import_failed_title": "Set not imported",
       "import_failed": "{file} was not imported:\n\n{error}",
-      "abandon_title": "Abandon cycle",
-      "abandon_text": {
-        "one": "Cycle {cycle} of “{set}” still has {count:,} unsolved puzzle. Abandon it and start cycle {next}?\n\nEverything solved so far stays in your history.",
-        "other": "Cycle {cycle} of “{set}” still has {count:,} unsolved puzzles. Abandon it and start cycle {next}?\n\nEverything solved so far stays in your history."
-      },
-      "abandon_confirm": "Abandon and start",
       "start_failed_title": "Cycle not started",
       "remove_title": "Remove set",
       "remove_set_text": "Remove “{set}” from your library?\n\n{file} is moved to the trash. Your progress is kept: add the set again to pick up where you left off.",
@@ -676,18 +666,25 @@
       "import_dialog_title": "Import puzzle set",
       "set_file_filter": "Puzzle sets (*.wpset *.WPSET);;All files (*)",
       "no_plan": "Not started yet",
-      "no_run": "No active run",
-      "plan_to_begin": "Plan your cycles to begin",
       "starts_on": "Starts on {date}",
-      "plan": "Plan cycles…",
       "start": "Start",
       "start_early": "Start early",
       "start_early_tip": "This run is planned to start on {date}. Puzzles solved before then count toward cycle 1.",
       "edit_plan_action": "Edit plan…",
-      "restart_title": "Restart set",
-      "restart_text": "Restart “{set}”?\n\nYour current run is archived: its history stays in the statistics as a previous run. Then you plan the cycles of a new run.",
-      "restart_confirm": "Restart",
-      "plan_failed_title": "Plan not saved"
+      "plan_failed_title": "Plan not saved",
+      "cycles_title": "Training cycles",
+      "no_cycles": "No training cycles yet. To train a set by the Woodpecker method, choose “Plan training cycle…” from its ⋯ menu below.",
+      "play_tip": "Play the puzzles in random order. Nothing is recorded.",
+      "play_name": "Play {set}",
+      "train_action": "Plan training cycle…",
+      "history": "History",
+      "history_tip": "Training cycles that have ended, with their statistics",
+      "delete_action": "Delete training cycle…",
+      "delete_cycle_title": "Delete training cycle",
+      "delete_cycle_text": "Delete the training cycle of “{set}”?\n\nThe set stays under Puzzle sets, and this run moves to the History with its statistics. It cannot be continued.",
+      "delete_cycle_confirm": "Delete",
+      "delete_cycle_failed_title": "Training cycle not deleted",
+      "remove_training_text": "Remove “{set}” from your library?\n\n{file} is moved to the trash, and its training cycle ends. The run moves to the History with its statistics."
     },
     "solving": {
       "due": "due {date}",
@@ -704,7 +701,7 @@
       "solved": "Solved",
       "hint": "Hint",
       "hint_tip": "Highlight the piece to move; click again to see the move. Each hint counts as a mistake.",
-      "program_complete": "Program complete!",
+      "program_complete": "Training cycle complete!",
       "cycle_complete": "Cycle {cycle} complete!",
       "record_failed": "Could not record: {error}",
       "position": "#{number} of {count}",
@@ -715,7 +712,15 @@
       "nav_first": "First move (Home)",
       "nav_previous": "Previous move (←)",
       "nav_next": "Next move (→)",
-      "nav_last": "Current move (End)"
+      "nav_last": "Current move (End)",
+      "run_finished": "Training cycle complete · see the History"
+    },
+    "free_play": {
+      "label": "Free play",
+      "progress": {
+        "one": "{played:,} of {count:,} puzzle this round",
+        "other": "{played:,} of {count:,} puzzles this round"
+      }
     },
     "review": {
       "label": "Review · #{number} · {set}",
@@ -927,9 +932,36 @@
         "one": "{count:,} puzzle of {total:,}",
         "other": "{count:,} puzzles of {total:,}"
       },
-      "run_current": "Run {number} · started {date}",
-      "run_archived": "Run {number} · started {date} · archived",
-      "run_tip": "Runs that were restarted stay here as previous runs"
+      "set_missing": "This set's file is no longer in your library, so its puzzles can't be replayed."
+    },
+    "history": {
+      "title": "History",
+      "subtitle": "Training cycles that have ended, newest first. Click one to see its statistics.",
+      "empty": "No training cycle has ended yet.",
+      "back": "← History",
+      "back_tip": "Back to the History",
+      "column": {
+        "set": "Set",
+        "started": "Started",
+        "ended": "Ended",
+        "cycles": "Cycles",
+        "status": "Status",
+        "accuracy": "Last cycle accuracy"
+      },
+      "cycles": "{completed} / {planned}",
+      "status": {
+        "completed": "Completed",
+        "deleted": "Deleted",
+        "set_removed": "Set removed",
+        "set_missing": "Set file missing"
+      },
+      "not_loaded_tip": "This set's file is no longer in your library: its statistics can be shown, but its puzzles can't be replayed",
+      "delete": "Delete…",
+      "delete_tip": "Delete this run and its statistics for good",
+      "delete_title": "Delete run",
+      "delete_text": "Delete this training cycle of “{set}” for good?\n\nIts statistics and every move recorded in it are erased. This cannot be undone.",
+      "delete_confirm": "Delete",
+      "delete_failed_title": "Run not deleted"
     },
     "charts": {
       "no_data": "No data yet"
@@ -971,6 +1003,7 @@
     "date": {
       "day_month": "{day} {month}",
       "day_month_year": "{day} {month} {year}",
+      "day_month_year_time": "{day} {month} {year}, {time}",
       "weekday_day_month": "{weekday} {day} {month}",
       "month": {
         "jan": "Jan",

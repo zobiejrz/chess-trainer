@@ -72,10 +72,11 @@ def open_window(qtbot: QtBot, paths: AppPaths, clock: ManualClock) -> MainWindow
 
 
 def plan_and_start(window: MainWindow, set_id: uuid.UUID) -> None:
-    """Plan a run for a set on the home screen (it stays there), then press Start."""
-    card = window.home.card(set_id)
-    assert card is not None and card.primary_button.text() == "Plan cycles…"
-    card.primary_button.click()
+    """Plan a run for a set from its row on the home screen (it stays there), then press its
+    card's Start."""
+    row = window.home.row(set_id)
+    assert row is not None and row.train_action.isVisible()
+    row.train_action.trigger()
     assert window.current_view() is window.home  # planning never opens the set (§8)
     card = window.home.card(set_id)
     assert card is not None and card.primary_button.text() == "Start"
@@ -96,8 +97,9 @@ def test_main_window_opens_on_the_home_screen(
     window = open_window(qtbot, paths, clock)
     assert window.windowTitle() == APP_NAME
     assert window.current_view() is window.home
-    [default] = window.home.cards()
-    assert default.entry.bundled and default.primary_button.text() == "Plan cycles…"
+    assert window.home.cards() == []  # no training cycles yet
+    [default] = window.home.rows()
+    assert default.entry.bundled and default.train_action.isVisible()
     assert paths.database.is_file() and paths.sets_dir.is_dir()
     window.close()  # closes the event store
 
@@ -242,7 +244,7 @@ def test_start_opens_the_solving_view_and_back_returns_home(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
     window = open_window(qtbot, AppPaths.under(tmp_path), clock)
-    [default] = window.home.cards()
+    [default] = window.home.rows()
     plan_and_start(window, default.entry.set_id)
     assert window.current_view() is window.solving
     assert window.windowTitle() == f"{default.entry.name} — {APP_NAME}"
@@ -251,9 +253,9 @@ def test_start_opens_the_solving_view_and_back_returns_home(
     window.solving.back_button.click()
     assert window.current_view() is window.home
     assert not window.solving.board.is_interactive()
-    [default] = window.home.cards()
-    assert default.primary_button.text() == "Start"  # nothing solved yet
-    assert default.cycle_label.text().startswith("Cycle 1 of 6")
+    [card] = window.home.cards()
+    assert card.primary_button.text() == "Start"  # nothing solved yet
+    assert card.cycle_label.text().startswith("Cycle 1 of 6")
     window.close()
 
 
@@ -271,7 +273,7 @@ def test_sidebar_switches_pages_and_collapses_during_a_puzzle(
     sidebar.page_buttons[Page.PUZZLE_SETS].click()
     assert window.current_view() is window.home
 
-    [default] = window.home.cards()
+    [default] = window.home.rows()
     plan_and_start(window, default.entry.set_id)
     assert window.current_view() is window.solving
     assert sidebar.isVisible() and sidebar.collapsed  # icons only during a puzzle
@@ -301,7 +303,7 @@ def test_opening_a_set_makes_it_active(qtbot: QtBot, tmp_path: Path, clock: Manu
     window.solving.back_button.click()
     mine = window.home.card(USER_ID)
     assert mine is not None and mine.property("active") is True
-    plan_and_start(window, window.home.cards()[0].entry.set_id)  # stored as `null`
+    plan_and_start(window, window.home.rows()[0].entry.set_id)  # stored as `null`
     assert SettingsStore(paths.settings_file).current.active_set_id is None
     window.close()
 
@@ -312,19 +314,18 @@ def test_unknown_active_set_falls_back_to_default(
     paths = AppPaths.under(tmp_path)
     SettingsStore(paths.settings_file).update(active_set_id=uuid.uuid4())
     window = open_window(qtbot, paths, clock)
-    [default] = window.home.cards()
-    assert default.property("active") is True
+    [default] = window.home.rows()
     assert window.solving.trainer.set_id == default.entry.set_id
     window.close()
 
 
 def test_statistics_view_and_back(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
     window = open_window(qtbot, AppPaths.under(tmp_path), clock)
-    [default] = window.home.cards()
+    [default] = window.home.rows()
     plan_and_start(window, default.entry.set_id)
     window.solving.back_button.click()
-    [default] = window.home.cards()
-    default.stats_button.click()
+    [card] = window.home.cards()
+    card.stats_button.click()
     assert window.current_view() is window.stats
     assert window.windowTitle() == f"{default.entry.name} statistics — {APP_NAME}"
     assert window.stats.selected_cycle == 1
@@ -481,9 +482,9 @@ def test_erase_data_clears_history_and_refreshes_views(
     assert window.solving.solver is None
     assert window.solving.status_text() == "Plan your cycles on the home screen to begin"
     window.show_home()
-    mine = next(card for card in window.home.cards() if card.entry.set_id == USER_ID)
-    assert mine.primary_button.text() == "Plan cycles…"
-    assert not mine.stats_button.isEnabled()
+    assert window.home.cards() == []  # no history: no training cycles
+    mine = window.home.row(USER_ID)
+    assert mine is not None and mine.train_action.isVisible()
     assert (paths.sets_dir / "mine.wpset").is_file()  # set files are kept
     assert not SettingsStore(paths.settings_file).current.sound_enabled  # so are settings
     window.close()
@@ -704,6 +705,135 @@ def test_a_full_review_session_leaves_the_database_unchanged(
     window.close()
 
 
+def test_free_play_records_nothing(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
+    window = open_window(qtbot, paths, clock)
+    window.settings.update(
+        animation_ms=0,
+        setup_move_delay_ms=0,
+        opponent_reply_delay_ms=0,
+        wrong_move_display_ms=0,
+        auto_advance=False,
+        sound_enabled=False,
+    )
+    before = database_dump(paths.database)
+    row = window.home.row(USER_ID)
+    assert row is not None
+    row.play_button.click()
+
+    solving = window.solving
+    assert window.current_view() is solving
+    assert window.windowTitle() == f"Mine — {APP_NAME}"
+    assert window.sidebar.current_page() is Page.PUZZLE_SETS and window.sidebar.collapsed
+    assert solving.free_play is not None and solving.review is None
+    assert solving.review_label.text() == "Free play" and solving.review_note.isVisible()
+    assert not solving.cycle_label.isVisible() and not solving.start_cycle_button.isVisible()
+    assert solving.practice_label.text() == "1 of 1 puzzle this round"
+    assert solving.back_button.text() == "← Puzzle sets"
+    assert solving.show_solution_button.isVisible() and not solving.reset_button.isVisible()
+    make_move(window, "a7a6")
+    assert solving.status_text() == "Wrong — try again"
+    make_move(window, "e7e5")
+    assert solving.status_text() == "Solved"
+    assert solving.next_button.isEnabled() and not solving.show_solution_button.isVisible()
+    solving.next_button.click()  # a new round: the set's only puzzle again
+    assert solving.free_play.round == 2
+    solving.show_solution_button.click()
+    assert solving.status_text() == "Solution shown"
+
+    solving.back_button.click()
+    assert window.current_view() is window.home
+    assert window.home.cards() == []  # playing never starts a run
+    assert database_dump(paths.database) == before
+    assert SettingsStore(paths.settings_file).current.active_set_id is None
+    window.close()
+
+
+class YesDialogs:
+    """Confirms everything and records what was asked."""
+
+    def __init__(self) -> None:
+        self.questions: list[str] = []
+
+    def choose_set_file(self) -> None:
+        return None
+
+    def confirm(self, title: str, text: str, action: str) -> bool:
+        self.questions.append(text)
+        return True
+
+    def error(self, title: str, text: str) -> None:
+        raise AssertionError(text)
+
+
+def test_an_ended_run_moves_to_the_history(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
+    dialogs = YesDialogs()
+    window = create_main_window(
+        paths,
+        clock=clock,
+        dialogs=dialogs,
+        goal_popup=lambda goal, name: GoalChoice.KEEP_GOING,
+        plan=lambda request: Plan(HalvingStrategy(), request.today),
+    )
+    qtbot.addWidget(window)
+    window.show()
+    window.settings.update(
+        animation_ms=0,
+        setup_move_delay_ms=0,
+        opponent_reply_delay_ms=0,
+        wrong_move_display_ms=0,
+        auto_advance=False,
+        sound_enabled=False,
+    )
+    plan_and_start(window, USER_ID)
+    make_move(window, "e7e5")
+    window.solving.back_button.click()
+    mine = window.home.card(USER_ID)
+    assert mine is not None
+    mine.delete_action.trigger()  # confirmed
+    assert window.home.card(USER_ID) is None and window.home.row(USER_ID) is not None
+
+    window.home.history_button.click()
+    history = window.history
+    assert window.current_view() is history
+    assert window.windowTitle() == f"History — {APP_NAME}"
+    assert window.sidebar.current_page() is Page.PUZZLE_SETS
+    [row] = history.rows()
+    assert (row.name, row.status.value, row.loaded) == ("Mine", "deleted", True)
+    assert history.texts()[0][3:6] == ["1 / 6", "Deleted", "100%"]  # its one puzzle solved
+    history.open_row(0)
+    stats = window.stats
+    assert window.current_view() is stats and stats.back_button.text() == "← History"
+    assert stats.report is not None and stats.report.run == 1
+    assert not stats.puzzle_table.isColumnHidden(PuzzleColumn.PLAY)  # the set is loaded
+    stats.back_button.click()
+    assert window.current_view() is history
+
+    (paths.sets_dir / "mine.wpset").unlink()  # removed by hand: statistics without replay
+    history.refresh()
+    history.open_row(0)
+    assert stats.puzzle_set is None and stats.puzzle_table.isColumnHidden(PuzzleColumn.PLAY)
+    stats.back_button.click()
+
+    history.delete_button(0).click()  # confirmed: the run's data is gone
+    assert history.rows() == [] and history.empty_label.isVisible()
+    conn = sqlite3.connect(paths.database)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone() == (0,)
+    finally:
+        conn.close()
+    history.back_button.click()
+    assert window.current_view() is window.home
+    window.close()
+
+
 def test_player_evaluation_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
     window = open_window(qtbot, AppPaths.under(tmp_path), clock)
     window.sidebar.page_buttons[Page.PLAYER_EVAL].click()
@@ -837,7 +967,7 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     assert window.current_view() is window.openings
 
     window.sidebar.page_buttons[Page.PUZZLE_SETS].click()  # a puzzle set goes home again
-    [default] = window.home.cards()
+    [default, *_] = window.home.rows()
     window.open_set(default.entry)
     assert solving.back_button.text() == "← Puzzle sets" and solving.cycle_label.isVisible()
     assert not solving.opening_box.isVisible() and solving.next_button.text() == "Next puzzle"

@@ -100,7 +100,8 @@ class AboutDialog(QDialog):
         self.folders_label.setWordWrap(True)
         self.folders_label.setOpenExternalLinks(True)
         self.folders_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
-        self.folders_label.setVisible(bool(folders))
+        if not folders:
+            self.folders_label.hide()
 
         self.credits = QTextBrowser()
         self.credits.setOpenExternalLinks(True)

@@ -6,10 +6,11 @@ from chess_trainer.scheduling.cycles import (
     CycleState,
     DailyQuota,
     PlanError,
+    Run,
     RunInProgressError,
+    RunStatus,
 )
 from chess_trainer.scheduling.plan import (
-    DEFAULT_CYCLES,
     MAX_START_AHEAD_DAYS,
     Plan,
     PlannedCycle,
@@ -21,6 +22,7 @@ from chess_trainer.scheduling.plan import (
     with_cycles,
 )
 from chess_trainer.scheduling.strategies import (
+    DEFAULT_CYCLES,
     MAX_CYCLES,
     CustomStrategy,
     FixedDaysStrategy,
@@ -52,7 +54,9 @@ __all__ = [
     "PlanError",
     "PlannedCycle",
     "QuotaContext",
+    "Run",
     "RunInProgressError",
+    "RunStatus",
     "ScheduleStrategy",
     "StrategyConfigError",
     "custom_plan",

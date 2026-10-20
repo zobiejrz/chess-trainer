@@ -506,7 +506,7 @@ class ReportView(QWidget):
         engine."""
         super().__init__(parent)
         self._texts = Texts()
-        self._choose_pdf = choose_pdf or qt_choose_pdf(self)
+        self._choose_pdf = choose_pdf  # the Qt dialog made when asked: its closure holds `self`
         self._services = services
         self.report_busy: Callable[[], bool] = lambda: False
         """Whether a report job (or cache update) is running: no puzzles meanwhile."""
@@ -750,7 +750,7 @@ class ReportView(QWidget):
         if report is None or self.saving:
             return
         suggested = documents_dir() / pdf_file_name(report["meta"])
-        chosen = self._choose_pdf(str(suggested))
+        chosen = (self._choose_pdf or qt_choose_pdf(self))(str(suggested))
         if not chosen:
             return
         path = Path(chosen)

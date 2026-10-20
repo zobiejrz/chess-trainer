@@ -16,7 +16,7 @@ from typing import Literal
 
 from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR
 from chess_trainer.setfile import PuzzleSet
-from chess_trainer.storage import EventStore, queries
+from chess_trainer.storage import EventStore, KnownSet, queries
 from chess_trainer.storage.queries import (
     Accuracy,
     CycleComparison,
@@ -277,14 +277,17 @@ def _cycle_rows(
 
 def build_report(
     store: EventStore,
-    puzzle_set: PuzzleSet,
+    puzzle_set: PuzzleSet | KnownSet,
     *,
     rollover_hour: int = DEFAULT_ROLLOVER_HOUR,
     run: int | None = None,
 ) -> StatsReport:
-    """The cycle and puzzle statistics of one run of a registered set (default: the latest);
-    earlier runs are kept as previous runs (§8)."""
+    """The cycle and puzzle statistics of one run of a registered set (default: the latest).
+
+    A set that is no longer loaded is passed as its `KnownSet`: the figures come from the log
+    alone, without sections, tiers or ratings (§8)."""
     set_id = puzzle_set.set_id
+    loaded = puzzle_set if isinstance(puzzle_set, PuzzleSet) else None
     runs = queries.runs(store, set_id, rollover_hour=rollover_hour)
     if run is None or not 1 <= run <= len(runs):
         run = runs[-1].number if runs else None
@@ -304,19 +307,22 @@ def build_report(
         for stats in history:
             if stats.solved:
                 times[stats.cycle].append(stats.solve_time_ms)
-        section, _ = puzzle_set.section_of(index)
-        tier = puzzle_set.tiers[section.tier_index]
-        rating = puzzle_set.puzzles[index].rating
+        if loaded is None:
+            puzzles.append(PuzzleRow(index, "", "", tuple(history)))
+            continue
+        section, _ = loaded.section_of(index)
+        tier = loaded.tiers[section.tier_index]
+        rating = loaded.puzzles[index].rating
         puzzles.append(PuzzleRow(index, section.label, tier, tuple(history), rating))
     return StatsReport(
         set_id=set_id,
-        puzzle_count=len(puzzle_set.puzzles),
-        tiers=puzzle_set.tiers,
+        puzzle_count=len(loaded.puzzles) if loaded else store.require_set(set_id).puzzle_count,
+        tiers=loaded.tiers if loaded else (),
         cycles=tuple(_cycle_rows(summaries, times)),
         puzzles=tuple(puzzles),
         runs=tuple(runs),
         run=run,
-        bands=set_bands(puzzle_set),
+        bands=set_bands(loaded) if loaded else (),
     )
 
 

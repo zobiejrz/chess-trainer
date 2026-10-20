@@ -12,7 +12,8 @@ Key words MUST, SHOULD and MAY are used in the RFC 2119 sense.
 
 A cross-platform (macOS, Windows, Linux) desktop trainer for the **Woodpecker
 method**: solve the same fixed, ordered set of tactics puzzles repeatedly in
-*cycles*, each cycle in less time than the last.
+*cycles*, each cycle in less time than the last. A set can also be played
+freely, in random order and without recording anything (§7.3).
 
 - Python 3.12, PySide6 (Qt Widgets), python-chess.
 - UI modelled on chess.com / lichess: board on the left, info panel on the
@@ -31,7 +32,8 @@ method**: solve the same fixed, ordered set of tactics puzzles repeatedly in
 ### 1.2 Non-goals (v1)
 
 - Engine analysis in training (it belongs to the Evaluation page, §13, and the analysis
-  board, §15), "show solution" (outside review, §7.1), skipping puzzles.
+  board, §15), "show solution" (outside review, §7.1, and free play, §7.3),
+  skipping puzzles.
 - Accepting alternative solutions (including alternative mates).
 - Chess960 / variants.
 - Online accounts, sync, or network access of any kind, except the one-time,
@@ -449,10 +451,19 @@ to change the icon.
 ### 5.1 Principles
 
 - The `events` table is **append-only**. Rows are never updated or deleted;
-  triggers enforce this. The one exception is the user's explicit **Erase
-  data** (§8): every event is deleted at once, in one transaction that lifts
-  and restores the delete trigger and also empties `endgame_stats`, and the
-  file is vacuumed; `known_sets` is kept. Single events are never removed.
+  triggers enforce this. There are two exceptions, both explicit user actions,
+  each one transaction that lifts and restores the delete trigger, after which
+  the file is vacuumed so no deleted row lingers:
+  - **Erase data** (§8): every event is deleted at once, and `endgame_stats`
+    is emptied too; `known_sets` is kept.
+  - **Deleting a run from the History** (§8): every event of one ended run of
+    one set (all events of the set whose `cycle` is one of the run's) is
+    deleted. If the deleted run was the set's latest and the run before it
+    was ended only by the deleted one starting (§5.4), a `run_archived`
+    (`{"reason": "deleted"}`) is appended for it in the same transaction, so
+    it does not become active again.
+
+  Single events are never removed.
 - **All metrics are derived from events** (§5.5). Any other table is either
   metadata (`known_sets`) or a disposable cache that can be rebuilt from
   events at any time, with one exception: `endgame_stats` (§12.12), the
@@ -554,7 +565,7 @@ CREATE TABLE endgame_stats (                       -- migration 4, §12.12
 | `puzzle_shown` | `puzzle_index`; for an opening optionally `data` = `{"mode": "learn" \| "practice"}` (§14.3) | Puzzle became interactive (setup move finished animating). Starts a *presentation*; its `id` is the presentation id. |
 | `move_attempted` | `puzzle_index`, `shown_id`, `ply`, `move_uci`, `correct`; for a hint `data` = `{"hint": 1 \| 2}` | User played a **legal** move at solution ply `ply` (even, 0-based). Illegal moves are not events. A hint (§7 rule 9) is recorded as a wrong attempt (`correct = 0`) whose `move_uci` is the hinted solution move, tagged with its level in `data`, so it counts as a mistake in every metric. |
 | `puzzle_solved` | `puzzle_index`, `shown_id` | Final correct move played. Written in the same transaction as that `move_attempted`. |
-| `run_archived` | `data` = `{}` | The set's current run ends (the user restarted it, §8). Its events stay; it is shown as a previous run. Until the next `cycle_started` there is no current cycle. |
+| `run_archived` | `data` = `{"reason": "deleted" \| "set_removed"}` | The set's current run ends: the user deleted the training cycle, or removed the set (§8). Its events stay; it is listed in the History. Until the next `cycle_started` there is no current cycle. Written before reasons existed (when the user restarted a set), `data` is `{}`, read as `deleted`. |
 | `goal_reached` | `data` = `{"quota": int, "solved_today": int}` | Today's quota (§6.4) of the current cycle was met and the daily-goal popup shown (§8). At most one per set per local day. |
 
 Rules:
@@ -581,9 +592,16 @@ Rules:
   `program_cycle = 1` up to the next such event or a `run_archived`; runs are
   numbered 1, 2, … in log order and derived, not stored. A run is *archived*
   once a `run_archived` follows it or a later run starts (histories written
-  before `run_archived` existed start a new run at each program restart). The
-  set's *active run* is the latest one unless it is archived. Within a run
-  `program_cycle` is the cycle's number as shown (§6.2).
+  before `run_archived` existed start a new run at each program restart). A
+  run is *completed* once a cycle of it whose `program_cycle` is at least the
+  plan's number of cycles (§6.3; the strategy of the run's last cycle) is
+  complete — derived, nothing is written. The set's *active run* is the latest
+  one unless it is archived or completed. Within a run `program_cycle` is the
+  cycle's number as shown (§6.2).
+- A run's *status*: `set_removed` if archived with that reason; else
+  `completed` if completed; else `deleted` if archived (any other way); else
+  active. It *ended* at its `run_archived`, or, without one, at the last
+  first solve of its completing cycle (of its last cycle if it has none).
 - After `run_archived`, the store rejects every event that needs a current
   cycle (puzzle events, `schedule_changed`, `goal_reached`, another
   `run_archived`), moves in presentations of the archived run, and any
@@ -657,8 +675,12 @@ When a cycle is complete the app offers to start the next one of the run; it
 never starts one automatically (the user may want rest days). A new cycle uses
 the current strategy (including plan edits). Editing the plan of the active
 run records `schedule_changed` with the new strategy, which applies to the
-current and the remaining cycles. Restarting archives the run (`run_archived`)
-and plans a new one.
+current and the remaining cycles. **Every run ends**: when its last planned
+cycle is complete the run is *completed* (§5.4) and no further cycle starts; the
+user may instead delete it, or remove its set, which archives it
+(`run_archived`). An ended run stays in the History (§8); a new run can then be
+planned. There is no abandoning a cycle and no restarting a run: to start over,
+the user deletes the run and plans a new one.
 
 ### 6.3 Strategies (pluggable)
 
@@ -671,7 +693,7 @@ class ScheduleStrategy(Protocol):
     def cycle_length_days(self, program_cycle: int, puzzle_count: int) -> int: ...
     def daily_quota(self, ctx: QuotaContext) -> int: ...      # default below
     @property
-    def planned_cycles(self) -> int | None: ...               # for "program complete" UI
+    def planned_cycles(self) -> int: ...                      # the run ends after these
     def to_config(self) -> dict[str, object]: ...             # includes "kind"
     @classmethod
     def from_config(cls, config: Mapping[str, object]) -> Self: ...
@@ -682,22 +704,20 @@ Built-in strategies:
 | `kind` | Config | Cycle length | Quota |
 |---|---|---|---|
 | `halving` (**default**) | `{}` | 28, 14, 7, 4, 2, 1 days | default |
-| `fixed_days` | `{"days": d}` | `d` every cycle | default |
-| `fixed_per_day` | `{"per_day": k}` | `ceil(puzzle_count / k)` (nominal) | `min(k, remaining)` |
+| `fixed_days` | `{"days": d, "cycles": n}` | `d` every cycle | default |
+| `fixed_per_day` | `{"per_day": k, "cycles": n}` | `ceil(puzzle_count / k)` (nominal) | `min(k, remaining)` |
 | `custom` | `{"days": [d1, d2, …]}` | `d_n` for cycle *n* | default |
 
-`fixed_days` and `fixed_per_day` take an optional `"cycles": n`, the planned
-number of cycles (`planned_cycles`; open-ended without it).
-
-For list-based strategies, cycles past the end of the list reuse the last
-entry; `planned_cycles` is the list length (6 for `halving`), after which the
-UI shows "program complete" but still lets the user continue. All day counts
+Every strategy plans a fixed number of cycles (`planned_cycles`): `"cycles"`
+for `fixed_days` and `fixed_per_day` (always written), the list length for the
+others (6 for `halving`). A `fixed_days` or `fixed_per_day` config without
+`"cycles"` (recorded before it was required) plans 6. The run ends when the
+last planned cycle is complete (§6.2). All day counts
 MUST be in `[1, 3650]`, `per_day` in `[1, 1_000_000]` and `cycles` in
 `[1, 100]`; `custom` lists MUST have 1 to 100 entries. Configs with unknown
 keys or an unknown `kind` are rejected.
 
-A plan's *rows* (`scheduling.plan_rows`) are its planned cycles (6 for an
-open-ended strategy), each with its length in days and its puzzles per day:
+A plan's *rows* (`scheduling.plan_rows`) are its planned cycles, each with its length in days and its puzzles per day:
 `ceil(puzzle_count / days)`, or `min(per_day, puzzle_count)` for
 `fixed_per_day`.
 
@@ -759,7 +779,8 @@ quota          = ceil(remaining / remaining_days)        # default
    show success, then advance to the next puzzle (automatically if
    `auto_advance`, else on "Next").
 7. Puzzles are presented strictly in set order (§5.5 "Next puzzle"; openings: §14.5). There is
-   no skip or reveal in v1 (outside review, §7.1, and the opening modes, §14.5).
+   no skip or reveal in v1 (outside review, §7.1, free play, §7.3, and the opening
+   modes, §14.5).
 8. Closing the app mid-puzzle loses nothing already recorded; on return the
    puzzle is presented afresh from the pre-setup position.
 9. **Hint**: while the user is to move at the live position (§7.2) and the
@@ -773,7 +794,7 @@ quota          = ceil(remaining / remaining_days)        # default
    the attempt has a mistake (§14.3). Asking again after level 2 shows it again
    and records nothing; the next move starts again at level 1. The status line
    is unchanged (an opening in practice mode does not name the move). In
-   review (§7.1) hints work the same and record nothing. Endgames have their
+   review (§7.1) and free play (§7.3) hints work the same and record nothing. Endgames have their
    own hints with the same two levels (§12.11).
 
 ### 7.1 Review
@@ -796,7 +817,7 @@ no change to statistics, quota, cycles or the daily goal (§6.4, §8), and no
 
 ### 7.2 Move navigation
 
-In training and in review the user can step through the moves shown so far
+In training, in review and in free play the user can step through the moves shown so far
 in the current presentation: the setup move, correct user moves, opponent
 replies and revealed solution moves (never wrong moves). Navigation is
 display only; nothing is recorded and the solver is not affected.
@@ -818,20 +839,42 @@ display only; nothing is recorded and the solver is not affected.
 5. Navigating within a solved puzzle cancels its auto-advance; "Next"
    still advances. A new or re-presented puzzle starts navigation afresh.
 
+### 7.3 Free play
+
+Any set can be played without training it: its puzzles in random order,
+recording nothing. A free-play session, like a review (§7.1), holds the set and
+a clock but **no event store**: no events, no change to statistics, quota,
+cycles or the daily goal, no `goal_reached`, and it neither needs nor starts a
+run. It does not change `active_set_id` (§9.1).
+
+1. Puzzles come in *rounds*. A round is a fresh random order of the whole set,
+   so no puzzle comes twice before every other one has come once; after the
+   last one the next round starts. A new round never starts with the puzzle
+   that ended the previous one (unless the set has only one). Each session
+   starts a new first round; nothing about the order is kept.
+2. Each puzzle is presented and solved by §7 rules 1–6 (premoves and hints
+   included); moves are judged but not recorded.
+3. A solve advances to the next puzzle as in training (`auto_advance`, else
+   "Next"). **Show solution** (while unsolved) plays the rest of the line as in
+   review (§7.1 rule 3); the puzzle then stays until "Next".
+4. Leaving free play (back, the sidebar) simply ends it.
+
 ---
 
 ## 8. User interface
 
 - **Navigation**: one main window: a *sidebar* down the left edge and the
   current screen beside it. The screens are the *home screen*, the *solving
-  view*, the *statistics view*, the *opening training* page, its libraries and the *opening
+  view*, the *statistics view*, the *History* (ended training cycles), the *opening training* page, its libraries and the *opening
   statistics* page (§14.4, §14.6, §14.9), the *endgame training* page, the *endgame
   statistics* page, the *player evaluation* page (§13.12) and the *analysis board* (§15). The app
-  starts on the home screen; opening a set switches to the solving view, and
-  a card's "Statistics" button to that set's statistics view. Both have a
-  "← Puzzle sets" button (or the platform Back shortcut) that returns home. Leaving a puzzle unfinished is
-  allowed; it is presented afresh next time (§7 rule 8). Opening a set makes
-  it the `active_set_id` (§9.1). The *settings dialog* opens from the
+  starts on the home screen; opening a set (training it, or playing it freely,
+  §7.3) switches to the solving view, a card's "Statistics" button to that
+  set's statistics view, and the History button to the History. Each has a
+  "← Puzzle sets" button (or the platform Back shortcut) that returns home
+  (the statistics of a run opened from the History return there instead). Leaving a puzzle unfinished is
+  allowed; it is presented afresh next time (§7 rule 8). Opening a set to
+  train it makes it the `active_set_id` (§9.1); free play does not. The *settings dialog* opens from the
   sidebar's gear and from Ctrl+, (Cmd+, on macOS) on any screen; the *About
   dialog* from the sidebar's question mark. A puzzle's play button in the statistics opens it
   in the solving view in *review* (§7.1); its back button (and the platform
@@ -848,8 +891,8 @@ display only; nothing is recorded and the solver is not affected.
   on its own; the window closes, and the process exits once the worker has ended, or after
   60 s at most without further cleanup. A running thread is never destroyed (Qt would abort).
 - **Sidebar**: at the top, one item per page, each an icon and a label:
-  "Puzzle sets" (the home screen; also marked while the statistics or the
-  solving view shows a puzzle set), "Opening training" (§14.4; an open book;
+  "Puzzle sets" (the home screen; also marked while the History shows, or the
+  statistics or the solving view shows a puzzle set), "Opening training" (§14.4; an open book;
   also marked while the solving view shows an opening or the opening
   statistics show), "Endgame training" (the endgame page, §12.13, or,
   until the tablebases are downloaded, only the prompt to download them, §12.10;
@@ -870,39 +913,71 @@ display only; nothing is recorded and the solver is not affected.
   screen's controls, ↑ / ↓ move between them (wrapping), Space, Return or
   Enter activate one; a focus ring is shown only for keyboard focus. Every
   item has its label as its accessible name.
-- **Home screen** (also the set manager, §4.2): one card per loadable set,
-  the default set first, then user sets in file-name order. Each card shows
-  the set name, puzzle count and source (built-in or file name); the current
-  cycle ("Cycle *n* of *planned*", numbered within the run, §6.2) and puzzles
-  solved in it; the cycle day ("Day *d* of *length*", day 1 being the cycle's
-  start day, with how far past the deadline it is), "Starts on *date*" before
-  a planned start, or that the cycle or program is complete; and today's
-  progress against the quota (§6.4) with a progress bar. Without an active run
-  the card says "Not started yet" (or "No active run" after a restart) and
-  "Plan your cycles to begin". The primary button reads:
-  - "Plan cycles…" without an active run: it opens the *plan dialog*;
-    confirming records the run and returns to the home screen with the set
-    ready. **Starting or restarting a set never opens it straight away.**
+- **Home screen** (also the set manager, §4.2): two sections, each listing
+  sets in the same order (the default set first, then user sets in file-name
+  order).
+
+  **Training cycles** (top), with a **History** button beside its title (the
+  History page, below): one card per loadable set with an active run (§5.4).
+  A run that has ended (completed, deleted, or its set removed) has no card;
+  it is in the History. Without any card, a hint says how to begin: "Plan
+  training cycle…" in a set's menu under Puzzle sets. Each card shows the set
+  name, puzzle count and source (built-in or file name); the current cycle
+  ("Cycle *n* of *planned*", numbered within the run, §6.2) and puzzles solved
+  in it; the cycle day ("Day *d* of *length*", day 1 being the cycle's start
+  day, with how far past the deadline it is), "Starts on *date*" before a
+  planned start, or that the cycle is complete; and today's progress against
+  the quota (§6.4) with a progress bar. The primary button reads:
   - "Start" (nothing solved yet in the cycle), "Start early" (before the
     planned start day; its tooltip says when the run starts) or "Continue":
     opens the set.
-  - "Start cycle *n*" when the cycle is complete: starts the run's next cycle
-    and opens the set.
+  - "Start cycle *n*" when the cycle is complete (and the plan has more):
+    starts the run's next cycle and opens the set.
 
-  A "Statistics" button opens the statistics view (disabled until a cycle was
-  ever started, archived runs included). A card menu offers "Edit plan…"
-  (active run: the plan dialog for its current and remaining cycles),
-  "Abandon and start cycle *n*" (cycle in progress; confirmed), "Restart…"
-  (active run) and "Remove set" (disabled for the default set; confirmed;
-  history is kept). **Restart** asks first ("Restart *set*?", explaining that
-  the current run is archived and stays in the statistics as a previous run),
-  then archives the run (`run_archived`) and opens the plan dialog for a new
-  one; cancelling the plan leaves the set without an active run. The active set's
-  card is highlighted and has keyboard focus. "Import set…" opens a file
-  picker and adds the file (§4.2); a refused file is reported with its
-  error. Files in `sets/` that do not load are listed under "Not loaded" with
-  their error and a Remove button. The screen rescans when shown and when the
-  sets folder changes.
+  A "Statistics" button opens the statistics view on the active run. The card
+  menu offers "Edit plan…" (the plan dialog for the run's current and
+  remaining cycles) and "Delete training cycle…": it asks first ("Delete the
+  training cycle of *set*?", explaining that the set stays and the run moves
+  to the History), then archives the run (`run_archived`, reason `deleted`).
+  The card goes; a new run can be planned from the set's row. The active
+  set's card is highlighted and has keyboard focus.
+
+  **Puzzle sets** (below, with "Import set…" beside its title): a table with
+  one row per loadable set, trained or not: the set name (its puzzle count
+  and source as the tooltip), a round green play button that starts free play
+  (§7.3; tooltip "Play the puzzles in random order. Nothing is recorded.",
+  accessible name "Play *set*") and a menu offering "Plan training cycle…"
+  (only without an active run, as a set has one run at a time: it opens the
+  *plan dialog*; confirming records the run and returns to the home screen
+  with the set's new card ready — **planning never opens the set straight
+  away**) and "Remove set" (disabled for the default set; confirmed). Removing
+  a set with an active run also ends the run (`run_archived`, reason
+  `set_removed`, once the file is gone; the confirmation says so); the run is
+  in the History, and re-adding the file brings the set back without an
+  active run. A file deleted outside the app ends nothing: its runs stay as
+  they are. When the active set has no card, its row's play button has the
+  keyboard focus. "Import set…" opens a file picker and adds the file (§4.2);
+  a refused file is reported with its error. Files in `sets/` that do not
+  load are listed under "Not loaded" with their error and a Remove button.
+  The screen rescans when shown and when the sets folder changes.
+- **History**: "← Puzzle sets" (or the platform Back shortcut) returns home;
+  the sidebar marks Puzzle sets. A table, newest first (by start), with one
+  row per ended run of every puzzle set (§5.4: completed, deleted, set
+  removed) and per active run of a set whose file is no longer in `sets/`
+  (it cannot have a card); runs of openings (§14.5) are never listed. An
+  opening is recognised as one loaded by the opening library, or by a
+  presentation with a mode (§14.3). Columns: the set's name (as last loaded),
+  started (date and time the run was planned: its first `cycle_started`),
+  ended (date, §5.4; "—" while active), cycles (complete / planned), status
+  ("Completed", "Deleted", "Set removed", "Set file missing") and the
+  accuracy of the run's last cycle ("—" with nothing solved in it), then a
+  "Delete…" button. A row whose set is not loaded says in its tooltip that
+  its puzzles cannot be replayed. Clicking a row opens the statistics view on
+  that run; its back button reads "← History". "Delete…" asks first ("Delete
+  this training cycle of *set* for good?", saying it cannot be undone), then
+  deletes the run's events (§5.1); an active run cannot be deleted. Without
+  any row the page says no training cycle has ended yet. The rows are read
+  again each time the page is shown.
 - **Plan dialog** ("Plan your cycles"; "Edit plan" for the active run): the
   set name and size; a schedule picker — book schedule: halving (the
   default), same number of days each cycle (days per cycle, number of
@@ -920,11 +995,14 @@ display only; nothing is recorded and the solver is not affected.
   "Cancel" changes nothing. An unchanged plan records nothing.
 - **Statistics view**: the set's name and two tabs. Every figure is derived
   from events (§5.5) with local days per §6.1; the view rereads the log
-  each time it is opened. It shows one *run* (§5.4), initially the latest;
-  with several runs a picker lists them ("Run *n* · started *date*", archived
-  ones marked). Cycles are numbered within the run, both tabs cover only the
-  chosen run's cycles, and cycles are compared only with the previous cycle
-  of the same run.
+  each time it is opened. It shows one *run* (§5.4): the active run when
+  opened from a card ("← Puzzle sets" returns home), the chosen run when
+  opened from the History ("← History" returns there). Cycles are numbered
+  within the run, both tabs cover only its cycles, and cycles are compared
+  only with the previous cycle of the same run. For a set that is not loaded
+  (its file is gone) the figures come from the log alone: a note says its
+  puzzles cannot be replayed, the puzzle table has no play buttons, and the
+  tier filter and the accuracy-by-band chart are left out.
   - *Cycles*: one cycle is *selected* (initially the latest; chosen by
     clicking its table row or a column of a per-cycle chart). Tiles show the
     selected cycle's completion (solved / puzzle count, and its status: in
@@ -989,10 +1067,17 @@ display only; nothing is recorded and the solver is not affected.
   (first, previous, next, live; §7.2; keys Home, ←, →, End) directly above
   the controls; controls (Hint, §7 rule 9; Next, start the next cycle of the
   run once complete). The solving view never starts a run: without one it says to plan
-  the cycles on the home screen. In review (§7.1) the panel instead shows a
+  the cycles on the home screen. Solving the last puzzle of the run's last
+  planned cycle ends the run (§6.2): the status line says "Training cycle
+  complete!", the cycle line that it is in the History, and there is no Next
+  (and no daily-goal popup). In review (§7.1) the panel instead shows a
   "Review · #*n* · *set*" label and a note that nothing is recorded, hides
   the cycle, today's progress and Next, and offers Show solution, Reset and
-  (once solved) Back to statistics; its back button reads "← Statistics".
+  (once solved) Back to statistics; its back button reads "← Statistics". In
+  free play (§7.3) the panel shows a "Free play" label, the same note, and how
+  far the round is ("*n* of *N* puzzles this round") instead of the cycle and
+  today's progress; it offers Hint, Show solution (while unsolved), Next and
+  *Open in analysis board* (§15.6); its back button reads "← Puzzle sets".
 - **Daily goal**: when a solve brings today's progress up to the quota (a
   quota of at least 1, §6.4) and the set has no `goal_reached` event on
   today's local day yet, the event is recorded and, once the final move's
@@ -3582,13 +3667,13 @@ line. The names are not written to the PGN.
 ### 15.6 Open in analysis board
 
 A magnifying-glass button ("Open in analysis board" as tooltip and accessible name) in the
-puzzle review panel (§7.1), the Evaluation analysis board's panel (§13.12) and the endgame
+puzzle review and free-play panel (§7.1, §7.3), the Evaluation analysis board's panel (§13.12) and the endgame
 session's panel (§12.11). It asks about unsaved changes first (§15.1), then shows the Analysis
 page (marked in the sidebar) with a new unbound analysis, oriented as the source board and
 showing the node of the source's shown position; the source is left as by its back button (an
 endgame position unfinished, §12.12; a review ended).
 
-- *Puzzle review*: the root is the pre-setup position (`FEN`, `SetUp "1"` headers), the main
+- *Puzzle review* and *free play*: the root is the pre-setup position (`FEN`, `SetUp "1"` headers), the main
   line the moves of §7.2's navigation (the setup move, the correct moves and replies, revealed
   moves); `Event` the set's name, `Round` the puzzle number. Suggested name: "{set} {n}".
 - *Evaluation*: the game from the initial position with `Event` ("Rated blitz game" or

@@ -104,7 +104,8 @@ class GoalDialog(QDialog):
                     tr("goal.cycle_day", day=day, length=cycle.length_days)
                 )
         self.note_label = _label(tr("goal.keep_going_note"), "muted")
-        self.note_label.setVisible(cycle is not None and not cycle.complete)
+        if cycle is None or cycle.complete:
+            self.note_label.hide()
 
         self.done_button = QPushButton(tr("goal.done"))
         self.done_button.setAutoDefault(False)

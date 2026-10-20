@@ -14,9 +14,17 @@ from chess_trainer.scheduling import (
     FixedDaysStrategy,
     FixedPerDayStrategy,
     HalvingStrategy,
+    RunStatus,
     StrategyConfigError,
 )
-from chess_trainer.storage import EventStore, EventType, NoCycleError, UnknownSetError, queries
+from chess_trainer.storage import (
+    ArchiveReason,
+    EventStore,
+    EventType,
+    NoCycleError,
+    UnknownSetError,
+    queries,
+)
 
 OCT_3 = date(2026, 10, 3)
 
@@ -157,17 +165,32 @@ def test_program_complete(manager: CycleManager, store: EventStore, set_id: uuid
     solve(store, set_id, *range(9))
     assert not current(manager, set_id).program_complete
     solve(store, set_id, 9)
-    assert current(manager, set_id).program_complete
-    state = manager.start_cycle(set_id)  # continuing past the program is allowed
-    assert (state.program_cycle, state.length_days, state.program_complete) == (3, 1, False)
+    assert manager.state(set_id) is None  # the run has ended (§6.2)
+    assert manager.finished(set_id)
+    state = manager.start_cycle(set_id)  # a new run, not a third cycle
+    assert (state.program_cycle, state.cycle) == (1, 3)
+    assert not manager.finished(set_id)
 
 
-def test_open_ended_strategy_never_completes_program(
+def test_a_legacy_run_past_its_plan_has_ended(
     manager: CycleManager, store: EventStore, set_id: uuid.UUID
 ) -> None:
-    manager.start_cycle(set_id, strategy=FixedDaysStrategy(1))
+    """Continuing past the plan was allowed before plans ended (§6.3): such a run is done."""
+    manager.start_cycle(set_id, strategy=CustomStrategy((2,)))
     solve(store, set_id, *range(10))
-    assert not current(manager, set_id).program_complete
+    store.record_cycle_started(set_id, 2, CustomStrategy((2,)).to_config())  # as it once could
+    solve(store, set_id, 0)
+    assert manager.state(set_id) is None and manager.finished(set_id)
+    [run] = manager.runs(set_id)
+    assert (run.status, run.completed_cycles, run.planned_cycles) == (RunStatus.COMPLETED, 1, 1)
+
+
+def test_a_config_without_cycles_plans_six(
+    manager: CycleManager, store: EventStore, set_id: uuid.UUID
+) -> None:
+    store.record_cycle_started(set_id, 1, {"kind": "fixed_days", "days": 1})  # recorded long ago
+    state = current(manager, set_id)
+    assert state.strategy == FixedDaysStrategy(1, 6) and state.strategy.planned_cycles == 6
 
 
 def test_change_schedule(
@@ -311,7 +334,7 @@ def test_status_is_state_and_quota_in_one_read(
         solve(store, set_id, 0)  # solved again: only the first solve counts
         assert manager.status(set_id) == (manager.state(set_id), manager.daily_quota(set_id))
         clock.advance(hours=20)
-    manager.archive_run(set_id)
+    manager.archive_run(set_id, ArchiveReason.DELETED)
     assert manager.status(set_id) == (None, None)
 
 

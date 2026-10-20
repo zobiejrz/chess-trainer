@@ -1,5 +1,6 @@
 """Puzzle solving state machine (Qt-free). See SPEC.md §7."""
 
+from chess_trainer.solving.free_play import FreePlay
 from chess_trainer.solving.navigation import MoveHistory
 from chess_trainer.solving.premove import premove_targets
 from chess_trainer.solving.review import NullRecorder, ReviewSession
@@ -21,6 +22,7 @@ from chess_trainer.solving.trainer import (
 
 __all__ = [
     "DailyGoal",
+    "FreePlay",
     "Hint",
     "IllegalMoveError",
     "MoveHistory",

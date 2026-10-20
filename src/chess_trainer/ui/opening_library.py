@@ -477,10 +477,13 @@ class LibraryPage(OpeningPage):
         title_row.addWidget(self.title_label, 1)
         for button in (self.import_button, self.stats_button, self.add_button):
             title_row.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
-        of_openings = kind is LibraryKind.OPENINGS
-        self.import_button.setVisible(of_openings)
-        self.stats_button.setVisible(of_openings)
-        self.add_button.setVisible(not of_openings)
+        hidden = (
+            (self.add_button,)
+            if kind is LibraryKind.OPENINGS
+            else (self.import_button, self.stats_button)
+        )
+        for button in hidden:
+            button.hide()
         self.search_edit = QLineEdit()
         self.search_edit.setClearButtonEnabled(True)
         self._texts.bind(self.search_edit.setPlaceholderText, search_key)

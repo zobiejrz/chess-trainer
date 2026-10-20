@@ -53,6 +53,12 @@ class RunInfo:
     start_day: date
     archived: bool
     """Ended by `run_archived` or by a later run."""
+    started: Instant
+    """When the run was planned: its first `cycle_started`."""
+    archived_at: Instant | None = None
+    """Its `run_archived`; `None` while active or when only a later run ended it."""
+    archive_reason: str | None = None
+    """`run_archived`'s `data["reason"]`; `None` without one (recorded before reasons)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,20 +277,40 @@ def runs(
 ) -> list[RunInfo]:
     """Every run of the set, oldest first (§5.4): each starts at a `cycle_started` with program
     cycle 1 and ends at the next such event or at `run_archived`."""
-    groups: list[tuple[list[int], date, list[bool]]] = []
+    groups: list[_RunGroup] = []
     for event in store.events(set_id, types=RUN_EVENT_TYPES):
         if event.type is EventType.RUN_ARCHIVED:
             if groups:
-                groups[-1][2][0] = True
+                groups[-1].archive = event
             continue
         info = _cycle_info(event)
-        if info.program_cycle == 1 or not groups or groups[-1][2][0]:
-            groups.append(([], info.start_day(rollover_hour), [False]))
-        groups[-1][0].append(info.cycle)
-    return [
-        RunInfo(number, tuple(cycle_numbers), start_day, archived[0] or number < len(groups))
-        for number, (cycle_numbers, start_day, archived) in enumerate(groups, 1)
-    ]
+        if info.program_cycle == 1 or not groups or groups[-1].archive is not None:
+            groups.append(_RunGroup(info.start_day(rollover_hour), event.at))
+        groups[-1].cycles.append(info.cycle)
+    runs = []
+    for number, group in enumerate(groups, 1):
+        archive = group.archive
+        reason = None if archive is None or archive.data is None else archive.data.get("reason")
+        runs.append(
+            RunInfo(
+                number,
+                tuple(group.cycles),
+                group.start_day,
+                archive is not None or number < len(groups),
+                group.started,
+                None if archive is None else archive.at,
+                reason if isinstance(reason, str) else None,
+            )
+        )
+    return runs
+
+
+@dataclass(slots=True)
+class _RunGroup:
+    start_day: date
+    started: Instant
+    cycles: list[int] = field(default_factory=list)
+    archive: Event | None = None
 
 
 def puzzle_stats(

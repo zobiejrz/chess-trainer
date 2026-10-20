@@ -576,7 +576,8 @@ class SettingsDialog(QDialog):
         danger_rule = self._rule()
         general.addWidget(danger_rule)
         general.addLayout(self._build_danger_zone())
-        danger_rule.setVisible(self._erase_data is not None)
+        if self._erase_data is None:
+            danger_rule.hide()
 
         preview_column = QVBoxLayout()
         preview_column.addWidget(self.preview)
@@ -1078,9 +1079,9 @@ class SettingsDialog(QDialog):
         column = QVBoxLayout()
         column.addWidget(title)
         column.addLayout(row)
-        visible = self._erase_data is not None
-        for widget in (title, note, self.erase_button):
-            widget.setVisible(visible)
+        if self._erase_data is None:
+            for widget in (title, note, self.erase_button):
+                widget.hide()
         return column
 
     # -- pending changes --------------------------------------------------------------------

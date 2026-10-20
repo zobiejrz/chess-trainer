@@ -23,7 +23,7 @@ def cycle_name(cycle: CycleState) -> str:
     Cycles are numbered within their run (the program cycle, §6.2), not across runs.
     """
     number, planned = cycle.program_cycle, cycle.strategy.planned_cycles
-    if planned is not None and number <= planned:
+    if number <= planned:
         return tr("cycle.number_of", cycle=number, planned=planned)
     return tr("cycle.number", cycle=number)
 

@@ -1,6 +1,9 @@
-"""The statistics view: cycles compared, and puzzles ranked by weakness. See SPEC.md §8.
+"""The statistics view: one run's cycles compared, and puzzles ranked by weakness. See SPEC.md §8.
 
-A thin view over the Qt-free `stats` report. The *Cycles* tab summarises the selected cycle
+A thin view over the Qt-free `stats` report. It shows one run: the active run (a card's
+Statistics) or an ended one (the History page); the back button returns to where it was opened
+from. A set that is no longer loaded is shown from the log alone: no tiers, no rating bands and
+no replay. The *Cycles* tab summarises the selected cycle
 (tiles), lists every cycle, charts average time, accuracy, daily activity and accuracy by
 rating band (against the cycle before), and compares the selected cycle with the one before.
 The *Puzzles* tab is a sortable, filterable table, weakest puzzles first; each row's play
@@ -64,7 +67,7 @@ from chess_trainer.stats import (
     build_report,
     cycle_detail,
 )
-from chess_trainer.storage import EventStore
+from chess_trainer.storage import EventStore, KnownSet
 from chess_trainer.storage.queries import Accuracy
 from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.charts import (
@@ -77,6 +80,8 @@ from chess_trainer.ui.charts import (
 from chess_trainer.ui.formatting import format_elapsed
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.widgets import ComboBox
+
+BACK_HOME = BackLabel(tr_key("common.back_home"), tr_key("common.back_home_tip"))
 
 _STYLE = """
 #title { font-size: 22px; font-weight: 600; }
@@ -542,9 +547,9 @@ def band_bars(report: StatsReport, cycle: CycleRow, previous: CycleRow | None) -
 
 
 class StatsView(QWidget):
-    """Statistics of one set (§8); the back button emits `home_requested`."""
+    """Statistics of one run of one set (§8); the back button emits `back_requested`."""
 
-    home_requested = Signal()
+    back_requested = Signal()
     review_requested = Signal(int)
     """The user asked to replay the puzzle with this index (§7.1)."""
 
@@ -554,7 +559,7 @@ class StatsView(QWidget):
         super().__init__(parent)
         self._store = store
         self._settings = settings
-        self._puzzle_set: PuzzleSet | None = None
+        self._puzzle_set: PuzzleSet | KnownSet | None = None
         self._report: StatsReport | None = None
         self._selected: int | None = None
         self._detail: CycleDetail | None = None
@@ -562,17 +567,15 @@ class StatsView(QWidget):
         self._stale = False
         """The language changed while the view was hidden."""
 
-        self.back_button = BackButton(
-            BackLabel(tr_key("common.back_home"), tr_key("common.back_home_tip"))
-        )
-        self.back_button.clicked.connect(lambda: self.home_requested.emit())
+        self.back_button = BackButton(BACK_HOME)
+        self.back_button.clicked.connect(lambda: self.back_requested.emit())
         self.title_label = _label("", "title")
         self.subtitle_label = _label("", "muted")
+        self.missing_label = _label("", "muted")
+        self._texts.bind(self.missing_label.setText, "stats.set_missing")
+        self.missing_label.hide()
         self._run: int | None = None
         """The run shown; `None` for the latest."""
-        self.run_combo = ComboBox()
-        self._texts.bind(self.run_combo.setToolTip, "stats.run_tip")
-        self.run_combo.activated.connect(self._on_run_chosen)
 
         self.empty_label = _label("", "empty")
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -591,7 +594,7 @@ class StatsView(QWidget):
         layout.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.title_label)
         layout.addWidget(self.subtitle_label)
-        layout.addWidget(self.run_combo, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.missing_label)
         layout.addSpacing(8)
         layout.addWidget(self._body, 1)
         self.setStyleSheet(_STYLE)
@@ -733,8 +736,17 @@ class StatsView(QWidget):
 
     @property
     def puzzle_set(self) -> PuzzleSet | None:
-        """The set shown, if any."""
-        return self._puzzle_set
+        """The set shown, if it is loaded (its puzzles can be replayed)."""
+        return self._puzzle_set if isinstance(self._puzzle_set, PuzzleSet) else None
+
+    @property
+    def run(self) -> int | None:
+        """The number of the run shown; `None` for the latest."""
+        return self._run
+
+    def set_back(self, label: BackLabel) -> None:
+        """Name the page the back button returns to."""
+        self.back_button.set_label(label)
 
     @property
     def report(self) -> StatsReport | None:
@@ -766,29 +778,27 @@ class StatsView(QWidget):
         if self._stale:
             self.retranslate()
 
-    def show_set(self, puzzle_set: PuzzleSet) -> None:
-        """Show `puzzle_set`'s statistics, its latest cycle selected and the Cycles tab open."""
+    def show_set(self, puzzle_set: PuzzleSet | KnownSet, *, run: int | None = None) -> None:
+        """Show run `run` of the set (default: the latest), its latest cycle selected and the
+        Cycles tab open. A set that is not loaded is passed as its `KnownSet`."""
         self._puzzle_set = puzzle_set
         self._selected = None
+        loaded = isinstance(puzzle_set, PuzzleSet)
+        self.puzzle_table.setColumnHidden(PuzzleColumn.PLAY, not loaded)
+        self.missing_label.setVisible(not loaded)
+        tiers = puzzle_set.tiers if isinstance(puzzle_set, PuzzleSet) else ()
         self.tabs.setCurrentIndex(0)
         self.filter_combo.setCurrentIndex(0)
         self.tier_combo.blockSignals(True)
         self.tier_combo.clear()
         self.tier_combo.addItem(tr("stats.all_tiers"), None)
-        for tier in puzzle_set.tiers:
+        for tier in tiers:
             self.tier_combo.addItem(tier, tier)
-        self.tier_combo.setVisible(len(puzzle_set.tiers) > 1)
+        self.tier_combo.setVisible(len(tiers) > 1)
         self.tier_combo.blockSignals(False)
         self.sort_weakest_first()
-        self._run = None
+        self._run = run
         self.refresh()
-
-    def show_run(self, run: int) -> None:
-        """Show one run of the set (an earlier, archived run or the latest)."""
-        if run != self._run:
-            self._run = run
-            self._selected = None
-            self.refresh()
 
     def refresh(self) -> None:
         """Re-read the event log; keeps the selected run and cycle if they still exist."""
@@ -797,7 +807,6 @@ class StatsView(QWidget):
         rollover = self._settings.current.rollover_hour
         report = build_report(self._store, self._puzzle_set, rollover_hour=rollover, run=self._run)
         self._report = report
-        self._fill_runs(report)
         self.title_label.setText(self._puzzle_set.name)
         self.subtitle_label.setText(
             tr(
@@ -992,23 +1001,6 @@ class StatsView(QWidget):
             format_value=lambda value: f"{value:.0f}%",
         )
 
-    def _fill_runs(self, report: StatsReport) -> None:
-        """List the runs (shown only when there are several), the selected one current."""
-        self.run_combo.blockSignals(True)
-        self.run_combo.clear()
-        for run in report.runs:
-            start = format_day_month_year(run.start_day)
-            key = tr_key("stats.run_archived") if run.archived else tr_key("stats.run_current")
-            self.run_combo.addItem(tr(key, number=run.number, date=start), run.number)
-        self.run_combo.setCurrentIndex(max(0, self.run_combo.findData(report.run)))
-        self.run_combo.setVisible(len(report.runs) > 1)
-        self.run_combo.blockSignals(False)
-
-    def _on_run_chosen(self, index: int) -> None:
-        run = self.run_combo.itemData(index)
-        if isinstance(run, int):
-            self.show_run(run)
-
     def _on_cycle_row_selected(self) -> None:
         rows = self.cycle_table.selectionModel().selectedRows()
         if rows and self._report is not None:
@@ -1019,7 +1011,7 @@ class StatsView(QWidget):
             self.select_cycle(self._report.cycles[position].cycle)
 
     def _on_puzzle_clicked(self, index: QModelIndex) -> None:
-        if index.column() == PuzzleColumn.PLAY:
+        if index.column() == PuzzleColumn.PLAY and self.puzzle_set is not None:
             self.review_puzzle_at(index.row())
 
     def _on_puzzle_hovered(self, index: QModelIndex) -> None:

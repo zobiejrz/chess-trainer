@@ -1,7 +1,8 @@
 """Pluggable cycle-schedule strategies and the default daily quota. See SPEC.md §6.3, §6.4.
 
 A strategy is an immutable object registered by `kind`; its JSON config (from `to_config`) is
-what the event log stores. New strategies are added with `@register_strategy`.
+what the event log stores. New strategies are added with `@register_strategy`. Every strategy
+plans a fixed number of cycles: a run ends when the last one is complete (§6.2).
 """
 
 from __future__ import annotations
@@ -16,6 +17,9 @@ MAX_DAYS = 3650
 MAX_PER_DAY = 1_000_000
 MAX_CYCLES = 100
 """Upper bound for a planned number of cycles."""
+DEFAULT_CYCLES = 6
+"""Planned cycles of the strategies without a list of their own (as many as halving), and of
+their configs recorded before the number of cycles was required (§6.3)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +49,8 @@ class ScheduleStrategy(Protocol):
     def daily_quota(self, ctx: QuotaContext) -> int: ...
 
     @property
-    def planned_cycles(self) -> int | None:
-        """Cycles in the program, for the "program complete" UI; `None` if open-ended."""
+    def planned_cycles(self) -> int:
+        """Cycles in the run's plan; the run ends when the last one is complete (§6.2)."""
         ...
 
     def to_config(self) -> dict[str, object]:
@@ -111,8 +115,10 @@ def _fields(
         )
 
 
-def _cycles(value: object) -> int | None:
-    return None if value is None else _count(value, "cycles", MAX_CYCLES)
+def _cycles(value: object) -> int:
+    """A planned number of cycles; a config without one (recorded before it was required)
+    plans `DEFAULT_CYCLES`."""
+    return DEFAULT_CYCLES if value is None else _count(value, "cycles", MAX_CYCLES)
 
 
 def _count(value: object, what: str, maximum: int) -> int:
@@ -141,7 +147,7 @@ def _from_list(days: tuple[int, ...], program_cycle: int) -> int:
 @register_strategy
 @dataclass(frozen=True, slots=True)
 class HalvingStrategy:
-    """The book schedule: 28, 14, 7, 4, 2, 1 days, then 1 day per extra cycle."""
+    """The book schedule: six cycles of 28, 14, 7, 4, 2 and 1 days."""
 
     kind: ClassVar[str] = "halving"
     DAYS: ClassVar[tuple[int, ...]] = (28, 14, 7, 4, 2, 1)
@@ -153,7 +159,7 @@ class HalvingStrategy:
         return default_daily_quota(ctx)
 
     @property
-    def planned_cycles(self) -> int | None:
+    def planned_cycles(self) -> int:
         return len(self.DAYS)
 
     def to_config(self) -> dict[str, object]:
@@ -168,15 +174,15 @@ class HalvingStrategy:
 @register_strategy
 @dataclass(frozen=True, slots=True)
 class FixedDaysStrategy:
-    """Every cycle lasts `days` days; `cycles` (optional) is the planned number of cycles."""
+    """Every cycle lasts `days` days, for `cycles` cycles."""
 
     kind: ClassVar[str] = "fixed_days"
     days: int
-    cycles: int | None = None
+    cycles: int = DEFAULT_CYCLES
 
     def __post_init__(self) -> None:
         _count(self.days, "days", MAX_DAYS)
-        _cycles(self.cycles)
+        _count(self.cycles, "cycles", MAX_CYCLES)
 
     def cycle_length_days(self, program_cycle: int, puzzle_count: int) -> int:
         return self.days
@@ -185,14 +191,11 @@ class FixedDaysStrategy:
         return default_daily_quota(ctx)
 
     @property
-    def planned_cycles(self) -> int | None:
+    def planned_cycles(self) -> int:
         return self.cycles
 
     def to_config(self) -> dict[str, object]:
-        config: dict[str, object] = {"kind": self.kind, "days": self.days}
-        if self.cycles is not None:
-            config["cycles"] = self.cycles
-        return config
+        return {"kind": self.kind, "days": self.days, "cycles": self.cycles}
 
     @classmethod
     def from_config(cls, config: Mapping[str, object]) -> Self:
@@ -203,16 +206,15 @@ class FixedDaysStrategy:
 @register_strategy
 @dataclass(frozen=True, slots=True)
 class FixedPerDayStrategy:
-    """`per_day` puzzles every day; the cycle length is nominal. `cycles` (optional) is the
-    planned number of cycles."""
+    """`per_day` puzzles every day, for `cycles` cycles; the cycle length is nominal."""
 
     kind: ClassVar[str] = "fixed_per_day"
     per_day: int
-    cycles: int | None = None
+    cycles: int = DEFAULT_CYCLES
 
     def __post_init__(self) -> None:
         _count(self.per_day, "per_day", MAX_PER_DAY)
-        _cycles(self.cycles)
+        _count(self.cycles, "cycles", MAX_CYCLES)
 
     def cycle_length_days(self, program_cycle: int, puzzle_count: int) -> int:
         return -(-puzzle_count // self.per_day)
@@ -221,14 +223,11 @@ class FixedPerDayStrategy:
         return min(self.per_day, ctx.remaining)
 
     @property
-    def planned_cycles(self) -> int | None:
+    def planned_cycles(self) -> int:
         return self.cycles
 
     def to_config(self) -> dict[str, object]:
-        config: dict[str, object] = {"kind": self.kind, "per_day": self.per_day}
-        if self.cycles is not None:
-            config["cycles"] = self.cycles
-        return config
+        return {"kind": self.kind, "per_day": self.per_day, "cycles": self.cycles}
 
     @classmethod
     def from_config(cls, config: Mapping[str, object]) -> Self:
@@ -239,7 +238,7 @@ class FixedPerDayStrategy:
 @register_strategy
 @dataclass(frozen=True, slots=True)
 class CustomStrategy:
-    """Cycle *n* lasts `days[n - 1]` days; later cycles reuse the last entry."""
+    """Cycle *n* lasts `days[n - 1]` days; the plan has `len(days)` cycles."""
 
     kind: ClassVar[str] = "custom"
     days: tuple[int, ...]
@@ -254,7 +253,7 @@ class CustomStrategy:
         return default_daily_quota(ctx)
 
     @property
-    def planned_cycles(self) -> int | None:
+    def planned_cycles(self) -> int:
         return len(self.days)
 
     def to_config(self) -> dict[str, object]:

@@ -17,12 +17,12 @@ from chess_trainer.scheduling import (
     CycleState,
     DailyQuota,
     Plan,
+    Run,
     ScheduleStrategy,
 )
 from chess_trainer.setfile import PuzzleSet, Section
 from chess_trainer.solving.solver import PuzzleSolver
-from chess_trainer.storage import EventStore, EventType, queries
-from chess_trainer.storage.queries import RunInfo
+from chess_trainer.storage import ArchiveReason, EventStore, EventType, queries
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,16 +30,18 @@ class TrainingStatus:
     """What the panel shows about the set: its cycle and today's progress."""
 
     cycle: CycleState | None
-    """`None` before cycle 1 is started."""
+    """The active run's current cycle; `None` without an active run."""
     quota: DailyQuota | None
     """`None` without a cycle."""
     has_history: bool = False
-    """Any cycle was ever started (in this run or an archived one)."""
+    """Any cycle was ever started (in this run or an ended one)."""
+    finished: bool = False
+    """The latest run ended by completing its plan (§6.2); then `cycle` is `None`."""
 
     @property
     def can_start_cycle(self) -> bool:
-        """The current cycle is complete: the next one may start (§6.2: never automatically).
-        Without an active run a new run is planned instead (§8)."""
+        """The current cycle is complete and the plan has more: the next one may start (§6.2:
+        never automatically). Without an active run a new run is planned instead (§8)."""
         return self.cycle is not None and self.cycle.complete
 
     @property
@@ -127,7 +129,8 @@ class Trainer:
     def status(self) -> TrainingStatus:
         cycle, quota = self._cycles.status(self.set_id)
         history = cycle is not None or self._store.current_cycle(self.set_id) is not None
-        return TrainingStatus(cycle, quota, history)
+        finished = cycle is None and history and self._cycles.finished(self.set_id)
+        return TrainingStatus(cycle, quota, history, finished)
 
     def status_day(self) -> date:
         """Today's local day (§6.1), e.g. the earliest start day of a new plan."""
@@ -137,26 +140,23 @@ class Trainer:
         """Start a new run from `plan` (§6.2); raises `RunInProgressError` while one is active."""
         return self._cycles.start_run(self.set_id, plan)
 
-    def archive_run(self) -> None:
-        """End the active run; it stays in the history as a previous run (§8)."""
-        self._cycles.archive_run(self.set_id)
+    def archive_run(self, reason: ArchiveReason) -> None:
+        """End the active run: deleted, or its set removed; it stays in the history (§8)."""
+        self._cycles.archive_run(self.set_id, reason)
 
     def change_plan(self, strategy: ScheduleStrategy) -> CycleState:
         """Use `strategy` for the current and the remaining cycles of the active run (§6.4)."""
         return self._cycles.change_schedule(self.set_id, strategy)
 
-    def runs(self) -> list[RunInfo]:
+    def runs(self) -> list[Run]:
         return self._cycles.runs(self.set_id)
 
-    def start_cycle(self, *, abandon: bool = False, restart_program: bool = False) -> CycleState:
-        """Start cycle 1, or the next cycle, with the current strategy (§5.4, §6.2).
+    def start_cycle(self) -> CycleState:
+        """Start cycle 1, or the run's next cycle, with the current strategy (§5.4, §6.2).
 
-        Raises `CycleInProgressError` while the current cycle is incomplete, unless `abandon`.
-        `restart_program` starts the next cycle at program cycle 1.
+        Raises `CycleInProgressError` while the current cycle is incomplete.
         """
-        return self._cycles.start_cycle(
-            self.set_id, abandon=abandon, restart_program=restart_program
-        )
+        return self._cycles.start_cycle(self.set_id)
 
     def next_solver(self) -> PuzzleSolver | None:
         """A solver for the next unsolved puzzle; `None` without a cycle or once it is complete.

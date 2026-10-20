@@ -145,7 +145,8 @@ class FolderDialog(QDialog):
         self.unloaded_label = QLabel(tr("openings.edit_dialog.unloaded", count=len(self._unloaded)))
         self.unloaded_label.setObjectName("muted")
         self.unloaded_label.setWordWrap(True)
-        self.unloaded_label.setVisible(bool(self._unloaded))
+        if not self._unloaded:
+            self.unloaded_label.hide()
 
         chosen = set() if editing is None else set(editing.set_ids)
         self.table = QTableWidget(len(self._openings), len(HEADERS))
@@ -181,7 +182,8 @@ class FolderDialog(QDialog):
         self.delete_button.setAutoDefault(False)
         self.delete_button.setToolTip(tr("openings.edit_dialog.delete_tip"))
         self.delete_button.clicked.connect(self._delete)
-        self.delete_button.setVisible(editing is not None)
+        if editing is None:
+            self.delete_button.hide()
         self.cancel_button = QPushButton(tr("common.cancel"))
         self.cancel_button.setAutoDefault(False)
         self.cancel_button.clicked.connect(self.reject)

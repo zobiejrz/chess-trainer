@@ -3,6 +3,7 @@
 from chess_trainer.storage import queries
 from chess_trainer.storage.db import SCHEMA_VERSION, SchemaVersionError
 from chess_trainer.storage.events import (
+    ArchiveReason,
     DigestMismatchError,
     Event,
     EventRejectedError,
@@ -31,6 +32,7 @@ from chess_trainer.storage.library import (
 
 __all__ = [
     "SCHEMA_VERSION",
+    "ArchiveReason",
     "DigestMismatchError",
     "DuplicateSetError",
     "Event",

@@ -445,5 +445,5 @@ def test_new_set_is_listed_without_a_restart(
     with qtbot.waitSignal(view.puzzles_created) as created:
         dialog.create_button.click()
     (entry,) = created.args
-    qtbot.waitUntil(lambda: home.card(entry.set_id) is not None, timeout=5_000)
+    qtbot.waitUntil(lambda: home.row(entry.set_id) is not None, timeout=5_000)
     home.close()

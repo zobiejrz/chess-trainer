@@ -1,9 +1,13 @@
+import functools
+import gc
 import json
 import os
+import traceback
 import uuid
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import chess
 import pytest
@@ -58,6 +62,73 @@ def english() -> Iterator[None]:
     if i18n.translator() is not bundled:
         i18n.install(bundled)
     i18n.set_language(i18n.DEFAULT_LANGUAGE)
+
+
+@pytest.fixture(autouse=True)
+def free_qt_garbage(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Free the widgets a Qt test leaves behind, on the main thread. pytest-qt closes them and
+    calls `deleteLater`; one kept alive by a reference cycle would otherwise wait for the
+    garbage collector, which may run in a later test's worker thread, and shiboken then
+    deletes it a second time on the main thread (a segfault)."""
+    yield
+    if "qtbot" not in request.fixturenames:
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    gc.collect()
+
+
+SOURCE = str(Path(__file__).resolve().parent.parent / "src")
+
+
+@functools.cache
+def _stray_window_probe() -> Any:
+    """An event filter that records where app code shows a plain widget that has no parent."""
+    from PySide6.QtCore import QEvent, QObject, Qt
+    from PySide6.QtWidgets import QMainWindow, QWidget
+
+    class StrayWindowProbe(QObject):
+        def __init__(self) -> None:
+            super().__init__()
+            self.sites: list[str] = []
+
+        def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+            if (
+                event.type() == QEvent.Type.Show
+                and isinstance(watched, QWidget)
+                and watched.parentWidget() is None
+                and watched.windowType() == Qt.WindowType.Window
+                and not isinstance(watched, QMainWindow)
+            ):
+                ours = [f for f in traceback.extract_stack() if f.filename.startswith(SOURCE)]
+                if ours:  # not a test showing its own widget
+                    site = ours[-1]
+                    name = type(watched).__name__
+                    self.sites.append(f"{site.filename}:{site.lineno} shows a {name}: {site.line}")
+            return False
+
+    return StrayWindowProbe()
+
+
+@pytest.fixture(autouse=True)
+def no_stray_windows(request: pytest.FixtureRequest) -> Iterator[None]:
+    """Fail a Qt test whose app code shows a widget before it has a parent. Such a widget is
+    a window of its own until a layout adopts it; on Wayland that window asks the compositor
+    for an activation token it never uses, and GNOME's "starting" cursor spins until the
+    token times out. Hide the widget instead when it should start hidden: shown is the default,
+    once its parent is."""
+    if "qtbot" not in request.fixturenames:
+        yield
+        return
+    app = request.getfixturevalue("qapp")
+    probe = _stray_window_probe()
+    probe.sites.clear()
+    app.installEventFilter(probe)
+    yield
+    app.removeEventFilter(probe)
+    if probe.sites:
+        pytest.fail("shown before it has a parent:\n" + "\n".join(dict.fromkeys(probe.sites)))
 
 
 @pytest.fixture

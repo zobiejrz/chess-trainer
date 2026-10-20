@@ -1,9 +1,10 @@
 """Cycle state projection, cycle control and the daily quota. See SPEC.md §6.2 and §6.4.
 
 `CycleManager` is the only code that writes `cycle_started` / `schedule_changed` /
-`run_archived`. "Today" comes from the event store's injected clock, shifted by the rollover hour
-(§6.1). A run starts from a plan (strategy and start day); archiving it ends it and keeps its
-history as a previous run.
+`run_archived`, and deletes runs. "Today" comes from the event store's injected clock, shifted by
+the rollover hour (§6.1). A run starts from a plan (strategy and start day) and ends when its last
+planned cycle is complete (derived, nothing is written) or when it is archived: deleted by the
+user or its set removed. An ended run stays in the history until the user deletes it there.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
+from enum import StrEnum
 
 from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR, Instant, check_rollover_hour
 from chess_trainer.scheduling.plan import MAX_START_AHEAD_DAYS, Plan
@@ -25,6 +27,7 @@ from chess_trainer.scheduling.strategies import (
 from chess_trainer.storage import queries
 from chess_trainer.storage.events import (
     SCHEDULE_EVENT_TYPES,
+    ArchiveReason,
     EventStore,
     EventType,
     NoCycleError,
@@ -36,7 +39,7 @@ class CycleInProgressError(Exception):
 
 
 class RunInProgressError(Exception):
-    """The set has an active run; archive it before planning a new one."""
+    """The set has an active run; archive it before planning a new one (or deleting it)."""
 
 
 class PlanError(ValueError):
@@ -73,9 +76,8 @@ class CycleState:
 
     @property
     def program_complete(self) -> bool:
-        """The last planned cycle is complete (the user may still continue, §6.3)."""
-        planned = self.strategy.planned_cycles
-        return planned is not None and self.program_cycle >= planned and self.complete
+        """The last planned cycle is complete: the run has ended (§6.2)."""
+        return self.program_cycle >= self.strategy.planned_cycles and self.complete
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +99,43 @@ class DailyQuota:
     @property
     def met(self) -> bool:
         return self.solved_today >= self.quota
+
+
+class RunStatus(StrEnum):
+    """Where a run stands (§5.4, §6.2)."""
+
+    ACTIVE = "active"
+    COMPLETED = "completed"
+    """Its last planned cycle is complete."""
+    DELETED = "deleted"
+    """The user deleted it (or, before reasons were recorded, restarted the set)."""
+    SET_REMOVED = "set_removed"
+    """The user removed its set from the app."""
+
+
+@dataclass(frozen=True, slots=True)
+class Run:
+    """A run of a set with how it stands (§5.4)."""
+
+    info: queries.RunInfo
+    status: RunStatus
+    planned_cycles: int
+    """From the strategy of its last cycle."""
+    completed_cycles: int
+    ended: Instant | None
+    """When it ended: archived, or its last cycle's last first solve; `None` while active."""
+
+    @property
+    def number(self) -> int:
+        return self.info.number
+
+    @property
+    def cycles(self) -> tuple[int, ...]:
+        return self.info.cycles
+
+    @property
+    def started(self) -> Instant:
+        return self.info.started
 
 
 def _strategy(data: Mapping[str, object] | None) -> ScheduleStrategy:
@@ -127,9 +166,14 @@ class CycleManager:
 
     def state(self, set_id: uuid.UUID) -> CycleState | None:
         """The current cycle of the active run, or `None` without one (no run yet, or the
-        last one archived)."""
+        last one archived or completed)."""
         found = self._state(set_id)
         return None if found is None else found[0]
+
+    def finished(self, set_id: uuid.UUID) -> bool:
+        """Whether the set's latest run ended by completing its last planned cycle (§6.2)."""
+        found = self._current(set_id)
+        return found is not None and self._completed(found[0])
 
     def status(self, set_id: uuid.UUID) -> tuple[CycleState | None, DailyQuota | None]:
         """`state` and, with a cycle, `daily_quota`, reading the log once for both."""
@@ -139,7 +183,32 @@ class CycleManager:
         return found[0], self._quota(*found)
 
     def _state(self, set_id: uuid.UUID) -> tuple[CycleState, Mapping[int, Instant]] | None:
-        """The current cycle's state and its first solves (which the quota needs too)."""
+        """The active run's current cycle and its first solves (which the quota needs too)."""
+        found = self._current(set_id)
+        if found is None or self._completed(found[0]):
+            return None
+        return found
+
+    def _completed(self, state: CycleState) -> bool:
+        """Whether `state`'s run has completed its plan: a cycle at or past its last planned
+        one is complete (cycles past the plan were possible before plans ended, §6.3)."""
+        planned = state.strategy.planned_cycles
+        if state.program_cycle < planned:
+            return False  # program cycles only grow within a run
+        if state.complete:
+            return True
+        run = queries.runs(self._store, state.set_id)[-1].cycles
+        count = state.puzzle_count
+        return any(
+            info.cycle in run
+            and info.program_cycle >= planned
+            and len(self._store.first_solves(state.set_id, info.cycle)) >= count
+            for info in queries.cycles(self._store, state.set_id)
+            if info.cycle != state.cycle
+        )
+
+    def _current(self, set_id: uuid.UUID) -> tuple[CycleState, Mapping[int, Instant]] | None:
+        """The latest cycle of an unarchived run (completed or not) and its first solves."""
         cycle = self._store.active_cycle(set_id)
         if cycle is None:
             return None
@@ -217,12 +286,60 @@ class CycleManager:
             raise RunInProgressError(f"set {set_id} has an active run; archive it first")
         return self.start_cycle(set_id, strategy=plan.strategy, start_day=plan.start_day)
 
-    def archive_run(self, set_id: uuid.UUID) -> None:
-        """End the active run; its cycles stay in the history as a previous run (§5.4)."""
-        self._store.record_run_archived(set_id)
+    def archive_run(self, set_id: uuid.UUID, reason: ArchiveReason) -> None:
+        """End the active run; its cycles stay in the history as an ended run (§5.4)."""
+        self._store.record_run_archived(set_id, reason)
 
-    def runs(self, set_id: uuid.UUID) -> list[queries.RunInfo]:
-        return queries.runs(self._store, set_id, rollover_hour=self._rollover_hour)
+    def runs(self, set_id: uuid.UUID) -> list[Run]:
+        """Every run of the set with how it stands, oldest first."""
+        infos = queries.runs(self._store, set_id, rollover_hour=self._rollover_hour)
+        if not infos:
+            return []
+        count = self._store.require_set(set_id).puzzle_count
+        cycle_infos = {info.cycle: info for info in queries.cycles(self._store, set_id)}
+        runs = []
+        for info in infos:
+            last = info.cycles[-1]
+            schedule = self._store.events(set_id, cycle=last, types=SCHEDULE_EVENT_TYPES)
+            planned = _strategy(schedule[-1].data).planned_cycles
+            solves = {cycle: self._store.first_solves(set_id, cycle) for cycle in info.cycles}
+            complete = [cycle for cycle in info.cycles if len(solves[cycle]) >= count]
+            finishing = [cycle for cycle in complete if cycle_infos[cycle].program_cycle >= planned]
+            if info.archive_reason == ArchiveReason.SET_REMOVED:
+                status = RunStatus.SET_REMOVED
+            elif finishing:
+                status = RunStatus.COMPLETED
+            elif info.archived:
+                status = RunStatus.DELETED
+            else:
+                status = RunStatus.ACTIVE
+            ended = info.archived_at
+            if ended is None and status is not RunStatus.ACTIVE:
+                cycle = finishing[0] if finishing else last
+                times = [*solves[cycle].values()] or [info.started]
+                ended = max(times)
+            runs.append(Run(info, status, planned, len(complete), ended))
+        return runs
+
+    def delete_run(self, set_id: uuid.UUID, number: int) -> None:
+        """Permanently delete ended run `number` of the set and all its events (§5.1, §8).
+
+        Raises `RunInProgressError` for the active run and `ValueError` for an unknown one."""
+        runs = self.runs(set_id)
+        if not 1 <= number <= len(runs):
+            raise ValueError(f"set {set_id} has no run {number}")
+        run = runs[number - 1]
+        if run.status is RunStatus.ACTIVE:
+            raise RunInProgressError(f"run {number} of set {set_id} is still active")
+        before = runs[number - 2] if number >= 2 else None
+        # A run ended only by the deleted one starting would become active again (§5.4).
+        archive_previous = (
+            number == len(runs)
+            and before is not None
+            and before.status is RunStatus.DELETED
+            and before.info.archived_at is None
+        )
+        self._store.delete_run(set_id, run.cycles, archive_previous=archive_previous)
 
     def _check_start_day(self, start_day: date | None) -> None:
         if start_day is None:

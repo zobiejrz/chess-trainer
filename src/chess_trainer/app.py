@@ -62,7 +62,7 @@ from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import PuzzleSet, SetFileError, loads
 from chess_trainer.settings import AppPaths, Settings, SettingsStore
-from chess_trainer.solving import ReviewSession, Trainer
+from chess_trainer.solving import FreePlay, ReviewSession, Trainer
 from chess_trainer.storage import (
     DigestMismatchError,
     EventStore,
@@ -97,12 +97,14 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.player_eval.models import Account, Platform
     from chess_trainer.player_eval.players import Validator
     from chess_trainer.player_eval.services import PlayerEvalServices
+    from chess_trainer.stats import HistoryRow
     from chess_trainer.tablebase import TablebaseService, TablebaseStore
     from chess_trainer.ui.about_dialog import AboutDialog
     from chess_trainer.ui.analysis.page import AnalysisPage
     from chess_trainer.ui.endgame_session_view import EndgameSessionView
     from chess_trainer.ui.endgame_stats_view import EndgameStatsView
     from chess_trainer.ui.endgame_view import EndgameView
+    from chess_trainer.ui.history_view import HistoryView
     from chess_trainer.ui.opening_library import LibraryPage
     from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
     from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
@@ -125,6 +127,7 @@ type PageFactory[P: QWidget] = Callable[[PieceSetScan], P]
 
 LAZY_PAGES = (
     "stats",
+    "history",
     "openings",
     "opening_stats",
     "opening_lines",
@@ -166,6 +169,7 @@ class PageFactories:
     """How to build each page that is not built at startup (the module); one call each."""
 
     stats: PageFactory[StatsView]
+    history: PageFactory[HistoryView]
     openings: PageFactory[OpeningView]
     opening_stats: PageFactory[OpeningStatsView]
     opening_lines: PageFactory[OpeningLineStatsView]
@@ -236,6 +240,8 @@ class MainWindow(QMainWindow):
         self._about_dialog: AboutDialog | None = None
         self._stats_name = ""
         """The name of the set shown in the statistics view."""
+        self._stats_from_history = False
+        """The statistics view was opened from the History page."""
         self._title: tuple[str, str] | None = None
         """The window title's message key and set name; `None`: the app name alone."""
         self._stack = QStackedWidget()
@@ -252,7 +258,9 @@ class MainWindow(QMainWindow):
         self.sidebar.settings_requested.connect(self.open_settings)
         self.sidebar.about_requested.connect(self.open_about)
         home.open_requested.connect(self.open_set)
+        home.play_requested.connect(self.open_free_play)
         home.stats_requested.connect(self.open_stats)
+        home.history_requested.connect(self.show_history)
         solving.home_requested.connect(self._solving_back)
         solving.stats_requested.connect(self.back_to_stats)
         solving.analysis_requested.connect(self.open_in_analysis)
@@ -287,8 +295,12 @@ class MainWindow(QMainWindow):
         return self._built.get(name)
 
     def _connect_stats(self, stats: StatsView) -> None:
-        stats.home_requested.connect(self.show_home)
+        stats.back_requested.connect(self._stats_back)
         stats.review_requested.connect(self.open_review)
+
+    def _connect_history(self, history: HistoryView) -> None:
+        history.back_requested.connect(self.show_home)
+        history.run_requested.connect(self.open_history_run)
 
     def _connect_openings(self, openings: OpeningView) -> None:
         openings.train_requested.connect(self.open_opening)
@@ -361,6 +373,10 @@ class MainWindow(QMainWindow):
     @property
     def stats(self) -> StatsView:
         return self._page("stats", self._factories.stats, self._connect_stats)
+
+    @property
+    def history(self) -> HistoryView:
+        return self._page("history", self._factories.history, self._connect_history)
 
     @property
     def openings(self) -> OpeningView:
@@ -507,19 +523,25 @@ class MainWindow(QMainWindow):
         """Re-read the event log into every view; the current view stays (a review too)."""
         self.home.refresh()
         review, opening = self.solving.review, self.solving.opening
-        if self.solving.practice is not None:
-            pass  # repertoire practice reads nothing from the log (§14.8): the game goes on
+        if self.solving.practice is not None or self.solving.free_play is not None:
+            pass  # repertoire practice and free play read nothing from the log (§14.8, §7.3)
         elif opening is not None:
             self.solving.set_opening(self._opening_trainer_for(opening.puzzle_set, opening.mode))
         else:
             self.solving.set_trainer(self._trainer_for(self.solving.trainer.puzzle_set))
         if review is not None:
             self.solving.start_review(review)
-        elif self.current_view() is self.solving and self.solving.practice is None:
+        elif (
+            self.current_view() is self.solving
+            and self.solving.practice is None
+            and self.solving.free_play is None
+        ):
             self.solving.load_next()
         # pages not built yet read the log when they are
         if self.built("stats") is not None:
             self.stats.refresh()
+        if self.built("history") is not None:
+            self.history.refresh()
         if self.built("endgames") is not None:
             self.endgames.update_scores()
         if self.built("endgame_stats") is not None:
@@ -781,12 +803,53 @@ class MainWindow(QMainWindow):
         self._set_title(tr_key("app.title_set"), entry.name)
         self.solving.load_next()
 
+    def open_free_play(self, entry: SetEntry) -> None:
+        """Play `entry`'s puzzles in random order, recording nothing (§7.3); the active set
+        stays as it is."""
+        self.solving.set_free_play(FreePlay(entry.puzzle_set, self._store.clock))
+        self._show_view(self.solving)
+        self._set_title(tr_key("app.title_set"), entry.name)
+        self.solving.load_next()
+
     def open_stats(self, entry: SetEntry) -> None:
-        """Show `entry`'s cycle and puzzle statistics (§8)."""
+        """Show the cycle and puzzle statistics of `entry`'s active run (§8)."""
+        from chess_trainer.ui.stats_view import BACK_HOME
+
+        self._stats_from_history = False
+        self.stats.set_back(BACK_HOME)
         self.stats.show_set(entry.puzzle_set)
         self._stats_name = entry.name
         self._show_view(self.stats)
         self._set_title(tr_key("app.title_stats"), entry.name)
+
+    def show_history(self) -> None:
+        """Show the ended training cycles (§8), read afresh."""
+        self._leave_solving()
+        self._show_view(self.history)
+        self._set_title(tr_key("app.title_history"))
+
+    def open_history_run(self, row: HistoryRow) -> None:
+        """Show the statistics of an ended run; without its set loaded, from the log alone."""
+        from chess_trainer.ui.back import BackLabel
+
+        entry = self.home.library.scan().get(row.set_id) if row.loaded else None
+        known = self._store.known_set(row.set_id)
+        source = entry.puzzle_set if entry is not None else known
+        if source is None:
+            return
+        self._stats_from_history = True
+        self.stats.set_back(BackLabel(tr_key("history.back"), tr_key("history.back_tip")))
+        self.stats.show_set(source, run=row.run)
+        self._stats_name = row.name
+        self._show_view(self.stats)
+        self._set_title(tr_key("app.title_stats"), row.name)
+
+    def _stats_back(self) -> None:
+        """The statistics' back: to the History or the home screen, where they were opened."""
+        if self._stats_from_history:
+            self.show_history()
+        else:
+            self.show_home()
 
     def open_review(self, puzzle_index: int) -> None:
         """Replay a puzzle of the statistics' set; nothing is recorded (§7.1)."""
@@ -897,6 +960,8 @@ def create_main_window(
         pages = _page_factories(
             paths,
             store,
+            library,
+            cycles,
             settings,
             sounds,
             opening_library,
@@ -980,6 +1045,8 @@ class _Pages:
 def _page_factories(
     paths: AppPaths,
     store: EventStore,
+    library: SetLibrary,
+    cycles: CycleManager,
     settings: SettingsStore,
     sounds: SoundService,
     opening_library: OpeningLibrary,
@@ -1000,6 +1067,20 @@ def _page_factories(
         from chess_trainer.ui.stats_view import StatsView
 
         return StatsView(store, settings)
+
+    def history(_pieces: PieceSetScan) -> HistoryView:
+        from chess_trainer.stats import build_history
+        from chess_trainer.ui.history_view import HistoryView
+
+        def rows() -> list[HistoryRow]:
+            loaded = {entry.set_id for entry in library.scan().sets}
+            openings = {opening.set_id for opening in opening_library.scan().openings}
+            return build_history(store, cycles, loaded=loaded, openings=openings)
+
+        def delete(row: HistoryRow) -> None:
+            cycles.delete_run(row.set_id, row.run)
+
+        return HistoryView(rows, delete, dialogs=dialogs)
 
     def opening_view(pieces: PieceSetScan) -> OpeningView:
         from chess_trainer.ui.opening_view import OpeningView
@@ -1109,6 +1190,7 @@ def _page_factories(
 
     factories = PageFactories(
         stats=stats,
+        history=history,
         openings=opening_view,
         opening_stats=opening_stats,
         opening_lines=opening_lines,

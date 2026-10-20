@@ -23,6 +23,11 @@ loads another puzzle nor checks the daily goal. "Show solution" plays the rest o
 "Reset" replays from the start; the back button and "Back to statistics" emit
 `stats_requested`.
 
+Free play (§7.3): `set_free_play` plays a set's puzzles in random order through a `FreePlay`.
+Nothing is recorded: the panel hides the cycle and today's progress, shows how far the round has
+got, and offers "Show solution" and the analysis board as in review; a solve auto-advances (not
+after the solution was shown) and never checks the daily goal.
+
 Openings (§14.5): `set_opening` trains an opening instead of a puzzle set: the panel swaps the
 cycle and today's progress for a Learn / Practice toggle, the opening's two-layer progress bar
 and a line selector, numbers the line "Opening #n of N", writes the expected move in the status
@@ -83,6 +88,7 @@ from chess_trainer.scheduling import CycleInProgressError
 from chess_trainer.settings import Settings, SettingsStore
 from chess_trainer.solving import (
     DailyGoal,
+    FreePlay,
     MoveHistory,
     PuzzleSolver,
     ReviewSession,
@@ -207,6 +213,8 @@ class SolvingView(QWidget):
         self._solver: Solver | None = None
         self._review: ReviewSession | None = None
         """The puzzle being reviewed; `None` while training."""
+        self._free_play: FreePlay | None = None
+        """The set being played freely (§7.3); `None` while training."""
         self._revealing = False
         """In review: the rest of the solution is being played (§7.1)."""
         self._halted = False
@@ -475,6 +483,7 @@ class SolvingView(QWidget):
         self._trainer = trainer
         self._opening = None
         self._practice = None
+        self._free_play = None
         self._solver = None
         self._set_history(None)
         self._leave_review()
@@ -494,6 +503,7 @@ class SolvingView(QWidget):
         self._set_interactive(False)
         self._opening = opening
         self._practice = None
+        self._free_play = None
         self._solver = None
         self._set_history(None)
         self._leave_review()
@@ -516,6 +526,28 @@ class SolvingView(QWidget):
         self._set_interactive(False)
         self._opening = None
         self._practice = practice
+        self._free_play = None
+        self._solver = None
+        self._set_history(None)
+        self._leave_review()
+        self._update_premoves()
+        self._apply_mode()
+        self.refresh_status()
+
+    @property
+    def free_play(self) -> FreePlay | None:
+        """The set being played freely (§7.3), or `None`."""
+        return self._free_play
+
+    def set_free_play(self, free_play: FreePlay, *, back: BackLabel = BACK_HOME) -> None:
+        """Play `free_play`'s puzzles in random order, recording nothing (§7.3); call
+        `load_next` to present the first."""
+        self._back = back
+        self._cancel_pending()
+        self._set_interactive(False)
+        self._opening = None
+        self._practice = None
+        self._free_play = free_play
         self._solver = None
         self._set_history(None)
         self._leave_review()
@@ -642,9 +674,10 @@ class SolvingView(QWidget):
         self.board.update()
 
     def show_solution(self) -> None:
-        """In review: play the rest of the line, both sides, at the normal pace (§7.1)."""
+        """In review and free play: play the rest of the line, both sides, at the normal pace
+        (§7.1, §7.3)."""
         solver = self._solver
-        if self._review is None or solver is None or self._revealing:
+        if not self._unrecorded() or solver is None or self._revealing:
             return
         if solver.phase is SolvePhase.SOLVED:
             return
@@ -696,11 +729,13 @@ class SolvingView(QWidget):
         self.board.set_theme(board_theme(self._settings.current, piece_sets))
 
     def load_next(self) -> None:
-        """Present the next unsolved puzzle of the cycle in set order (§7 rules 1, 7); ends a
-        review."""
+        """Present the next unsolved puzzle of the cycle in set order (§7 rules 1, 7), or free
+        play's next puzzle (§7.3); ends a review."""
         self._leave_review()
         opening, practice = self._opening, self._practice
-        if practice is not None:
+        if self._free_play is not None:
+            self._present(self._free_play.next_solver())
+        elif practice is not None:
             self._present(practice.next_solver())
         else:
             self._present(opening.next_solver() if opening else self._trainer.next_solver())
@@ -741,7 +776,11 @@ class SolvingView(QWidget):
 
     def refresh_status(self) -> TrainingStatus | None:
         """Re-read cycle and daily progress from the event log and show them; for an opening
-        its progress instead (and `None`), for repertoire practice its lines (and `None`)."""
+        its progress instead (and `None`), for repertoire practice its lines and for free play
+        its round (and `None`)."""
+        if self._free_play is not None:
+            self._refresh_free_play()
+            return None
         if self._practice is not None:
             self._refresh_practice()
             return None
@@ -751,7 +790,9 @@ class SolvingView(QWidget):
         status = self._trainer.status()
         cycle, quota = status.cycle, status.quota
         if cycle is None:
-            self.cycle_label.setText(tr("home.no_plan"))
+            self.cycle_label.setText(
+                tr("solving.run_finished") if status.finished else tr("home.no_plan")
+            )
         else:
             parts = [cycle_name(cycle)]
             if status.not_started:
@@ -873,7 +914,7 @@ class SolvingView(QWidget):
     def _reveal_user_move(self) -> None:
         """Show solution: play the user's next solution move as if it were made (§7.1)."""
         solver = self._solver
-        assert solver is not None and self._review is not None
+        assert solver is not None and self._unrecorded()
         move = solver.expected_move
         assert move is not None
         self._go_live()
@@ -896,11 +937,12 @@ class SolvingView(QWidget):
 
     def _solved(self) -> None:
         """The last move was right: `puzzle_solved` is recorded; show success (§7 rule 6).
-        A review records nothing and stays on the puzzle (§7.1)."""
+        A review records nothing and stays on the puzzle (§7.1); free play records nothing and
+        moves on, unless the solution was shown (§7.3)."""
         self._ticker.stop()
         self._update_timer()
         self._update_premoves()
-        if self._review is not None:
+        if self._unrecorded():
             revealed, self._revealing = self._revealing, False
             if not revealed:
                 self._sounds.play(Sound.SOLVED)
@@ -909,6 +951,10 @@ class SolvingView(QWidget):
             else:
                 self._set_status(tr_key("solving.solved"), Tone.GOOD)
             self._update_review_buttons()
+            if self._review is None:  # free play
+                self.next_button.setEnabled(True)
+                if not revealed:
+                    self._auto_advance()
             return
         self._sounds.play(Sound.SOLVED)
         practice = self._practice is not None
@@ -919,7 +965,8 @@ class SolvingView(QWidget):
             self.next_button.setEnabled(True)
             self._auto_advance()
             return
-        complete = status.cycle is not None and status.cycle.complete
+        # the run's last planned cycle: the run has ended and has no cycle any more (§6.2)
+        complete = status.cycle is None or status.cycle.complete
         self.next_button.setEnabled(not complete)
         if complete:
             self._set_idle_status(status)
@@ -968,10 +1015,10 @@ class SolvingView(QWidget):
             self._set_status(tr_key("openings.all_learned"), Tone.GOOD)
             return
         cycle = status.cycle
-        if cycle is None:
-            self._set_status(tr_key("solving.plan_first"))
-        elif cycle.program_complete:
+        if status.finished:
             self._set_status(tr_key("solving.program_complete"), Tone.GOOD)
+        elif cycle is None:
+            self._set_status(tr_key("solving.plan_first"))
         else:
             self._set_status(tr_key("solving.cycle_complete"), Tone.GOOD, cycle=cycle.program_cycle)
 
@@ -991,6 +1038,10 @@ class SolvingView(QWidget):
         else:
             self.home_requested.emit()
 
+    def _unrecorded(self) -> bool:
+        """A review or free play is on the board: nothing is recorded (§7.1, §7.3)."""
+        return self._review is not None or self._free_play is not None
+
     def _leave_review(self) -> None:
         if self._review is not None:
             self._review = None
@@ -998,33 +1049,35 @@ class SolvingView(QWidget):
             self._apply_mode()
 
     def _apply_mode(self) -> None:
-        """Show the panel for training or for a review (§7.1)."""
+        """Show the panel for training, a review (§7.1) or free play (§7.3)."""
         reviewing = self._review is not None
+        free = self._free_play is not None and not reviewing
         practice = self._practice is not None and not reviewing
         opening = (self._opening is not None and not reviewing) or practice
-        # review never touches the cycle or the quota (§7.1); an opening has neither (§14.5)
-        self.cycle_label.setVisible(not reviewing and not opening)
-        self._today.setVisible(not reviewing and not opening)
+        # review and free play never touch the cycle or the quota (§7.1, §7.3); an opening has
+        # neither (§14.5)
+        training = not reviewing and not opening and not free
+        self.cycle_label.setVisible(training)
+        self._today.setVisible(training)
         self.next_button.setVisible(not reviewing)
         self.puzzle_caption.setVisible(not opening)
         self.puzzle_label.setVisible(not practice)
         self.section_label.setVisible(not opening)
         self.opening_box.setVisible(opening and not practice)
-        self.practice_label.setVisible(practice)
-        for widget in (
-            self.review_label,
-            self.review_note,
-            self.reset_button,
-            self.analysis_button,
-        ):
-            widget.setVisible(reviewing)
-        if reviewing:
+        self.practice_label.setVisible(practice or free)
+        for widget in (self.review_label, self.review_note, self.analysis_button):
+            widget.setVisible(reviewing or free)
+        self.reset_button.setVisible(reviewing)
+        if not training:
             self.start_cycle_button.hide()
-        else:
-            self.show_solution_button.hide()
+        if not reviewing:
             self.stats_button.hide()
+            if not free:
+                self.show_solution_button.hide()
         if self._review is not None:
             name = self._review.puzzle_set.name
+        elif self._free_play is not None:
+            name = self._free_play.name
         elif self._practice is not None:
             name = self._practice.name
         elif self._opening is not None:
@@ -1050,6 +1103,8 @@ class SolvingView(QWidget):
             self.next_button.setText(
                 tr(tr_key("openings.next") if opening else tr_key("solving.next"))
             )
+            if self._free_play is not None:
+                self.review_label.setText(tr("free_play.label"))
             return
         self._set_back_text(tr("review.back"), tr("review.back_tip"))
         self.review_label.setText(
@@ -1057,14 +1112,21 @@ class SolvingView(QWidget):
         )
 
     def _request_analysis(self) -> None:
-        """In review: the moves shown so far (§7.2) from the pre-setup position (§15.6)."""
+        """In review and free play: the moves shown so far (§7.2) from the pre-setup position
+        (§15.6)."""
         from chess_trainer.analysis import from_line  # PGN and the analysis code: when asked
 
-        review, history = self._review, self._history
-        if review is None or history is None:
+        history, solver = self._history, self.solver
+        if self._review is not None:
+            puzzle_set, index = self._review.puzzle_set, self._review.puzzle_index
+        elif self._free_play is not None and solver is not None:
+            puzzle_set, index = self._free_play.puzzle_set, solver.puzzle_index
+        else:
             return
-        number = review.puzzle_index + 1
-        name = tr("analysis.puzzle_name", set=review.puzzle_set.name, number=number)
+        if history is None:
+            return
+        number = index + 1
+        name = tr("analysis.puzzle_name", set=puzzle_set.name, number=number)
         self.analysis_requested.emit(
             from_line(
                 history.board(0),
@@ -1072,20 +1134,21 @@ class SolvingView(QWidget):
                 history.shown_ply,
                 self.board.orientation(),
                 name,
-                event=review.puzzle_set.name,
+                event=puzzle_set.name,
                 round_number=number,
             )
         )
 
     def _update_review_buttons(self) -> None:
-        """In review: Show solution while unsolved; Back to statistics once solved."""
-        if self._review is None:
+        """In review and free play: Show solution while unsolved; in review, Back to statistics
+        once solved."""
+        if not self._unrecorded():
             return
         solver = self._solver
         solved = solver is not None and solver.phase is SolvePhase.SOLVED
         self.show_solution_button.setVisible(not solved)
         self.show_solution_button.setEnabled(solver is not None and not self._revealing)
-        self.stats_button.setVisible(solved)
+        self.stats_button.setVisible(solved and self._review is not None)
 
     def _update_premoves(self) -> None:
         """Offer premoves for the user side while the puzzle on the board is unsolved."""
@@ -1255,6 +1318,8 @@ class SolvingView(QWidget):
         if self._solver is not None:
             if self._review is not None:
                 clock = self._review.clock
+            elif self._free_play is not None:
+                clock = self._free_play.clock
             elif self._practice is not None:
                 clock = self._practice.clock
             elif self._opening is not None:
@@ -1279,7 +1344,12 @@ class SolvingView(QWidget):
             self.section_label.clear()
             self.rating_label.hide()
             return
-        location = review.locate() if review is not None else self._trainer.locate(puzzle_index)
+        if review is not None:
+            location = review.locate()
+        elif self._free_play is not None:
+            location = self._free_play.locate(puzzle_index)
+        else:
+            location = self._trainer.locate(puzzle_index)
         self.puzzle_label.setText(
             tr("solving.position", number=location.index + 1, count=location.count)
         )
@@ -1336,6 +1406,13 @@ class SolvingView(QWidget):
         key = PRACTICE_CAPTIONS[practice.side]
         caption = tr(key, count=practice.line_count)
         self.practice_label.setText(f"{caption}\n{tr('openings.repertoire.note')}")
+
+    def _refresh_free_play(self) -> None:
+        free_play = self._free_play
+        assert free_play is not None
+        self.practice_label.setText(
+            tr("free_play.progress", played=free_play.played, count=free_play.count)
+        )
 
     def _show_opening_mode(self) -> None:
         if self._opening is not None:

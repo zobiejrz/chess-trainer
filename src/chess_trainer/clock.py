@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Protocol
 
 DEFAULT_ROLLOVER_HOUR = 4
@@ -49,6 +49,11 @@ class Instant:
 
     def local_day(self, rollover_hour: int = DEFAULT_ROLLOVER_HOUR) -> date:
         return local_day(self.ts_ms, self.utc_offset_s, rollover_hour)
+
+    def local_time(self) -> datetime:
+        """The moment in the local time it was recorded in (its own UTC offset)."""
+        zone = timezone(timedelta(seconds=self.utc_offset_s))
+        return (_EPOCH + timedelta(milliseconds=self.ts_ms)).astimezone(zone)
 
 
 class Clock(Protocol):

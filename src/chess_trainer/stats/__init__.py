@@ -7,6 +7,7 @@ from chess_trainer.stats.endgame_report import (
     build_rows,
     group_by_band,
 )
+from chess_trainer.stats.history import HistoryRow, HistoryStatus, build_history
 from chess_trainer.stats.report import (
     CycleDetail,
     CycleRow,
@@ -29,10 +30,13 @@ __all__ = [
     "CycleStatus",
     "EndgameColumn",
     "EndgameRow",
+    "HistoryRow",
+    "HistoryStatus",
     "PuzzleFilter",
     "PuzzleRow",
     "RatingBand",
     "StatsReport",
+    "build_history",
     "build_report",
     "build_rows",
     "cycle_detail",

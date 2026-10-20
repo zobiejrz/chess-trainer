@@ -5,7 +5,13 @@ import chess
 import pytest
 
 from chess_trainer.clock import ManualClock
-from chess_trainer.scheduling import CycleInProgressError, CycleManager
+from chess_trainer.scheduling import (
+    CustomStrategy,
+    CycleInProgressError,
+    CycleManager,
+    Plan,
+    RunStatus,
+)
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.solving import PuzzleSolver, SolvePhase, Trainer, Verdict
 from chess_trainer.storage import (
@@ -84,15 +90,20 @@ def test_complete_cycle_offers_the_next(trainer: Trainer) -> None:
     assert restarted is not None and restarted.puzzle_index == 0
 
 
-def test_abandon_or_restart_starts_a_new_cycle_early(trainer: Trainer) -> None:
+def test_the_run_ends_with_its_last_planned_cycle(trainer: Trainer) -> None:
+    trainer.start_run(Plan(CustomStrategy((2, 1)), trainer.status_day()))
+    for _ in range(3):
+        solve_next(trainer)
+    status = trainer.status()
+    assert status.can_start_cycle and not status.finished
     trainer.start_cycle()
-    solver = trainer.next_solver()
-    assert solver is not None
-    solve(solver)
-    abandoned = trainer.start_cycle(abandon=True)
-    assert (abandoned.cycle, abandoned.program_cycle, abandoned.solved) == (2, 2, 0)
-    restarted = trainer.start_cycle(abandon=True, restart_program=True)
-    assert (restarted.cycle, restarted.program_cycle) == (3, 1)
+    for _ in range(3):
+        solve_next(trainer)
+    status = trainer.status()
+    assert status.cycle is None and status.quota is None
+    assert status.finished and status.has_history and not status.can_start_cycle
+    assert trainer.next_solver() is None and trainer.check_daily_goal() is None
+    assert [run.status for run in trainer.runs()] == [RunStatus.COMPLETED]
 
 
 def test_cycle_day_counts_local_days(trainer: Trainer, clock: ManualClock) -> None:
@@ -206,7 +217,7 @@ def test_goal_is_once_per_day_across_cycles_and_restarts(
     trainer.start_cycle()
     solve_next(trainer)
     assert trainer.check_daily_goal() is not None
-    trainer.start_cycle(abandon=True)  # a new cycle the same day
+    CycleManager(store).start_cycle(trainer.set_id, abandon=True)  # a new cycle the same day
     solve_next(trainer)
     assert trainer.check_daily_goal() is None
     restarted = Trainer(store, CycleManager(store), puzzle_set)  # the app was restarted

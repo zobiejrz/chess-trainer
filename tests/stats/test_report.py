@@ -18,7 +18,7 @@ from chess_trainer.stats import (
     set_bands,
     weakest,
 )
-from chess_trainer.storage import EventStore
+from chess_trainer.storage import ArchiveReason, EventStore
 from chess_trainer.storage.queries import Accuracy, PuzzleCycleStats
 
 HALVING = {"kind": "halving"}
@@ -224,7 +224,7 @@ def two_runs(store: EventStore, clock: ManualClock) -> None:
         play(store, clock, index)
     store.record_cycle_started(SET_ID, 2, HALVING)
     play(store, clock, 0)
-    store.record_run_archived(SET_ID)
+    store.record_run_archived(SET_ID, ArchiveReason.DELETED)
     clock.advance(days=1)
     store.record_cycle_started(SET_ID, 1, HALVING)
     play(store, clock, 0)
@@ -256,6 +256,21 @@ def test_report_of_a_previous_run(
     assert (zero.attempts, zero.missed) == (2, 1)  # only this run's cycles
     assert report.number(2) == 2
     assert build_report(store, puzzle_set, run=9).run == 2  # unknown: the latest
+
+
+def test_report_of_a_set_that_is_not_loaded(
+    store: EventStore, clock: ManualClock, puzzle_set: PuzzleSet
+) -> None:
+    """Its file is gone: the figures come from the log, without sections, tiers or ratings."""
+    two_runs(store, clock)
+    known = store.require_set(SET_ID)
+    report = build_report(store, known, run=1)
+    loaded = build_report(store, puzzle_set, run=1)
+    assert report.cycles == loaded.cycles and report.puzzle_count == loaded.puzzle_count
+    assert report.tiers == () and report.bands == ()
+    assert [(p.puzzle_index, p.section, p.tier, p.rating) for p in report.puzzles] == [
+        (p.puzzle_index, "", "", None) for p in loaded.puzzles
+    ]
 
 
 def test_cycle_detail_compares_only_within_a_run(

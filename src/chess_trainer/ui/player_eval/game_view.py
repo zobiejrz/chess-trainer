@@ -328,7 +328,8 @@ class GameView(QWidget):
         self.board = ChessBoardWidget(board_theme(settings.current, piece_sets))
         self.board.set_interactive(False)
         self.eval_bar = EvalBar()
-        self.eval_bar.setVisible(evaluations is not None)
+        if evaluations is None:
+            self.eval_bar.hide()
         self._build_panel()
         self.board.setParent(self)
         self.eval_bar.setParent(self)
@@ -382,7 +383,8 @@ class GameView(QWidget):
         eval_layout.addWidget(self.review_table)
         eval_layout.addSpacing(8)
         eval_layout.addWidget(self.accuracy_table)
-        self.eval_box.setVisible(self._evaluations is not None)
+        if self._evaluations is None:
+            self.eval_box.hide()
 
         content = QWidget()
         content.setObjectName("panelContent")

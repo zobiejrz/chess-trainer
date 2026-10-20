@@ -12,12 +12,13 @@ from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.clock import Instant, ManualClock
-from chess_trainer.i18n import set_language
+from chess_trainer.i18n import set_language, tr_key
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
 from chess_trainer.settings import SettingsStore
 from chess_trainer.stats import CycleDetail, CycleRow, PuzzleFilter, PuzzleRow
-from chess_trainer.storage import EventStore
+from chess_trainer.storage import ArchiveReason, EventStore
 from chess_trainer.storage.queries import CycleComparison, CycleSummary, PuzzleCycleStats
+from chess_trainer.ui.back import BackLabel
 from chess_trainer.ui.charts import SPARKLINE_ROLE
 from chess_trainer.ui.stats_view import (
     PuzzleColumn,
@@ -289,8 +290,10 @@ def test_play_button_requests_a_review_of_its_row(
 
 
 def test_back_button(qtbot: QtBot, view: StatsView) -> None:
-    with qtbot.waitSignal(view.home_requested):
+    with qtbot.waitSignal(view.back_requested):
         view.back_button.click()
+    view.set_back(BackLabel(tr_key("history.back")))
+    assert view.back_button.text() == "← History"
 
 
 def test_the_back_shortcut_survives_a_language_switch(view: StatsView, german: Path) -> None:
@@ -357,42 +360,45 @@ def test_comparison_lines() -> None:
 # --- runs -----------------------------------------------------------------------------------
 
 
-def test_one_run_hides_the_run_picker(
-    view: StatsView, puzzle_set: PuzzleSet, history: None
-) -> None:
-    view.show_set(puzzle_set)
-    assert view.run_combo.isHidden()
-
-
-def test_a_restarted_run_stays_as_a_previous_run(
+def test_one_run_is_shown(
     view: StatsView, store: EventStore, clock: ManualClock, puzzle_set: PuzzleSet, history: None
 ) -> None:
-    store.record_run_archived(SET_ID)
+    """A card shows its active run (the latest); the History any ended one (§8)."""
+    store.record_run_archived(SET_ID, ArchiveReason.DELETED)
     clock.advance(days=1)
     store.record_cycle_started(SET_ID, 1, HALVING)  # run 2, cycle 3 in the log
     play(store, clock, 0, seconds=12)
     view.show_set(puzzle_set)
-    assert not view.run_combo.isHidden()
-    assert [view.run_combo.itemText(i) for i in range(2)] == [
-        "Run 1 · started 3 Oct 2026 · archived",
-        "Run 2 · started 6 Oct 2026",
-    ]
-    assert view.run_combo.currentData() == 2  # the latest run
+    assert view.report is not None and view.report.run == 2 and view.run is None
     assert view.cycle_table.rowCount() == 1
     first = view.cycle_table.item(0, 0)
     assert first is not None and first.text() == "1"  # numbered within the run
     assert view.selected_cycle == 3
     assert view.comparison_label.isHidden()  # nothing to compare with in this run
 
-    view.run_combo.activated.emit(0)
-    assert view.report is not None and view.report.run == 1
+    view.show_set(puzzle_set, run=1)
+    assert view.report is not None and view.report.run == 1 and view.run == 1
     assert view.cycle_table.rowCount() == 2
     assert view.selected_cycle == 2
     assert view.daily_caption.text() == "PUZZLES SOLVED PER DAY, CYCLE 2"
     view.refresh()  # stays on the chosen run
     assert view.report is not None and view.report.run == 1
-    view.show_set(puzzle_set)  # opening the set again shows the latest run
-    assert view.report is not None and view.report.run == 2
+
+
+def test_a_set_that_is_not_loaded(
+    view: StatsView, store: EventStore, puzzle_set: PuzzleSet, history: None
+) -> None:
+    """Its file is gone: shown from the log, without replay (§8)."""
+    view.show_set(puzzle_set)
+    assert view.missing_label.isHidden()
+    assert not view.puzzle_table.isColumnHidden(PuzzleColumn.PLAY)
+    view.show_set(store.require_set(SET_ID))
+    assert view.puzzle_set is None
+    assert view.title_label.text() == puzzle_set.name
+    assert view.missing_label.isVisible() and "replayed" in view.missing_label.text()
+    assert view.puzzle_table.isColumnHidden(PuzzleColumn.PLAY)
+    assert view.tier_combo.isHidden()
+    assert view.cycle_table.rowCount() == 2
 
 
 def _row(index: int, wrong: int) -> PuzzleRow:
