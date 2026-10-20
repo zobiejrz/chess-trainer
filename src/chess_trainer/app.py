@@ -571,7 +571,7 @@ class MainWindow(QMainWindow):
         pieces = scan_renderable(self._pieces_dir).sets.values()
         dialog = self._about_dialog = AboutDialog(
             asset_credits(
-                library.default_entry().puzzle_set,
+                [entry.puzzle_set for entry in library.bundled_entries()],
                 pieces,
                 [loads(data) for data in read_bundled_openings()],
             ),
@@ -796,7 +796,8 @@ class MainWindow(QMainWindow):
     def open_set(self, entry: SetEntry) -> None:
         """Solve `entry`'s puzzles; it becomes the active set (§9.1)."""
         self.solving.set_trainer(self._trainer_for(entry.puzzle_set))
-        active_id = None if entry.bundled else entry.set_id
+        default_id = self.home.library.default_entry().set_id
+        active_id = None if entry.set_id == default_id else entry.set_id
         if self._settings.current.active_set_id != active_id:
             self._settings.update(active_set_id=active_id)
         self._show_view(self.solving)

@@ -20,6 +20,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
 .venv/bin/mypy                                                   # strict type check
 .venv/bin/wpset --help                                           # set builder CLI (SPEC §10)
 .venv/bin/python scripts/build_default_set.py                    # rebuild bundled default set (SPEC §10.4)
+.venv/bin/python scripts/build_hard_endgames_set.py             # rebuild bundled Hard Endgames Set (SPEC §10.5)
 .venv/bin/python scripts/build_default_openings.py [--check]     # rebuild bundled openings (SPEC §14.2)
 .venv/bin/python scripts/fetch_tablebases.py                   # dev-only: Syzygy 3-4-5 into data/syzygy (SPEC §12.2)
 .venv/bin/python scripts/generate_endgames.py [--only ID|--check]   # endgame position files (SPEC §12.9)
@@ -61,7 +62,7 @@ src/chess_trainer/
   settings/    settings.json + platformdirs    (SPEC §4.1, §9.1)
   pieceset/    piece-set folders + manifests   (SPEC §9.2)
   ui/          PySide6 widgets — the only Qt code (SPEC §8)
-  resources/   bundled default set and openings, piece sets, sounds, app icon,
+  resources/   bundled puzzle sets and openings, piece sets, sounds, app icon,
                i18n/<code>.json language files (read via importlib.resources)
   app.py       QApplication bootstrap, logging, startup error dialog
 packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)

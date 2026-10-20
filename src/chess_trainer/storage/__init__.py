@@ -27,6 +27,7 @@ from chess_trainer.storage.library import (
     SetNameProblem,
     SetProblem,
     read_bundled_default,
+    read_bundled_sets,
     set_file_name,
 )
 
@@ -56,5 +57,6 @@ __all__ = [
     "UnknownSetError",
     "queries",
     "read_bundled_default",
+    "read_bundled_sets",
     "set_file_name",
 ]

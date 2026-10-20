@@ -98,7 +98,7 @@ def test_main_window_opens_on_the_home_screen(
     assert window.windowTitle() == APP_NAME
     assert window.current_view() is window.home
     assert window.home.cards() == []  # no training cycles yet
-    [default] = window.home.rows()
+    default, _endgames = window.home.rows()
     assert default.entry.bundled and default.train_action.isVisible()
     assert paths.database.is_file() and paths.sets_dir.is_dir()
     window.close()  # closes the event store
@@ -244,7 +244,7 @@ def test_start_opens_the_solving_view_and_back_returns_home(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
     window = open_window(qtbot, AppPaths.under(tmp_path), clock)
-    [default] = window.home.rows()
+    default, _endgames = window.home.rows()
     plan_and_start(window, default.entry.set_id)
     assert window.current_view() is window.solving
     assert window.windowTitle() == f"{default.entry.name} — {APP_NAME}"
@@ -273,7 +273,7 @@ def test_sidebar_switches_pages_and_collapses_during_a_puzzle(
     sidebar.page_buttons[Page.PUZZLE_SETS].click()
     assert window.current_view() is window.home
 
-    [default] = window.home.rows()
+    default, _endgames = window.home.rows()
     plan_and_start(window, default.entry.set_id)
     assert window.current_view() is window.solving
     assert sidebar.isVisible() and sidebar.collapsed  # icons only during a puzzle
@@ -308,20 +308,35 @@ def test_opening_a_set_makes_it_active(qtbot: QtBot, tmp_path: Path, clock: Manu
     window.close()
 
 
+def test_a_second_bundled_set_is_stored_by_id(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    window = open_window(qtbot, paths, clock)
+    default, endgames = (row.entry for row in window.home.rows())
+    assert default.bundled and endgames.bundled
+    plan_and_start(window, endgames.set_id)
+    assert SettingsStore(paths.settings_file).current.active_set_id == endgames.set_id
+    window.close()
+    reopened = open_window(qtbot, paths, clock)
+    assert reopened.solving.trainer.set_id == endgames.set_id
+    reopened.close()
+
+
 def test_unknown_active_set_falls_back_to_default(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
     paths = AppPaths.under(tmp_path)
     SettingsStore(paths.settings_file).update(active_set_id=uuid.uuid4())
     window = open_window(qtbot, paths, clock)
-    [default] = window.home.rows()
+    default, _endgames = window.home.rows()
     assert window.solving.trainer.set_id == default.entry.set_id
     window.close()
 
 
 def test_statistics_view_and_back(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
     window = open_window(qtbot, AppPaths.under(tmp_path), clock)
-    [default] = window.home.rows()
+    default, _endgames = window.home.rows()
     plan_and_start(window, default.entry.set_id)
     window.solving.back_button.click()
     [card] = window.home.cards()

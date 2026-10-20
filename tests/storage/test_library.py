@@ -93,11 +93,14 @@ def test_default_set_only(library: SetLibrary, sets_dir: Path, store: EventStore
     assert (known.name, known.puzzle_count, known.digest) == ("Default", 3, scan.default.digest)
 
 
-def test_real_bundled_default_set(sets_dir: Path, store: EventStore) -> None:
+def test_real_bundled_sets(sets_dir: Path, store: EventStore) -> None:
     scan = SetLibrary(sets_dir, store).scan()
-    assert scan.default.bundled
-    assert len(scan.default.puzzle_set.puzzles) == 1128
-    assert store.require_set(scan.default.set_id).puzzle_count == 1128
+    default, endgames = scan.sets
+    assert scan.default is default and default.bundled and endgames.bundled
+    assert len(default.puzzle_set.puzzles) == 1128
+    assert store.require_set(default.set_id).puzzle_count == 1128
+    assert (endgames.name, len(endgames.puzzle_set.puzzles)) == ("Hard Endgames Set", 1000)
+    assert store.require_set(endgames.set_id).puzzle_count == 1000
 
 
 def test_user_sets(library: SetLibrary, sets_dir: Path, store: EventStore) -> None:

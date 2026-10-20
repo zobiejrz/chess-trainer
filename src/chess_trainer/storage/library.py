@@ -48,13 +48,22 @@ RESERVED_FILE_NAMES = frozenset(
 _log = logging.getLogger(__name__)
 
 
+BUNDLED_SET_FILES = ("default.wpset", "hard_endgames.wpset")
+"""The bundled puzzle sets in `resources/sets`, in home-screen order: the default set first."""
+
+
+def _read_bundled(name: str) -> bytes:
+    return resources.files("chess_trainer.resources").joinpath("sets", name).read_bytes()
+
+
 def read_bundled_default() -> bytes:
     """The bundled default set's file bytes, read through `importlib.resources` (§4.1)."""
-    return resources.files("chess_trainer.resources").joinpath("sets", "default.wpset").read_bytes()
+    return _read_bundled(BUNDLED_SET_FILES[0])
 
 
-def _bundled_default() -> tuple[bytes, ...]:
-    return (read_bundled_default(),)
+def read_bundled_sets() -> tuple[bytes, ...]:
+    """Every bundled puzzle set's file bytes, the default set first (§4.2)."""
+    return tuple(_read_bundled(name) for name in BUNDLED_SET_FILES)
 
 
 class ProblemKind(StrEnum):
@@ -223,7 +232,7 @@ class SetLibrary:
         sets_dir: Path,
         store: EventStore,
         *,
-        bundled: Callable[[], Sequence[bytes]] | None = _bundled_default,
+        bundled: Callable[[], Sequence[bytes]] | None = read_bundled_sets,
         accept: Callable[[PuzzleSet], None] | None = None,
         allow_append: bool = False,
         cache: DecodedSetCache | None = None,

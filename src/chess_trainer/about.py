@@ -1,7 +1,7 @@
 """What the About dialog lists: bundled assets and libraries with their licences. See SPEC.md §8,
 §9.3.
 
-Asset credits are read from the assets' own metadata (the `.wpset` metadata of the default set
+Asset credits are read from the assets' own metadata (the `.wpset` metadata of the bundled sets
 and the bundled openings, each piece set's manifest) where it exists; sounds and the icon have
 no metadata container, so their credits are constants next to the files' `LICENSE.md`. Library
 licences are fixed SPDX expressions (package metadata is inconsistent, and a frozen build may
@@ -137,16 +137,19 @@ def _set_credit(name: str, detail: str, puzzle_set: PuzzleSet) -> Credit:
 
 
 def asset_credits(
-    default_set: PuzzleSet, piece_sets: Iterable[PieceSet], openings: Iterable[PuzzleSet] = ()
+    puzzle_sets: Iterable[PuzzleSet],
+    piece_sets: Iterable[PieceSet],
+    openings: Iterable[PuzzleSet] = (),
 ) -> list[Credit]:
-    """The bundled default set, the bundled openings, the given piece sets, the sounds, the
+    """The bundled puzzle sets, the bundled openings, the given piece sets, the sounds, the
     icon and the opening names (§9.3)."""
     credits = [
         _set_credit(
-            tr("about.credit_puzzles", name=default_set.name),
-            tr("about.credit_puzzle_count", count=len(default_set.puzzles)),
-            default_set,
+            tr("about.credit_puzzles", name=puzzle_set.name),
+            tr("about.credit_puzzle_count", count=len(puzzle_set.puzzles)),
+            puzzle_set,
         )
+        for puzzle_set in puzzle_sets
     ]
     credits += [
         _set_credit(

@@ -367,7 +367,7 @@ work):
 
 ```
 chess_trainer/resources/
-  sets/default.wpset
+  sets/default.wpset, hard_endgames.wpset
   openings/*.wpset            (bundled openings, §14.2)
   pieces/<id>/manifest.json, *.svg, LICENSE.md
   sounds/move.ogg, capture.ogg, wrong.ogg, solved.ogg, goal.wav, LICENSE.md
@@ -384,10 +384,14 @@ to change the icon.
 
 ### 4.2 Puzzle sets
 
-- **Default set**: bundled, read-only, always available, **cannot be
-  removed**. Built from the Lichess puzzle database (CC0-1.0) by a
-  deterministic, checked-in build script, grouped into tiers by difficulty
-  (Easy / Intermediate / Advanced) with sections inside each tier (§10.4).
+- **Bundled sets**: read-only, always available, **cannot be removed**; each is
+  built from the Lichess puzzle database (CC0-1.0) by a deterministic, checked-in
+  build script. They are listed in this order:
+  - the **default set** (`default.wpset`), grouped into tiers by difficulty
+    (Easy / Intermediate / Advanced) with sections inside each tier (§10.4);
+    it is the set used when no other is active (§9.1);
+  - the **Hard Endgames Set** (`hard_endgames.wpset`), 1,000 endgame puzzles
+    rated 2400–2799, pure and imbalanced endgames by material (§10.5).
 - **User sets**: any `*.wpset` file in `sets/` (extension matched
   case-insensitively; names starting with `.` are ignored). The app scans the
   folder on startup and watches it while running, so files can also be dropped
@@ -423,11 +427,11 @@ to change the icon.
   A file that cannot be read or decoded for *any* reason (I/O error, the size
   limit of §3.1, or an exception the decoder did not anticipate) is invalid;
   a damaged file never stops the scan, an import, or the app. If the sets
-  folder itself cannot be listed, only the default set is shown and a warning
+  folder itself cannot be listed, only the bundled sets are shown and a warning
   is logged.
 - **Decoded-set cache**: decoding replays every move through legal-move
   generation, which is slow, so a payload that decoded and validated once (the
-  default set, user sets, openings) is kept as
+  bundled sets, user sets, openings) is kept as
   `user_cache_dir/sets/<SHA-256 of the payload, hex>.json`: JSON with `format`
   (3), `digest`, the header fields, and per puzzle the position as 14 integers
   (the pawn, knight, bishop, rook, queen and king bitboards, White's and
@@ -914,8 +918,8 @@ run. It does not change `active_set_id` (§9.1).
   Enter activate one; a focus ring is shown only for keyboard focus. Every
   item has its label as its accessible name.
 - **Home screen** (also the set manager, §4.2): two sections, each listing
-  sets in the same order (the default set first, then user sets in file-name
-  order).
+  sets in the same order (the bundled sets first, in §4.2 order, then user sets in
+  file-name order).
 
   **Training cycles** (top), with a **History** button beside its title (the
   History page, below): one card per loadable set with an active run (§5.4).
@@ -950,7 +954,7 @@ run. It does not change `active_set_id` (§9.1).
   (only without an active run, as a set has one run at a time: it opens the
   *plan dialog*; confirming records the run and returns to the home screen
   with the set's new card ready — **planning never opens the set straight
-  away**) and "Remove set" (disabled for the default set; confirmed). Removing
+  away**) and "Remove set" (disabled for the bundled sets; confirmed). Removing
   a set with an active run also ends the run (`run_archived`, reason
   `set_removed`, once the file is gone; the confirmation says so); the run is
   in the History, and re-adding the file brings the set back without an
@@ -1267,11 +1271,11 @@ run. It does not change `active_set_id` (§9.1).
   links to the user puzzle-set and piece-set folders (§4.1); and every bundled
   asset and library with its author, licence (SPDX) and source (§9.3). Asset
   credits are read from the assets' own metadata where they have it (the
-  `.wpset` metadata of the default set and of each bundled opening, §14.2,
+  `.wpset` metadata of each bundled set and each bundled opening, §14.2,
   piece-set manifests, including installed user piece sets); the sounds and icon, which have none, use constants that
   match their `LICENSE.md`. Library versions are read from the installed
   distributions.
-- **Startup failure**: if the app cannot start (a damaged bundled default set,
+- **Startup failure**: if the app cannot start (a damaged bundled set,
   a database written by a newer version (§5.2) or not a database at all, an
   unwritable data folder), it shows one error message saying what is wrong
   and what to do, logs the details, and exits; it never shows a bare
@@ -1388,7 +1392,8 @@ warning too: the change still applies until the app quits.
 ```
 
 `active_set_id` is the canonical lowercase UUID string, or `null` for the
-default set; it is the set most recently opened from the home screen (§8). Per-set schedule strategy is **not** a setting; it lives in the
+default set (any other set, bundled or not, is stored by its id); it is the set most
+recently opened from the home screen (§8). Per-set schedule strategy is **not** a setting; it lives in the
 event log (§5.4).
 
 Valid values: booleans are JSON `true`/`false` only; every `*_ms` value is an
@@ -1466,8 +1471,8 @@ One folder per piece set. The folder name is the piece-set **id**
 - Every bundled asset MUST have a known open licence permitting
   redistribution, recorded in its manifest/metadata *and* in
   `THIRD_PARTY_NOTICES.md` (author, source URL, licence, files).
-- The default puzzle set is derived from the Lichess puzzle database
-  (CC0-1.0); its `.wpset` metadata records `license` and `source`. The bundled
+- The bundled puzzle sets are derived from the Lichess puzzle database
+  (CC0-1.0); their `.wpset` metadata records `license` and `source`. The bundled
   openings (§14.2) are original to this project (CC0-1.0); their metadata
   records `license`.
 - Assets without a verified licence MUST NOT be committed.
@@ -1479,8 +1484,8 @@ One folder per piece set. The folder name is the piece-set **id**
 ## 10. Set builder (`wpset` CLI)
 
 A Qt-free command-line tool (`chess_trainer.setbuild`, installed as
-`wpset`) builds `.wpset` files. It is how every set, including the bundled
-default set, is produced. Inputs may be plain or `.zst`-compressed UTF-8.
+`wpset`) builds `.wpset` files. It is how every set is produced; the bundled
+sets come from its library, driven by their build scripts (§10.4, §10.5). Inputs may be plain or `.zst`-compressed UTF-8.
 
 ```
 wpset from-lichess INPUT… -o OUT [options] [--rating-tiers SPEC]
@@ -1579,6 +1584,49 @@ script:
   `source_sha256`) and the same lines (lines digest `d3dd6dea…`), so progress
   carries over. Later renamed from "Lichess Woodpecker Set" to "WP Puzzle Set"
   (header only, same `set_id` and lines).
+
+### 10.5 Hard Endgames Set
+
+The bundled `resources/sets/hard_endgames.wpset` is built by
+`scripts/build_hard_endgames_set.py` (selection logic in `setbuild.endgame_mix`) from the
+same CSV as the default set. The recipe — family quotas, thresholds, seed, `set_id` — is a
+constant in that script:
+
+- **Candidates**: theme `endgame`, `Rating` 2400–2799, ≤ 9 solution plies,
+  `RatingDeviation` ≤ 80, `Popularity` ≥ 90, `NbPlays` ≥ 1000. No motif theme is required
+  (endgame technique often has none).
+- **Families**: Lichess's `endgame` tag also covers positions with queens and rooks on both
+  sides, and its endgame-type tags are inconsistent, so each candidate is classified by the
+  non-pawn material of the position the user sees (after the setup move). Each side's
+  pieces are written in `QRBN` order, the stronger side (by value Q 9, R 5, B/N 3, then
+  piece count, then letters) first:
+
+  | Family | Material | Puzzles |
+  |---|---|---|
+  | rook | R v R, RR v RR | 150 |
+  | pawn | K v K | 120 |
+  | bishop | B v B | 70 |
+  | knight | N v N | 70 |
+  | queen | Q v Q | 70 |
+  | rook + same minor | RB v RB, RN v RN | 70 |
+  | rook v minor | R v B, R v N | 120 |
+  | extra piece / exchange | any other balance with a rook and no queen, e.g. RB v R, RR v RB, BN v R | 100 |
+  | knight v bishop | N v B | 80 |
+  | queen v other pieces | a queen on one side only, e.g. Q v R, RR v Q, Q v RB | 80 |
+  | rook + minor, B v N | RN v RB | 70 |
+
+  Not in any family: more than two pieces a side, queens with any other piece on both
+  sides, a piece against bare pawns, and minor pieces only (other than the named ones).
+- **Selection**: per family, in the table's order (pure endgames first), candidates are
+  visited in `selection_key` order (seed NUL `PuzzleId`, as §10.4). The rating band is
+  split into 4 equal bins; a first pass takes at most ⌈quota / 4⌉ from each bin, a second
+  tops the family up from any bin. The §10.4 checks apply across the whole set (replays,
+  no alternative mate, no repeated game or position). A family that cannot be filled is
+  an error.
+- **Order and sections**: one tier, "Endgames"; ascending rating, then `PuzzleId`,
+  families interleaved; sections of 50 labelled "Endgames <n>". Metadata and verification
+  as §10.4, including the refusal to change a published `set_id`'s lines.
+- History: first published 2026-10-20 (lines digest `a45acc5e…`).
 
 ---
 

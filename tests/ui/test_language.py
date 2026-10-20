@@ -100,12 +100,12 @@ def test_main_window_follows_the_language_setting(
     window = create_main_window(paths, clock=clock, sound_backend=SilentBackend())
     qtbot.addWidget(window)
     window.show()
-    [row] = window.home.rows()
+    row, _endgames = window.home.rows()
     window.settings.update(language="de")
     assert current_language().code == "de"
     assert window.home.sets_title.text() == "Puzzlesätze"
     assert window.home.cycles_title.text() == "Training cycles"  # not in the German file
-    [row] = window.home.rows()  # rebuilt in German
+    row, _endgames = window.home.rows()  # rebuilt in German
     assert row.name_label.toolTip().endswith("Aufgaben · Built-in set")
     window.open_set(row.entry)
     assert window.windowTitle() == f"{row.entry.name} · {APP_NAME}"

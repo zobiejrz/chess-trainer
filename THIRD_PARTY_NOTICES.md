@@ -5,13 +5,15 @@ Assets bundled with chess-trainer, with their sources and licences
 
 ## Lichess puzzle database
 
-- **Files**: `src/chess_trainer/resources/sets/default.wpset`
+- **Files**: `src/chess_trainer/resources/sets/default.wpset`,
+  `src/chess_trainer/resources/sets/hard_endgames.wpset`
 - **Author**: lichess.org
 - **Source**: https://database.lichess.org/#puzzles
 - **Licence**: CC0-1.0 (public domain dedication)
-- **Notes**: 1,128 puzzles selected and re-encoded by
-  `scripts/build_default_set.py` (SPEC §10.4). The SHA-256 of the input
-  `lichess_db_puzzle.csv.zst` is recorded in the set's `source_sha256` metadata.
+- **Notes**: puzzles selected and re-encoded by `scripts/build_default_set.py`
+  (default set, 1,128 puzzles, SPEC §10.4) and `scripts/build_hard_endgames_set.py`
+  (Hard Endgames Set, 1,000 puzzles, SPEC §10.5). The SHA-256 of the input
+  `lichess_db_puzzle.csv.zst` is recorded in each set's `source_sha256` metadata.
 
 ## Cburnett chess pieces
 
