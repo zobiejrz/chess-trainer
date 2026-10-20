@@ -1152,6 +1152,49 @@
         "classical": "Classical",
         "daily": "Daily"
       },
+      "puzzles": {
+        "button": "Generate Puzzles",
+        "title": "Generate Puzzles",
+        "searching": "Looking for missed tactics…",
+        "progress": {
+          "one": "Checked {checked} of {count} position",
+          "other": "Checked {checked} of {count} positions"
+        },
+        "none_found": "No missed tactics found in these games.",
+        "file_name": "File name:",
+        "found": {
+          "one": "{count} puzzle identified in {games}",
+          "other": "{count} puzzles identified in {games}"
+        },
+        "games": {
+          "one": "{count} game",
+          "other": "{count} games"
+        },
+        "busy": "A report or a cache update is running, and the puzzles need its games.",
+        "try_later": "Please try again later.",
+        "failed": "The puzzles could not be made: {error}",
+        "save_failed": "The puzzle set could not be saved: {error}",
+        "created": {
+          "one": "Created “{name}” ({count} puzzle)",
+          "other": "Created “{name}” ({count} puzzles)"
+        },
+        "okay": "Okay",
+        "create": "Create",
+        "default_name": "{date} {time_class} Puzzles",
+        "tier": "Missed tactics",
+        "section": "{tier} {n}",
+        "name_problem": {
+          "character": "A name cannot contain < > : \" / \\ | ? * or control characters.",
+          "reserved": "This name is reserved by Windows. Choose another one.",
+          "trailing_dot": "A name cannot end with a dot.",
+          "too_long": "A name can be at most {max} characters long."
+        },
+        "unavailable": {
+          "no_engine_analysis": "This report has no engine analysis, so it has no missed tactics to find.",
+          "no_engine": "No engine to check the puzzles with. Install Stockfish or choose it in Settings → Evaluation.",
+          "no_analysed_games": "None of this report's analysed games are in the cache any more."
+        }
+      },
       "errors": {
         "connection": "the site could not be reached. Check your connection.",
         "not_found": "the account was not found.",

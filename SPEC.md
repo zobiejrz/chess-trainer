@@ -397,6 +397,16 @@ to change the icon.
     lines (§3.7). The copy keeps the source file name (leading dots
     stripped, `.wpset` appended if missing), numbered `name (2).wpset`, … if
     that name is taken (compared case-insensitively).
+  - *Create* (a set the app makes, e.g. from a report, §13.16): the name the user typed
+    becomes the file name `<stem>.wpset` (`set_file_name`): surrounding white space and
+    leading dots are dropped, a `.wpset` suffix (any case) is taken off and written in lower
+    case, and an empty stem means the caller's default name. A stem with `< > : " / \ | ? *`
+    or a control character, a Windows device name before its first dot (`CON`, `PRN`,
+    `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, any case), a trailing dot, or more than 100
+    characters is refused with that reason and nothing is written. A taken name is numbered
+    as for *Add*, and the set is then named after the final stem, `name (2)` included. The
+    file is written atomically (hidden temp file in `sets/` + `os.replace`) and registered
+    in `known_sets`; a set whose `set_id` is already loaded is refused.
   - *Remove* (UI): move the file to the OS trash (Qt `QFile.moveToTrash`;
     fall back to delete after confirmation if unsupported). Remove is disabled
     for the default set.
@@ -2744,7 +2754,7 @@ as "⚠ Damaged file" or "⚠ Made by a newer version" with the file name; they 
 the list) and **Open folder** (`player_eval/reports`). A newly generated report is listed and
 opened.
 
-**The report view** (with **Save as PDF…**, §13.15) renders a report from its JSON alone (DESIGN §6: no recomputation, the
+**The report view** (with **Save as PDF…**, §13.15, and **Generate Puzzles**, §13.16) renders a report from its JSON alone (DESIGN §6: no recomputation, the
 current language): **← Reports**; the title (time control · criteria · games); the player and
 when it was made, the games' period, the engine (name, depth, lines, the sample size when
 sampled) and how many downloaded games could not be used; banners: "This report has n of m
@@ -2808,6 +2818,120 @@ chart captions (advantage, mistakes, time, schedule), and "Page n" at the foot. 
 profile, rating-table and key-insight pages are not reproduced: they read the chess.com
 profile, which a report does not hold. fpdf2 (with defusedxml) is a runtime dependency;
 `pypdf` reads the PDFs back in the tests.
+
+### 13.16 Puzzle set from a report
+
+`player_eval/missed_tactics/` (Qt-free) turns the games of a saved report into a new user
+puzzle set (§4.2) of the user's missed tactics. It blocks, for a worker thread; finding the
+puzzles (`generate_from_report`) and saving them (`save_puzzle_set`) are separate, so a save
+refused for its name can be retried under another without searching again. Every threshold
+below is a named constant of the module given, to be tuned on real reports.
+
+**Preconditions** (`unavailable_reason`, `Unavailable`): the report has engine analysis
+(`meta.engine` not `null`), else `no_engine_analysis`; an engine is found (§13.10 `engine_path`),
+else `no_engine`; and at least one *analysed game*, else `no_analysed_games`. The analysed
+games are the report's games (only `meta.engine.sampled_ids` when sampled) still in the game
+cache (§13.4: the player's games of the time class ended at the row's `end_time`, same id)
+with an analysis under the report's engine id, depth and multipv that has one entry per ply
+(§13.6). The user's colour is the row's `color`. Their number is the "games" the dialog names.
+
+**Candidates** (`candidates.py`, caches only): each user move after an opponent move (not
+White's first move) whose cached class is `inaccuracy`, `mistake` or `blunder` and that is not
+the engine pass's best move, compared by the user's outcome band (`move_review.outcome_band`:
+mated, losing, equal, winning, mating) after the best move (the position's eval) and after the
+move played:
+- `mistake` / `blunder` (a *miss*, §13.12, is one of these or an inaccuracy that lost the
+  outcome): kept if the best move's band is better;
+- `inaccuracy`: kept if the band is better or the best move mates;
+- not kept when the user's win% after the move played is above `FAR_AHEAD_WIN` (90) — they won
+  anyway — unless the best move mated in at most `FAR_AHEAD_MATE` (5);
+- a shot missed again on the user's next move (that move also kept by the rules above, with
+  the same best move) counts only the first time;
+- a position (EPD after the setup move) already kept, in this game or an earlier one, is not
+  kept again.
+
+Candidates are taken oldest first: the game's end time (then id), then the ply. Their number
+is the progress total.
+
+**Lines** (`lines.py`): each candidate is searched from the position after the opponent's
+move (the user to move), at the report's engine depth; every search also stops after
+`MAX_NODES` (20 000 000) nodes, which bounds the rare search that would take minutes at a deep
+depth. The user's moves come from a multipv-2 search and must be *unique*: the second-best
+move's win% (§13.10's formula, for the mover) is at least `UNIQUE_WIN_GAP` (25) points lower,
+or, when the best move mates in n, the second does not mate or mates in at least n +
+`MATE_SLOWER_BY` (1). The first move is checked at `SHALLOW_DEPTH` (8, when the report's depth
+is deeper) before the full depth, so only the candidates that pass the cheap check get the
+expensive one; the cheap check asks for a gap of only `SHALLOW_UNIQUE_GAP` (15) points (a shot
+can look less forcing at a low depth), the full-depth check for the full gap. The opponent's
+replies are the engine's best (multipv 1). After each user move the line stops and is kept
+when:
+- *mate*: the move checkmates (when the first search found a mate in at most
+  `MAX_USER_MOVES`, only checkmate ends the line);
+- *material*: the user has won at least `MATERIAL_GAIN` (2) pawns (P1 N3 B3 R5 Q9) since before
+  the setup move, net of the most the opponent can take back at once by exchanging on one of
+  the user's pieces (least valuable attacker first, §13.12's exchange rule);
+- *defence* (the first search found the best move equal — win% 30–70 — and the second
+  losing, below 30): the move draws (stalemate, insufficient material, threefold repetition
+  in the line), or the opponent's forced reply does (the line then ends on the user's move
+  before it), or the user's next move is no longer unique while the position still holds
+  (win% ≥ 30): the line ends on the last forced move;
+- *advantage* (not defending): the forced moves end — the user's next move is no longer
+  unique, or `MAX_USER_MOVES` user moves are played — with the user's win% (the best move's)
+  still above `ADVANTAGE_WIN` (70, `move_review`'s winning band): the line ends on the last
+  forced move. A mating line whose next move has an equally fast second mate ends this way.
+
+The candidate is dropped when its first move is the only legal move or not unique, a later
+user move is not unique (outside the defence and advantage cases), the position is over
+otherwise (a stalemate the attacker gives, the user mated), nothing resolves within
+`MAX_USER_MOVES` (6) user moves (outside the advantage case), or the whole line is one move
+taking back on the square where the setup move captured (unless it mates, or the move played
+took back on that square too — with the wrong piece); taking a loose piece stays. A line always ends on a user move
+(odd ply count, §3.4). At most `MAX_PUZZLES_PER_GAME` (3) puzzles come from one game (its
+earliest).
+
+**Engines** (`generate.py`): as many engines as the settings allow (§13.10: the engine count,
+at most the thread budget), never more than the candidates, each on one thread (`Threads` 1)
+with a `HASH_MB` (16) hash, each taking one candidate at a time; every candidate starts a new
+game (`ucinewgame`) and every search is to a fixed depth and node limit, so the same caches
+and engine give the same puzzles. Progress (`PuzzleProgress`) is the candidates checked, their total and the
+puzzles found so far (after the per-game cap), reported from the calling thread. Cancellation
+is checked before every search and raises `FetchCancelled`; an engine that cannot start or
+fails raises `EngineError`; every engine is closed on every exit.
+
+**The set** (`build.py`): each puzzle's position is the board before the opponent's move
+(normalised, §3.5), its setup move that real game move, its solution the line; no rating, no
+themes. The puzzles keep the candidates' chronological order, in one tier ("Missed tactics",
+translated when the set is made) with sections of `SECTION_SIZE` (20) puzzles labelled
+"Missed tactics 1", "Missed tactics 2", …; a new random `set_id` each time it is saved; the
+`source` metadata `chess-trainer player evaluation report <report id>` when the caller gives
+the report's id. The set's name is its file's stem (§4.2 *Create*), including any " (2)".
+
+**Naming**: the default name (`default_set_name`) is `"{date} {time_class} Puzzles"`
+(`player_eval.puzzles.default_name`): the report's creation day in its UTC offset
+(`format_day_month`, e.g. "19 Oct") and its translated time class ("19 Oct Blitz Puzzles").
+The name the user types goes through §4.2's name rules; a refused name keeps the found puzzles
+(`SET_NAME_PROBLEM_KEYS` names each problem's message, `UNAVAILABLE_KEYS` each precondition's).
+
+**The dialog** (`ui/player_eval/puzzles_dialog.py`): **Generate Puzzles** beside **Save as
+PDF…** in the report view (§13.14), always enabled, opens a modal dialog at once.
+- *Unavailable*: when the report has no engine analysis, no engine is found, a report job or
+  cache update is running (§13.13), or the search finds no analysed games, the dialog says why
+  and "Please try again later." with **Okay** only, and runs no engine. A search that fails
+  (`EngineError`) says so the same way.
+- *Searching*: `generate_from_report` runs in a worker thread (`FetchTask`, opening its own
+  analysis store) behind a progress bar of the candidates checked of their total ("Checked n
+  of m positions") and **Cancel**. Cancel, Escape and closing the dialog cancel the search,
+  which closes its engines; so do leaving the report view and quitting the app.
+- *None found*: "No missed tactics found in these games." with **Cancel** only.
+- *Found*: "File name:" over an empty field whose placeholder is the default name, then "A
+  puzzles identified in B games", **Cancel** and **Create** (the default button: Enter;
+  Escape is Cancel). The field cannot take `< > : " / \ | ? *`, control characters or a
+  leading dot, nor more than 100 characters. Create saves (`save_puzzle_set`) under the typed
+  name (empty or white space: the placeholder); a name the library refuses (a Windows device
+  name, a trailing dot) is shown under the field and Create can be pressed again without
+  searching again. Saved, the dialog closes and the report view's status line (the PDF's,
+  §13.15) says "Created “name” (A puzzles)" with the final name, numbering included. The set is
+  in `sets/`, which the set library watches (§4.2): it is listed without a restart.
 
 ---
 

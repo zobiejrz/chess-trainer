@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+import unicodedata
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -22,15 +23,27 @@ from pathlib import Path
 from chess_trainer.setfile import (
     PuzzleSet,
     SetFileError,
+    compress,
     content_digest,
     decode_payload,
     decompress,
+    encode_payload,
     read_file,
 )
 from chess_trainer.storage.events import DigestMismatchError, EventStore
 from chess_trainer.storage.set_cache import DecodedSetCache
 
 SET_SUFFIX = ".wpset"
+MAX_SET_NAME_LENGTH = 100
+"""The longest set name the app writes (characters, before any " (2)" numbering)."""
+FORBIDDEN_NAME_CHARACTERS = frozenset('<>:"/\\|?*')
+"""Characters no set name may contain (not allowed in a Windows file name, or a separator)."""
+RESERVED_FILE_NAMES = frozenset(
+    ["CON", "PRN", "AUX", "NUL"]
+    + [f"COM{n}" for n in range(1, 10)]
+    + [f"LPT{n}" for n in range(1, 10)]
+)
+"""Device names Windows reserves, whatever the extension."""
 
 _log = logging.getLogger(__name__)
 
@@ -112,6 +125,64 @@ class ProtectedSetError(SetLibraryError):
 
 class DuplicateSetError(SetLibraryError):
     """A set with the same id is already in the library."""
+
+
+class SetNameProblem(StrEnum):
+    """Why a name cannot be a set's file name (§4.2)."""
+
+    INVALID_CHARACTER = "invalid_character"
+    """One of `FORBIDDEN_NAME_CHARACTERS`, or a control character."""
+    RESERVED = "reserved"
+    """A Windows device name (`RESERVED_FILE_NAMES`)."""
+    TRAILING_DOT = "trailing_dot"
+    TOO_LONG = "too_long"
+
+
+class SetNameError(ValueError):
+    """A name refused by `set_file_name`; `problem` says why."""
+
+    def __init__(self, problem: SetNameProblem, name: str) -> None:
+        super().__init__(f"{problem.value}: {name!r}")
+        self.problem = problem
+        self.name = name
+
+
+def forbidden_in_name(char: str) -> bool:
+    """Whether a set name may never hold `char`: `FORBIDDEN_NAME_CHARACTERS` or a control
+    character."""
+    return char in FORBIDDEN_NAME_CHARACTERS or unicodedata.category(char) == "Cc"
+
+
+def set_file_name(text: str, default: str) -> str:
+    """The file name (`<stem>.wpset`) for the set name `text` the user typed (§4.2).
+
+    Surrounding white space and leading dots are dropped and a `.wpset` suffix (any case) is
+    taken off; what is left empty means `default` (checked the same way). Raises
+    `SetNameError` for a forbidden or control character, a Windows device name, a trailing
+    dot, or a name longer than `MAX_SET_NAME_LENGTH`.
+    """
+    stem = _name_stem(text)
+    if not stem:
+        stem = _name_stem(default)
+    if not stem:
+        raise ValueError("the default set name is empty")
+    for char in stem:
+        if forbidden_in_name(char):
+            raise SetNameError(SetNameProblem.INVALID_CHARACTER, stem)
+    if stem.split(".")[0].rstrip(" ").upper() in RESERVED_FILE_NAMES:
+        raise SetNameError(SetNameProblem.RESERVED, stem)
+    if stem.endswith("."):
+        raise SetNameError(SetNameProblem.TRAILING_DOT, stem)
+    if len(stem) > MAX_SET_NAME_LENGTH:
+        raise SetNameError(SetNameProblem.TOO_LONG, stem)
+    return stem + SET_SUFFIX
+
+
+def _name_stem(text: str) -> str:
+    stem = unicodedata.normalize("NFC", text).strip()
+    if stem.lower().endswith(SET_SUFFIX):
+        stem = stem[: -len(SET_SUFFIX)].rstrip()
+    return stem.lstrip(".").lstrip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,14 +301,27 @@ class SetLibrary:
             raise DuplicateSetError(f"{pset.name!r} is already in the library as {where}")
         self._register(pset, digest)
         destination = self._free_name(source)
-        fd, tmp = tempfile.mkstemp(dir=self.sets_dir, prefix=".", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, destination)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        self._write(destination, data)
+        return SetEntry(pset, digest, destination)
+
+    def create(self, file_name: str, build: Callable[[str], PuzzleSet]) -> SetEntry:
+        """Write a new set into the sets folder as `file_name` (from `set_file_name`), numbered
+        `name (2).wpset`, … if that name is taken (case-insensitively, as `add`) (§4.2).
+
+        `build(stem)` makes the set for the final file stem, so its name is the file's. The
+        file is written atomically. Raises `DuplicateSetError` if the set's id is already in
+        the library, `DigestMismatchError` if it was seen with other content, `SetFileError`
+        if it does not encode, `OSError` if it cannot be written; nothing is written on error.
+        """
+        self.sets_dir.mkdir(parents=True, exist_ok=True)
+        destination = self._free_name(Path(file_name))
+        pset = build(destination.name[: -len(SET_SUFFIX)])
+        payload = encode_payload(pset)
+        digest = content_digest(payload)
+        if self.scan().get(pset.set_id) is not None:
+            raise DuplicateSetError(f"{pset.name!r} is already in the library")
+        self._register(pset, digest)
+        self._write(destination, compress(payload))
         return SetEntry(pset, digest, destination)
 
     def remove(self, target: SetEntry | SetProblem, trash: Callable[[Path], None]) -> None:
@@ -314,6 +398,17 @@ class SetLibrary:
         if isinstance(loaded.result, str):
             raise SetFileError(loaded.result)
         return loaded.result
+
+    def _write(self, destination: Path, data: bytes) -> None:
+        """`data` into `destination` atomically (a hidden temp file, then `os.replace`)."""
+        fd, tmp = tempfile.mkstemp(dir=self.sets_dir, prefix=".", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            os.replace(tmp, destination)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
 
     def _free_name(self, source: Path) -> Path:
         """`<stem>.wpset` in the sets folder, numbered if taken (compared case-insensitively)."""

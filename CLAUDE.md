@@ -75,7 +75,7 @@ tests/         pytest; mirrors the package layout
 
 Reports on the user's own chess.com / lichess games. Architecture and decisions:
 [docs/player_eval/DESIGN.md](docs/player_eval/DESIGN.md) (cite "DESIGN §n"); the behaviour
-it fixes is in SPEC §13 (§13.1–§13.15), which wins when they differ.
+it fixes is in SPEC §13 (§13.1–§13.16), which wins when they differ.
 
 ```
 player_eval/            core, Qt-free
@@ -92,10 +92,13 @@ player_eval/            core, Qt-free
   book.py               analysis board's book: how far a game follows one of the user's openings  §13.12
   jobs/report_job.py    check → consent → download → analyse → build → save §13.11
   charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF, from report JSON §13.14–13.15
+  missed_tactics/       puzzle set from a report: candidates (caches), engine lines,
+                        set build + save, default name                     §13.16
   report_text.py        the report as text: shared by the view and the PDF
   players.py, profiles.py, services.py   player helpers, profile cache, wiring
 ui/player_eval/         Qt: page (summary, games list, reports, new report), analysis
-                        board (game_view, eval_widgets), settings widgets, workers
+                        board (game_view, eval_widgets), settings widgets, Generate
+                        Puzzles dialog (puzzles_dialog), workers
                         (FetchTask, ReportJobTask)
 ```
 

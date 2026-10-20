@@ -902,7 +902,7 @@ def create_main_window(
             opening_library,
             folder_store,
             players,
-            _Lazy(lambda: _player_eval_services(paths, settings, store)),
+            _Lazy(lambda: _player_eval_services(paths, settings, store, library)),
             _Lazy(lambda: _tablebases(paths)),
             dialogs,
         )
@@ -952,11 +952,11 @@ class _Lazy[T]:
 
 
 def _player_eval_services(
-    paths: AppPaths, settings: SettingsStore, store: EventStore
+    paths: AppPaths, settings: SettingsStore, store: EventStore, library: SetLibrary
 ) -> PlayerEvalServices:
     from chess_trainer.player_eval.services import PlayerEvalServices
 
-    return PlayerEvalServices.for_paths(paths, settings, store.clock)
+    return PlayerEvalServices.for_paths(paths, settings, store.clock, library)
 
 
 def _tablebases(paths: AppPaths) -> TablebaseStore | None:

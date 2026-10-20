@@ -150,7 +150,7 @@ class ReportsView(QWidget):
         list_layout.addWidget(self.empty)
         list_layout.addWidget(self.tree, 1)
 
-        self.report_view = ReportView()
+        self.report_view = ReportView(services=services)
         self.report_view.back_requested.connect(self.show_list)
         self.stack = QStackedWidget()
         self.stack.addWidget(list_page)

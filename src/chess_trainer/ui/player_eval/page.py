@@ -496,6 +496,7 @@ class PlayerEvalPage(QWidget):
         self.summary.settings_requested.connect(self.user_agent_settings_requested)
         self.reports = ReportsView(services, confirm=confirm)
         self.new_report = NewReportView(services, ask_consent=ask_consent, confirm=confirm)
+        self.reports.report_view.report_busy = lambda: self.new_report.busy
         self.new_report.report_created.connect(self._on_report_created)
         self.new_report.cache_changed.connect(self._on_cache_changed)
         self.new_report.settings_requested.connect(self.user_agent_settings_requested)

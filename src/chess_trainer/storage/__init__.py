@@ -22,8 +22,11 @@ from chess_trainer.storage.library import (
     SetEntry,
     SetLibrary,
     SetLibraryError,
+    SetNameError,
+    SetNameProblem,
     SetProblem,
     read_bundled_default,
+    set_file_name,
 )
 
 __all__ = [
@@ -44,9 +47,12 @@ __all__ = [
     "SetEntry",
     "SetLibrary",
     "SetLibraryError",
+    "SetNameError",
+    "SetNameProblem",
     "SetProblem",
     "StorageError",
     "UnknownSetError",
     "queries",
     "read_bundled_default",
+    "set_file_name",
 ]

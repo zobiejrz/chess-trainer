@@ -1028,3 +1028,14 @@ def test_the_game_opens_in_the_analysis_board(
     board = opened.game.board()
     assert [board.san_and_push(m) for m in opened.game.mainline_moves()] == list(GAME_MOVES)
     assert opened.node == (0, 0, 0) and opened.game.headers["White"] == "Me"
+
+
+def test_report_view_knows_when_a_report_job_runs(
+    qtbot: QtBot, store: SettingsStore, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Generate Puzzles (§13.16) waits while a report job or cache update runs."""
+    page, _fetcher, _cache = make_page(qtbot, store, tmp_path, show=False)
+    view = page.reports.report_view
+    assert not view.report_busy()
+    monkeypatch.setattr(type(page.new_report), "busy", property(lambda _self: True))
+    assert view.report_busy()

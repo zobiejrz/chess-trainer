@@ -1,5 +1,6 @@
 import shutil
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import chess
@@ -23,8 +24,12 @@ from chess_trainer.storage import (
     ProtectedSetError,
     SetLibrary,
     SetLibraryError,
+    SetNameError,
+    SetNameProblem,
     queries,
+    set_file_name,
 )
+from chess_trainer.storage.library import MAX_SET_NAME_LENGTH
 
 DEFAULT_ID = uuid.UUID("de4a0175-0000-4000-8000-000000000000")
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
@@ -411,3 +416,109 @@ def test_library_without_bundled_set(sets_dir: Path, store: EventStore) -> None:
         library.add(write(sets_dir.parent / "c.wpset", wpset(uuid.uuid4(), "Refused")))
     with pytest.raises(SetLibraryError):
         library.default_entry()
+
+
+# --- new sets (§4.2) -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "file_name"),
+    [
+        ("My puzzles", "My puzzles.wpset"),
+        ("  padded  ", "padded.wpset"),
+        ("", "Default name.wpset"),
+        ("   ", "Default name.wpset"),
+        ("set.wpset", "set.wpset"),
+        ("set.WPSET", "set.wpset"),
+        ("set .wpset", "set.wpset"),
+        (".wpset", "Default name.wpset"),
+        ("..hidden", "hidden.wpset"),
+        ("v1.2 puzzles", "v1.2 puzzles.wpset"),
+        ("19 Okt. Blitz", "19 Okt. Blitz.wpset"),
+        ("Échecs", "Échecs.wpset"),
+        ("COM10", "COM10.wpset"),
+        ("console", "console.wpset"),
+        ("x" * MAX_SET_NAME_LENGTH, "x" * MAX_SET_NAME_LENGTH + ".wpset"),
+    ],
+)
+def test_set_file_name(text: str, file_name: str) -> None:
+    assert set_file_name(text, "Default name") == file_name
+
+
+def test_set_file_name_is_nfc() -> None:
+    assert set_file_name("E\u0301checs", "Default") == "\u00c9checs.wpset"
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("a<b", SetNameProblem.INVALID_CHARACTER),
+        ("a>b", SetNameProblem.INVALID_CHARACTER),
+        ("a:b", SetNameProblem.INVALID_CHARACTER),
+        ('a"b', SetNameProblem.INVALID_CHARACTER),
+        ("a/b", SetNameProblem.INVALID_CHARACTER),
+        ("a\\b", SetNameProblem.INVALID_CHARACTER),
+        ("a|b", SetNameProblem.INVALID_CHARACTER),
+        ("a?b", SetNameProblem.INVALID_CHARACTER),
+        ("a*b", SetNameProblem.INVALID_CHARACTER),
+        ("a\tb", SetNameProblem.INVALID_CHARACTER),
+        ("a\x7fb", SetNameProblem.INVALID_CHARACTER),
+        ("CON", SetNameProblem.RESERVED),
+        ("nul", SetNameProblem.RESERVED),
+        ("Aux.wpset", SetNameProblem.RESERVED),
+        ("lpt1.old", SetNameProblem.RESERVED),
+        ("com9 ", SetNameProblem.RESERVED),
+        ("prn .x", SetNameProblem.RESERVED),
+        ("set.", SetNameProblem.TRAILING_DOT),
+        ("set. .wpset", SetNameProblem.TRAILING_DOT),
+        ("x" * (MAX_SET_NAME_LENGTH + 1), SetNameProblem.TOO_LONG),
+    ],
+)
+def test_set_file_name_refuses(text: str, problem: SetNameProblem) -> None:
+    with pytest.raises(SetNameError) as caught:
+        set_file_name(text, "Default")
+    assert caught.value.problem is problem
+
+
+def test_set_file_name_checks_the_default_too() -> None:
+    with pytest.raises(SetNameError):
+        set_file_name("", "CON")
+    with pytest.raises(ValueError):
+        set_file_name("", " ")
+
+
+def named_set(set_id: uuid.UUID) -> Callable[[str], PuzzleSet]:
+    def build(name: str) -> PuzzleSet:
+        return PuzzleSet(set_id, name, ("All",), (Section("All", 0, 2),), (PUZZLE,) * 2)
+
+    return build
+
+
+def test_create_writes_a_set_named_after_its_file(
+    library: SetLibrary, sets_dir: Path, store: EventStore
+) -> None:
+    entry = library.create("Mine.wpset", named_set(USER_ID))
+    assert entry.path == sets_dir / "Mine.wpset"
+    assert (entry.name, entry.set_id) == ("Mine", USER_ID)
+    assert store.known_set(USER_ID) is not None
+    assert library.scan().get(USER_ID) == entry
+    assert sorted(p.name for p in sets_dir.iterdir()) == ["Mine.wpset"]  # no temp files
+
+
+def test_create_numbers_a_taken_name_case_insensitively(
+    library: SetLibrary, sets_dir: Path
+) -> None:
+    write(sets_dir / "MINE.wpset", wpset(OTHER_ID))
+    entry = library.create("Mine.wpset", named_set(USER_ID))
+    assert entry.path == sets_dir / "Mine (2).wpset"
+    assert entry.name == "Mine (2)"
+    third = library.create("mine.wpset", named_set(uuid.uuid4()))
+    assert (third.path, third.name) == (sets_dir / "mine (3).wpset", "mine (3)")
+    assert [e.name for e in library.scan().sets[1:]] == ["Set", "Mine (2)", "mine (3)"]
+
+
+def test_create_refuses_a_set_already_in_the_library(library: SetLibrary, sets_dir: Path) -> None:
+    library.create("Mine.wpset", named_set(USER_ID))
+    with pytest.raises(DuplicateSetError):
+        library.create("Other.wpset", named_set(USER_ID))
+    assert sorted(p.name for p in sets_dir.iterdir()) == ["Mine.wpset"]

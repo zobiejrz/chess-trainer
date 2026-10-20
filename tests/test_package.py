@@ -31,6 +31,7 @@ CORE_PACKAGES = [
     "chess_trainer.player_eval.adapters",
     "chess_trainer.player_eval.stats",
     "chess_trainer.player_eval.engine_pass",
+    "chess_trainer.player_eval.missed_tactics",
     "chess_trainer.player_eval.jobs.report_job",
     "chess_trainer.player_eval.charts",
     "chess_trainer.stats",

@@ -10,6 +10,8 @@ shows them at once. A section without enough games says what it would
 need. Nothing is recomputed from games: the view is a pure function of the report and the
 language. **Save as PDF…** asks where (default "<date> <username> report.pdf") and writes
 the same document with `player_eval.pdf` (charts on white paper), in a worker thread.
+**Generate Puzzles** (§13.16) opens `GeneratePuzzlesDialog`, which searches the report's games
+for the user's missed tactics in a worker thread and saves them as a new puzzle set.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import threading
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
@@ -57,7 +60,18 @@ from PySide6.QtWidgets import (
 
 from chess_trainer.i18n import current_language, tr
 from chess_trainer.player_eval.chart_data import ChartStyle
+from chess_trainer.player_eval.engine_pass import engine_config_from_settings
 from chess_trainer.player_eval.http import FetchContext
+from chess_trainer.player_eval.missed_tactics import (
+    UNAVAILABLE_KEYS,
+    GeneratedPuzzles,
+    PuzzleProgress,
+    Unavailable,
+    default_set_name,
+    generate_from_report,
+    save_puzzle_set,
+    unavailable_reason,
+)
 from chess_trainer.player_eval.report_schema import ReportJson
 from chess_trainer.player_eval.report_text import (
     ENGINE_SECTIONS,
@@ -67,8 +81,11 @@ from chess_trainer.player_eval.report_text import (
     pdf_file_name,
     report_document,
 )
+from chess_trainer.player_eval.services import PlayerEvalServices
+from chess_trainer.storage import SetEntry
 from chess_trainer.ui.i18n import Texts
 from chess_trainer.ui.player_eval.fetch_worker import FetchTask
+from chess_trainer.ui.player_eval.puzzles_dialog import GeneratePuzzlesDialog
 
 _log = logging.getLogger(__name__)
 
@@ -475,13 +492,26 @@ class ReportView(QWidget):
     """The `Path` a PDF was written to."""
     pdf_finished = Signal()
     """Saving a PDF ended (saved or failed)."""
+    puzzles_created = Signal(object)
+    """The `SetEntry` of a puzzle set made from the report."""
 
     def __init__(
-        self, *, choose_pdf: ChoosePdf | None = None, parent: QWidget | None = None
+        self,
+        *,
+        choose_pdf: ChoosePdf | None = None,
+        services: PlayerEvalServices | None = None,
+        parent: QWidget | None = None,
     ) -> None:
+        """Without `services` (or their set library) **Generate Puzzles** says there is no
+        engine."""
         super().__init__(parent)
         self._texts = Texts()
         self._choose_pdf = choose_pdf or qt_choose_pdf(self)
+        self._services = services
+        self.report_busy: Callable[[], bool] = lambda: False
+        """Whether a report job (or cache update) is running: no puzzles meanwhile."""
+        self.puzzle_dialog: GeneratePuzzlesDialog | None = None
+        self._puzzle_tasks: list[FetchTask] = []
         self.report_id: uuid.UUID | None = None
         self.report: ReportJson | None = None
         self.blocks: dict[str, SectionBlock] = {}
@@ -503,6 +533,10 @@ class ReportView(QWidget):
         self._texts.bind(self.save_button.setText, "player_eval.pdf.save")
         self.save_button.setAutoDefault(False)
         self.save_button.clicked.connect(self.save_pdf)
+        self.puzzles_button = QPushButton()
+        self._texts.bind(self.puzzles_button.setText, "player_eval.puzzles.button")
+        self.puzzles_button.setAutoDefault(False)
+        self.puzzles_button.clicked.connect(self.generate_puzzles)
         self.save_status = _label("", "muted")  # own line, wrapped: a long path stays narrow
         self.save_status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         # wraps at any width: an unbreakable path is cut rather than widening the view
@@ -510,6 +544,7 @@ class ReportView(QWidget):
         top = QHBoxLayout()
         top.addWidget(self.back_button)
         top.addStretch(1)
+        top.addWidget(self.puzzles_button)
         top.addWidget(self.save_button)
         top.addSpacing(SAVE_BUTTON_MARGIN)
         self.title = _label("", "title")
@@ -755,8 +790,101 @@ class ReportView(QWidget):
         self.save_button.setEnabled(self.report is not None)
         self.pdf_finished.emit()
 
+    # --- puzzles ---------------------------------------------------------------------------
+
+    def generate_puzzles(self) -> None:
+        """Open the Generate Puzzles dialog: why not, or search the report's games."""
+        report, report_id = self.report, self.report_id
+        if report is None or self.puzzle_dialog is not None:
+            return
+        services = self._services
+        library = services.set_library if services is not None else None
+        default_name = default_set_name(report)
+
+        def save(result: GeneratedPuzzles, name: str) -> SetEntry:
+            assert library is not None
+            return save_puzzle_set(
+                library, result, name, default_name=default_name, report_id=report_id
+            )
+
+        dialog = GeneratePuzzlesDialog(default_name, save, self)
+        dialog.created.connect(self._on_puzzles_created)
+        dialog.finished.connect(self._on_puzzle_dialog_finished)
+        self.puzzle_dialog = dialog
+        problem = self._puzzle_problem(report)
+        if problem is not None:
+            dialog.show_unavailable(problem)
+        else:
+            assert services is not None  # `_puzzle_problem` says why without them
+            config = engine_config_from_settings(services.settings.current)
+            factory = services.puzzle_engine_factory
+
+            def generate(
+                cancel: threading.Event, progress: Callable[[PuzzleProgress], None]
+            ) -> GeneratedPuzzles:
+                analyses = services.open_analyses()  # in the worker thread that uses it
+                try:
+                    return generate_from_report(
+                        report,
+                        services.games,
+                        analyses,
+                        config,
+                        cancel=cancel,
+                        progress=progress,
+                        engine_factory=factory,
+                    )
+                finally:
+                    analyses.close()
+
+            task = dialog.start(generate, self)
+            task.done.connect(self._on_puzzle_task_done)
+            self._puzzle_tasks.append(task)
+        dialog.open()
+
+    def _puzzle_problem(self, report: ReportJson) -> str | None:
+        """Why the dialog cannot search now (the caches are only read by the search)."""
+        services = self._services
+        if services is None or services.set_library is None:
+            return tr(UNAVAILABLE_KEYS[Unavailable.NO_ENGINE])
+        reason = unavailable_reason(report, engine_config_from_settings(services.settings.current))
+        if reason is not None:
+            return tr(UNAVAILABLE_KEYS[reason])
+        if self.report_busy():
+            return tr("player_eval.puzzles.busy")
+        return None
+
+    @Slot(object)
+    def _on_puzzles_created(self, entry: object) -> None:
+        assert isinstance(entry, SetEntry)
+        pset = entry.puzzle_set
+        self.save_status.setText(
+            tr("player_eval.puzzles.created", name=pset.name, count=len(pset.puzzles))
+        )
+        self.puzzles_created.emit(entry)
+
+    @Slot()
+    def _on_puzzle_dialog_finished(self) -> None:
+        dialog, self.puzzle_dialog = self.puzzle_dialog, None
+        if dialog is not None:
+            dialog.deleteLater()
+
+    @Slot()
+    def _on_puzzle_task_done(self) -> None:
+        task = self.sender()
+        if isinstance(task, FetchTask) and task in self._puzzle_tasks:
+            self._puzzle_tasks.remove(task)
+            task.deleteLater()
+
+    @property
+    def generating(self) -> bool:
+        """Whether a puzzle search is still running (also one cancelled and winding down)."""
+        return bool(self._puzzle_tasks)
+
     def shutdown(self) -> None:
-        for task in (self._task, self._pdf_task):
+        """Stop drawing, saving and generating (another report, the list, closing)."""
+        if self.puzzle_dialog is not None:
+            self.puzzle_dialog.reject()
+        for task in (self._task, self._pdf_task, *self._puzzle_tasks):
             if task is not None:
                 task.shutdown()
         self._task = None
