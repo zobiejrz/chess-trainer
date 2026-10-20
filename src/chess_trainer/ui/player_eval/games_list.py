@@ -70,14 +70,17 @@ class GamesListView(QFrame):
         games: GameStore,
         clock: Clock,
         shown: Callable[[str], str] = str,
+        shown_opponent: Callable[[str], str] = str,
         parent: QWidget | None = None,
     ) -> None:
-        """`shown` turns the player's username into the text shown (streamer mode, §13.3)."""
+        """`shown` and `shown_opponent` turn the player's and the opponent's usernames into the
+        text shown (streamer mode, §13.3)."""
         super().__init__(parent)
         self.setObjectName("card")
         self._games = games
         self._clock = clock
         self._shown = shown
+        self._shown_opponent = shown_opponent
         self._texts = Texts()
         self._account: Account | None = None
         self._time_class: TimeClass | None = None
@@ -290,7 +293,9 @@ class GamesListView(QFrame):
         )
 
     def _name(self, name: str, account: Account) -> str:
-        return self._shown(name) if name.casefold() == account.username.casefold() else name
+        if name.casefold() == account.username.casefold():
+            return self._shown(name)
+        return self._shown_opponent(name)
 
     def _fit_height(self) -> None:
         """As tall as its rows: the page scrolls, not the table."""

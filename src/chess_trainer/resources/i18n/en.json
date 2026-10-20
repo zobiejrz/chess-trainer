@@ -1092,7 +1092,7 @@
         "players": "Players",
         "streamer": "Streamer mode",
         "streamer_hide": "Hide usernames",
-        "streamer_tip": "Show usernames as their first two letters and asterisks, and hide real names, so they stay private on a stream or a screenshot",
+        "streamer_tip": "Show usernames as their first two letters and asterisks, and hide opponents' usernames and real names, so they stay private on a stream or a screenshot",
         "downloads": "Downloads",
         "download_ask": "Ask",
         "download_ask_tip": "Ask before downloading games a report needs",

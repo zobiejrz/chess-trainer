@@ -566,14 +566,30 @@ def test_clearing_the_cache_empties_the_list(
     assert page.games_list.heads == () and page.games_list.empty_label.isVisible()
 
 
-def test_streamer_mode_masks_the_player_in_the_list(
+def test_streamer_mode_masks_the_names_in_the_list(
     qtbot: QtBot, store: SettingsStore, tmp_path: Path
 ) -> None:
     with_players(store, ME)
     cache_games(tmp_path, [game(0)])
     page, _fetcher, _cache = make_page(qtbot, store, tmp_path)
     store.update(streamer_mode=True)
-    assert page.games_list.cell(0, 1) == f"{mask_username('Me')} vs. Rival"
+    assert page.games_list.cell(0, 1) == f"{mask_username('Me')} vs. **********"
+    store.update(streamer_mode=False)
+    assert page.games_list.cell(0, 1) == "Me vs. Rival"
+
+
+def test_streamer_mode_masks_the_names_on_the_board(
+    qtbot: QtBot, store: SettingsStore, tmp_path: Path
+) -> None:
+    _page, view = open_first_game(qtbot, store, tmp_path)
+    store.update(streamer_mode=True)
+    assert view.top_label.text() == "**********"
+    assert view.bottom_label.text() == f"{mask_username('Me')} (1500)"
+    table = view.review_table
+    assert table.white_header.text() == mask_username("Me")
+    assert table.black_header.text() == "**********"
+    store.update(streamer_mode=False)
+    assert view.top_label.text() == "Rival"
 
 
 # --- the evaluation on the analysis board ------------------------------------------------------

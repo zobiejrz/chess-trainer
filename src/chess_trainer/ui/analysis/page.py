@@ -92,7 +92,7 @@ from chess_trainer.player_eval.engine_pass import (
     popen_engine,
 )
 from chess_trainer.player_eval.live_eval import EnginePool, terminal_eval
-from chess_trainer.player_eval.players import shown_username
+from chess_trainer.player_eval.players import shown_opponent, shown_username
 from chess_trainer.player_eval.positions import PositionEval, position_key
 from chess_trainer.player_eval.storage import players_from_settings
 from chess_trainer.settings import Settings, SettingsStore
@@ -512,11 +512,12 @@ class AnalysisPage(QWidget):
         self.name_label.setToolTip(name)
         headers = tree.game.headers
         (white, white_elo), (black, black_elo) = (player(headers, c) for c in chess.COLORS)
+        white_name, black_name = self._shown_names(white, black)
         self.players_label.setText(
             tr(
                 "analysis.players",
-                white=self._side(white or "?", white_elo),
-                black=self._side(black or "?", black_elo),
+                white=self._side(white_name or "?", white_elo),
+                black=self._side(black_name or "?", black_elo),
             )
         )
         self.players_label.setVisible(bool(white or black))
@@ -527,10 +528,25 @@ class AnalysisPage(QWidget):
         self.redo_action.setEnabled(tree.can_redo)
         self.arrow_action.setChecked(self._settings.current.analysis_best_arrow)
 
-    def _side(self, name: str, elo: str) -> str:
+    def _shown_names(self, white: str, black: str) -> tuple[str, str]:
+        """The two names as the screen shows them: in streamer mode a configured player's is
+        masked and, in a game of theirs, the opponent's hidden (§13.3)."""
         settings = self._settings.current
-        if any(p.username.casefold() == name.casefold() for p in players_from_settings(settings)):
-            name = shown_username(settings, name)
+        names = {p.username.casefold() for p in players_from_settings(settings)}
+        mine = (white.casefold() in names, black.casefold() in names)
+        if not any(mine):
+            return white, black
+
+        def shown(name: str, is_player: bool) -> str:
+            if not name:
+                return name
+            if is_player:
+                return shown_username(settings, name)
+            return shown_opponent(settings, name)
+
+        return shown(white, mine[0]), shown(black, mine[1])
+
+    def _side(self, name: str, elo: str) -> str:
         return tr("analysis.side", name=name, elo=elo) if elo else name
 
     def _set_status(self, text: str) -> None:

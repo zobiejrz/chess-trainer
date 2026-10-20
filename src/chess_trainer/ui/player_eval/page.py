@@ -500,7 +500,9 @@ class PlayerEvalPage(QWidget):
         self.new_report.cache_changed.connect(self._on_cache_changed)
         self.new_report.settings_requested.connect(self.user_agent_settings_requested)
         self.summary.add_card(self.new_report.cache_card)
-        self.games_list = GamesListView(services.games, services.clock, players.shown)
+        self.games_list = GamesListView(
+            services.games, services.clock, players.shown, players.shown_opponent
+        )
         self.games_list.game_chosen.connect(self.open_game)
         self.summary.add_card(self.games_list)
         self.sections = QStackedWidget()
@@ -526,6 +528,7 @@ class PlayerEvalPage(QWidget):
             piece_sets or scan_renderable(None),
             services.clock,
             players.shown,
+            players.shown_opponent,
             self.evaluations,
             openings,
         )

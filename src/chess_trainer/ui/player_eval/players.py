@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, Signal
 
 from chess_trainer.player_eval.models import Account
 from chess_trainer.player_eval.players import (
+    shown_opponent,
     shown_real_name,
     shown_username,
     watch_players,
@@ -47,6 +48,10 @@ class PlayerRegistry(QObject):
     def shown(self, username: str) -> str:
         """`username` as the screen shows it (masked in streamer mode)."""
         return shown_username(self._settings.current, username)
+
+    def shown_opponent(self, username: str) -> str:
+        """An opponent's `username` as the screen shows it (hidden in streamer mode)."""
+        return shown_opponent(self._settings.current, username)
 
     def shown_real_name(self, name: str) -> str:
         return shown_real_name(self._settings.current, name)

@@ -401,7 +401,13 @@ def test_game_info_edits_the_headers(qtbot: QtBot, tmp_path: Path, pieces: Piece
             }
         },
     )
-    assert page.players_label.text().startswith("Ca********")
+    assert page.players_label.text() == "Ca******** (2830) \u2013 ?"
+    dialogs.info = {"White": "Carlsen", "WhiteElo": "2830", "Black": "Nakamura"}
+    page.edit_info()
+    assert page.players_label.text() == "Ca******** (2830) \u2013 **********"
+    dialogs.info = {"White": "Firouzja", "Black": "Nakamura"}
+    page.edit_info()
+    assert page.players_label.text() == "Firouzja (2830) \u2013 Nakamura"  # not a player's game
 
 
 def test_open_in_analysis_board(qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan) -> None:

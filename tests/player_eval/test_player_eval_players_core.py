@@ -10,6 +10,7 @@ from chess_trainer.player_eval.players import (
     find_player,
     make_validator,
     mask_username,
+    shown_opponent,
     shown_real_name,
     shown_report,
     shown_username,
@@ -106,6 +107,8 @@ def test_shown_names_follow_streamer_mode() -> None:
     assert shown_username(on, "Hikaru") == "Hi********"
     assert shown_real_name(off, "Hikaru Nakamura") == "Hikaru Nakamura"
     assert shown_real_name(on, "Hikaru Nakamura") == "**********"
+    assert shown_opponent(off, "Magnus") == "Magnus"
+    assert shown_opponent(on, "Magnus") == "**********"
 
 
 def test_shown_report_masks_a_copy() -> None:

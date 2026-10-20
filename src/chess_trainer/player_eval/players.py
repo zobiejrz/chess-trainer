@@ -57,6 +57,11 @@ def shown_username(settings: Settings, username: str) -> str:
     return mask_username(username) if settings.streamer_mode else username
 
 
+def shown_opponent(settings: Settings, username: str) -> str:
+    """An opponent's username as the screen shows it: all asterisks in streamer mode."""
+    return "*" * MASK_LENGTH if settings.streamer_mode else username
+
+
 def shown_real_name(settings: Settings, name: str) -> str:
     """A profile's real name as the screen shows it: all asterisks in streamer mode."""
     return "*" * MASK_LENGTH if settings.streamer_mode else name

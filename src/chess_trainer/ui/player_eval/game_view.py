@@ -284,11 +284,13 @@ class GameView(QWidget):
         piece_sets: PieceSetScan,
         clock: Clock,
         shown: Callable[[str], str] = str,
+        shown_opponent: Callable[[str], str] = str,
         evaluations: LiveEvaluations | None = None,
         openings: Callable[[], Sequence[Opening]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
-        """`shown` turns the player's username into the text shown (streamer mode, §13.3).
+        """`shown` and `shown_opponent` turn the player's and the opponent's usernames into the
+        text shown (streamer mode, §13.3).
         Without `evaluations` nothing is evaluated (no bar, no graph). `openings` scans the
         user's openings, offered as the book (none without it)."""
         super().__init__(parent)
@@ -297,6 +299,7 @@ class GameView(QWidget):
         self._piece_sets = piece_sets
         self._clock = clock
         self._shown = shown
+        self._shown_opponent = shown_opponent
         self._texts = Texts()
         self._game: Game | None = None
         self._player: Account | None = None
@@ -891,7 +894,9 @@ class GameView(QWidget):
 
     def _name(self, side: Side, player: Account) -> str:
         name = side.name
-        return self._shown(name) if name.casefold() == player.username.casefold() else name
+        if name.casefold() == player.username.casefold():
+            return self._shown(name)
+        return self._shown_opponent(name)
 
     def _side(self, side: Side, player: Account) -> str:
         name = self._name(side, player)

@@ -2113,12 +2113,14 @@ not an object, or a `players` value that is not a list, means no players. Other 
 `player_eval` are kept. Writing a list with duplicates is refused.
 
 **Streamer mode** (`streamer_mode`, §9.1) changes only what the screen shows: every
-username — the player menu, the summary, the player list, the add widget's messages and
-dialogs, the report view's header — is its first two characters followed by asterisks, ten
-characters in all (`Magnus` → `Ma********`); the summary's real name is ten asterisks; the
-add widget's username field hides what is typed. Stored data, report files and the report
-PDF (its contents and suggested file name) keep the real names. Switching it updates every
-open page at once.
+configured player's username — the player menu, the summary, the player list, the add
+widget's messages and dialogs, the report view's header, the games list, a game's board — is
+its first two characters followed by asterisks, ten characters in all (`Magnus` →
+`Ma********`); every opponent's username — the games list and a game's board, its players and
+tables (§13.12); on the analysis board (§15), the other side of a game of a configured
+player — is ten asterisks; the summary's real name is ten asterisks; the add widget's username
+field hides what is typed. Stored data, report files and the report PDF (its contents and
+suggested file name) keep the real names. Switching it updates every open page at once.
 
 ### 13.4 Game file (`.wpgames`)
 
@@ -2538,8 +2540,8 @@ The sidebar's "Evaluation" page (§8 Navigation).
   the count to that time class (classical and daily games appear under All only); choosing
   one goes back to the first page, and the choice is kept while the page is open (also
   across players) but not saved. The filter is hidden while the player has no cached games.
-  Columns: time control (bullet … daily), "White vs. Black" (the player's name masked in
-  streamer mode), the player's result (Won in green, Lost in red, Draw) and the end date and
+  Columns: time control (bullet … daily), "White vs. Black" (the player's name masked and
+  the opponent's hidden in streamer mode), the player's result (Won in green, Lost in red, Draw) and the end date and
   time. No sorting. The rows are read from the records' heads, without replaying moves; the
   list is read again when the Summary is shown and after a cache update, a clear or a report
   job. "No games downloaded yet" without games; "No cached games of this time control" when
@@ -2623,7 +2625,8 @@ The sidebar's "Evaluation" page (§8 Navigation).
   good lighter greens, inaccuracy yellow, mistake orange, miss light red, blunder red):
   - *Table*, under the graph: a row per class (Brilliant, Great, Best, Excellent, Good,
     Inaccuracy, Mistake, Miss, Blunder, each with its coloured dot), a column per side
-    (White's name, then Black's; the player's masked in streamer mode) with the counts.
+    (White's name, then Black's; the player's masked and the opponent's hidden in streamer
+    mode) with the counts.
   - *Accuracy*, under the class table, its columns lined up with it: "Accuracy" and the same
     two columns, rows Opening, Middlegame, Endgame and Overall (bold): each side's accuracy
     over its moves in that phase (§13.9's phases: the opening to
@@ -3366,8 +3369,8 @@ other pages show (§8: activating its item does not reset it).
     Paste PGN or FEN, Game info…, Flip board, Show the engine's best move (a check item,
     `analysis.best_arrow`), Undo, Redo;
   - "White (WhiteElo) – Black (BlackElo)" from the headers (an unknown name as `?`, Elo left
-    out unless a number, the line left out when both names are unknown; a configured
-    player's name masked in streamer mode as §13.3), then the opening name (§15.5);
+    out unless a number, the line left out when both names are unknown; in streamer mode a
+    configured player's name masked and the other side's hidden, as §13.3), then the opening name (§15.5);
   - a status line, only while there is something to say (a paste or a file that gave
     nothing or dropped moves; cleared by the next edit);
   - the engine box (§15.4);
