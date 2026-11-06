@@ -121,6 +121,11 @@ class Settings:
     """`user_agent.username`: the user's chess.com username in the User-Agent (§13.7)."""
     user_agent_email: str = ""
     """`user_agent.email`: the contact address in the User-Agent (§13.7)."""
+    transfer_folder: str | None = None
+    """`transfer.folder`: the transfer folder shared with other devices (§16.14); `None`:
+    none. Device-local (§9.1)."""
+    transfer_export_on_quit: bool = True
+    """`transfer.export_on_quit`: write this device's save file there on quit (§16.14)."""
     extra: Mapping[str, object] = field(default_factory=dict, compare=False)
     """Keys this version does not model, preserved on save."""
 
@@ -202,6 +207,19 @@ def _engine_path(value: object) -> object:
     return value if ok else _INVALID
 
 
+def _transfer_folder(value: object) -> object:
+    """An absolute path of at most 4096 characters, or `None` (§9.1)."""
+    if value is None:
+        return None
+    ok = (
+        isinstance(value, str)
+        and 0 < len(value) <= MAX_PATH_CHARS
+        and "\x00" not in value
+        and Path(value).is_absolute()
+    )
+    return value if ok else _INVALID
+
+
 def _user_agent_field(value: object) -> object:
     ok = isinstance(value, str) and len(value) <= MAX_USER_AGENT_FIELD_CHARS
     return value if ok else _INVALID
@@ -253,11 +271,14 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "analysis_best_arrow": _bool,
     "user_agent_username": _user_agent_field,
     "user_agent_email": _user_agent_field,
+    "transfer_folder": _transfer_folder,
+    "transfer_export_on_quit": _bool,
 }
 
 PLAYER_EVAL = "player_eval"
 ANALYSIS = "analysis"
 USER_AGENT = "user_agent"
+TRANSFER = "transfer"
 _NESTED: dict[str, tuple[str, str]] = {
     "player_eval_download": (PLAYER_EVAL, "download"),
     "engine_path": (PLAYER_EVAL, "engine_path"),
@@ -270,6 +291,8 @@ _NESTED: dict[str, tuple[str, str]] = {
     "analysis_best_arrow": (ANALYSIS, "best_arrow"),
     "user_agent_username": (USER_AGENT, "username"),
     "user_agent_email": (USER_AGENT, "email"),
+    "transfer_folder": (TRANSFER, "folder"),
+    "transfer_export_on_quit": (TRANSFER, "export_on_quit"),
 }
 """Settings stored inside an object of the file (`{"player_eval": {"download": …}}`); the
 object's other keys (the players list, §13.3) stay in `extra`."""
@@ -393,6 +416,15 @@ class SettingsStore:
                 save_settings(self.path, self._settings)
             except OSError as exc:
                 _log.warning("cannot save %s (%s); the change is not kept", self.path, exc)
+        for listener in list(self._listeners):
+            listener(self._settings)
+        return self._settings
+
+    def reload(self) -> Settings:
+        """Read the file again (another writer replaced it: a restore, §16.11 step 6), then
+        notify listeners. An in-memory store keeps its settings."""
+        if self.path is not None:
+            self._settings = load_settings(self.path)
         for listener in list(self._listeners):
             listener(self._settings)
         return self._settings

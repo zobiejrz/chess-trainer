@@ -1,3 +1,4 @@
+import concurrent.futures
 import functools
 import gc
 import json
@@ -10,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import chess
+import chess.engine
 import pytest
 
 from chess_trainer import i18n
@@ -129,6 +131,51 @@ def no_stray_windows(request: pytest.FixtureRequest) -> Iterator[None]:
     app.removeEventFilter(probe)
     if probe.sites:
         pytest.fail("shown before it has a parent:\n" + "\n".join(dict.fromkeys(probe.sites)))
+
+
+ENGINE_QUIT_S = 5.0
+"""How long the engines a test started may take to quit after it ends."""
+
+
+@pytest.fixture(autouse=True)
+def no_engine_left_running(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Fail a test that leaves an engine process running, and stop the engine. An engine left
+    searching takes every CPU until the test run ends, starving the tests after it (as the
+    analysis board's live search did when its page shut down while the engine was starting,
+    and an idle one when the page started another search as its window hid). Every engine the
+    app starts goes through `SimpleEngine.popen`."""
+    started: list[concurrent.futures.Future[chess.engine.SimpleEngine]] = []
+    popen = chess.engine.SimpleEngine.popen
+
+    def recorded_popen(*args: Any, **kwargs: Any) -> chess.engine.SimpleEngine:
+        future: concurrent.futures.Future[chess.engine.SimpleEngine] = concurrent.futures.Future()
+        started.append(future)  # before it starts: the test may end while it does
+        try:
+            engine = popen(*args, **kwargs)
+        except BaseException as exc:
+            future.set_exception(exc)
+            raise
+        future.set_result(engine)
+        return engine
+
+    monkeypatch.setattr(chess.engine.SimpleEngine, "popen", staticmethod(recorded_popen))
+    yield
+    if not started:
+        return
+    concurrent.futures.wait(started, ENGINE_QUIT_S)
+    engines = [f.result() for f in started if f.done() and f.exception() is None]
+    _, running = concurrent.futures.wait([e.returncode for e in engines], ENGINE_QUIT_S)
+    left = [engine for engine in engines if engine.returncode in running]
+    for engine in left:
+        engine.close()  # kills the process
+    concurrent.futures.wait([engine.returncode for engine in left], ENGINE_QUIT_S)
+    starting = sum(not f.done() for f in started)
+    if left or starting:
+        pids = ", ".join(str(engine.transport.get_pid()) for engine in left) or "none"
+        pytest.fail(
+            "engines started in this test were still running after it "
+            f"(pid {pids}; {starting} still starting)"
+        )
 
 
 @pytest.fixture

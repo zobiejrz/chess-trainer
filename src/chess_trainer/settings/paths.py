@@ -3,12 +3,23 @@
 from __future__ import annotations
 
 import shutil
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 import platformdirs
 
 from chess_trainer import APP_ID, LEGACY_APP_IDS
+
+DATA_ROOT_VARIABLE = "CHESS_TRAINER_DATA_ROOT"
+"""Dev only (SPEC §4.1): when set to a non-empty path, every location lies under it."""
+
+
+def data_root(environ: Mapping[str, str]) -> Path | None:
+    """The dev-only data root from `environ` (SPEC §4.1), a relative path taken from the working
+    directory; `None` when `CHESS_TRAINER_DATA_ROOT` is unset or empty."""
+    value = environ.get(DATA_ROOT_VARIABLE, "")
+    return Path(value).absolute() if value else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +79,7 @@ class AppPaths:
 
     @classmethod
     def under(cls, base: Path) -> AppPaths:
-        """Everything below `base` (tests, portable installs)."""
+        """Everything below `base` (tests, `CHESS_TRAINER_DATA_ROOT`)."""
         return cls(base / "config", base / "data", base / "log", base / "cache")
 
     @property
@@ -106,6 +117,12 @@ class AppPaths:
     def analysis_dir(self) -> Path:
         """The analysis board's PGN files and autosave (SPEC §15.1)."""
         return self.data_dir / "analysis"
+
+    @property
+    def backups_dir(self) -> Path:
+        """Copies before a migration and automatic backups (SPEC §16.8); made when first
+        needed, not on startup."""
+        return self.data_dir / "backups"
 
     @property
     def decoded_sets_dir(self) -> Path:

@@ -1,24 +1,43 @@
-"""Append-only event log and the `known_sets` table. See SPEC.md §3.7, §5.1-§5.4.
+"""Append-only event log and the `known_sets` table. See SPEC.md §3.7, §5.1-§5.4 and §16.1.
 
 `EventStore` is the only writer of the database. Every append derives the cycle number and
 timestamp itself and checks the §5.4 rules inside one transaction, so the log stays consistent
 no matter what the caller does. Strategy configs are stored as opaque JSON here; decoding them
 is the scheduling layer's job.
 
+Every append also gives the event its global identity and place in the log order (§16.1): this
+device's id as `origin`, the next number of its counter as `origin_seq`, and `ord`, a hybrid
+logical clock above every `ord` in the database. Every read is in log order (`LOG_ORDER`), never
+in `id` order: ids are local row ids.
+
 Reads of `events()` are kept until the log changes: the store is its only writer, so every
-append (and `erase_history`, `delete_run`) drops them, and SQLite's `data_version` tells when
-another connection (a second instance of the app) committed. The views read the same history again
-and again (the statistics several times per refresh), and building `Event`s is most of it.
+append (and `erase_history`, `delete_run`, `replace_history`, `merge_history`) drops them, and
+SQLite's `data_version` tells when another connection (a second instance of the app) committed.
+The views
+read the same history again and again (the statistics several times per refresh), and building
+`Event`s is most of it.
+
+Every reader of a set's events reads its *effective log* (§5.4 *Merged logs*): a merge can
+bring two devices' histories of a set, so the first `cycle_started` of each cycle defines it,
+events before it (or of a cycle without one) are left out, and so are the moves and solves of a
+presentation left out. In a log written by one device it is the whole log.
+
+Save files (§16.9, §16.11, §16.12) read the whole database with `snapshot`, replace it with
+`replace_history` and add another device's history with `merge_history`. Those two (the latter
+applying received tombstones, §16.3), `erase_history` and `delete_run` are the only ways rows
+of `events` are ever deleted (§5.1); the last two write the tombstone that replays them
+elsewhere.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import sqlite3
 import uuid
 from collections import OrderedDict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 from pathlib import Path
@@ -35,8 +54,14 @@ from chess_trainer.endgames.scoring import (
     apply_attempt,
 )
 from chess_trainer.setfile import Puzzle, lines_digest
-from chess_trainer.storage import endgame_stats
-from chess_trainer.storage.db import EVENTS_NO_DELETE, connect, transaction
+from chess_trainer.storage import endgame_stats, sync_meta, tombstones
+from chess_trainer.storage.db import (
+    EVENTS_NO_DELETE,
+    connect,
+    deleting_transaction,
+    transaction,
+)
+from chess_trainer.storage.tombstones import TombstoneKind as TombstoneKind
 
 
 class EventType(StrEnum):
@@ -69,11 +94,16 @@ RUN_EVENT_TYPES = frozenset({EventType.CYCLE_STARTED, EventType.RUN_ARCHIVED})
 and ends at the next one or at `run_archived`."""
 
 
+NO_ORIGIN = uuid.UUID(int=0)
+"""The origin of an event that is never stored (a review's, §7.1)."""
+
+
 @dataclass(frozen=True, slots=True)
 class Event:
     """One row of `events`. Columns not used by an event type are `None` (§5.4)."""
 
     id: int
+    """The local row id (`shown_id` refers to it); not an order (§16.1)."""
     type: EventType
     at: Instant
     set_id: uuid.UUID
@@ -84,6 +114,16 @@ class Event:
     move_uci: str | None = None
     correct: bool | None = None
     data: Mapping[str, object] | None = None
+    origin: uuid.UUID = NO_ORIGIN
+    """The device that appended it; with `origin_seq` its global identity (§16.1)."""
+    origin_seq: int = 0
+    ord: int = 0
+    """Its log-order clock (§16.1)."""
+
+    @property
+    def log_key(self) -> tuple[int, bytes, int]:
+        """Its place in the log order: ascending `(ord, origin bytes, origin_seq)` (§16.1)."""
+        return (self.ord, self.origin.bytes, self.origin_seq)
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +137,147 @@ class KnownSet:
     first_seen_ms: int
     lines_digest: bytes | None = None
     """Digest of the set's records; `None` until a load could compute it."""
+
+
+@dataclass(frozen=True, slots=True)
+class Tombstone:
+    """One row of `sync_tombstones` (§16.3): a deletion by the user, with its identity and its
+    place in the log order (§16.1)."""
+
+    origin: uuid.UUID
+    origin_seq: int
+    ord: int
+    kind: TombstoneKind
+    set_id: uuid.UUID | None = None
+    """`delete_run` only: the run's set."""
+    cycles: tuple[int, ...] | None = None
+    """`delete_run` only: the run's cycles, ascending."""
+
+    @property
+    def log_key(self) -> tuple[int, bytes, int]:
+        return (self.ord, self.origin.bytes, self.origin_seq)
+
+
+@dataclass(frozen=True, slots=True)
+class LogEntry:
+    """An event as it moves between devices (§16.5): `shown_seq` names its presentation by
+    the presentation's `origin_seq` (always the same origin), since `shown_id` is a local id."""
+
+    event: Event
+    shown_seq: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class History:
+    """Everything of the database that a save file carries (§16.5) but `sync_meta`: read by
+    `EventStore.snapshot`, written by `EventStore.replace_history`."""
+
+    events: tuple[LogEntry, ...] = ()
+    """In log order."""
+    known_sets: tuple[KnownSet, ...] = ()
+    """By set id bytes."""
+    tombstones: tuple[Tombstone, ...] = ()
+    """In log order."""
+    endgames: tuple[tuple[uuid.UUID, EndgameAggregate], ...] = ()
+    """`(origin, row)` for every origin's rows, by (origin bytes, type, role) (§12.12)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    """A consistent read of the whole database (export, §16.9; restore previews, §16.10)."""
+
+    device_id: uuid.UUID
+    device_name: str
+    next_seq: int
+    history: History
+    rows: tuple[tuple[Any, ...], ...] = ()
+    """With `snapshot(rows=True)`, the events as `SNAPSHOT_ROW_COLUMNS` rows in log order,
+    and `history.events` empty: an export makes its records from them, no `Event` built."""
+
+
+@dataclass(frozen=True, slots=True)
+class AppliedTombstone:
+    """A tombstone a merge stored, with what applying it deleted here (§16.3, §16.10)."""
+
+    tombstone: Tombstone
+    events: int
+    """This database's events it deleted."""
+    endgame_rows: int
+
+
+@dataclass(frozen=True, slots=True)
+class MergeStats:
+    """What `EventStore.merge_history` changed (or, as a dry run, would change) (§16.12)."""
+
+    added: Mapping[uuid.UUID, tuple[int, int]] = field(default_factory=dict)
+    """Per set, the events inserted and the `puzzle_solved` among them."""
+    covered: int = 0
+    """The file's events skipped as covered by a stored tombstone (§16.3)."""
+    left_out: Mapping[uuid.UUID, int] = field(default_factory=dict)
+    """Per set, the puzzle events skipped for a `puzzle_index` at or above the local set's
+    puzzle count, with the moves and solves of their presentations (§16.12)."""
+    tombstones: tuple[AppliedTombstone, ...] = ()
+    """The tombstones stored, in log order."""
+    endgames: tuple[tuple[uuid.UUID, str, Role], ...] = ()
+    """The endgame rows taken from the file: (origin, type, role)."""
+    known_sets_added: tuple[uuid.UUID, ...] = ()
+    known_sets_updated: tuple[uuid.UUID, ...] = ()
+    """Rows given the file's version (`take_sets`) or a missing lines digest."""
+    other_versions: tuple[uuid.UUID, ...] = ()
+    """Sets the file knows in another version, not taken: the local row stays (§3.7)."""
+    changed_sets: frozenset[uuid.UUID] = frozenset()
+    """The sets whose events or known-set row changed."""
+
+    @property
+    def events_added(self) -> int:
+        return sum(events for events, _ in self.added.values())
+
+    @property
+    def changed(self) -> bool:
+        """Whether the merge changed anything (other than `merged:<device id>`)."""
+        return bool(
+            self.added
+            or self.tombstones
+            or self.endgames
+            or self.known_sets_added
+            or self.known_sets_updated
+        )
+
+
+class _DryRun(Exception):
+    """Rolls a dry-run merge back, carrying what it did."""
+
+    def __init__(self, stats: MergeStats) -> None:
+        super().__init__("dry run")
+        self.stats = stats
+
+
+@dataclass(frozen=True, slots=True)
+class _Coverable:
+    """An event as tombstone coverage reads it (`tombstones.CoverableEvent`)."""
+
+    event: Event
+    shown_seq: int | None
+
+    @property
+    def origin(self) -> uuid.UUID:
+        return self.event.origin
+
+    @property
+    def origin_seq(self) -> int:
+        return self.event.origin_seq
+
+    @property
+    def set_id(self) -> uuid.UUID:
+        return self.event.set_id
+
+    @property
+    def cycle(self) -> int:
+        return self.event.cycle
+
+    @property
+    def log_key(self) -> tuple[int, bytes, int]:
+        return self.event.log_key
 
 
 class StorageError(Exception):
@@ -129,20 +310,96 @@ EVENT_CACHE_SIZE = 64
 _EventsKey = tuple[int, int, uuid.UUID, int | None, frozenset[EventType] | None, int | None]
 """(own write generation, `data_version`, set, cycle, types, puzzle index)."""
 
-_COLUMNS = (
-    "id, type, ts_ms, utc_offset_s, set_id, cycle, puzzle_index, shown_id, ply, move_uci, "
-    "correct, data"
+_LOG_KEY = ("ord", "origin", "origin_seq")
+LOG_ORDER = ", ".join(_LOG_KEY)
+"""`ORDER BY` of the log order (§5.2, §16.1): `origin` compares as bytes (a BLOB)."""
+LOG_ORDER_DESC = ", ".join(f"{column} DESC" for column in _LOG_KEY)
+"""The log order reversed (latest first)."""
+
+_CYCLE_STARTED = EventType.CYCLE_STARTED.value
+
+
+def _defining(cycle_filter: str = "") -> str:
+    """`WITH defining (cycle, d_ord, d_origin, d_seq)`: the key of each cycle's *defining*
+    `cycle_started` in the set `:set` (the first in log order, §5.4 *Merged logs*), optionally
+    only for the cycles `cycle_filter` (a condition on `cycle`) keeps."""
+    return (
+        "WITH defining (cycle, d_ord, d_origin, d_seq) AS ("
+        "SELECT cycle, ord, origin, origin_seq FROM ("
+        "SELECT cycle, ord, origin, origin_seq, ROW_NUMBER() OVER ("
+        "PARTITION BY cycle ORDER BY ord, origin, origin_seq) AS n FROM events "
+        f"WHERE set_id = :set AND type = '{_CYCLE_STARTED}'{cycle_filter}) WHERE n = 1) "
+    )
+
+
+_EFFECTIVE = (
+    "e.set_id = :set "
+    "AND (e.ord, e.origin, e.origin_seq) >= (d.d_ord, d.d_origin, d.d_seq) "
+    f"AND (e.type != '{_CYCLE_STARTED}' OR (e.origin = d.d_origin AND e.origin_seq = d.d_seq)) "
+    "AND (s.id IS NULL OR (s.ord, s.origin, s.origin_seq) >= (d.d_ord, d.d_origin, d.d_seq))"
 )
+"""The rules of the effective log (§5.4 *Merged logs*) on `events AS e` joined to its cycle's
+`defining AS d` (which drops events of a cycle without one) and its presentation `events AS s`:
+no `cycle_started` but the defining one (1), nothing before it (2), no move or solve of a
+presentation dropped (3; a presentation is never a `cycle_started`, so only rule 2 drops it)."""
+
+
+def _effective_select(
+    columns: str,
+    where: Sequence[str] = (),
+    *,
+    cycle: bool = False,
+    descending: bool = False,
+    limit: int | None = None,
+) -> str:
+    """A query of `columns` of `events AS e` over the effective log of the set `:set` (§5.4),
+    in log order (or reversed), with the extra conditions `where`; `cycle` restricts it to the
+    cycle `:cycle`, the defining events too."""
+    order = _PREFIXED_ORDER_DESC if descending else _PREFIXED_ORDER
+    return (
+        f"{_defining(' AND cycle = :cycle' if cycle else '')}"
+        f"SELECT {columns} FROM events AS e JOIN defining AS d ON d.cycle = e.cycle "
+        "LEFT JOIN events AS s ON s.id = e.shown_id "
+        f"WHERE {' AND '.join((_EFFECTIVE, *where))} ORDER BY {order}"
+        + ("" if limit is None else f" LIMIT {int(limit)}")
+    )
+
+
+_ROW_COLUMNS = (
+    "type, ts_ms, utc_offset_s, set_id, cycle, puzzle_index, shown_id, ply, move_uci, "
+    "correct, data, origin, origin_seq, ord"
+)
+_COLUMNS = f"id, {_ROW_COLUMNS}"
+SNAPSHOT_ROW_COLUMNS = (
+    "origin, origin_seq, ord, type, ts_ms, utc_offset_s, set_id, cycle, puzzle_index, "
+    "shown_seq, ply, move_uci, correct, data"
+)
+"""The values of a `Snapshot.rows` row: the columns as stored (`origin` and `set_id` bytes,
+`correct` 0 or 1, `data` JSON text), `shown_seq` the presentation's `origin_seq`."""
+_SNAPSHOT_ROW_SELECT = (
+    "e.origin, e.origin_seq, e.ord, e.type, e.ts_ms, e.utc_offset_s, e.set_id, e.cycle, "
+    "e.puzzle_index, shown.origin_seq, e.ply, e.move_uci, e.correct, e.data"
+)
+_PREFIXED_COLUMNS = ", ".join(f"e.{column}" for column in _COLUMNS.split(", "))
+_PREFIXED_ORDER = ", ".join(f"e.{column}" for column in _LOG_KEY)
+_PREFIXED_ORDER_DESC = ", ".join(f"e.{column} DESC" for column in _LOG_KEY)
+
+
+@functools.lru_cache(maxsize=1024)
+def _origin(raw: bytes) -> uuid.UUID:
+    """The origin or set of a row: few distinct values, parsed once each."""
+    return uuid.UUID(bytes=raw)
 
 
 def _row_to_event(row: tuple[Any, ...], known_set: uuid.UUID | None = None) -> Event:
     """`known_set`: the set the query asked for, used as is instead of parsing each row's."""
-    (id_, type_, ts_ms, offset, set_id, cycle, index, shown_id, ply, uci, correct, data) = row
+    (id_, type_, ts_ms, offset, set_id, cycle, index, shown_id, ply, uci, correct, data) = row[:12]
+    origin, origin_seq, ord_ = row[12:]
     return Event(
         id=id_,
         type=EventType(type_),
         at=Instant(ts_ms, offset),
-        set_id=known_set if known_set is not None else uuid.UUID(bytes=set_id),
+        set_id=known_set if known_set is not None else _origin(set_id),
         cycle=cycle,
         puzzle_index=index,
         shown_id=shown_id,
@@ -150,6 +407,57 @@ def _row_to_event(row: tuple[Any, ...], known_set: uuid.UUID | None = None) -> E
         move_uci=uci,
         correct=None if correct is None else bool(correct),
         data=None if data is None else json.loads(data),
+        origin=_origin(origin),
+        origin_seq=origin_seq,
+        ord=ord_,
+    )
+
+
+def _event_row(id_: int, event: Event, shown_id: int | None) -> tuple[object, ...]:
+    """`event` as the values of `_COLUMNS`, with the local `id_` and `shown_id` given."""
+    return (
+        id_,
+        str(event.type),
+        event.at.ts_ms,
+        event.at.utc_offset_s,
+        event.set_id.bytes,
+        event.cycle,
+        event.puzzle_index,
+        shown_id,
+        event.ply,
+        event.move_uci,
+        None if event.correct is None else int(event.correct),
+        None if event.data is None else _json(event.data),
+        event.origin.bytes,
+        event.origin_seq,
+        event.ord,
+    )
+
+
+def _known_set_row(k: KnownSet) -> tuple[object, ...]:
+    return (k.set_id.bytes, k.digest, k.name, k.puzzle_count, k.first_seen_ms, k.lines_digest)
+
+
+def _row_to_tombstone(row: tuple[Any, ...]) -> Tombstone:
+    origin, origin_seq, ord_, kind, set_id, cycles = row
+    return Tombstone(
+        origin=_origin(origin),
+        origin_seq=origin_seq,
+        ord=ord_,
+        kind=TombstoneKind(kind),
+        set_id=None if set_id is None else uuid.UUID(bytes=set_id),
+        cycles=None if cycles is None else tuple(json.loads(cycles)),
+    )
+
+
+def _tombstone_row(t: Tombstone) -> tuple[object, ...]:
+    return (
+        t.origin.bytes,
+        t.origin_seq,
+        t.ord,
+        str(t.kind),
+        None if t.set_id is None else t.set_id.bytes,
+        None if t.cycles is None else json.dumps(list(t.cycles), separators=(",", ":")),
     )
 
 
@@ -174,17 +482,41 @@ class EventStore:
     """The SQLite event log (§5). Construct with `EventStore.open`."""
 
     def __init__(self, conn: sqlite3.Connection, clock: Clock) -> None:
-        """Wrap an already migrated connection (see `storage.db.connect`)."""
+        """Wrap an already migrated connection (see `storage.db.connect`). A database without a
+        device name gets the default one (§16.1)."""
         self._conn = conn
         self.clock = clock
         self._generation = 0
         """Bumped by every write of `events` through this store (`_log_changed`)."""
         self._events_cache: OrderedDict[_EventsKey, tuple[Event, ...]] = OrderedDict()
+        self._device_id = sync_meta.device_id(conn)
+        if sync_meta.device_name(conn) is None:
+            with transaction(conn):
+                sync_meta.ensure_device_name(conn, sync_meta.default_device_name())
 
     @classmethod
-    def open(cls, path: Path | str, clock: Clock) -> EventStore:
-        """Open or create the database at `path` (":memory:" for a throwaway one)."""
-        return cls(connect(path), clock)
+    def open(cls, path: Path | str, clock: Clock, *, backups_dir: Path | None = None) -> EventStore:
+        """Open or create the database at `path` (":memory:" for a throwaway one). With
+        `backups_dir`, a database with migrations pending is copied there first (§5.2)."""
+        return cls(connect(path, backups_dir=backups_dir, clock=clock), clock)
+
+    @property
+    def device_id(self) -> uuid.UUID:
+        """This device's id (§16.1): made by migration 6, never changed."""
+        return self._device_id
+
+    @property
+    def device_name(self) -> str:
+        """This device's name, labelling it in save files (§16.1)."""
+        name = sync_meta.device_name(self._conn)
+        assert name is not None  # written on opening
+        return name
+
+    @device_name.setter
+    def device_name(self, name: str) -> None:
+        """Rename this device; raises `sync_meta.DeviceNameError` for an invalid name."""
+        with transaction(self._conn):
+            sync_meta.set_device_name(self._conn, name)
 
     def close(self) -> None:
         self._conn.close()
@@ -204,18 +536,21 @@ class EventStore:
         """Permanently delete every event and the endgame statistics: the user's explicit "Erase
         data" (§5.1, §8, §12.12).
 
-        The only way events are ever removed: the whole log at once, never single rows. The
-        append-only trigger is lifted and restored inside one transaction, which also empties
-        `endgame_stats`; `known_sets` (set identity, not progress) is kept. The file is then
-        vacuumed so no deleted row lingers.
+        Events are only ever removed in whole groups (this, `delete_run`, a received tombstone
+        in `merge_history`, `replace_history`), never as single rows. One transaction writes
+        the `erase_all` tombstone that replays the erase on other devices (§16.3), lifts the
+        append-only trigger, deletes every event, restores the trigger and empties
+        `endgame_stats` (every origin's rows); `known_sets` (set identity, not progress) is
+        kept. The file is then vacuumed so no deleted row lingers.
         """
-        with transaction(self._conn) as conn:
+        with deleting_transaction(self._conn) as conn:
+            self._log_changed()
+            self._write_tombstone(TombstoneKind.ERASE_ALL)
             conn.execute("DROP TRIGGER events_no_delete")
             conn.execute("DELETE FROM events")
             conn.execute("DELETE FROM sqlite_sequence WHERE name = 'events'")
             conn.execute(EVENTS_NO_DELETE)
             conn.execute("DELETE FROM endgame_stats")  # not derived from events: erased with them
-            self._log_changed()
         self._conn.execute("VACUUM")
 
     def delete_run(
@@ -224,17 +559,20 @@ class EventStore:
         """Permanently delete every event of `set_id` in `cycles` (one run's cycles): the user
         deleting a run from the history (§5.1, §8).
 
-        Besides `erase_history`, the only way events are ever removed: a whole run at once,
-        never single rows. The append-only trigger is lifted and restored inside one
-        transaction. `archive_previous` then archives the run that has become the set's latest
-        (one ended only by the deleted run starting, §5.4), so it does not become active again.
-        The file is vacuumed so no deleted row lingers.
+        Like `erase_history`, it removes a whole group at once, never single rows. One
+        transaction writes the `delete_run` tombstone (§16.3), then lifts the append-only
+        trigger, deletes and restores it. `archive_previous` then archives the run that has
+        become the set's latest (one ended only by the deleted run starting, §5.4), so it does
+        not become active again; that `run_archived` comes after the tombstone. The file is
+        vacuumed so no deleted row lingers.
         """
         if not cycles:
             return
         numbers = sorted(set(cycles))
-        with transaction(self._conn) as conn:
+        with deleting_transaction(self._conn) as conn:
             self.require_set(set_id)
+            self._log_changed()
+            self._write_tombstone(TombstoneKind.DELETE_RUN, set_id, numbers)
             conn.execute("DROP TRIGGER events_no_delete")
             conn.execute(
                 f"DELETE FROM events WHERE set_id = ? AND cycle IN "
@@ -242,33 +580,393 @@ class EventStore:
                 (set_id.bytes, *numbers),
             )
             conn.execute(EVENTS_NO_DELETE)
-            self._log_changed()
             latest = self.current_cycle(set_id)
             if archive_previous and latest is not None and not self.run_archived(set_id):
                 data = _json({"reason": ArchiveReason.DELETED.value})
                 self._insert(EventType.RUN_ARCHIVED, set_id, latest, data=data)
         self._conn.execute("VACUUM")
 
+    def _write_tombstone(
+        self, kind: TombstoneKind, set_id: uuid.UUID | None = None, cycles: Sequence[int] = ()
+    ) -> Tombstone:
+        """Store a tombstone of this device, numbered and placed as an event is (§16.1), before
+        the rows it covers are deleted; call inside that deletion's transaction."""
+        now = self.clock.now()
+        tombstone = Tombstone(
+            origin=self._device_id,
+            origin_seq=sync_meta.take_seq(self._conn),
+            ord=self._next_ord(now.ts_ms),
+            kind=kind,
+            set_id=set_id,
+            cycles=tuple(cycles) if kind is TombstoneKind.DELETE_RUN else None,
+        )
+        stored = tombstones.store(
+            self._conn,
+            tombstone.origin,
+            tombstone.origin_seq,
+            tombstone.ord,
+            kind,
+            set_id,
+            tombstone.cycles,
+        )
+        assert stored
+        return tombstone
+
+    def tombstones(self) -> list[Tombstone]:
+        """Every stored tombstone, in log order (§16.3)."""
+        return [
+            _row_to_tombstone(row)
+            for row in self._conn.execute(
+                "SELECT origin, origin_seq, ord, kind, set_id, cycles FROM sync_tombstones "
+                f"ORDER BY {LOG_ORDER}"
+            )
+        ]
+
+    # --- save files (§16.9, §16.11) --------------------------------------------------------
+
+    def snapshot(self, *, rows: bool = False) -> Snapshot:
+        """`sync_meta`'s identity, every event in log order (with its presentation's
+        `origin_seq`), the known sets, the tombstones and every origin's endgame rows, read in
+        one read transaction so they are consistent (an export, §16.9). With `rows` the events
+        are `Snapshot.rows` rather than `LogEntry`s."""
+        conn = self._conn
+        conn.execute("BEGIN")
+        try:
+            device_name = sync_meta.device_name(conn)
+            assert device_name is not None  # written on opening
+            next_seq = sync_meta.next_seq(conn)
+            columns = _SNAPSHOT_ROW_SELECT if rows else f"{_PREFIXED_COLUMNS}, shown.origin_seq"
+            found = conn.execute(
+                f"SELECT {columns} FROM events AS e "
+                f"LEFT JOIN events AS shown ON shown.id = e.shown_id ORDER BY {_PREFIXED_ORDER}"
+            ).fetchall()
+            events = () if rows else tuple(LogEntry(_row_to_event(r[:-1]), r[-1]) for r in found)
+            known = tuple(
+                KnownSet(uuid.UUID(bytes=set_id), digest, name, count, first_seen, lines)
+                for set_id, digest, name, count, first_seen, lines in conn.execute(
+                    "SELECT set_id, digest, name, puzzle_count, first_seen_ms, lines_digest "
+                    "FROM known_sets ORDER BY set_id"
+                )
+            )
+            tombstones = tuple(
+                _row_to_tombstone(row)
+                for row in conn.execute(
+                    "SELECT origin, origin_seq, ord, kind, set_id, cycles FROM sync_tombstones "
+                    f"ORDER BY {LOG_ORDER}"
+                )
+            )
+            endgames = tuple(endgame_stats.read_every_origin(conn))
+        finally:
+            conn.execute("COMMIT")  # a read transaction: nothing to roll back
+        return Snapshot(
+            self._device_id,
+            device_name,
+            next_seq,
+            History(events, known, tombstones, endgames),
+            tuple(found) if rows else (),
+        )
+
+    def replace_history(self, history: History) -> None:
+        """Replace every event, the known sets, the tombstones and the endgame rows by
+        `history`'s: a restore or undo (§5.1, §16.11, §16.13), after its automatic backup.
+
+        One transaction lifts and restores the append-only trigger, deletes every event and
+        resets the `events` sequence, then inserts `history.events` in their (log) order with
+        new ids from 1, each `shown_seq` mapped to the new id of its presentation, which must
+        come earlier and have the same origin; the event's own `id` and `shown_id` are
+        ignored. `sync_meta` keeps this device's id and name; `next_seq` is raised above every
+        own-origin `origin_seq` stored, never lowered. The file is then vacuumed. Raises
+        `EventRejectedError` (nothing changed) for events out of log order, a repeated
+        identity or a dangling `shown_seq`; `sqlite3.Error` for a row the schema rejects.
+        """
+        rows: list[tuple[object, ...]] = []
+        ids: dict[tuple[uuid.UUID, int], int] = {}
+        previous: tuple[int, bytes, int] | None = None
+        for number, entry in enumerate(history.events, 1):
+            event = entry.event
+            if previous is not None and event.log_key <= previous:
+                raise EventRejectedError(f"event {number} is not after the one before it")
+            previous = event.log_key
+            identity = (event.origin, event.origin_seq)
+            if identity in ids:
+                raise EventRejectedError(f"event {number} repeats an identity: {identity}")
+            ids[identity] = number
+            shown_id = None
+            if entry.shown_seq is not None:
+                shown_id = ids.get((event.origin, entry.shown_seq))
+                if shown_id is None:
+                    raise EventRejectedError(
+                        f"event {number} names presentation {entry.shown_seq}, which is not an "
+                        "earlier event of its origin"
+                    )
+            rows.append(_event_row(number, event, shown_id))
+        own = [e.event.origin_seq for e in history.events if e.event.origin == self._device_id]
+        own += [t.origin_seq for t in history.tombstones if t.origin == self._device_id]
+        with deleting_transaction(self._conn) as conn:
+            conn.execute("DROP TRIGGER events_no_delete")
+            conn.execute("DELETE FROM events")
+            conn.execute("DELETE FROM sqlite_sequence WHERE name = 'events'")
+            conn.execute(EVENTS_NO_DELETE)
+            self._log_changed()
+            conn.executemany(
+                f"INSERT INTO events ({_COLUMNS}) VALUES ({', '.join('?' * 15)})", rows
+            )
+            conn.execute("DELETE FROM known_sets")
+            conn.executemany(
+                "INSERT INTO known_sets (set_id, digest, name, puzzle_count, first_seen_ms, "
+                "lines_digest) VALUES (?, ?, ?, ?, ?, ?)",
+                [_known_set_row(k) for k in history.known_sets],
+            )
+            conn.execute("DELETE FROM sync_tombstones")
+            conn.executemany(
+                "INSERT INTO sync_tombstones (origin, origin_seq, ord, kind, set_id, cycles) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [_tombstone_row(t) for t in history.tombstones],
+            )
+            endgame_stats.replace_every_origin(conn, history.endgames)
+            sync_meta.raise_next_seq(conn, max(own, default=0) + 1)
+        self._conn.execute("VACUUM")
+
+    def merge_history(
+        self,
+        history: History,
+        *,
+        take_sets: Collection[uuid.UUID] = (),
+        merged_from: tuple[uuid.UUID, int] | None = None,
+        dry_run: bool = False,
+    ) -> MergeStats:
+        """Merge another device's `history` (a save file's) into this database, in one
+        transaction (§16.12 *Database*):
+
+        - *known sets*: a missing row is inserted as given; one with the local digest changes
+          nothing (a local `lines_digest` of `NULL` takes the given one); one with another
+          digest is taken (digest, lines digest, name, count; `first_seen_ms` kept) only for
+          the sets in `take_sets` (whose file in the save was a newer compatible version),
+          else the local row stays (`other_versions`);
+        - *tombstones* not stored here are stored and applied (§16.3), in log order;
+        - *events*, in log order: one whose identity is here changes nothing; one covered by a
+          stored tombstone is skipped, and so is one whose presentation was skipped; a puzzle
+          event whose index is not below the local set's puzzle count is skipped
+          (`left_out`); every other is inserted with a new local id, its `shown_seq` mapped to
+          the local id of its presentation;
+        - *endgame rows* of other origins (never this device's own): one covered by a stored
+          `erase_all` is skipped, else it replaces the local row of the same (origin, type,
+          role) when there is none or its `last_practiced_ms` is greater;
+        - `merged:<device id>` becomes `merged_from`'s `created_ms` if greater.
+
+        The file is vacuumed if anything was deleted. With `dry_run` everything is done and
+        then rolled back: what the merge would do, for its preview (§16.10). Raises
+        `EventRejectedError` (nothing changed) for events out of log order or a presentation
+        that is not an earlier event of its origin.
+        """
+        entries = history.events
+        for number in range(1, len(entries)):
+            if entries[number].event.log_key <= entries[number - 1].event.log_key:
+                raise EventRejectedError(f"event {number + 1} is not after the one before it")
+        try:
+            with deleting_transaction(self._conn):  # its tombstones may delete many
+                self._log_changed()
+                stats = self._merge(history, frozenset(take_sets), merged_from)
+                if dry_run:
+                    raise _DryRun(stats)
+        except _DryRun as done:
+            return done.stats
+        finally:
+            self._log_changed()
+        if stats.tombstones:
+            self._conn.execute("VACUUM")
+        return stats
+
+    def record_merged(self, device: uuid.UUID, created_ms: int) -> None:
+        """Remember a save file of `device` created at `created_ms` as merged, or found to hold
+        nothing new (`merged:<device id>`, §16.1, §16.14); an older one changes nothing."""
+        with transaction(self._conn):
+            sync_meta.record_merged(self._conn, device, created_ms)
+
+    def merged(self, device: uuid.UUID) -> int | None:
+        """The `created_ms` of the newest save file of `device` merged, or found to hold nothing
+        new (§16.1); `None` if none was."""
+        return sync_meta.merged(self._conn, device)
+
+    def max_seqs(self) -> dict[uuid.UUID, int]:
+        """For every origin with an event or tombstone here, the largest `origin_seq` among
+        them: what the transfer folder compares a manifest's `max_seq` with (§16.14)."""
+        found: dict[uuid.UUID, int] = {}
+        for table in ("events", "sync_tombstones"):
+            rows = self._conn.execute(
+                f"SELECT origin, MAX(origin_seq) FROM {table} GROUP BY origin"
+            ).fetchall()
+            for origin, seq in rows:
+                key = uuid.UUID(bytes=origin)
+                found[key] = max(found.get(key, 0), seq)
+        return found
+
+    def _merge(
+        self,
+        history: History,
+        take_sets: frozenset[uuid.UUID],
+        merged_from: tuple[uuid.UUID, int] | None,
+    ) -> MergeStats:
+        conn = self._conn
+        changed: set[uuid.UUID] = set()
+
+        # Known sets (§3.7): the local row wins but for a newer compatible version.
+        added_sets: list[uuid.UUID] = []
+        updated_sets: list[uuid.UUID] = []
+        other_versions: list[uuid.UUID] = []
+        for k in history.known_sets:
+            local = self.known_set(k.set_id)
+            if local is None:
+                conn.execute(
+                    "INSERT INTO known_sets (set_id, digest, name, puzzle_count, first_seen_ms, "
+                    "lines_digest) VALUES (?, ?, ?, ?, ?, ?)",
+                    _known_set_row(k),
+                )
+                added_sets.append(k.set_id)
+            elif local.digest == k.digest:
+                if local.lines_digest is None and k.lines_digest is not None:
+                    conn.execute(
+                        "UPDATE known_sets SET lines_digest = ? WHERE set_id = ?",
+                        (k.lines_digest, k.set_id.bytes),
+                    )
+                    updated_sets.append(k.set_id)
+                continue
+            elif k.set_id in take_sets:
+                conn.execute(
+                    "UPDATE known_sets SET digest = ?, name = ?, puzzle_count = ?, "
+                    "lines_digest = ? WHERE set_id = ?",
+                    (k.digest, k.name, k.puzzle_count, k.lines_digest, k.set_id.bytes),
+                )
+                updated_sets.append(k.set_id)
+            else:
+                other_versions.append(k.set_id)
+                continue
+            changed.add(k.set_id)
+
+        # Tombstones (§16.3): store the new ones, and delete what each covers here.
+        applied: list[AppliedTombstone] = []
+        new = [
+            t
+            for t in sorted(history.tombstones, key=lambda t: t.log_key)
+            if tombstones.store(conn, t.origin, t.origin_seq, t.ord, t.kind, t.set_id, t.cycles)
+        ]
+        if new:
+            conn.execute("DROP TRIGGER events_no_delete")
+            for t in new:
+                deleted, endgame_rows, sets = tombstones.apply(
+                    conn, t.kind, t.log_key, t.ord, t.set_id, t.cycles
+                )
+                applied.append(AppliedTombstone(t, deleted, endgame_rows))
+                changed |= sets
+            conn.execute(EVENTS_NO_DELETE)
+        coverage = tombstones.Coverage(self.tombstones())
+
+        # Events, in log order; a presentation comes before its moves and solve.
+        local_ids: dict[tuple[bytes, int], int] = {
+            (origin, seq): id_
+            for origin, seq, id_ in conn.execute("SELECT origin, origin_seq, id FROM events")
+        }
+        counts: dict[uuid.UUID, int] = {}
+        skipped: set[tuple[bytes, int]] = set()
+        added: dict[uuid.UUID, list[int]] = {}
+        left_out: dict[uuid.UUID, int] = {}
+        covered = 0
+        insert = f"INSERT INTO events ({_ROW_COLUMNS}) VALUES ({', '.join('?' * 14)})"
+        for number, entry in enumerate(history.events, 1):
+            event = entry.event
+            identity = (event.origin.bytes, event.origin_seq)
+            if identity in local_ids:
+                continue
+            view = _Coverable(event, entry.shown_seq)
+            if coverage.covers(view):
+                covered += 1
+                skipped.add(identity)
+                continue
+            shown_id = None
+            if entry.shown_seq is not None:
+                presentation = (event.origin.bytes, entry.shown_seq)
+                if presentation in skipped:
+                    skipped.add(identity)
+                    left_out[event.set_id] = left_out.get(event.set_id, 0) + 1
+                    continue
+                shown_id = local_ids.get(presentation)
+                if shown_id is None:
+                    raise EventRejectedError(
+                        f"event {number} names presentation {entry.shown_seq}, which is not an "
+                        "earlier event of its origin"
+                    )
+            if event.set_id not in counts:
+                counts[event.set_id] = self.require_set(event.set_id).puzzle_count
+            if event.puzzle_index is not None and event.puzzle_index >= counts[event.set_id]:
+                skipped.add(identity)
+                left_out[event.set_id] = left_out.get(event.set_id, 0) + 1
+                continue
+            cursor = conn.execute(insert, _event_row(0, event, shown_id)[1:])
+            assert cursor.lastrowid is not None
+            local_ids[identity] = cursor.lastrowid
+            tally = added.setdefault(event.set_id, [0, 0])
+            tally[0] += 1
+            tally[1] += event.type is EventType.PUZZLE_SOLVED
+        changed |= added.keys()
+
+        # Endgame rows of other origins (§12.12): the more recently practised wins.
+        own = self._device_id
+        incoming: dict[uuid.UUID, list[EndgameAggregate]] = {}
+        for origin, row in history.endgames:
+            if origin != own and not coverage.covers_endgame(row.last_practiced_ms):
+                incoming.setdefault(origin, []).append(row)
+        taken: list[tuple[uuid.UUID, str, Role]] = []
+        for origin in sorted(incoming, key=lambda o: o.bytes):
+            kept = {(r.type_id, r.role): r for r in endgame_stats.read_origin(conn, origin)}
+            replaced = False
+            for row in incoming[origin]:
+                here = kept.get((row.type_id, row.role))
+                if here is None or row.last_practiced_ms > here.last_practiced_ms:
+                    kept[row.type_id, row.role] = row
+                    taken.append((origin, row.type_id, row.role))
+                    replaced = True
+            if replaced:
+                endgame_stats.replace_origin(conn, origin, kept.values())
+
+        if merged_from is not None:
+            sync_meta.record_merged(conn, *merged_from)
+        return MergeStats(
+            added={set_id: (n, solved) for set_id, (n, solved) in added.items()},
+            covered=covered,
+            left_out=left_out,
+            tombstones=tuple(applied),
+            endgames=tuple(taken),
+            known_sets_added=tuple(added_sets),
+            known_sets_updated=tuple(updated_sets),
+            other_versions=tuple(other_versions),
+            changed_sets=frozenset(changed),
+        )
+
     # --- endgame statistics (§12.12) ------------------------------------------------------
 
     def record_endgame_attempt(
         self, type_id: str, role: Role, attempt: Attempt
     ) -> EndgameAggregate:
-        """Fold one finished endgame position into the aggregate of (`type_id`, `role`), at the
-        clock's time, atomically. Nothing of the attempt itself is kept."""
+        """Fold one finished endgame position into this device's aggregate of (`type_id`,
+        `role`), at the clock's time, atomically, and return the combined aggregate (§12.12).
+        The learned score carries on from the combined one; nothing of the attempt is kept."""
         now = self.clock.now()
         with transaction(self._conn) as conn:
-            current = endgame_stats.read_one(conn, type_id, role) or EndgameAggregate(type_id, role)
-            updated = apply_attempt(current, attempt, now.ts_ms, now.utc_offset_s)
+            own = endgame_stats.read_own(conn, type_id, role) or EndgameAggregate(type_id, role)
+            combined = endgame_stats.read_one(conn, type_id, role)
+            updated = apply_attempt(own, attempt, now.ts_ms, now.utc_offset_s, start=combined)
             endgame_stats.write(conn, updated)
-        return updated
+            result = endgame_stats.read_one(conn, type_id, role)
+        assert result is not None
+        return result
 
     def endgame_stats(self) -> list[EndgameAggregate]:
-        """Every aggregate, ordered by type and role (only those with an attempt exist)."""
+        """Every aggregate, every device's combined, ordered by type and role (only those with
+        an attempt exist)."""
         return endgame_stats.read_all(self._conn)
 
     def is_featured_done(self, type_id: str, role: Role, fingerprint: str) -> bool:
-        """Has the user completed this featured position (§12.11)?"""
+        """Has the user completed this featured position, on any device (§12.11, §12.12)?"""
         found = endgame_stats.read_one(self._conn, type_id, role)
         return found is not None and fingerprint in found.featured_done
 
@@ -397,7 +1095,8 @@ class EventStore:
             latest = self.current_cycle(set_id)
             if program_cycle != 1 and latest is not None and self.run_archived(set_id):
                 raise EventRejectedError("the run is archived; a new run starts at cycle 1")
-            return self._insert(EventType.CYCLE_STARTED, set_id, (latest or 0) + 1, data=data)
+            cycle = self._highest_cycle(set_id) + 1
+            return self._insert(EventType.CYCLE_STARTED, set_id, cycle, data=data)
 
     def record_run_archived(self, set_id: uuid.UUID, reason: ArchiveReason) -> Event:
         """End the set's current run; its history is kept as an ended run (§5.4, §8)."""
@@ -474,7 +1173,7 @@ class EventStore:
             shown = self.event(shown_id)
             if shown is None or shown.type is not EventType.PUZZLE_SHOWN:
                 raise EventRejectedError(f"event {shown_id} is not a puzzle_shown event")
-            if shown.cycle != self.active_cycle(shown.set_id):
+            if shown.cycle != self.active_cycle(shown.set_id) or not self._effective(shown):
                 raise EventRejectedError(
                     f"presentation {shown_id} belongs to cycle {shown.cycle}, which is no "
                     "longer current"
@@ -516,15 +1215,28 @@ class EventStore:
             raise RunArchivedError(f"set {set_id} has no active run; plan a new one first")
         return cycle
 
+    def _effective(self, event: Event) -> bool:
+        """Whether `event` (not a move or solve) is in its set's effective log (§5.4)."""
+        row = self._conn.execute(
+            _effective_select("1", ("e.id = :id",), cycle=True, limit=1),
+            {"set": event.set_id.bytes, "cycle": event.cycle, "id": event.id},
+        ).fetchone()
+        return row is not None
+
     def _log_changed(self) -> None:
         """The log is (about to be) written: no kept read is current any more."""
         self._generation += 1
         self._events_cache.clear()
 
     def _insert(self, type_: EventType, set_id: uuid.UUID, cycle: int, **columns: Any) -> Event:
+        """Append one event; call inside the append's transaction, which also takes its
+        `origin_seq` and so keeps the counter and the log in step (§16.1)."""
         self._log_changed()
         now = self.clock.now()
         values = {
+            "origin": self._device_id.bytes,
+            "origin_seq": sync_meta.take_seq(self._conn),
+            "ord": self._next_ord(now.ts_ms),
             "type": str(type_),
             "ts_ms": now.ts_ms,
             "utc_offset_s": now.utc_offset_s,
@@ -541,23 +1253,39 @@ class EventStore:
         assert event is not None
         return event
 
+    def _next_ord(self, ts_ms: int) -> int:
+        """`max(ts_ms, H + 1)`, H the largest `ord` of the events and tombstones; `ts_ms` with
+        neither (§16.1)."""
+        (highest,) = self._conn.execute(
+            "SELECT MAX(o) FROM (SELECT MAX(ord) AS o FROM events "
+            "UNION ALL SELECT MAX(ord) FROM sync_tombstones)"
+        ).fetchone()
+        return ts_ms if highest is None else max(ts_ms, highest + 1)
+
     # --- reads ---------------------------------------------------------------------------
 
     def current_cycle(self, set_id: uuid.UUID) -> int | None:
-        """Number of the latest cycle of `set_id`, or `None` before cycle 1 is started."""
-        cycle: int | None = self._conn.execute(
-            "SELECT MAX(cycle) FROM events WHERE set_id = ? AND type = ?",
-            (set_id.bytes, EventType.CYCLE_STARTED),
-        ).fetchone()[0]
-        return cycle
+        """The set's latest cycle: that of the last defining `cycle_started` in log order
+        (§5.4 *Merged logs*, §6.2); `None` before cycle 1 is started. In a log written by one
+        device it is the highest cycle number."""
+        for event in reversed(self.events(set_id, types=RUN_EVENT_TYPES)):
+            if event.type is EventType.CYCLE_STARTED:
+                return event.cycle
+        return None
+
+    def _highest_cycle(self, set_id: uuid.UUID) -> int:
+        """The highest cycle number of any event of the set (0 without one): a new cycle takes
+        the next, so it never shares a number with events already here (§5.4)."""
+        (cycle,) = self._conn.execute(
+            "SELECT MAX(cycle) FROM events WHERE set_id = ?", (set_id.bytes,)
+        ).fetchone()
+        return 0 if cycle is None else int(cycle)
 
     def run_archived(self, set_id: uuid.UUID) -> bool:
-        """Whether the latest run-delimiting event of `set_id` is a `run_archived`."""
-        row = self._conn.execute(
-            "SELECT type FROM events WHERE set_id = ? AND type IN (?, ?) ORDER BY id DESC LIMIT 1",
-            (set_id.bytes, EventType.CYCLE_STARTED, EventType.RUN_ARCHIVED),
-        ).fetchone()
-        return row is not None and row[0] == EventType.RUN_ARCHIVED
+        """Whether the latest run-delimiting event of the set's effective log (§5.4) is a
+        `run_archived`."""
+        delimiters = self.events(set_id, types=RUN_EVENT_TYPES)
+        return bool(delimiters) and delimiters[-1].type is EventType.RUN_ARCHIVED
 
     def active_cycle(self, set_id: uuid.UUID) -> int | None:
         """The current cycle of the active run; `None` without one (none yet, or archived)."""
@@ -565,18 +1293,24 @@ class EventStore:
         return None if cycle is None or self.run_archived(set_id) else cycle
 
     def sets_with_runs(self) -> list[uuid.UUID]:
-        """Every set with a `cycle_started` event, in the order of their first one."""
+        """Every set with a `cycle_started` event, in the log order of their first one. (A
+        set's first `cycle_started` is always the first of its cycle, so the effective log,
+        §5.4, has the same sets in the same order.)"""
         rows = self._conn.execute(
-            "SELECT set_id FROM events WHERE type = ? GROUP BY set_id ORDER BY MIN(id)",
+            f"SELECT set_id FROM events WHERE type = ? ORDER BY {LOG_ORDER}",
             (EventType.CYCLE_STARTED,),
-        ).fetchall()
-        return [uuid.UUID(bytes=row[0]) for row in rows]
+        )
+        return [uuid.UUID(bytes=raw) for raw in dict.fromkeys(row[0] for row in rows)]
 
     def has_tagged_presentations(self, set_id: uuid.UUID) -> bool:
         """Whether any `puzzle_shown` of the set carries `data`: only an opening's do (§14.3)."""
         row = self._conn.execute(
-            "SELECT 1 FROM events WHERE set_id = ? AND type = ? AND data IS NOT NULL LIMIT 1",
-            (set_id.bytes, EventType.PUZZLE_SHOWN),
+            _effective_select(
+                "1",
+                (f"e.type = '{EventType.PUZZLE_SHOWN.value}'", "e.data IS NOT NULL"),
+                limit=1,
+            ),
+            {"set": set_id.bytes},
         ).fetchone()
         return row is not None
 
@@ -623,30 +1357,34 @@ class EventStore:
         types: Collection[EventType] | None,
         puzzle_index: int | None,
     ) -> list[Event]:
-        where = ["set_id = ?"]
-        params: list[object] = [set_id.bytes]
+        where: list[str] = []
+        params: dict[str, object] = {"set": set_id.bytes}
         if cycle is not None:
-            where.append("cycle = ?")
-            params.append(cycle)
+            where.append("e.cycle = :cycle")
+            params["cycle"] = cycle
         if types is not None:
-            where.append(f"type IN ({', '.join('?' * len(types))})")
-            params.extend(str(t) for t in types)
+            names = sorted({str(t) for t in types})
+            where.append(f"e.type IN ({', '.join(f':t{n}' for n in range(len(names)))})")
+            params |= {f"t{n}": name for n, name in enumerate(names)}
         if puzzle_index is not None:
-            where.append("puzzle_index = ?")
-            params.append(puzzle_index)
+            where.append("e.puzzle_index = :index")
+            params["index"] = puzzle_index
         rows = self._conn.execute(
-            f"SELECT {_COLUMNS} FROM events WHERE {' AND '.join(where)} ORDER BY id", params
+            _effective_select(_PREFIXED_COLUMNS, where, cycle=cycle is not None), params
         ).fetchall()
         return [_row_to_event(row, set_id) for row in rows]
 
     def first_solves(self, set_id: uuid.UUID, cycle: int) -> dict[int, Instant]:
-        """When each puzzle was first solved in `cycle`: one narrow query, no `Event`s built
-        (it is read on every solve and for every set card)."""
+        """When each puzzle was first solved in `cycle` (in its effective log, §5.4): one
+        narrow query, no `Event`s built (it is read on every solve and for every set card)."""
         solves: dict[int, Instant] = {}
         for index, ts_ms, offset in self._conn.execute(
-            "SELECT puzzle_index, ts_ms, utc_offset_s FROM events "
-            "WHERE set_id = ? AND cycle = ? AND type = ? ORDER BY id",
-            (set_id.bytes, cycle, EventType.PUZZLE_SOLVED),
+            _effective_select(
+                "e.puzzle_index, e.ts_ms, e.utc_offset_s",
+                ("e.cycle = :cycle", f"e.type = '{EventType.PUZZLE_SOLVED.value}'"),
+                cycle=True,
+            ),
+            {"set": set_id.bytes, "cycle": cycle},
         ):
             if index not in solves:
                 solves[index] = Instant(ts_ms, offset)

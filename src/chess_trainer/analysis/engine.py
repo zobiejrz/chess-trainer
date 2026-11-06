@@ -288,6 +288,7 @@ class LiveSearch:
     def close(self, timeout: float | None = 5.0) -> None:
         with self._lock:
             self._closed = True
+            self._generation += 1  # a search whose engine is still starting stops once it starts
             self._request = None
             self._stop_current()
         self._wake.set()

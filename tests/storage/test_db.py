@@ -16,12 +16,23 @@ from chess_trainer.storage.db import (
 )
 
 SET_ID = bytes(16)
+ORIGIN = b"\x0d" * 16
+
+
+def identity(conn: sqlite3.Connection) -> tuple[str, str]:
+    """Columns and SQL values of a new event's identity (§16.1), if the schema has one."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(events)")}
+    if "origin" not in columns:
+        return "", ""
+    seq = conn.execute("SELECT COALESCE(MAX(origin_seq), 0) + 1 FROM events").fetchone()[0]
+    return "origin, origin_seq, ord, ", f"x'{ORIGIN.hex()}', {seq}, {seq}, "
 
 
 def insert_cycle_started(conn: sqlite3.Connection) -> int:
+    columns, values = identity(conn)
     cursor = conn.execute(
-        "INSERT INTO events (type, ts_ms, utc_offset_s, set_id, cycle, data) "
-        "VALUES ('cycle_started', 0, 0, ?, 1, '{}')",
+        f"INSERT INTO events ({columns}type, ts_ms, utc_offset_s, set_id, cycle, data) "
+        f"VALUES ({values}'cycle_started', 0, 0, ?, 1, '{{}}')",
         (SET_ID,),
     )
     assert cursor.lastrowid is not None
@@ -30,12 +41,13 @@ def insert_cycle_started(conn: sqlite3.Connection) -> int:
 
 def test_new_database(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
-    assert schema_version(conn) == SCHEMA_VERSION == 5
+    assert schema_version(conn) == SCHEMA_VERSION == 6
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA synchronous").fetchone()[0] == 1  # NORMAL (§5.2)
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
     assert {"known_sets", "events", "events_by_set", "events_no_update"} <= names
+    assert {"events_by_ord", "sync_meta", "sync_tombstones"} <= names
 
 
 def test_reopen_keeps_data_and_skips_migrations(tmp_path: Path) -> None:
@@ -93,11 +105,27 @@ def test_events_are_append_only(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("column", "value"),
-    [("type", "'nonsense'"), ("cycle", "0"), ("set_id", "x'00'"), ("correct", "2")],
+    [
+        ("type", "'nonsense'"),
+        ("cycle", "0"),
+        ("set_id", "x'00'"),
+        ("correct", "2"),
+        ("origin", "x'00'"),
+        ("origin_seq", "0"),
+        ("ord", "NULL"),
+    ],
 )
 def test_event_checks(tmp_path: Path, column: str, value: str) -> None:
     conn = connect(tmp_path / "db.sqlite3")
-    values = {"type": "'puzzle_shown'", "set_id": "zeroblob(16)", "cycle": "1", column: value}
+    values = {
+        "origin": "zeroblob(16)",
+        "origin_seq": "1",
+        "ord": "0",
+        "type": "'puzzle_shown'",
+        "set_id": "zeroblob(16)",
+        "cycle": "1",
+        column: value,
+    }
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute(
             f"INSERT INTO events (ts_ms, utc_offset_s, {', '.join(values)}) "
@@ -107,10 +135,11 @@ def test_event_checks(tmp_path: Path, column: str, value: str) -> None:
 
 def test_shown_id_is_a_foreign_key(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
+    columns, values = identity(conn)
     with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
         conn.execute(
-            "INSERT INTO events (type, ts_ms, utc_offset_s, set_id, cycle, shown_id) "
-            "VALUES ('puzzle_solved', 0, 0, ?, 1, 999)",
+            f"INSERT INTO events ({columns}type, ts_ms, utc_offset_s, set_id, cycle, shown_id) "
+            f"VALUES ({values}'puzzle_solved', 0, 0, ?, 1, 999)",
             (SET_ID,),
         )
 
@@ -125,6 +154,13 @@ def test_transaction(tmp_path: Path) -> None:
         insert_cycle_started(conn)
     assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
     assert not conn.in_transaction
+
+
+V1_COLUMNS = (
+    "id, type, ts_ms, utc_offset_s, set_id, cycle, puzzle_index, shown_id, ply, move_uci, "
+    "correct, data"
+)
+"""The columns of `events` before migration 6 added the identity (§16.1)."""
 
 
 def test_migration_2_adds_goal_reached_and_keeps_every_event(tmp_path: Path) -> None:
@@ -149,31 +185,33 @@ def test_migration_2_adds_goal_reached_and_keeps_every_event(tmp_path: Path) -> 
         "ply, move_uci, correct) VALUES ('move_attempted', 2, 0, ?, 1, 0, ?, 0, 'e2e4', 1)",
         (SET_ID, shown),
     )
-    before = conn.execute("SELECT * FROM events ORDER BY id").fetchall()
+    before = conn.execute(f"SELECT {V1_COLUMNS} FROM events ORDER BY id").fetchall()
     conn.close()
 
     conn = connect(path)
     assert schema_version(conn) == SCHEMA_VERSION
-    assert conn.execute("SELECT * FROM events ORDER BY id").fetchall() == before
+    assert conn.execute(f"SELECT {V1_COLUMNS} FROM events ORDER BY id").fetchall() == before
     assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'events'").fetchone()[0]
     assert "events_new" not in sql and "goal_reached" in sql
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
     assert {"events_by_set", "events_no_update", "events_no_delete"} <= names
     assert "events_new" not in names
+    columns, values = identity(conn)
     goal = conn.execute(
-        "INSERT INTO events (type, ts_ms, utc_offset_s, set_id, cycle, data) "
-        "VALUES ('goal_reached', 3, 0, ?, 1, '{}')",
+        f"INSERT INTO events ({columns}type, ts_ms, utc_offset_s, set_id, cycle, data) "
+        f"VALUES ({values}'goal_reached', 3, 0, ?, 1, '{{}}')",
         (SET_ID,),
     ).lastrowid
     assert goal == len(before) + 1 and started == 1
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         conn.execute("DELETE FROM events")
+    columns, values = identity(conn)
     with pytest.raises(sqlite3.IntegrityError):  # the self-reference still holds
         conn.execute(
-            "INSERT INTO events (type, ts_ms, utc_offset_s, set_id, cycle, puzzle_index, "
-            "shown_id, ply, move_uci, correct) "
-            "VALUES ('move_attempted', 4, 0, ?, 1, 0, 999, 0, 'e2e4', 1)",
+            f"INSERT INTO events ({columns}type, ts_ms, utc_offset_s, set_id, cycle, "
+            "puzzle_index, shown_id, ply, move_uci, correct) "
+            f"VALUES ({values}'move_attempted', 4, 0, ?, 1, 0, 999, 0, 'e2e4', 1)",
             (SET_ID,),
         )
 
@@ -193,9 +231,10 @@ def test_migration_3_adds_run_archived(tmp_path: Path) -> None:
     conn.close()
     conn = connect(path)
     assert schema_version(conn) == SCHEMA_VERSION
+    columns, values = identity(conn)
     conn.execute(
-        "INSERT INTO events (type, ts_ms, utc_offset_s, set_id, cycle) "
-        "VALUES ('run_archived', 1, 0, ?, 1)",
+        f"INSERT INTO events ({columns}type, ts_ms, utc_offset_s, set_id, cycle) "
+        f"VALUES ({values}'run_archived', 1, 0, ?, 1)",
         (SET_ID,),
     )
     assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 2

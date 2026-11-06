@@ -17,7 +17,9 @@ from chess_trainer.settings import (
     preset_for,
     save_settings,
     settings_from_json,
+    settings_to_json,
 )
+from chess_trainer.settings.paths import DATA_ROOT_VARIABLE, data_root
 
 SET_ID = uuid.UUID("c7f4a1e2-0000-4000-8000-000000000001")
 
@@ -104,6 +106,19 @@ def test_store_saves_and_notifies(tmp_path: Path) -> None:
     assert len(seen) == 1
 
 
+def test_reload_reads_a_file_written_elsewhere_and_notifies(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    store = SettingsStore(path)
+    seen: list[Settings] = []
+    store.subscribe(seen.append)
+    save_settings(path, Settings(sound_enabled=False))  # a restore wrote it (SPEC §16.11)
+    assert store.current.sound_enabled is True  # until reloaded
+    assert store.reload().sound_enabled is False
+    assert seen == [store.current]
+    memory = SettingsStore(None, Settings(animation_ms=0))
+    assert memory.reload() == Settings(animation_ms=0)
+
+
 def test_unwritable_file_still_applies_and_notifies(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -136,6 +151,27 @@ def test_paths_under_base(tmp_path: Path) -> None:
     assert paths.sets_dir.is_dir() and paths.pieces_dir.is_dir()
     assert paths.tablebases_dir == paths.sets_dir.parent / "tablebases"  # next to the sets
     assert paths.tablebases_dir.is_dir()
+
+
+def test_backups_are_made_when_first_needed(tmp_path: Path) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    assert paths.backups_dir == tmp_path / "data" / "backups"  # SPEC §4.1, §16.8
+    assert not paths.backups_dir.exists()
+
+
+def test_the_data_root_comes_from_the_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert data_root({}) is None
+    assert data_root({DATA_ROOT_VARIABLE: ""}) is None  # set but empty: not used
+    assert data_root({DATA_ROOT_VARIABLE: str(tmp_path / "a")}) == tmp_path / "a"
+    relative = data_root({DATA_ROOT_VARIABLE: "device-b"})
+    assert relative == tmp_path / "device-b" and relative.is_absolute()  # from the working dir
+    paths = AppPaths.under(relative)
+    for location in (paths.settings_file, paths.database, paths.log_file, paths.cache_dir):
+        assert location.is_relative_to(relative)
 
 
 def test_default_paths_use_app_id() -> None:
@@ -295,3 +331,34 @@ def test_invalid_custom_board_theme_falls_back(
     with caplog.at_level(logging.WARNING):
         assert settings_from_json({"custom_board_theme": value}).custom_board_theme is None
     assert "custom_board_theme" in caplog.text
+
+
+def test_transfer_round_trip_and_fallbacks(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """`transfer` (§9.1, §16.14): the folder (absolute, at most 4096 characters, or null) and
+    `export_on_quit`; invalid values fall back to the defaults, unknown keys are kept."""
+    assert (Settings().transfer_folder, Settings().transfer_export_on_quit) == (None, True)
+    folder = str(tmp_path / "Dropbox" / "Chess Trainer")
+    path = tmp_path / "settings.json"
+    save_settings(path, Settings(transfer_folder=folder, transfer_export_on_quit=False))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["transfer"] == {"folder": folder, "export_on_quit": False}
+    loaded = load_settings(path)
+    assert (loaded.transfer_folder, loaded.transfer_export_on_quit) == (folder, False)
+    assert settings_to_json(Settings())["transfer"] == {"folder": None, "export_on_quit": True}
+
+    with caplog.at_level(logging.WARNING):
+        for bad_folder in ("relative/folder", "", "/" + "x" * 4096, 7, "/a\x00b"):
+            bad = settings_from_json({"transfer": {"folder": bad_folder, "export_on_quit": 1}})
+            assert (bad.transfer_folder, bad.transfer_export_on_quit) == (None, True)
+    assert len(caplog.records) == 10
+    kept = settings_from_json({"transfer": {"folder": folder, "later": [1]}})
+    assert settings_to_json(kept)["transfer"] == {
+        "later": [1],
+        "folder": folder,
+        "export_on_quit": True,
+    }
+    assert settings_from_json({"transfer": "/x"}) == Settings()  # not an object: the defaults
+    with pytest.raises(ValueError, match="transfer_folder"):
+        Settings(transfer_folder="not/absolute")

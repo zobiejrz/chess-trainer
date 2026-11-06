@@ -140,3 +140,18 @@ def test_custom_accent_follows_dark_until_set() -> None:
     assert draft.values.board_theme.accent == BOARD_PRESETS[1].colours.dark
     draft.select_custom()
     assert draft.values.board_theme.accent == "#ff8800"
+
+
+def test_reset_keeps_the_transfer_folder_settings() -> None:
+    """They are pending edits of the dialog that Reset leaves as they are (§8, §16.14)."""
+    assert {"transfer_folder", "transfer_export_on_quit"} <= set(DIALOG_FIELDS)
+    saved = Settings(transfer_folder="/sync/Chess Trainer", animation_ms=0)
+    draft = SettingsDraft(saved)
+    draft.set(transfer_export_on_quit=False)
+    draft.reset()
+    assert draft.values.transfer_folder == "/sync/Chess Trainer"
+    assert not draft.values.transfer_export_on_quit
+    assert draft.values.animation_ms == Settings().animation_ms
+    store = SettingsStore(None, saved)
+    draft.apply(store)
+    assert not store.current.transfer_export_on_quit and not draft.pending

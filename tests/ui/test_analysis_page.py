@@ -440,6 +440,46 @@ def test_the_engine_shows_lines_the_bar_and_the_best_move(
     page.shutdown()
 
 
+def test_shutting_down_stops_a_search_still_starting(
+    qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan, engine_file: Path
+) -> None:
+    """The window closes while the engine starts its search: the search still stops, instead of
+    searching until the app exits."""
+    entered, gate = threading.Event(), threading.Event()
+
+    class Endless(FakeAnalysis):
+        def __iter__(self) -> Iterator[Mapping[str, Any]]:
+            self.stopped.wait(60)  # like a real engine's search without limit
+            yield from ()
+
+    class Starting(FakeEngine):
+        def analysis(self, board: chess.Board, *, multipv: int) -> FakeAnalysis:
+            entered.set()
+            gate.wait(5)
+            self.searches.append(Endless(board, multipv))
+            return self.searches[-1]
+
+    fake = Starting()
+    page, _, _ = make_page(qtbot, tmp_path, pieces, engine=engine_file, fake=fake)
+    assert entered.wait(5)
+    page.shutdown(timeout_s=0)
+    gate.set()
+    qtbot.waitUntil(lambda: bool(fake.searches))
+    assert fake.searches[0].stopped.wait(5)
+
+
+def test_no_engine_starts_after_shutting_down(
+    qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan, engine_file: Path
+) -> None:
+    """The window hides after its pages shut down, telling the page its window changed: no
+    search starts then, since nothing would ever end its engine."""
+    page, _, _ = make_page(qtbot, tmp_path, pieces, engine=engine_file)
+    assert page._live is not None
+    page.shutdown()
+    page.close()
+    assert page._live is None and page._pass is None
+
+
 def test_without_an_engine_the_box_says_so(
     qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan
 ) -> None:

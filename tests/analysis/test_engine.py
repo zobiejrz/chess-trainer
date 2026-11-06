@@ -255,6 +255,29 @@ def test_a_new_search_replaces_the_old_one() -> None:
     live.close()
 
 
+def test_closing_while_the_engine_starts_stops_its_search() -> None:
+    """Closed before the engine has started its search: that search stops as soon as it starts,
+    and the engine quits, instead of searching until the app exits."""
+    engine = LiveEngine()
+    starting, started = threading.Event(), threading.Event()
+
+    def factory(_path: str) -> LiveEngine:
+        starting.set()
+        started.wait(WAIT_S)
+        return engine
+
+    seen = Collector()
+    live = LiveSearch(seen.result, seen.error, factory)
+    live.search(1, chess.Board(), 1, "stub", 1)
+    assert starting.wait(WAIT_S)
+    live.close(timeout=0)
+    started.set()
+    live.close(timeout=1.0)
+    assert engine.quit_called
+    assert len(engine.searches) <= 1 and all(s.stopped.is_set() for s in engine.searches)
+    assert seen.results == [] and seen.errors == []
+
+
 def test_a_finished_position_is_not_searched() -> None:
     engine = LiveEngine()
     seen = Collector()

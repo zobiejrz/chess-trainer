@@ -1,18 +1,25 @@
 """SQLite event log, set library and derived metrics. See SPEC.md §4.2 and §5."""
 
-from chess_trainer.storage import queries
+from chess_trainer.storage import queries, tombstones
 from chess_trainer.storage.db import SCHEMA_VERSION, SchemaVersionError
 from chess_trainer.storage.events import (
+    AppliedTombstone,
     ArchiveReason,
     DigestMismatchError,
     Event,
     EventRejectedError,
     EventStore,
     EventType,
+    History,
     KnownSet,
+    LogEntry,
+    MergeStats,
     NoCycleError,
     RunArchivedError,
+    Snapshot,
     StorageError,
+    Tombstone,
+    TombstoneKind,
     UnknownSetError,
 )
 from chess_trainer.storage.library import (
@@ -33,6 +40,7 @@ from chess_trainer.storage.library import (
 
 __all__ = [
     "SCHEMA_VERSION",
+    "AppliedTombstone",
     "ArchiveReason",
     "DigestMismatchError",
     "DuplicateSetError",
@@ -40,8 +48,11 @@ __all__ = [
     "EventRejectedError",
     "EventStore",
     "EventType",
+    "History",
     "KnownSet",
     "LibraryScan",
+    "LogEntry",
+    "MergeStats",
     "NoCycleError",
     "ProblemKind",
     "ProtectedSetError",
@@ -53,10 +64,14 @@ __all__ = [
     "SetNameError",
     "SetNameProblem",
     "SetProblem",
+    "Snapshot",
     "StorageError",
+    "Tombstone",
+    "TombstoneKind",
     "UnknownSetError",
     "queries",
     "read_bundled_default",
     "read_bundled_sets",
     "set_file_name",
+    "tombstones",
 ]

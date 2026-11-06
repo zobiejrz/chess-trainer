@@ -219,6 +219,8 @@ class AnalysisPage(QWidget):
         self._engine_config: tuple[EngineConfig, bool, int] | None = None
         self._engine_problem: str | None = None
         """The message key of the last engine failure, until the engine is turned on again."""
+        self._shut_down = False
+        """`shutdown` ran: no engine starts again (the window still hides afterwards)."""
         self._window: QWindow | None = None
         self._signals = _EngineSignals(self)
         self._signals.live.connect(self._on_live_result)
@@ -866,7 +868,9 @@ class AnalysisPage(QWidget):
     # -- engine -----------------------------------------------------------------------------
 
     def _active(self) -> bool:
-        """Shown, and its window not minimised."""
+        """Shown, its window not minimised, and not shut down."""
+        if self._shut_down:
+            return False
         window = self._window
         minimised = window is not None and window.visibility() == QWindow.Visibility.Minimized
         return self.isVisible() and not minimised
@@ -1091,6 +1095,7 @@ class AnalysisPage(QWidget):
 
     def shutdown(self, timeout_s: float = 5.0) -> None:
         """Save the autosave, stop the searches and the engines (closing the window)."""
+        self._shut_down = True
         if self._restored:
             self._commit_comment()
             self.autosave()

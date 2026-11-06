@@ -15,6 +15,7 @@ CORE_PACKAGES = [
     "chess_trainer.endgames",
     "chess_trainer.openings",
     "chess_trainer.i18n",
+    "chess_trainer.savefile",
     "chess_trainer.setfile",
     "chess_trainer.storage",
     "chess_trainer.scheduling",

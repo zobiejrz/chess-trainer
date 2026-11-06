@@ -28,6 +28,8 @@ freely, in random order and without recording anything (§7.3).
   metric is derived from that log (§5).
 - Pluggable cycle schedules with an automatically computed daily quota (§6).
 - Strict solving: only the encoded line is accepted (§7).
+- Progress that moves between computers in save files: backup and restore, and merging another
+  computer's progress without losing any (§16).
 
 ### 1.2 Non-goals (v1)
 
@@ -36,8 +38,9 @@ freely, in random order and without recording anything (§7.3).
   skipping puzzles.
 - Accepting alternative solutions (including alternative mates).
 - Chess960 / variants.
-- Online accounts, sync, or network access of any kind, except the one-time,
-  user-started download of the endgame tablebases (§12.10).
+- Online accounts, a sync service, or network access of any kind, except the one-time,
+  user-started download of the endgame tablebases (§12.10) and player evaluation's downloads
+  (§13.7). Devices exchange progress only through save files the user moves (§16).
 - Editing puzzle sets inside the app (sets are built by a separate tool).
 
 ---
@@ -356,10 +359,20 @@ touched. Each move, or the error that stopped it, is logged.
 | Player-evaluation reports (§13.1) | `user_data_dir/player_eval/reports/<uuid>.json` |
 | Player-evaluation cache (§13.1, disposable) | `user_cache_dir/player_eval/` |
 | Analyses and their autosave (§15.1) | `user_data_dir/analysis/*.pgn`, `.autosave.pgn`, `.autosave.json` |
+| Backups (§16.8): before a migration, before a restore, merge or undo | `user_data_dir/backups/trainer-v{n}-{stamp}.sqlite3`, `before-{restore,merge,undo}-{stamp}.wpsave` |
+| Transfer folder (§16.14) | chosen by the user (`transfer.folder`, §9.1); outside these folders |
 | Decoded puzzle sets (§4.2, disposable) | `user_cache_dir/sets/<digest>.json` |
 
-Directories are created on startup if missing. The log receives INFO and above
-from every module, plus any exception that escapes a UI event handler or a worker thread.
+Directories are created on startup if missing (`backups/` when first needed). The log receives
+INFO and above from every module, plus any exception that escapes a UI event handler or a worker
+thread.
+
+**Dev-only: `CHESS_TRAINER_DATA_ROOT`.** When this environment variable is set to a non-empty
+path, every location above lies under it (`AppPaths.under(path)`: `config/`, `data/`, `log/`,
+`cache/`; a relative path is taken from the working directory), the move from
+`chess-puzzle-trainer` is skipped, and the log says which root is used. It lets two "devices"
+(§16) run side by side on one machine for development and tests. It is not a user feature: the
+UI never mentions it.
 
 Bundled, read-only resources live inside the package and are read through
 `importlib.resources` (never via `__file__` paths, so zipped/frozen builds
@@ -454,25 +467,38 @@ to change the icon.
 
 ### 5.1 Principles
 
-- The `events` table is **append-only**. Rows are never updated or deleted;
-  triggers enforce this. There are two exceptions, both explicit user actions,
-  each one transaction that lifts and restores the delete trigger, after which
-  the file is vacuumed so no deleted row lingers:
+- The `events` table is **append-only**. Rows are never updated; triggers
+  enforce this. Rows are deleted only by these explicit user actions, each one
+  transaction that lifts and restores the delete trigger, after which the file
+  is vacuumed so no deleted row lingers. Foreign keys are not enforced in such a
+  transaction and are checked (`PRAGMA foreign_key_check`) before it commits, a
+  violation rolling it back: enforced, every deleted event would look up the
+  moves naming it one by one (`shown_id` has no index), which grows with the
+  square of the log (20 s for 25,000 events):
   - **Erase data** (§8): every event is deleted at once, and `endgame_stats`
-    is emptied too; `known_sets` is kept.
+    is emptied too (every origin's rows, §12.12); `known_sets` is kept. From M2
+    an `erase_all` tombstone (§16.3) is written in the same transaction.
   - **Deleting a run from the History** (§8): every event of one ended run of
     one set (all events of the set whose `cycle` is one of the run's) is
     deleted. If the deleted run was the set's latest and the run before it
     was ended only by the deleted one starting (§5.4), a `run_archived`
     (`{"reason": "deleted"}`) is appended for it in the same transaction, so
-    it does not become active again.
+    it does not become active again. From M2 a `delete_run` tombstone (§16.3)
+    is written in the same transaction, before that `run_archived`.
+  - **Applying a received tombstone** (merge, §16.3, §16.12): one of the two
+    actions above, as the user did it on another device, replayed here: the
+    events it covers are deleted.
+  - **Restore** and **Undo** (§16.11, §16.13): the whole log is replaced by a
+    save file's, after an automatic backup of it (§16.8).
 
-  Single events are never removed.
+  Single events are never removed on their own.
 - **All metrics are derived from events** (§5.5). Any other table is either
-  metadata (`known_sets`) or a disposable cache that can be rebuilt from
-  events at any time, with one exception: `endgame_stats` (§12.12), the
-  aggregates of the endgame trainer, which has no events. It holds sums per
-  endgame type and role, never individual attempts, and cannot be rebuilt.
+  metadata (`known_sets`; `sync_meta`, this device's identity, §16.1; and
+  `sync_tombstones`, the deletions to replay, §16.3) or a disposable cache that
+  can be rebuilt from events at any time, with one exception: `endgame_stats`
+  (§12.12), the aggregates of the endgame trainer, which has no events. It holds
+  sums per device, endgame type and role, never individual attempts, and cannot
+  be rebuilt.
 - Every attempt is recorded, including every retry of a wrong move.
 - Events that belong together (e.g. the final correct move and
   `puzzle_solved`) are written in one transaction.
@@ -485,14 +511,28 @@ to change the icon.
   thread): the database is never corrupted, but a power loss or operating-system
   crash may drop the last few events (an app crash loses nothing). Schema version in `PRAGMA user_version`; migrations are
   forward-only, numbered, and run at startup, each in its own transaction
-  together with its `user_version` bump. A database whose version is newer
-  than the app knows is refused.
+  together with its `user_version` bump; foreign keys are not enforced while
+  they run and are checked before each commit, as for the deletions of §5.1
+  (a rebuild of `events` drops the old table; with SQLite before 3.26, which
+  would not carry a table's reference to itself through the rename, they stay
+  enforced). A database whose version is newer
+  than the app knows is refused. A migration that may have run on a real
+  database is never edited; a change is a new migration.
+- **Backup before migrating**: before the first pending migration of an on-disk
+  database with 1 ≤ `user_version` < the app's, the database is copied with
+  SQLite's backup API to `user_data_dir/backups/trainer-v{old}-{stamp}.sqlite3`
+  (§16.8; the newest 3 such copies are kept). If the copy fails, nothing is
+  migrated and the app shows the startup failure (§8). A new database (version
+  0) is not copied.
 - Timestamps: `ts_ms` is Unix epoch milliseconds (UTC, wall clock);
   `utc_offset_s` is the local UTC offset in seconds at the moment of the
   event, so local days can be derived later regardless of travel or DST.
   Durations are differences of `ts_ms`, clamped at 0.
+- **Log order** is ascending `(ord, origin, origin_seq)` (§16.1), the same on
+  every device; never `ts_ms`, and never `id` (a local row id, which after a
+  merge no longer follows the log order).
 
-### 5.3 Schema (version 5)
+### 5.3 Schema (version 6)
 
 Version 1 had the same tables with only the first five event types; migration
 2 added `goal_reached`, migration 3 `run_archived`, migration 4 the
@@ -503,6 +543,17 @@ referencing itself under a temporary name, copies every row with its id, drops
 the old table (and so its triggers), renames the new one, and recreates the
 index and triggers. Existing histories need no other change: their runs are
 derived (§5.4).
+
+Migration 6 (M0, §16.1) prepares for save files and merging, with no visible
+change: it creates `sync_meta` with `device_id` (`randomblob(16)`) and
+`next_seq` (`max(id) + 1`, 1 for an empty log); rebuilds `events` the same way
+with the new columns `origin` (= `device_id`), `origin_seq` (= `id`) and `ord`
+(§16.1's formula, computed with `ROW_NUMBER()` and a running `MAX()` window over
+`id` order, so it needs SQLite ≥ 3.25), the `UNIQUE (origin, origin_seq)`
+constraint and the `events_by_ord` index; rebuilds `endgame_stats` with
+`origin` (= `device_id`) first in its key; and creates the empty
+`sync_tombstones` (written from M2, §16.3). `device_name` is written by the
+store when it opens a database without one (§16.1).
 
 ```sql
 CREATE TABLE known_sets (
@@ -516,7 +567,10 @@ CREATE TABLE known_sets (
 );
 
 CREATE TABLE events (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,  -- total order of events
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,  -- local row id; never renumbered
+    origin        BLOB    NOT NULL CHECK (length(origin) = 16),  -- migration 6: appending device
+    origin_seq    INTEGER NOT NULL CHECK (origin_seq >= 1),      -- migration 6: its number there
+    ord           INTEGER NOT NULL,                -- migration 6: log order (§16.1)
     type          TEXT    NOT NULL CHECK (type IN (
                       'cycle_started', 'schedule_changed',
                       'puzzle_shown', 'move_attempted', 'puzzle_solved',
@@ -530,9 +584,11 @@ CREATE TABLE events (
     ply           INTEGER,                         -- move_attempted
     move_uci      TEXT,                            -- move_attempted
     correct       INTEGER CHECK (correct IN (0, 1)), -- move_attempted
-    data          TEXT                             -- JSON, cycle/schedule events
+    data          TEXT,                            -- JSON, cycle/schedule events
+    UNIQUE (origin, origin_seq)                    -- migration 6: global identity (§16.1)
 );
 CREATE INDEX events_by_set ON events (set_id, cycle, type);
+CREATE INDEX events_by_ord ON events (ord, origin, origin_seq);  -- migration 6
 
 CREATE TRIGGER events_no_update BEFORE UPDATE ON events
     BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
@@ -540,6 +596,7 @@ CREATE TRIGGER events_no_delete BEFORE DELETE ON events
     BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 
 CREATE TABLE endgame_stats (                       -- migration 4, §12.12
+    origin            BLOB    NOT NULL CHECK (length(origin) = 16),  -- migration 6: writing device
     type_id           TEXT    NOT NULL,            -- endgame type id (the index's)
     role              TEXT    NOT NULL CHECK (role IN ('attack', 'defend')),
     attempts          INTEGER NOT NULL CHECK (attempts >= 1),
@@ -555,8 +612,25 @@ CREATE TABLE endgame_stats (                       -- migration 4, §12.12
     last_practiced_ms INTEGER NOT NULL,
     last_utc_offset_s INTEGER NOT NULL,
     learned_score     REAL    NOT NULL CHECK (learned_score BETWEEN 0 AND 1),
-    PRIMARY KEY (type_id, role),
+    PRIMARY KEY (origin, type_id, role),           -- migration 6: was (type_id, role)
     CHECK (completed + failed = attempts)
+) WITHOUT ROWID;
+
+CREATE TABLE sync_meta (                           -- migration 6, §16.1
+    key           TEXT PRIMARY KEY,                -- device_id, device_name, next_seq, merged:<id>
+    value         BLOB NOT NULL
+) WITHOUT ROWID;
+
+CREATE TABLE sync_tombstones (                     -- migration 6, §16.3 (written from M2)
+    origin        BLOB    NOT NULL CHECK (length(origin) = 16),
+    origin_seq    INTEGER NOT NULL CHECK (origin_seq >= 1),  -- the device's event counter
+    ord           INTEGER NOT NULL,
+    kind          TEXT    NOT NULL CHECK (kind IN ('erase_all', 'delete_run')),
+    set_id        BLOB    CHECK (set_id IS NULL OR length(set_id) = 16),
+    cycles        TEXT,                            -- JSON array of cycle numbers, ascending
+    PRIMARY KEY (origin, origin_seq),
+    CHECK ((kind = 'erase_all' AND set_id IS NULL AND cycles IS NULL)
+        OR (kind = 'delete_run' AND set_id IS NOT NULL AND cycles IS NOT NULL))
 ) WITHOUT ROWID;
 ```
 
@@ -566,16 +640,21 @@ CREATE TABLE endgame_stats (                       -- migration 4, §12.12
 |---|---|---|
 | `cycle_started` | `data` = `{"program_cycle": int, "strategy": {...}}`, optionally `"start_day": "YYYY-MM-DD"` | Cycle `cycle` of the set begins on the local day of `ts_ms`, or on the planned `start_day` (first cycle of a run only, §6.2). |
 | `schedule_changed` | `data` = `{"strategy": {...}}` | Strategy for the current cycle replaced from this local day on. |
-| `puzzle_shown` | `puzzle_index`; for an opening optionally `data` = `{"mode": "learn" \| "practice"}` (§14.3) | Puzzle became interactive (setup move finished animating). Starts a *presentation*; its `id` is the presentation id. |
+| `puzzle_shown` | `puzzle_index`; for an opening optionally `data` = `{"mode": "learn" \| "practice"}` (§14.3) | Puzzle became interactive (setup move finished animating). Starts a *presentation*; its `id` is the presentation id (a local id; a save file names it by `origin_seq`, §16.5). |
 | `move_attempted` | `puzzle_index`, `shown_id`, `ply`, `move_uci`, `correct`; for a hint `data` = `{"hint": 1 \| 2}` | User played a **legal** move at solution ply `ply` (even, 0-based). Illegal moves are not events. A hint (§7 rule 9) is recorded as a wrong attempt (`correct = 0`) whose `move_uci` is the hinted solution move, tagged with its level in `data`, so it counts as a mistake in every metric. |
 | `puzzle_solved` | `puzzle_index`, `shown_id` | Final correct move played. Written in the same transaction as that `move_attempted`. |
 | `run_archived` | `data` = `{"reason": "deleted" \| "set_removed"}` | The set's current run ends: the user deleted the training cycle, or removed the set (§8). Its events stay; it is listed in the History. Until the next `cycle_started` there is no current cycle. Written before reasons existed (when the user restarted a set), `data` is `{}`, read as `deleted`. |
-| `goal_reached` | `data` = `{"quota": int, "solved_today": int}` | Today's quota (§6.4) of the current cycle was met and the daily-goal popup shown (§8). At most one per set per local day. |
+| `goal_reached` | `data` = `{"quota": int, "solved_today": int}` | Today's quota (§6.4) of the current cycle was met and the daily-goal popup shown (§8). At most one per set per local day on each device (a merged log may hold one per device, §16.2). |
 
 Rules:
 
-- `cycle` numbers per set start at 1 and strictly increase; a puzzle event
-  always carries the cycle that was current when it happened.
+- `cycle` numbers per set start at 1 and strictly increase in what one device
+  appends; a puzzle event always carries the cycle that was current when it
+  happened. A new cycle takes the number after the highest `cycle` of any
+  event of the set in the log (in a merged log also of events the effective log
+  ignores, so it never shares a number with them); after deleting a run that is
+  the highest remaining one, so numbers can be reused (§16.3). A merged log may
+  hold two `cycle_started` of one cycle (*Merged logs*, below).
 - `program_cycle` is the 1-based position in the schedule (§6.2) and
   determines the cycle's length. Normally it is the previous value + 1;
   a new run (§6.2) starts with `program_cycle = 1`.
@@ -616,11 +695,33 @@ Rules:
   only if no `goal_reached` of the set falls on today's local day (§6.1), in
   any cycle. It is a record of what was shown, not a metric: progress figures
   never read it.
+- Every order of events above (runs, "latest", "follows", "before") is the log
+  order (§5.2, §16.1).
+- **Merged logs** (M2, §16.2). A merge (§16.12) can bring in two devices'
+  histories of a set, recorded apart, which no single store appends. Every
+  reader — the derived metrics (§5.5), runs, the openings' progress (§14.3), and
+  the store's own checks before an append — reads a set's *effective log*: its
+  events in log order, without
+  1. every `cycle_started` of a (set, cycle) but the first in log order, which
+     defines the cycle (its program cycle, strategy and start day);
+  2. every other event of a (set, cycle) that sorts before that cycle's
+     defining `cycle_started`, or whose cycle has none (what is left of a run
+     that another device deleted while this one trained it, §16.3);
+  3. every `move_attempted` and `puzzle_solved` whose presentation is not in it.
+
+  Of several `run_archived` that follow one run's start, the first ends it and
+  the others are ignored; a `cycle_started` that follows a `run_archived` starts
+  a new run whatever its `program_cycle` (another device kept training the run
+  meanwhile). Everything else is a union: the solves, wrong attempts and
+  presentations of both devices count in their cycles, also those recorded in a
+  run that the other device archived. In a log written by one device the
+  effective log is the whole log; the rules of this section then hold as written.
 
 ### 5.5 Derived metrics (non-exhaustive)
 
-All per set and cycle unless stated. "First" and "last" follow event order
-(`id`), not `ts_ms`.
+All per set and cycle unless stated, over the effective log (§5.4). "First"
+and "last" follow the log order (`ord`, `origin`, `origin_seq`; §5.2, §16.1),
+not `ts_ms` and not `id`; in a log written by one device it is the `id` order.
 
 - **Solved in cycle**: puzzles with ≥ 1 `puzzle_solved` in the cycle.
 - **Cycle complete**: every index `0..puzzle_count-1` solved in the cycle.
@@ -888,12 +989,18 @@ run. It does not change `active_set_id` (§9.1).
   (the analysis board's PGN and engine code, player evaluation's network code and the
   tablebase code are not even imported); every other page is built the first time it is
   shown, and from then on kept for the run of the app, as if built at startup. Erasing the
-  history (§5.1) refreshes the pages built so far; the others read the log when built.
+  history (§5.1), and a restore, merge or undo (§16.11–§16.13), refresh the pages built so far;
+  the others read the log when built. Once the home screen shows, the transfer folder's offers
+  (M3, §16.14) may follow.
 - **Quitting**: closing the window cancels every worker thread (downloads, checks, report
   jobs, profile fetches) and waits a few seconds for each to stop. A worker still blocked
   then (a network read cannot be interrupted) is detached from the window and left to end
   on its own; the window closes, and the process exits once the worker has ended, or after
   60 s at most without further cleanup. A running thread is never destroyed (Qt would abort).
+  A running export, restore or merge (§16) is waited for, never cancelled. Then, with a transfer
+  folder set and `transfer.export_on_quit` on (M3, §16.14), this device's file is written there
+  ("Saving progress to the transfer folder…", 5 s at most, after which it finishes on its own); a
+  failure is shown with OK before the app quits.
 - **Sidebar**: at the top, one item per page, each an icon and a label:
   "Puzzle sets" (the home screen; also marked while the History shows, or the
   statistics or the solving view shows a puzzle set), "Opening training" (§14.4; an open book;
@@ -1181,8 +1288,9 @@ run. It does not change `active_set_id` (§9.1).
   written in code and drawn in the palette's button-text colour, so they
   follow the light and dark looks.
 - **Settings dialog**: a non-modal window with tabs along the top, left to
-  right: **General** (*Appearance*, *Sound*, *User Agent*, *Danger zone*), **Board** (with a
-  preview board), **Moves** and **Evaluation**. A tab that is too tall scrolls
+  right: **General** (*Appearance*, *Sound*, *User Agent*), **Board** (with a
+  preview board), **Moves**, **Evaluation** and **Data** (*This computer*, *Save file*,
+  *Transfer folder*, *Danger zone*). A tab that is too tall scrolls
   down. The dialog keeps its tab while the app runs.
   - *Pending changes*: edits are pending — shown in the controls and the
     preview board, but neither saved nor applied — until **Apply** saves
@@ -1190,7 +1298,8 @@ run. It does not change `active_set_id` (§9.1).
     below the tabs and shared by all of them: **Reset**, **Apply**, **Close**. Apply is disabled (greyed out) while
     nothing is pending; an edit undone by hand leaves nothing pending.
     Reset loads the default values of every setting in the dialog, except
-    the language and the remembered custom colours, as pending edits. Closing
+    the language, the remembered custom colours, the User Agent fields and the
+    transfer folder settings (§16.14), as pending edits. Closing
     with pending edits (Close, the window's close button, Escape, or closing
     the main window) asks "Closing will discard your changes." with Apply,
     Discard and Cancel (the default): Apply saves and closes, Discard drops
@@ -1259,11 +1368,43 @@ run. It does not change `active_set_id` (§9.1).
     - *Stockfish*: the engine's path (empty: `stockfish` on `PATH`) with
       Browse…, and below it the engine that would be used or why there is
       none; *Engines* and *Threads* (each 0 = Automatic) and *Search depth*.
-  - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
-    progress history, cycles and endgame statistics will be permanently
-    deleted while settings and puzzle sets are kept; Cancel is the default.
-    Confirming erases the whole event log and the endgame statistics at once
-    (§5.1) and every view rereads them; it is an action, not a pending edit.
+  - *Data* (§16):
+    - *This computer*: "Name", a text field with the device name (§16.1) and a note that it
+      names this computer's progress in save files. It is not a pending edit: it is saved when
+      Return is pressed or the field loses focus; an invalid name shows its problem in red and
+      is not saved. Reset leaves it.
+    - *Save file* (M1): **Export…** opens a save dialog with the default name (§16.9);
+      **Restore from backup…** (§16.11) and, from M2, **Merge from another device…** (§16.12)
+      open a file dialog for `*.wpsave`, then the preview (§16.10); **Undo last restore or
+      merge** (§16.13) goes straight to its preview. The dialogs start in the folder last used
+      by one of them in this run, else Restore in `backups/` (§16.8; the home folder while it does
+      not exist) and the others in the home folder. Export's save dialog adds `.wpsave` to a name without it. They are actions, not
+      pending edits, and run only from this tab: a restore, merge or undo first stops the
+      solving view as Erase data does (below), and the main window's pages and sidebar are
+      disabled until it is done, so nothing is recorded meanwhile. While one runs (in a
+      worker thread; reading and planning the file for the preview too) the tab's buttons and
+      the name field are disabled and a status line says what is happening; afterwards it says
+      what was done ("Saved *file* (*size*)", "Restored from *device*", "Undid the restore of
+      *when*", "Merged progress from *device*") and lists the problems (§16.15). An operation
+      that did not happen or stopped part-way is also shown in a message box. Closing the
+      window waits for a running one; it is never cancelled.
+    - *Transfer folder* (M3, §16.14): the folder (its path, elided in the middle, or "Not set")
+      with **Choose…** and **Clear**, and "Export to it when quitting"
+      (`transfer.export_on_quit`); these are pending edits (§9.1), which Reset leaves as they
+      are. **Sync now**, enabled while a folder is saved, offers the other devices' files and
+      then writes this device's (§16.14); like the save-file actions it is disabled while one
+      runs. **Choose…** starts in the folder chosen, else the home folder. A status line says
+      when this computer last wrote its file there, what a sync is doing and whose progress it
+      merged, and names the folder's problems and the files it could not read (by name, then
+      why). The Data tab follows up only the operations it started itself: the transfer
+      folder's previews and merges never open its own dialogs.
+    - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
+      progress history, cycles and endgame statistics will be permanently
+      deleted while settings and puzzle sets are kept; Cancel is the default.
+      Confirming erases the whole event log and the endgame statistics at once
+      (§5.1) and every view rereads them; it is an action, not a pending edit.
+      From M2 the confirmation also says that the erase reaches other devices
+      when they merge this computer's save file (§16.3).
   - Not in the dialog: `active_set_id` (set by opening a set),
     `rollover_hour`, `wrong_move_display_ms`, `language_picker_shown`,
     `player_eval.engine_multipv` and `window`.
@@ -1276,7 +1417,8 @@ run. It does not change `active_set_id` (§9.1).
   match their `LICENSE.md`. Library versions are read from the installed
   distributions.
 - **Startup failure**: if the app cannot start (a damaged bundled set,
-  a database written by a newer version (§5.2) or not a database at all, an
+  a database written by a newer version (§5.2) or not a database at all, a
+  backup before migrating that could not be written (§5.2), an
   unwritable data folder), it shows one error message saying what is wrong
   and what to do, logs the details, and exits; it never shows a bare
   traceback. If the bundled sounds cannot be loaded the app starts silent
@@ -1387,6 +1529,7 @@ warning too: the change still applies until the app quits.
   },
   "analysis": {"lines": 3, "engine": true, "best_arrow": true},
   "user_agent": {"username": "", "email": ""},
+  "transfer": {"folder": null, "export_on_quit": true},
   "window": {"geometry": "<base64 QByteArray>", "state": "<base64>"}
 }
 ```
@@ -1423,6 +1566,27 @@ settings dialog's engine settings apply to both boards; `lines` is set in the an
 engine box, `best_arrow` in its menu. `window` belongs to the UI and is kept as-is. An unknown or
 unavailable `active_set_id`, `piece_set` or `language` falls back to the default at
 load time without rewriting the setting.
+`transfer` is an object (M3, §16.14): `folder`, the transfer folder (an absolute path, a
+non-empty string of at most 4096 characters) or `null` (default: none); `export_on_quit`
+(default `true`), whether this device's save file is written there on quit. It is handled like
+`player_eval`.
+
+**Synced and device-local settings** (§16.5). Save files carry the *synced* settings: every key
+of the file, unknown keys included, except the *device-local* ones, which describe this
+computer rather than the user's preferences and are never written to a save file nor replaced
+from one:
+
+- device-local: `window`, `language_picker_shown`, `transfer`, and inside `player_eval`
+  `engine_path`, `engine_count` and `engine_threads`;
+- synced: everything else — `schema_version`, `active_set_id`, the board, move and sound
+  settings, `rollover_hour`, `app_theme`, `language`, `streamer_mode`, the rest of
+  `player_eval` (`players`, `download`, `engine_depth`, `engine_multipv`), `analysis` and
+  `user_agent`.
+
+A restore, or a merge with "Also use this file's settings" (§16.11, §16.12), writes the file's
+synced settings together with this device's device-local ones as the new settings file; a key the
+file lacks then has its default. Until M4 settings are replaced as a whole, never merged key by
+key.
 
 ### 9.2 Piece-set folders
 
@@ -2066,9 +2230,23 @@ Closing the window or leaving the session cancels a pending reply, which is disc
 ### 12.12 Endgame statistics
 
 Only aggregates per (endgame type, role) are kept, never individual attempts (§12.1, item 8): the
-`endgame_stats` table (§5.3) holds one row per pair that has been played, with the sums below.
-The arithmetic is `endgames/scoring.py` (Qt-free, pure); `EventStore.record_endgame_attempt` reads
-the row, applies it and writes it back in one transaction, at the clock's time.
+`endgame_stats` table (§5.3) holds one row per device (`origin`, §16.1) and pair that device has
+played, with the sums below. The arithmetic is `endgames/scoring.py` (Qt-free, pure).
+
+- **Per device** (M0): a device writes only its own rows (`origin` = its `device_id`);
+  `EventStore.record_endgame_attempt` reads its row, applies the attempt and writes it back in
+  one transaction, at the clock's time. The learned score's update starts from the *combined*
+  learned score (below), so it carries on from practice on other devices; every other figure
+  adds to the device's own row. Rows of other origins come only from save files (§16.11,
+  §16.12).
+- **Combined** (what every reader sees: the pages, §12.11's featured positions): per (type,
+  role), the rows of all origins give attempts, completed, failed, total time, correct and
+  attempted moves and both hint counts as sums; best time as the minimum of the rows' (none if
+  none has one); the completed featured positions as the union, the rows taken in ascending
+  `origin` bytes, each FEN where it first appears; and the day last practiced with its UTC
+  offset, and the learned score, from the most recently practiced row (greatest
+  `last_practiced_ms`; a tie goes to the smaller `origin` bytes). With one device this is its
+  row.
 
 - **What an attempt is**: a position that ended in the session (§12.11): a success, running out of
   moves, or resigning. A position left unfinished (back, another page, closing the window) is not
@@ -2090,8 +2268,9 @@ the row, applies it and writes it back in one transaction, at the clock's time.
   retry can only lower it. Failed attempts count with their accuracy.
 - **No adaptation**: nothing in the trainer reads these figures to choose what is offered; positions
   come only from §12.11's selection.
-- **Erase data** (§5.1, §8) deletes the table's rows with the events, in the same transaction; the
-  completed featured positions are among them, so they are pending again.
+- **Erase data** (§5.1, §8) deletes the table's rows, of every origin, with the events, in the same
+  transaction; the completed featured positions are among them, so they are pending again. On
+  another device, the erase's tombstone deletes the rows last practiced before it (§16.3).
 
 ### 12.13 The endgame page
 
@@ -3733,3 +3912,602 @@ endgame position unfinished, §12.12; a review ended).
   position as it was presented (flip and colour swap applied), the main line the correct moves
   and replies played (wrong moves were taken back), the last one shown. Suggested name: the
   endgame type's name.
+
+---
+
+## 16. Save files and device merging
+
+The user's progress moves between computers (*devices*) as *save files* (`.wpsave`). A save file
+holds everything of one device that is not disposable: the event log, the known sets, the
+tombstones, the endgame statistics, the synced settings, the opening folders and the user's own
+files. It is used to back up and **restore** (this device's data replaced by the file's, §16.11)
+and to **merge** another device's progress into this one's (a union, §16.12); a remembered
+**transfer folder** exchanges the files on quit and on startup (§16.14). There is no server and
+no network access: files move however the user likes (a USB stick, a cloud-drive folder). Why it
+is built this way, and its trade-offs: `docs/sync/DESIGN.md`, which "DESIGN §n" means in this
+section and in the code that implements it (§13's DESIGN is player evaluation's). The Qt-free
+code is the `savefile` package, with device identity, log order and tombstones in `storage`
+(§5); the UI is the settings dialog's Data tab (§8).
+
+It lands in milestones; each part names the card that implements it:
+
+| Milestone | Card | Implements |
+|---|---|---|
+| **M0** device identity and log order (no visible change) | migration 6 | §4.1 `CHESS_TRAINER_DATA_ROOT`; §5.2 backup before migrating; §5.3 schema 6; log order wherever events are ordered (§5.4, §5.5); §16.1; endgame rows per device (§12.12) |
+| **M1** export and restore | `.wpsave` codec | §16.4–§16.7 |
+| | export, restore, undo core | §16.8, §16.9, §16.10 (restore), §16.11, §16.13 |
+| | Settings Data tab | §8 *Data* without Merge and the transfer folder; Erase data moved there |
+| **M2** merge | tombstones and merge core | §5.4 *Merged logs*; §16.3 (Erase data and Delete run write tombstones); §16.12 |
+| | merge UI | §8 *Merge from another device…*; §16.10 (merge) |
+| **M3** transfer folder | transfer folder | §9.1 `transfer`; §16.14; §8 *Transfer folder*, quitting, startup |
+| **M4** automatic sync | later | direction only (§16.16, DESIGN §13) |
+
+Device ids, origins and set ids written as text (save files, `sync_meta` keys) are 32 lowercase
+hexadecimal digits (`uuid.UUID.hex` byte order for sets, §3.2); digests are 64.
+
+### 16.1 Device identity and log order
+
+A *device* is one installation's database (§5.2): copying the database copies its identity
+(§16.11 *copied data*). `sync_meta` (§5.3) holds, as `key` → `value`:
+
+| Key | Value | |
+|---|---|---|
+| `device_id` | 16-byte BLOB | `randomblob(16)`, made by migration 6 (also when a new database is created). Never changes and is never taken from a save file. |
+| `device_name` | TEXT | Written when the store opens a database without one: `platform.node()` without surrounding white space, cut to 64 characters, or `This computer` if that is empty or not a valid name. Valid: 1–64 characters after trimming, no control character (Unicode category Cc); stored trimmed. Edited in the Data tab (§8). It labels the device in save files and previews; two devices may share a name. |
+| `next_seq` | INTEGER ≥ 1 | The `origin_seq` of this device's next event or tombstone. Never decreases. |
+| `merged:<device id>` | INTEGER | The `created_ms` of the newest save file of that device merged, or found to hold nothing new (§16.12, §16.14). |
+
+**Identity.** An event's *global identity* is `(origin, origin_seq)`: the id of the device that
+appended it and that device's sequence number. Its `id` stays a local row id: `shown_id` refers
+to local ids, rows are never renumbered, and ids mean nothing on another device. A save file
+names a presentation by its `origin_seq` (§16.5). Tombstones (§16.3) take their `origin_seq` from
+the same counter, so no event and tombstone of one origin share a number.
+
+**Local append.** In the transaction of every append (events and tombstones): `origin =
+device_id`; `origin_seq = next_seq`, and `next_seq` becomes `next_seq + 1`; `ts_ms` is the
+clock's time as before (§5.2); `ord = max(ts_ms, H + 1)`, where H is the largest `ord` of the
+database's events and tombstones (none: `ord = ts_ms`).
+
+**Log order** is ascending `(ord, origin, origin_seq)`, `origin` compared as bytes. It is a total
+order, the same on every device that holds the same events, and replaces `id` wherever an order
+of events is meant (§5.4 runs, §5.5 "first" and "last", every read of `EventStore`). `ord` is a
+hybrid logical clock: a device's own events are in append order; an event appended after a merge
+sorts after everything merged; `ord ≥ ts_ms`; with clocks in step it equals `ts_ms` save for
+events in one millisecond (DESIGN §4). `ts_ms` stays the wall clock: local days and durations
+come from it, never from `ord`.
+
+**Migration 6** (§5.3) gives the existing rows `origin = device_id`, `origin_seq = id` and, for
+the *k*-th row in `id` order (1-based), `ord_k = k + max_{j ≤ k}(ts_ms_j − j)`: strictly
+increasing, at least `ts_ms`, so the log order is exactly the old `id` order. Example: `ts_ms`
+1000, 1000, 999, 1005, 1005 gives `ord` 1000, 1001, 1002, 1005, 1006. `next_seq` becomes
+`max(id) + 1` (1 for an empty log); the endgame rows get `origin = device_id`.
+
+### 16.2 Merged histories
+
+After a merge the log can hold two devices' histories of one set, recorded apart. Readers then
+apply §5.4 *Merged logs*: the first `cycle_started` of a (set, cycle) in log order defines the
+cycle, events left over from a run deleted elsewhere are ignored, and everything else is a
+union. So (DESIGN §5, §14):
+
+- When both devices trained the same cycle, both devices' solves count in it: a puzzle is solved
+  if either solved it, first-try correct only if neither made a mistake on it, its solve time is
+  the sum of both devices' presentations, and it was first solved on the earlier day.
+- When both started cycle *n* apart, the earlier `cycle_started` (its strategy, program cycle
+  and start day) is cycle *n* on both after merging; the other device's events of cycle *n*
+  count in it.
+- A run archived on one device while the other kept training stays archived; the events the other
+  device recorded in its cycles count in those cycles.
+- Each device shows the daily-goal popup once a day (§5.4 `goal_reached`); a merged log may hold
+  one per device and day.
+
+### 16.3 Tombstones
+
+*Card: tombstones and merge core (M2).* A tombstone records one deletion by the user (§5.1), so
+that merges replay it on every device instead of bringing the deleted events back. Table
+`sync_tombstones` (§5.3):
+
+- **Kinds**: `erase_all` (Erase data, §8) and `delete_run` (deleting a run from the History,
+  §8): `set_id` and the run's `cycles`, a JSON array of cycle numbers, ascending.
+- **Writing**: the deletion writes its tombstone in the same transaction, `origin`, `origin_seq`
+  and `ord` assigned as for an event (§16.1), so it sorts after every event it deletes.
+  Tombstones are never changed or deleted, except that a restore replaces the table (§16.11).
+  Deletions made before M2 wrote none, and do not propagate.
+- **Coverage**, with key(x) = (`ord`, `origin`, `origin_seq`):
+  - an `erase_all` T covers every event e with key(e) < key(T), and every endgame row (§12.12),
+    of any origin, with `last_practiced_ms ≤ T.ord`;
+  - a `delete_run` T covers every event e of `set_id` whose `cycle` is in `cycles` and with
+    key(e) < key(T) (cycle numbers are reused after a deletion, §5.4, so a later run's events,
+    which sort after T, are not covered);
+  - a `move_attempted` or `puzzle_solved` whose presentation is covered is covered too, so no
+    `shown_id` dangles.
+- **Applying** a tombstone deletes what it covers, in one transaction that lifts and restores the
+  delete trigger; the file is vacuumed afterwards (§5.1). A local deletion is the same with a new
+  tombstone: Erase data deletes every event and (as before) every endgame row; Delete run deletes
+  the run's events, and the `run_archived` it may append (§5.1) is written after the tombstone.
+- **Received** tombstones (merge) are stored, by `(origin, origin_seq)`, and applied. An imported
+  event or endgame row covered by any stored tombstone is skipped, so a deletion stays deleted
+  whatever order files are merged in.
+- An `erase_all` deletes nothing that sorts after it: progress another device recorded after the
+  erase survives, and an endgame row practised after it survives whole, attempts from before it
+  included (rows hold sums, which cannot be split).
+
+### 16.4 Save file container
+
+- A save file is a ZIP archive (Python `zipfile`) whose members are all `ZIP_STORED`, with no
+  directory entries, encryption, archive comment or ZIP64; extension `.wpsave` (matched
+  case-insensitively).
+- A member whose name ends in `.zst` holds its *content* as one zstd frame with its content size
+  and a checksum set, as §3.1 requires, but at level 9 rather than §3.1's 19: level 19 is about
+  30 times slower for files a quarter smaller, and export on quit (§16.14) must stay fast
+  (readers accept any level). Every other member holds its content as it is. Sizes and digests
+  (§16.5) are of the content.
+- **Canonical JSON**, for every JSON member and every line: `json.dumps(value,
+  ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)`, encoded as UTF-8,
+  followed by `\n`. A *JSON member* is one canonical JSON value; a *JSONL member* is zero or more
+  canonical lines, one record each (no records: an empty member).
+- **Determinism**: the same data (`created_ms` included) gives the same bytes. Contents, digests
+  and the manifest are canonical; compressed bytes depend on the zstd version, as in §3.1.
+  Writers emit the members in the order of §16.5, then the `files/` members sorted by name (code
+  point), each with `date_time` 1980-01-01 00:00:00, `create_system` 3, `external_attr`
+  `0o100644 << 16` and no extra field, into a seekable file (so without data descriptors);
+  `zipfile` sets the UTF-8 flag for names that are not ASCII.
+- **Values**: integers are JSON integers (no fraction or exponent, never `true` or `false`) in
+  [−(2⁵³ − 1), 2⁵³ − 1] unless a narrower range is given; strings are at most 4096 bytes of UTF-8
+  unless stated; `*_ms` values are ≥ 0; UTC offsets are in (−86400, 86400). These rules are for
+  the fields §16.5 defines; the settings, the openings `document` and the other keys inside an
+  event's `d` are kept as they are, any JSON whose strings are valid Unicode (no lone surrogate).
+- **Portable file names**. A file name (the last component of a `files/` member, §16.5) is
+  *portable* if it is 1–255 bytes of NFC-normalised UTF-8, has no control character (U+0000–
+  U+001F, U+007F) and none of `< > : " / \ | ? *`, does not start with `.`, does not end with `.`
+  or a space, and its part before the first dot is not a Windows device name (`CON`, `PRN`,
+  `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, any case). Names are *the same* when equal after NFC
+  normalisation and case folding.
+
+### 16.5 Members and records
+
+| # | Member | Kind | Content |
+|---|---|---|---|
+| 1 | `manifest.json` | JSON | what the file holds (below) |
+| 2 | `events.jsonl.zst` | JSONL | every event, in log order |
+| 3 | `known_sets.jsonl.zst` | JSONL | every `known_sets` row, by `set` |
+| 4 | `tombstones.jsonl.zst` | JSONL | every tombstone, in log order |
+| 5 | `endgames.jsonl.zst` | JSONL | every `endgame_stats` row of every origin, by (`o`, `type_id`, `role`) |
+| 6 | `settings.json` | JSON | the synced settings |
+| 7 | `openings.json` | JSON | the opening folders and pins; optional |
+| 8… | `files/…` | bytes | the user's files, byte for byte; optional |
+
+Members 1–6 are required. The `files/` members:
+
+| Member | Source (§4.1) | Which files |
+|---|---|---|
+| `files/analysis/<name>` | `analysis/` (§15.1) | names ending in `.pgn` (any case) |
+| `files/opening_icons/<folder id>.png` | `openings/icons/` (§14.7) | `<id>.png`, *id* a canonical lowercase UUID |
+| `files/openings/<name>` | `openings/` (§14.2) | names ending in `.wpset` (any case) |
+| `files/reports/<report id>.json` | `player_eval/reports/` (§13.2) | `<id>.json`, *id* a canonical lowercase UUID |
+| `files/sets/<name>` | `sets/` (§4.2) | names ending in `.wpset` (any case) |
+
+Only regular files directly in those folders whose names do not start with `.` (so never the
+analysis autosave, §15.1, nor temporary files); every name is portable (§16.4). A file is taken
+whether it loads or not (a backup keeps what is there); bundled sets and openings, piece sets,
+tablebases and everything under `user_cache_dir` never are.
+
+**`manifest.json`** (shown indented; the file holds it as canonical JSON):
+
+```json
+{
+  "format": 1,
+  "app_version": "0.12.0",
+  "created_ms": 1793836860000,
+  "utc_offset_s": 3600,
+  "device": {"id": "00112233445566778899aabbccddeeff", "name": "Desk"},
+  "schema_version": 6,
+  "counts": {"events": 25695, "tombstones": 1, "known_sets": 9, "endgame_rows": 38, "files": 14},
+  "max_seq": {"00112233445566778899aabbccddeeff": 25012, "9c4e0b6f2a1d47e8b35f6a7c8d9e0f12": 731},
+  "sets": {"0f0e0d0c0b0a09080706050403020100": {"events": 20211, "solved": 4380}},
+  "members": {
+    "events.jsonl.zst": {"sha256": "2f56…", "size": 4710022},
+    "files/sets/Endgames.wpset": {"sha256": "9a0c…", "size": 23841}
+  }
+}
+```
+
+| Key | Value |
+|---|---|
+| `format` | `1`. |
+| `app_version` | The writer's `chess_trainer.__version__`; at most 100 characters. |
+| `created_ms`, `utc_offset_s` | The writer's clock when the export began. |
+| `device` | The writer's `device_id` and `device_name` (§16.1). |
+| `schema_version` | The writer's database schema version (§5.2), ≥ 6. |
+| `counts` | Records in `events`, `tombstones`, `known_sets`, `endgames` (as `endgame_rows`), and the number of `files/` members. |
+| `max_seq` | For every origin with an event or tombstone in the file, the largest `origin_seq` among them. |
+| `sets` | For every set with an event in the file: its `events` and its `puzzle_solved` events (`solved`), for previews. |
+| `members` | Every member but the manifest, with its content's `size` in bytes and `sha256` (hex). |
+
+**`events.jsonl.zst`**, one line per event, in log order:
+
+| Key | Column (§5.3) | Present |
+|---|---|---|
+| `o` | `origin` | always |
+| `s` | `origin_seq` | always; ≥ 1 |
+| `ord` | `ord` | always; ≥ `ts` |
+| `t` | `type` | always; a §5.4 type |
+| `ts`, `off` | `ts_ms`, `utc_offset_s` | always |
+| `set` | `set_id` | always; a set of `known_sets.jsonl` |
+| `c` | `cycle` | always; ≥ 1 |
+| `i` | `puzzle_index` | puzzle events; ≥ 0 and below the set's `puzzle_count` |
+| `sh` | `shown_id`, as the presentation's `origin_seq` (always the same origin) | `move_attempted`, `puzzle_solved` |
+| `p` | `ply` | `move_attempted`; even, 0–254 |
+| `m` | `move_uci` | `move_attempted`; a UCI move, not the null move |
+| `ok` | `correct` | `move_attempted`; 0 or 1 |
+| `d` | `data`, as a JSON object (not a string) | `cycle_started`, `schedule_changed`, `run_archived`, `goal_reached`; optional for `puzzle_shown` and `move_attempted`; else absent |
+
+A key the event's type does not use is absent. `d` holds what §5.4 allows: `cycle_started`:
+`program_cycle` (integer ≥ 1), `strategy` (a valid §6.3 config) and optionally `start_day`
+(`YYYY-MM-DD`, only with `program_cycle` 1); `schedule_changed`: `strategy`; `puzzle_shown`:
+`mode` (`learn` or `practice`); `move_attempted`: `hint` (1 or 2, with `ok` 0); `run_archived`:
+optionally `reason` (`deleted` or `set_removed`); `goal_reached`: `quota` and `solved_today`
+(integers ≥ 0). Other keys inside `d` are kept as they are. Across lines: keys strictly ascending
+in log order; `(o, s)` unique over events and tombstones; every `sh` names an earlier line of the
+same origin that is a `puzzle_shown` of the same set, cycle and puzzle index.
+
+**`known_sets.jsonl.zst`**, one line per row, sorted by `set`, sets unique: `set`, `digest`,
+`lines_digest` (when not `NULL`), `name` (non-empty), `puzzle_count` (1–1,000,000) and
+`first_seen_ms`.
+
+**`tombstones.jsonl.zst`**, one line per tombstone, in log order: `o`, `s`, `ord`, `kind`
+(`erase_all` or `delete_run`), and for `delete_run` only `set` and `cycles` (non-empty, strictly
+ascending integers ≥ 1).
+
+**`endgames.jsonl.zst`**, one line per row, sorted by (`o`, `type_id`, `role`), that triple
+unique: `o` and the columns of §5.3 under their names — `type_id` (non-empty), `role` (`attack`
+or `defend`), `attempts`, `completed`, `failed`, `total_ms`, `best_ms` (when not `NULL`),
+`correct_moves`, `attempted_moves`, `hints_level1`, `hints_level2`, `featured_done` (an array of
+distinct strings), `last_practiced_ms`, `last_utc_offset_s`, `learned_score` (a number, written
+as Python's `float` repr) — with the table's checks.
+
+**`settings.json`**: the settings file (§9.1) as an object without its device-local keys (§9.1),
+unknown keys included; not the defaults of missing keys. A missing settings file, or one that is
+not a JSON object, gives `{}`.
+
+**`openings.json`**: `{"modified_ms": <the file's modification time, ms>, "document": <its
+content>}`, present when `openings/openings.json` exists and parses as JSON (else left out, and
+reported, §16.9). The document is taken as it is; it is checked (§14.7) only when applied.
+
+### 16.6 Reading a save file
+
+Restore, merge, undo, their previews and the transfer folder read save files, which are untrusted
+(CLAUDE.md): every failure is a reported problem (§16.15), never an exception reaching the UI,
+and changes nothing. The whole file is read and checked before any of it is used. It is
+rejected for:
+
+1. **Archive**: not a ZIP archive, a damaged one (CRC-32 included), an encrypted member, a method
+   other than stored, a directory entry, more than 65,535 members.
+2. **Names**: a name that is not UTF-8, is absolute (leading `/`), holds `\` or `:`, or has an
+   empty, `.` or `..` component; a name that is not one of §16.5's (*unexpected*), or under
+   `files/` with a file name that is not portable or not of its folder's form; two names that are
+   the same (§16.4; *duplicate*); a required member *missing*.
+3. **Sizes**: `manifest.json`, `settings.json` or `openings.json` above 16 MiB; any content above
+   256 MiB; a `.zst` member that is not one frame with its content size and a checksum that
+   holds; a line above 1 MiB (before its `\n`); a non-empty JSONL member not ending in `\n`, or
+   with an empty line.
+4. **Manifest**: a `format` that is not an integer, or above 1 (*newer format*); a
+   `schema_version` above this app's (*newer schema*) or below 6; a field of the wrong type or
+   range; `members` not listing exactly the other members; a size or SHA-256 that does not match.
+5. **Records**: not UTF-8 or not JSON, an object with a repeated key, `NaN` or `Infinity`, a
+   field of the wrong type or out of range, a required field missing or one the record does not
+   use; the cross-checks of §16.5 (order, uniqueness, a dangling `sh`, an unknown set, an index
+   out of range); `counts`, `max_seq` or `sets` not matching the records.
+
+Unknown keys of the manifest, of its `device` and `counts` objects and of a `sets` or `members`
+entry, at the top level of a record, and of `openings.json`'s object are ignored (format 1 readers
+stay forward compatible); device-local keys found in `settings.json` are dropped. A manifest's
+`format` and `schema_version` are checked before anything else but the archive and that member,
+so a file of a newer version is reported as one (§16.11) whatever else it holds. The transfer
+folder's offers (§16.14) first read a manifest alone, with checks 1–4 for that member; the full
+read comes before anything is merged. Readers accept every `schema_version` from 6 to their own
+(§16.16).
+
+### 16.7 Test vectors
+
+With origin `00112233445566778899aabbccddeeff` and set `0f0e0d0c0b0a09080706050403020100`, a
+`move_attempted` (`origin_seq` 3, `ord` = `ts_ms` = 1793836805123, offset 3600, cycle 1,
+puzzle 0, presentation `origin_seq` 2, ply 0, `e2e4`, correct) is this line, 202 bytes with its
+`\n`, SHA-256 `f2ab1be27050ba8242bff720b2af80faef0d52ed21dc60db8714416cb2df17ee`:
+
+```
+{"c":1,"i":0,"m":"e2e4","o":"00112233445566778899aabbccddeeff","off":3600,"ok":1,"ord":1793836805123,"p":0,"s":3,"set":"0f0e0d0c0b0a09080706050403020100","sh":2,"t":"move_attempted","ts":1793836805123}
+```
+
+A level-1 hint at ply 2 (`origin_seq` 4, `ts_ms` 1793836808990, `ord` 1793836809000), 217 bytes,
+SHA-256 `d978a0c0f2bf34e290ac3004de5937beab5d2e328ed1c688b02333de542f02f2`:
+
+```
+{"c":1,"d":{"hint":1},"i":0,"m":"g1f3","o":"00112233445566778899aabbccddeeff","off":3600,"ok":0,"ord":1793836809000,"p":2,"s":4,"set":"0f0e0d0c0b0a09080706050403020100","sh":2,"t":"move_attempted","ts":1793836808990}
+```
+
+A tiny save of device `Test` (app 0.12.0, exported at 1793836860000, offset 3600): one event,
+the `cycle_started` of a halving run (`origin_seq` 1, `ord` = `ts_ms` = 1793836800000), whose
+`events.jsonl.zst` content is this line (218 bytes, SHA-256
+`2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16`):
+
+```
+{"c":1,"d":{"program_cycle":1,"strategy":{"kind":"halving"}},"o":"00112233445566778899aabbccddeeff","off":3600,"ord":1793836800000,"s":1,"set":"0f0e0d0c0b0a09080706050403020100","t":"cycle_started","ts":1793836800000}
+```
+
+one known set (267 bytes, SHA-256 `deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa`):
+
+```
+{"digest":"1111111111111111111111111111111111111111111111111111111111111111","first_seen_ms":1793836799000,"lines_digest":"2222222222222222222222222222222222222222222222222222222222222222","name":"Test set","puzzle_count":10,"set":"0f0e0d0c0b0a09080706050403020100"}
+```
+
+no tombstones or endgame rows (empty contents, SHA-256 `e3b0c442…b855`), settings `{}` (3 bytes
+with the `\n`), no `openings.json` and no files. Its `manifest.json` is this line, 916 bytes,
+SHA-256 `e239aecdcf19901ba4a14bfbbb6b5be258a2b40f2fc9ed83885dba5eba6c4816`:
+
+```
+{"app_version":"0.12.0","counts":{"endgame_rows":0,"events":1,"files":0,"known_sets":1,"tombstones":0},"created_ms":1793836860000,"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":1,"max_seq":{"00112233445566778899aabbccddeeff":1},"members":{"endgames.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0},"events.jsonl.zst":{"sha256":"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},"known_sets.jsonl.zst":{"sha256":"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},"settings.json":{"sha256":"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},"tombstones.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},"schema_version":6,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},"utc_offset_s":3600}
+```
+
+These vectors MUST be covered by unit tests, together with round trips (export, read, the same
+records; the same data, the same bytes) and a rejection test for each rule of §16.6.
+
+### 16.8 Backups
+
+Kept in `user_data_dir/backups/` (§4.1), created when first needed. `{stamp}` is the clock's UTC
+time as `YYYYMMDDTHHMMSSZ`; a name that exists gets `-2`, `-3`, … before its extension, and an
+automatic backup takes a number past those of every automatic backup with its stamp, whatever its
+kind, so two made in one second never tie. *Newest* is by stamp, then number.
+
+- **Before a migration** (§5.2): `trainer-v{old version}-{stamp}.sqlite3`, a copy made with
+  SQLite's backup API before the first pending migration of an on-disk database with
+  1 ≤ `user_version` < the app's; the copy is one self-contained file (rollback journal, not
+  WAL). The newest 3 `trainer-v*-*.sqlite3` are kept, older ones
+  deleted. If the copy cannot be written, nothing is migrated and the app shows the startup
+  failure (§8).
+- **Automatic backups**: `before-restore-{stamp}.wpsave`, `before-merge-{stamp}.wpsave` and
+  `before-undo-{stamp}.wpsave`, a full export (§16.9) of this device's state, made by a restore,
+  merge or undo before it changes anything. The newest 10 `before-*.wpsave` are kept, older ones
+  deleted once a new one is written. If the backup cannot be written, the operation does not
+  happen (reported).
+
+Nothing else in the folder is written or deleted.
+
+### 16.9 Export
+
+*Card: export, restore, undo core (M1).* "Export…" (§8) writes this device's save file:
+
+- The database part — `sync_meta`, the events in log order, the known sets, tombstones and
+  endgame rows — is read in one read transaction, so it is consistent; then the settings,
+  `openings.json` with its modification time and the files (§16.5) are read. Events appended
+  meanwhile are simply not in the file.
+- Each file is taken under its NFC-normalised name (a name stored decomposed, as on HFS+, is
+  the same name). Left out, each a reported problem, the export going on: a file that cannot be
+  read, is above 256 MiB, has a name that is not portable, or has the same name (§16.4) as another (the first
+  by code point is kept); an `openings.json` that does not parse.
+- A save that would need ZIP64 (more than 65,535 members, or 4 GiB) is not written (reported).
+- The file is written to a hidden temporary file in the destination folder, read back by §16.6
+  (a failure is reported, the temporary file deleted and the destination left as it was), then
+  moved over the destination with `os.replace`.
+- Default name: `Chess Trainer {device name} {YYYY-MM-DD}.wpsave` (today's local date, not
+  shifted by the rollover hour), each character not allowed in a portable name replaced by `_`.
+- It runs in a worker thread with its own database connection; the app stays usable. The result
+  names the file and its size, with any problems.
+
+### 16.10 Preview
+
+Before a restore, merge or undo, the file is read (§16.6) and the operation planned without
+changing anything. The preview dialog shows:
+
+- **Source**: the device's name ("this computer" when its id is this device's), when the file was
+  exported (`created_ms` in this computer's local time) and the app version that wrote it.
+- **Per set** with events in the file or here (named from the file's known sets, else this
+  computer's): events and solves (`puzzle_solved` events) in the file and on this computer; for a
+  merge, the events and solves it adds.
+- **Files**: those to be added, replaced and (merge) added under another name or kept as they are
+  here (a different or older version), by folder.
+- **Restore and undo**: "This computer has *n* events that are not in the file" — the events in
+  this computer's database, of any origin, whose `(origin, origin_seq)` the file lacks, per set — which the restore removes (they
+  stay in the automatic backup).
+- **Merge**: each tombstone it would apply ("Erase data on *date*", "A training cycle of *set*
+  deleted on *date*", the date from its `ord` in this computer's local time) with the number of
+  this computer's events it deletes, marked as a warning when that is not zero; the endgame
+  types and tasks it updates; whether the opening folders and pins are replaced; events it
+  leaves out (§16.12); the file's events it does not bring back because a stored tombstone
+  covers them (§16.3); and a check box "Also use this file's settings" (unchecked).
+
+A refusal (§16.11, §16.12) is shown instead, with only Close. A merge that would change nothing
+says "Nothing new in this file." with only Close (the source, events left out and notes still
+shown), and writes nothing (no backup either). The
+buttons are **Restore** (or **Undo**) and **Cancel**, Cancel the default; **Merge** and
+**Cancel**, Merge the default.
+
+### 16.11 Restore
+
+*Card: export, restore, undo core (M1).* "Restore from backup…" (§8) replaces this device's data
+with a save file's: the way to move to a new computer, or back to a backup.
+
+**Refused**, with only Close:
+
+- *Newer format* or *newer schema* (§16.6): "This file was saved by a newer version of Chess
+  Trainer (*version*). Update the app on this computer, then try again."
+- *Newer bundled set*: the file's known sets record a bundled set or opening (§4.2, §14.2) of
+  this app in a version this app's copy does not keep (§3.7: other lines, or fewer): the same
+  message.
+- *Copied data*: the file has an event or tombstone of this device's origin with `origin_seq ≥
+  next_seq`, or one with the identity `(origin, origin_seq)` of a local event or tombstone but
+  other content (any other column, `sh` compared by identity), so another installation uses
+  this device's identity: "This file comes from a
+  computer whose data was copied from this one, so their progress cannot be told apart. On that
+  computer, export a save file, quit the app, delete `trainer.sqlite3` from its data folder,
+  start the app and restore the save file there." (A fresh database gets a new `device_id`.)
+
+**Steps**, after the preview (§16.10) is confirmed:
+
+1. The solving view is stopped, as Erase data does (§8): a puzzle in progress is left unfinished
+   (§7 rule 8).
+2. Automatic backup `before-restore-{stamp}.wpsave` (§16.8).
+3. **Files**: each `files/` member is written into its folder (hidden temporary file +
+   `os.replace`), replacing a local file of the same name (§16.4; the local spelling is kept);
+   local files the save does not hold are kept. `openings.json` (when the save has it) is written
+   from its `document`, then given `modified_ms` as its modification time; a document that is
+   not valid (§14.7), or a local `openings.json` that is not loaded (§14.7, never overwritten),
+   leaves the local file as it is (reported).
+4. **Database**, one transaction that lifts and restores the delete trigger (§5.1): every event
+   is deleted and the `events` sequence reset; the file's events are inserted in log order (new
+   ids from 1, each `sh` mapped to the presentation's new id), leaving out any covered by the
+   file's tombstones (§16.3; a valid file has none); `known_sets`, `sync_tombstones` and
+   `endgame_stats` are replaced by the file's. `sync_meta` keeps the device's `device_id`, name
+   and `merged:` keys; `next_seq` is raised above every `origin_seq` of this device's origin
+   stored (after the *copied data* check there is nothing to raise), never lowered. The file is
+   vacuumed.
+5. **Settings**: the file's synced settings plus this device's device-local ones (§9.1) are
+   written atomically as the settings file.
+6. **Afterwards** the app does what Erase data does (every view rereads the log, §8), rescans the
+   sets and openings (the solving view takes its set's or opening's file as rescanned, which
+   step 3 may have replaced with another version), and reloads and applies the settings.
+
+A failure after step 2 stops the restore and is reported with the note that "Undo last restore
+or merge" (§16.13) brings back the state before it.
+
+### 16.12 Merge
+
+*Cards: tombstones and merge core, merge UI (M2).* "Merge from another device…" (§8) adds another
+device's progress to this one's. It is refused for the same reasons as a restore (§16.11). After the
+preview is confirmed: the solving view is stopped, the automatic backup
+`before-merge-{stamp}.wpsave` is written (§16.8), then:
+
+- **Files**, each written as in §16.11 step 3:
+  - *Sets and openings* (`files/sets/`, `files/openings/`): each is decoded (§3; an opening
+    checked as §14.1; a payload decoded before, here or by the library, from the decoded-set
+    cache, §4.2); one that does not decode is skipped (reported). By set id: a set no local
+    file of that folder loads (§4.2, §14.2) is added under its name, numbered as §4.2 *Add* if
+    the name is taken (one bundled with this app is never added: the app has it); a *newer
+    compatible version* of the local file — it keeps the local version's lines and has more of
+    them, which only an opening can (lines appended, §3.7) — replaces it; otherwise the local
+    file is kept (and reported if their lines differ: another or an older version).
+  - *Analyses*: a missing name is added; the same bytes change nothing; different bytes under the
+    same name are added as `{stem} (from {device name}).pgn` (the device name's characters not
+    allowed in a portable name replaced by `_`), numbered ` (2)`, … if that name holds other
+    bytes — nothing is added when one of those names holds the same bytes.
+  - *Reports*: one whose id is missing locally is added; others are kept.
+  - *Folder icons*: missing ones are added; when `openings.json` is replaced (below), the save's
+    icons replace the local ones too.
+  - `openings.json` replaces the local one when that is missing or older (the file's
+    `modified_ms` is greater than the local file's modification time); it is written from its
+    `document`, then given `modified_ms` as its modification time. A document that is not valid
+    (§14.7), or a local file that is not loaded, is left as it is (reported).
+- **Database**, one transaction:
+  - *Known sets*: a row missing locally is inserted as the file has it; a row with the local
+    digest changes nothing (a local `lines_digest` of `NULL` takes the file's); a row with another
+    digest is taken (digest, lines digest, name and count; `first_seen_ms` kept) only when the
+    save's file of that set is a newer compatible version of the local row's (above: it replaces
+    the local file, or it is added and keeps the lines the row records and has more); otherwise
+    the local row stays (register_set's rules, §3.7: an incompatible version is kept local and
+    reported, unless it is a bundled set's or its file was reported already).
+  - *Tombstones*: those not stored here are stored and applied (§16.3), in log order.
+  - *Events*, in log order: one whose identity is here already changes nothing; one covered by a
+    stored tombstone is skipped, and so is one whose presentation was skipped; a puzzle event whose
+    `puzzle_index` is not below the local set's puzzle count is skipped, reported per set (a
+    newer version of the set on the other device; merging again once this computer has it brings
+    them); every other event is inserted with a new local id, its `sh` mapped to the local id of
+    `(origin, sh)`.
+  - *Endgame rows* of other origins (never this device's own): a row covered by a stored
+    `erase_all` is skipped; otherwise it replaces the local row of the same (origin, type, role)
+    when there is none or the file's `last_practiced_ms` is greater.
+  - `merged:<device id>` becomes the file's `created_ms` if greater.
+  - The file is vacuumed if anything was deleted.
+- **Settings** only when "Also use this file's settings" is ticked, as §16.11 step 5.
+- Afterwards as §16.11 step 6; a failure as there.
+
+**Removals are not propagated** (DESIGN §14): a set or opening file removed (§4.2), or an analysis
+or report deleted, on one device comes back with the next merge from a device that still has it.
+Removing a set does archive its run (`run_archived`, reason `set_removed`, §5.4), an event that
+does propagate: the other device's History shows the run as "Set removed" though the file is
+still there.
+
+Merging the same file again changes nothing ("Nothing new in this file."). Merging files in any
+order gives the same events, tombstones and endgame rows (DESIGN §5).
+
+### 16.13 Undo
+
+*Card: export, restore, undo core (M1).* "Undo last restore or merge" (§8) is enabled while the
+newest automatic backup (§16.8) is a `before-restore-*` or `before-merge-*` one; its tooltip says
+which operation and when. It restores that backup as §16.11 does — preview (what is lost: the
+merged events, and anything recorded since), backup `before-undo-{stamp}.wpsave`, replace — so
+the newest backup is then a `before-undo` one and Undo is disabled until the next restore or
+merge (the `before-undo` backup can be restored with "Restore from backup…"). As in any restore,
+files the save does not hold are kept: files a merge added stay.
+
+### 16.14 Transfer folder
+
+*Card: transfer folder (M3).* The `transfer` setting (§9.1, device-local) names a folder shared
+between the devices (a cloud drive, a USB stick); every device keeps its own file there and offers
+the others' for merging.
+
+- **This device's file** is `{slug}-{first 8 hex digits of device_id}.wpsave`. The slug is the
+  device name NFKD-normalised, combining marks removed, lower-cased, each run of characters other
+  than `a`–`z` and `0`–`9` replaced by `-`, `-` trimmed at both ends, cut to 32 characters (and
+  trimmed again); empty: `device`. "Ben’s MacBook Pro" → `ben-s-macbook-pro-00112233.wpsave`.
+  It is exported (§16.9) to that name on quit (while `export_on_quit` is true) and by "Sync now".
+  After a rename the old file stays; it is recognised as this device's by its manifest and skipped.
+- **Offers**, on startup and by "Sync now": every other `*.wpsave` in the folder (extension any
+  case, not dot files) whose manifest names another device and has *something new* — an origin
+  whose `max_seq` exceeds the largest `origin_seq` this device holds of it (events and
+  tombstones), or a `created_ms` above `merged:<its device id>` (absent: any) — is read in a worker
+  thread and planned (§16.10). A file whose plan changes nothing is remembered as merged
+  (`merged:<device id>` = its `created_ms`) and not offered; one whose merge is refused (§16.11:
+  a newer bundled set, copied data) is skipped like an unreadable file (below); the others are
+  offered one at a time, oldest `created_ms` first: "Merge progress from *device* (exported
+  *when*)?" with the merge preview (§16.10), **Merge** (the default) and **Not now** (also closing
+  the dialog). Merge merges as §16.12 (its automatic backup, Undo); the files not offered yet are
+  then planned again before the next is offered, since what was merged may be in them too. Not now
+  changes nothing, so the file is offered again next time (the next startup or "Sync now", not
+  again in the same round). Nothing is merged without the user's yes.
+- **Startup** offers are the one merge outside the Data tab: they are shown once the main window
+  shows the home screen (if the user has left it by the time they are ready, when it next shows),
+  so never during a puzzle.
+- **Sync now** (Data tab) offers first, merging what the user accepts, then writes this device's
+  file, so it holds what was just merged. Pressed while startup offers wait for the home screen,
+  it offers them at once. The transfer folder's reading, merges and export run in the Data tab's
+  worker, one operation at a time with its own (§8).
+- **Quitting** (§8): after the worker threads have stopped (a running restore or merge is waited
+  for, never cancelled), the window says "Saving progress to the transfer folder…" while the
+  export runs; a failure (the folder missing included) is shown with OK, then the app quits. The
+  window waits 5 s at most: an export still running then is logged and left to finish on its own
+  (the process waits for it as for any worker, §8), the next export catching up. Nothing is
+  exported while a restore or merge still runs after its wait (logged). A missing folder is never
+  created, here or by "Sync now".
+- Files that cannot be read (half-synced, damaged, a newer version) are skipped, logged, and listed
+  in the Data tab's transfer status; an unreadable or missing folder is shown there too. That
+  status says when this computer last wrote its file there (the `created_ms` of its file under
+  its current name), what a round is doing, and whose progress the last round merged.
+
+### 16.15 Problems
+
+Every failure is a value the UI shows (with the technical detail where it helps, §8.1), never an
+exception reaching it; each is logged:
+
+- *Not a save file or damaged* (§16.6, with the rule that failed and the member);
+- *Newer version* (§16.11): newer format, newer schema, newer bundled set;
+- *Copied data* (§16.11, §16.12);
+- *Backup failed* (§16.8): the operation did not happen;
+- *Cannot read or write* a file or folder (an `OSError`, naming the path);
+- per item, the operation going on: a file left out of an export (§16.9); a set or opening that
+  does not decode, has different lines or is an older version (§16.12); events left out (§16.12);
+  an `openings.json` left as it is (§16.11, §16.12);
+- the transfer folder's unreadable files and folder (§16.14).
+
+### 16.16 Versioning and automatic sync
+
+- `format` versions the container, the member list and the record layouts: any change to them
+  bumps it, and readers refuse a file of a higher format. Within format 1, records and the
+  manifest may gain keys that older readers can safely ignore.
+- `schema_version` versions what the event log may hold. A migration after which the log may hold
+  something a schema-6 reader rejects (an event type, a strategy kind, a meaning of `data`) makes
+  writers record its version, so older apps refuse those files (*newer schema*). Readers accept
+  every version from 6 up to their own; how a file of an older version is read is specified with
+  each later migration.
+- **M4** (direction only, DESIGN §13): automatic background sync over the same files — each device
+  keeps its own save file in the shared folder and merges the others' without asking, which the
+  union merge (idempotent, any order) and tombstones already allow. Until then nothing merges
+  without the user's yes, and settings are not merged key by key.

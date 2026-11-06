@@ -29,6 +29,7 @@ from chess_trainer.storage import (
     NoCycleError,
     RunArchivedError,
     queries,
+    sync_meta,
 )
 
 OCT_3 = date(2026, 10, 3)
@@ -186,12 +187,14 @@ def test_runs_archived_before_reasons_count_as_deleted(
     manager: CycleManager, store: EventStore, set_id: uuid.UUID
 ) -> None:
     manager.start_cycle(set_id)
-    with store._conn:  # an old `run_archived` with empty data
+    with store._conn:  # an old `run_archived` with empty data, after the cycle in log order
         store._conn.execute(
-            "INSERT INTO events (type, ts_ms, utc_offset_s, set_id, cycle, data) "
-            "VALUES ('run_archived', 1, 0, ?, 1, '{}')",
-            (set_id.bytes,),
+            "INSERT INTO events (origin, origin_seq, ord, type, ts_ms, utc_offset_s, set_id, "
+            "cycle, data) VALUES (?, ?, (SELECT MAX(ord) + 1 FROM events), 'run_archived', 1, "
+            "0, ?, 1, '{}')",
+            (store.device_id.bytes, sync_meta.take_seq(store._conn), set_id.bytes),
         )
+    store._log_changed()  # written behind the store's back, on its own connection
     [run] = manager.runs(set_id)
     assert run.status is RunStatus.DELETED and run.info.archive_reason is None
 

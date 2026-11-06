@@ -4,9 +4,9 @@ Desktop chess trainer (Woodpecker-method puzzles, endgames, openings, player
 evaluation): Python 3.12, PySide6 (Qt Widgets), python-chess. Runs on macOS, Windows and Linux. UI should feel like
 chess.com / lichess (board left, panel right, smooth animation).
 
-**[SPEC.md](SPEC.md) is the source of truth** for the `.wpset` format, data
-locations, event log, scheduling, solving rules, settings, language files and
-piece-set folders. Read the relevant section before touching any of those areas. If a
+**[SPEC.md](SPEC.md) is the source of truth** for the `.wpset` and `.wpsave`
+formats, data locations, event log, scheduling, solving rules, settings, language
+files, piece-set folders and device merging. Read the relevant section before touching any of those areas. If a
 change alters specified behaviour, update SPEC.md in the same change; never
 let code and spec drift.
 
@@ -15,6 +15,7 @@ let code and spec drift.
 ```bash
 python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
 .venv/bin/python -m chess_trainer                         # run the app
+CHESS_TRAINER_DATA_ROOT=/tmp/device-b .venv/bin/python -m chess_trainer  # dev-only second "device" (SPEC §4.1)
 .venv/bin/pytest                                                 # tests (Qt runs offscreen)
 .venv/bin/ruff check . && .venv/bin/ruff format .                # lint + format
 .venv/bin/mypy                                                   # strict type check
@@ -45,7 +46,11 @@ changing templates, the generator or the tablebase selection. On Windows the ven
 src/chess_trainer/
   setfile/     .wpset encode/decode            (SPEC §3)
   setbuild/    wpset CLI: Lichess CSV/PGN → set (SPEC §10)
-  storage/     SQLite event log, set library, derived metrics (SPEC §4.2, §5)
+  storage/     SQLite event log, set library, derived metrics; device identity (sync_meta),
+               log order, tombstones, migrations + the backup before them
+               (SPEC §4.2, §5, §16.1-§16.3)
+  savefile/    .wpsave save files, core, Qt-free: format (codec + validation), export, backups,
+               restore + undo, merge, transfer folder (SPEC §16; docs/sync/DESIGN.md)
   scheduling/  cycles, runs, plans, strategies, quota (SPEC §6)
   audio/       sound effects: bundled files, mixer, miniaudio player (SPEC §8)
   clock.py     injectable Clock, Instant, local days (SPEC §5.2, §6.1)
@@ -61,7 +66,8 @@ src/chess_trainer/
   about.py     asset/library credits for the About dialog (SPEC §8, §9.3)
   settings/    settings.json + platformdirs    (SPEC §4.1, §9.1)
   pieceset/    piece-set folders + manifests   (SPEC §9.2)
-  ui/          PySide6 widgets — the only Qt code (SPEC §8)
+  ui/          PySide6 widgets — the only Qt code (SPEC §8); the settings dialog's Data tab
+               (settings_data.py) and the save-file preview/offer dialogs + workers (save_dialogs.py)
   resources/   bundled puzzle sets and openings, piece sets, sounds, app icon,
                i18n/<code>.json language files (read via importlib.resources)
   app.py       QApplication bootstrap, logging, startup error dialog
@@ -122,16 +128,30 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   `tests/test_package.py` enforces this for every core package; add new core
   packages to its list. Core logic must be testable without a display.
 - **The event log is append-only.** Never UPDATE/DELETE `events` (triggers
-  forbid it). The only exceptions are `EventStore.erase_history()` (the user's
-  "Erase data", which wipes the whole log at once) and `EventStore.delete_run()`
-  (the user deleting one ended run from the History, all of its events at once),
-  SPEC §5.1. Never store a derived metric as a source of truth; compute it
-  from events. Cache tables must be rebuildable from events.
+  forbid it). Rows are deleted only by the user actions of SPEC §5.1, each
+  removing whole groups of events at once: `EventStore.erase_history()` (the
+  user's "Erase data"), `EventStore.delete_run()` (one ended run, from the
+  History), applying a tombstone received in a merge (one of those two actions
+  replayed from another device, SPEC §16.3), and Restore / Undo (the whole log
+  replaced by a save file's after an automatic backup, SPEC §16.11). Every local
+  deletion writes its tombstone in the same transaction (from M2). Log order is
+  `(ord, origin, origin_seq)`, never `id` or `ts_ms` (SPEC §5.2, §16.1); readers
+  use the effective log of SPEC §5.4. Never store a derived metric as a source
+  of truth; compute it from events. Cache tables must be rebuildable from events.
+- **Never edit a database migration that may already have run on a real
+  database; append a new one** (SPEC §5.2). The database is backed up before
+  migrating.
 - **Puzzle identity is `(set_id, puzzle_index)`.** Never key anything by file
   path or name. Puzzle order within a set is meaningful; never reorder.
 - **The `.wpset` format is canonical and versioned.** Encoding must be
   deterministic (same board → same bytes). Any format change needs a version
   bump per SPEC §3.8, updated test vectors, and round-trip tests.
+- **The `.wpsave` format is deterministic and versioned** (SPEC §16.4–§16.7):
+  same data → same bytes (canonical JSON, fixed member order and ZIP metadata).
+  A change to its members or record layouts bumps `format`; letting the event
+  log hold something new bumps the schema version (SPEC §16.16). Either needs
+  updated test vectors and round-trip and rejection tests. Save files are
+  untrusted input: every failure is a reported problem (SPEC §16.6, §16.15).
 - **Time**: store UTC epoch ms + local UTC offset; derive local days via the
   rollover hour. Inject a clock into core code — never call `time.time()` /
   `datetime.now()` deep inside logic, so tests can control time.
@@ -176,9 +196,9 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   from its metadata where it has some). A new runtime dependency gets a row
   in `about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, and a `copy_metadata` line
   in `packaging/chess-trainer.spec`.
-- User-supplied files (sets, piece sets) are untrusted: any failure to read
+- User-supplied files (sets, piece sets, save files) are untrusted: any failure to read
   or decode one must become a reported problem, never an exception that
-  reaches the UI (SPEC §4.2, §9.2).
+  reaches the UI (SPEC §4.2, §9.2, §16.6).
 
 ## Code style
 
@@ -197,3 +217,5 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   `QT_QPA_PLATFORM=offscreen`.
 - Database tests use a temporary file or `:memory:`; never touch the real
   user data dir. Settings/paths code must accept an injected base directory.
+  Multi-device tests use one `AppPaths.under(tmp / name)` root per device
+  (docs/sync/DESIGN.md §15).

@@ -39,12 +39,21 @@ DIALOG_FIELDS = (
     "engine_depth",
     "user_agent_username",
     "user_agent_email",
+    "transfer_folder",
+    "transfer_export_on_quit",
 )
 """The settings the dialog edits (the player list acts at once, outside the draft, §13.3)."""
-_KEPT_ON_RESET = ("language", "custom_board_theme", "user_agent_username", "user_agent_email")
+_KEPT_ON_RESET = (
+    "language",
+    "custom_board_theme",
+    "user_agent_username",
+    "user_agent_email",
+    "transfer_folder",
+    "transfer_export_on_quit",
+)
 RESET_FIELDS = tuple(f for f in DIALOG_FIELDS if f not in _KEPT_ON_RESET)
-"""What Reset restores: everything but the language, the remembered custom colours and the
-User-Agent's username and email."""
+"""What Reset restores: everything but the language, the remembered custom colours, the
+User-Agent's username and email and the transfer folder settings (§8)."""
 
 
 class SettingsDraft:
@@ -121,7 +130,7 @@ class SettingsDraft:
         self._custom = True
 
     def reset(self) -> None:
-        """Load the default values as pending edits (§8); the language is kept."""
+        """Load the default values as pending edits (§8); `_KEPT_ON_RESET` stay as they are."""
         self._remember_custom()
         defaults = Settings()
         self._values = self._values.replace(**{f: getattr(defaults, f) for f in RESET_FIELDS})

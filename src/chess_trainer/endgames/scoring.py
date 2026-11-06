@@ -13,10 +13,15 @@ The *learned score* is an exponentially weighted average of the attempt accuraci
 attempt as good as the score leaves it exactly unchanged, so attempts that are all perfect (and
 hint-free) give exactly 1.0, with no floating-point drift. Failed attempts count with their
 accuracy. Nothing here adapts the difficulty of what is offered.
+
+Each device keeps its own aggregate per (type, role); `combine` gives what every reader sees from
+the aggregates of all devices (§12.12).
 """
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from chess_trainer.endgames.codec import Role
@@ -105,8 +110,13 @@ def apply_attempt(
     now_ms: int,
     utc_offset_s: int,
     alpha: float = LEARNED_ALPHA,
+    *,
+    start: EndgameAggregate | None = None,
 ) -> EndgameAggregate:
-    """The aggregate after `attempt`."""
+    """The aggregate after `attempt`. The learned score is updated from `start`'s (default:
+    `aggregate`'s); the store passes the combined aggregate, so a device carries on from practice
+    on the others (§12.12)."""
+    base = aggregate if start is None else start
     best = aggregate.best_ms
     if attempt.completed and (best is None or attempt.elapsed_ms < best):
         best = attempt.elapsed_ms
@@ -127,7 +137,41 @@ def apply_attempt(
         featured_done=featured,
         last_practiced_ms=now_ms,
         last_utc_offset_s=utc_offset_s,
-        learned=learned_score(
-            aggregate.learned if aggregate.attempts else None, attempt.accuracy, alpha
-        ),
+        learned=learned_score(base.learned if base.attempts else None, attempt.accuracy, alpha),
+    )
+
+
+def combine(aggregates: Mapping[uuid.UUID, EndgameAggregate]) -> EndgameAggregate:
+    """The combined aggregate of one (type, role) from each origin's (§12.12): the counts, times,
+    moves and hints summed; the best time the least of the rows'; the completed featured
+    positions as a union, origins taken in ascending byte order, each where it first appears; the
+    last practice (with its UTC offset) and the learned score from the most recently practised
+    row, a tie going to the smaller origin. One origin gives its row unchanged."""
+    if not aggregates:
+        raise ValueError("nothing to combine")
+    rows = [aggregates[origin] for origin in sorted(aggregates, key=lambda o: o.bytes)]
+    first = rows[0]
+    if any((row.type_id, row.role) != (first.type_id, first.role) for row in rows):
+        raise ValueError("only the aggregates of one endgame type and role combine")
+    latest = max(rows, key=lambda row: row.last_practiced_ms)  # the first of equals: smallest
+    featured: dict[str, None] = {}
+    for row in rows:
+        featured.update(dict.fromkeys(row.featured_done))
+    bests = [row.best_ms for row in rows if row.best_ms is not None]
+    return EndgameAggregate(
+        type_id=first.type_id,
+        role=first.role,
+        attempts=sum(row.attempts for row in rows),
+        completed=sum(row.completed for row in rows),
+        failed=sum(row.failed for row in rows),
+        total_ms=sum(row.total_ms for row in rows),
+        best_ms=min(bests, default=None),
+        correct_moves=sum(row.correct_moves for row in rows),
+        attempted_moves=sum(row.attempted_moves for row in rows),
+        hints_level1=sum(row.hints_level1 for row in rows),
+        hints_level2=sum(row.hints_level2 for row in rows),
+        featured_done=tuple(featured),
+        last_practiced_ms=latest.last_practiced_ms,
+        last_utc_offset_s=latest.last_utc_offset_s,
+        learned=latest.learned,
     )

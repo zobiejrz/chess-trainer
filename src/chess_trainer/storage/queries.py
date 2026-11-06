@@ -276,11 +276,13 @@ def runs(
     store: EventStore, set_id: uuid.UUID, *, rollover_hour: int = DEFAULT_ROLLOVER_HOUR
 ) -> list[RunInfo]:
     """Every run of the set, oldest first (§5.4): each starts at a `cycle_started` with program
-    cycle 1 and ends at the next such event or at `run_archived`."""
+    cycle 1, or the first after a `run_archived`, and ends at the next such event or at
+    `run_archived`. Of several `run_archived` after one run's start (a merged log, §5.4), the
+    first ends it and the others are ignored."""
     groups: list[_RunGroup] = []
     for event in store.events(set_id, types=RUN_EVENT_TYPES):
         if event.type is EventType.RUN_ARCHIVED:
-            if groups:
+            if groups and groups[-1].archive is None:
                 groups[-1].archive = event
             continue
         info = _cycle_info(event)

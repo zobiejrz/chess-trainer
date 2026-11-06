@@ -317,7 +317,7 @@ class CycleManager:
             if ended is None and status is not RunStatus.ACTIVE:
                 cycle = finishing[0] if finishing else last
                 times = [*solves[cycle].values()] or [info.started]
-                ended = max(times)
+                ended = times[-1]  # the last first solve in log order (§5.4)
             runs.append(Run(info, status, planned, len(complete), ended))
         return runs
 

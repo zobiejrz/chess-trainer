@@ -215,6 +215,9 @@ def test_record_moves(store: EventStore, set_id: uuid.UUID, cycle: int, clock: M
         ply=0,
         move_uci="e2e4",
         correct=False,
+        origin=store.device_id,
+        origin_seq=shown.origin_seq + 1,
+        ord=shown.at.ts_ms + 3000,  # the clock moved on: ord is its time (§16.1)
     )
     assert (right.move_uci, right.correct) == ("d2d4", True)
     assert (final.ply, final.move_uci, final.correct) == (2, "e7e8q", True)

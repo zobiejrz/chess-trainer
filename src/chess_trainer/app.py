@@ -7,7 +7,11 @@ on the home screen (every set with its progress); opening a set switches to the 
 and a set's statistics to the statistics view; both have a back button home. A puzzle's play
 button in the statistics replays it in the solving view's review mode, which records nothing
 and returns to the statistics as they were left (§7.1). The settings dialog opens from the
-sidebar's gear or Ctrl+, (Cmd+, on macOS) and applies every change at once; the About dialog
+sidebar's gear or Ctrl+, (Cmd+, on macOS) and applies every change at once; its Data tab exports,
+restores, merges and undoes save files in a worker thread (`SaveFiles`), after which every view
+rereads the log, the sets and openings and the settings (§16.11, §16.12). With a transfer folder
+set (§16.14) the window plans its offers once it first shows, offers them on the home screen and
+writes this device's file there when it closes. The About dialog opens
 from the sidebar's question mark. `main` installs the light/dark
 appearance (§8, §9.1), the app icon and the rotating log file (§4.1), applies the configured
 language and offers the language picker on first launch (§8.1), and reports a failed start (a
@@ -27,15 +31,15 @@ import sqlite3
 import sys
 import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Protocol, cast
 
 import chess
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import Qt, QTimer, Slot
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -62,6 +66,7 @@ from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import PuzzleSet, SetFileError, loads
 from chess_trainer.settings import AppPaths, Settings, SettingsStore
+from chess_trainer.settings.paths import DATA_ROOT_VARIABLE, data_root
 from chess_trainer.solving import FreePlay, ReviewSession, Trainer
 from chess_trainer.storage import (
     DigestMismatchError,
@@ -97,6 +102,7 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.player_eval.models import Account, Platform
     from chess_trainer.player_eval.players import Validator
     from chess_trainer.player_eval.services import PlayerEvalServices
+    from chess_trainer.savefile import Problem
     from chess_trainer.stats import HistoryRow
     from chess_trainer.tablebase import TablebaseService, TablebaseStore
     from chess_trainer.ui.about_dialog import AboutDialog
@@ -109,6 +115,7 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
     from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
     from chess_trainer.ui.player_eval.page import PlayerEvalPage
+    from chess_trainer.ui.save_dialogs import SaveDialogs, SaveFiles, TransferSync
     from chess_trainer.ui.settings_dialog import SettingsDialog
     from chess_trainer.ui.stats_view import StatsView
 
@@ -120,6 +127,12 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 EXIT_WAIT_MS = 60_000
 """How long the app waits, after its window has closed, for a worker still blocked in a
 network read (SPEC §8 Quitting); twice the read timeout."""
+SAVE_FILE_WAIT_MS = 5_000
+"""How long closing the window waits for a running export, restore or undo before leaving it
+to `finish_workers` (it is never cancelled)."""
+QUIT_EXPORT_WAIT_MS = 5_000
+"""How long closing the window waits for this device's file to be written to the transfer folder
+(§16.14) before leaving it to finish on its own; the next export catches up."""
 
 
 type PageFactory[P: QWidget] = Callable[[PieceSetScan], P]
@@ -164,6 +177,10 @@ class _Stops(Protocol):
     def shutdown(self) -> None: ...
 
 
+class _Rescans(Protocol):
+    def refresh(self) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class PageFactories:
     """How to build each page that is not built at startup (the module); one call each."""
@@ -205,9 +222,15 @@ class MainWindow(QMainWindow):
         delete_player_data: Callable[[Account], object] | None = None,
         sounds: SoundService | None = None,
         piece_sets: PieceSetScan | None = None,
+        paths: AppPaths | None = None,
+        save_dialogs: SaveDialogs | None = None,
+        opening_now: Callable[[uuid.UUID], PuzzleSet | None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`pieces_dir` is the user piece-set folder (§9.2); `None` lists bundled sets only.
+        `paths` are the data locations the settings' Data tab exports and restores (§16); without
+        them it has only the danger zone; `save_dialogs` replaces its file dialogs and preview.
+        `opening_now` rescans the openings for one (by set id) after a restore or merge.
         `sounds` plays the settings dialog's volume preview.
         `players` is the shared player list (§13.3): pages that show players connect to its
         `changed` signal. `piece_sets` is the scan the views were built with."""
@@ -238,6 +261,15 @@ class MainWindow(QMainWindow):
         self._sounds = sounds
         self._settings_dialog: SettingsDialog | None = None
         self._about_dialog: AboutDialog | None = None
+        self._paths = paths
+        self._opening_now = opening_now
+        self._save_files: SaveFiles | None = None
+        self._save_dialogs = save_dialogs
+        self._transfer: TransferSync | None = None
+        self._offer_dialogs: SaveDialogs | None = None
+        self._shown = False
+        """The window has shown once (the transfer folder's offers are planned then)."""
+        self._quitting = False
         self._stats_name = ""
         """The name of the set shown in the statistics view."""
         self._stats_from_history = False
@@ -484,13 +516,22 @@ class MainWindow(QMainWindow):
     def open_settings(self) -> SettingsDialog:
         """Show the settings dialog (one per window; raised if already open)."""
         if self._settings_dialog is None:
-            from chess_trainer.ui.settings_dialog import SettingsDialog  # on first open
+            from chess_trainer.ui.settings_data import DataContext  # on first open
+            from chess_trainer.ui.settings_dialog import SettingsDialog
 
+            save_files = self.save_files()
             self._settings_dialog = SettingsDialog(
                 self._settings,
                 self.rescan_piece_sets,
                 pieces_dir=self._pieces_dir,
                 erase_data=self.erase_data,
+                data=(
+                    None
+                    if save_files is None
+                    else DataContext(
+                        self._store, save_files, self._save_dialogs, transfer=self.transfer()
+                    )
+                ),
                 players=self.players,
                 validate_player=self._validate_player,
                 delete_player_data=self._delete_player_data,
@@ -519,16 +560,136 @@ class MainWindow(QMainWindow):
         self.refresh_views()
         return True
 
+    def save_files(self) -> SaveFiles | None:
+        """What runs the Data tab's export, restore, merge and undo (§16), made on first use;
+        `None` without data locations."""
+        if self._save_files is None and self._paths is not None:
+            from chess_trainer.ui.save_dialogs import SaveFiles
+
+            paths, clock = self._paths, self._store.clock
+            save_files = SaveFiles(
+                paths, lambda: EventStore.open(paths.database, clock), clock, parent=self
+            )
+            save_files.started.connect(self._on_save_file_started)
+            save_files.finished.connect(self._on_save_file_finished)
+            self._save_files = save_files
+        return self._save_files
+
+    def transfer(self) -> TransferSync | None:
+        """What runs the transfer folder's offers and "Sync now" (§16.14), made on first use;
+        `None` without data locations."""
+        save_files = self.save_files()
+        if self._transfer is None and save_files is not None:
+            from chess_trainer.ui.save_dialogs import TransferSync
+
+            self._transfer = TransferSync(save_files, parent=self)
+        return self._transfer
+
+    def start_transfer_offers(self) -> bool:
+        """Plan the transfer folder's offers in the worker (§16.14, §8 Startup); each is shown on
+        the home screen, when it next shows if the user has left it. Whether it started."""
+        folder = self._settings.current.transfer_folder
+        if folder is None or self._paths is None:
+            return False
+        from chess_trainer.ui.save_dialogs import QtSaveDialogs, Round
+
+        transfer = self.transfer()
+        assert transfer is not None
+        if self._offer_dialogs is None:
+            self._offer_dialogs = self._save_dialogs or QtSaveDialogs(self, self._store.clock)
+        return transfer.start(
+            Round.STARTUP, Path(folder), self._offer_dialogs, may_offer=self.may_offer
+        )
+
+    def may_offer(self) -> bool:
+        """Whether the transfer folder's startup offers may be shown now: on the home screen,
+        never during a puzzle (§16.14)."""
+        return (
+            self.isVisible()
+            and not self._quitting
+            and self._stack.isEnabled()
+            and self.current_view() is self.home
+        )
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not self._shown:
+            self._shown = True
+            QTimer.singleShot(0, self.start_transfer_offers)  # once the window shows
+
+    @Slot(object, object)
+    def _on_save_file_started(self, operation: object, _path: object) -> None:
+        """Before a restore, merge or undo changes anything the solving view stops, as Erase data
+        does (§16.11 step 1), and the pages wait until it is done, so nothing is recorded
+        meanwhile."""
+        from chess_trainer.ui.save_dialogs import Operation
+
+        if isinstance(operation, Operation) and operation.replaces:
+            self.solving.shutdown()
+            self._stack.setEnabled(False)
+            self.sidebar.setEnabled(False)
+
+    @Slot(object, object)
+    def _on_save_file_finished(self, operation: object, result: object) -> None:
+        """After a restore, merge or undo every view rereads everything (§16.11 step 6, §16.12),
+        also after one that stopped part-way (Undo brings back the state before it); a failure
+        is shown. A merge that found nothing new changed nothing, and is no failure."""
+        from chess_trainer.savefile import ExportResult, MergeResult, RestoreResult
+        from chess_trainer.ui.save_dialogs import Operation
+
+        if isinstance(operation, Operation) and operation.replaces:
+            self._stack.setEnabled(True)
+            self.sidebar.setEnabled(True)
+            if not isinstance(result, RestoreResult | MergeResult) or result.backup is not None:
+                self.reload_after_restore()  # something may have changed
+        if isinstance(result, RestoreResult):
+            if not result.restored:
+                undoing = operation is Operation.UNDO
+                title = tr("data.undo_failed_title") if undoing else tr("data.restore_failed_title")
+                self._dialogs.error(title, self._problems_text(result.problems))
+        elif isinstance(result, MergeResult):
+            if not result.merged and (result.problems or not result.preview.nothing_new):
+                title = tr("data.merge_failed_title")
+                self._dialogs.error(title, self._problems_text(result.problems))
+        elif isinstance(result, ExportResult) and not result.ok:
+            title = tr("data.export_failed_title")
+            self._dialogs.error(title, self._problems_text(result.problems))
+
+    @staticmethod
+    def _problems_text(problems: Sequence[Problem]) -> str:
+        from chess_trainer.ui.save_dialogs import problem_text
+
+        return "\n\n".join(problem_text(p) for p in problems) or tr("data.problem.failed")
+
+    def reload_after_restore(self) -> None:
+        """A restore, merge or undo changed the log, the settings file and user files (§16.11
+        step 6, §16.12): the settings are read again and applied, every view rereads the log and
+        the sets are rescanned (the home screen), as the shown opening page rescans the openings
+        (the others do when next shown)."""
+        _log.info("reloading after a restore, merge or undo")
+        self._settings.reload()
+        self.refresh_views()
+        current = self.current_view()
+        for name in OPENING_PAGES:
+            if (page := self.built(name)) is not None and page is current:
+                cast(_Rescans, page).refresh()
+
     def refresh_views(self) -> None:
-        """Re-read the event log into every view; the current view stays (a review too)."""
-        self.home.refresh()
+        """Re-read the event log into every view; the current view stays (a review too). The
+        solving view takes its set's or opening's file as rescanned, which a restore or merge
+        may have replaced with another version (§16.11, §16.12)."""
+        scan = self.home.refresh()
         review, opening = self.solving.review, self.solving.opening
         if self.solving.practice is not None or self.solving.free_play is not None:
             pass  # repertoire practice and free play read nothing from the log (§14.8, §7.3)
         elif opening is not None:
-            self.solving.set_opening(self._opening_trainer_for(opening.puzzle_set, opening.mode))
+            pset = opening.puzzle_set
+            found = None if self._opening_now is None else self._opening_now(pset.set_id)
+            self.solving.set_opening(self._opening_trainer_for(found or pset, opening.mode))
         else:
-            self.solving.set_trainer(self._trainer_for(self.solving.trainer.puzzle_set))
+            pset = self.solving.trainer.puzzle_set
+            entry = scan.get(pset.set_id)
+            self.solving.set_trainer(self._trainer_for(pset if entry is None else entry.puzzle_set))
         if review is not None:
             self.solving.start_review(review)
         elif (
@@ -872,8 +1033,13 @@ class MainWindow(QMainWindow):
         self.home.refresh()
         self._show_view(self.home)
         self._set_title(None)
+        if self._transfer is not None:
+            self._transfer.offer_pending()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if self._quitting:
+            event.ignore()  # already closing: saving to the transfer folder
+            return
         settings_dialog = self._settings_dialog
         if settings_dialog is not None and not settings_dialog.confirm_close():
             event.ignore()  # the user kept pending settings open
@@ -886,8 +1052,46 @@ class MainWindow(QMainWindow):
             page = self.built(name)
             if page is not None:  # a page never built has nothing running
                 cast(_Stops, page).shutdown()
+        free = True
+        if self._save_files is not None:  # never cancelled: waited for
+            free = self._save_files.wait(SAVE_FILE_WAIT_MS)
+        self._export_on_quit(free)
         self._store.close()
         super().closeEvent(event)
+
+    def _export_on_quit(self, free: bool) -> None:
+        """Write this device's file to the transfer folder (§16.14 Quitting) when one is set and
+        `export_on_quit` is on, waiting `QUIT_EXPORT_WAIT_MS` at most; a failure is shown."""
+        settings = self._settings.current
+        folder, paths = settings.transfer_folder, self._paths
+        if folder is None or not settings.transfer_export_on_quit or paths is None:
+            return
+        if not free:  # a restore or merge still runs: its state is not this device's yet
+            _log.warning("not saving to the transfer folder: a save-file operation still runs")
+            return
+        from chess_trainer.savefile import ExportResult
+        from chess_trainer.ui.save_dialogs import export_own_job, wait_for_job
+
+        clock = self._store.clock
+        job = export_own_job(
+            Path(folder), paths, lambda: EventStore.open(paths.database, clock), clock
+        )
+        self._quitting = True
+        try:
+            self._stack.setEnabled(False)
+            self.sidebar.setEnabled(False)
+            self.statusBar().showMessage(tr("data.transfer.saving_on_quit"))
+            done, result = wait_for_job(job, QUIT_EXPORT_WAIT_MS)
+            if not done:
+                _log.warning(
+                    "saving to the transfer folder still runs after %d ms: left to finish",
+                    QUIT_EXPORT_WAIT_MS,
+                )
+            elif isinstance(result, ExportResult) and not result.ok:
+                title = tr("data.transfer.quit_failed_title")
+                self._dialogs.error(title, self._problems_text(result.problems))
+        finally:
+            self._quitting = False
 
 
 def active_set(scan: LibraryScan, settings: SettingsStore) -> SetEntry:
@@ -911,11 +1115,13 @@ def create_main_window(
     settings: SettingsStore | None = None,
     goal_popup: GoalPopup | None = None,
     plan: PlanChooser | None = None,
+    save_dialogs: SaveDialogs | None = None,
 ) -> MainWindow:
     """Open the user's data (or the data under `paths`) and build the main window.
 
     `settings` defaults to the settings file under `paths`; its language is applied first.
-    `goal_popup` and `plan` replace the daily-goal popup and the plan dialog (tests).
+    `goal_popup`, `plan` and `save_dialogs` replace the daily-goal popup, the plan dialog and
+    the Data tab's file dialogs and preview (tests).
     """
     paths = paths or AppPaths.default()
     paths.create()
@@ -926,7 +1132,7 @@ def create_main_window(
         set_language(current.language)
 
     settings.subscribe(follow_language)
-    store = EventStore.open(paths.database, clock or SystemClock())
+    store = EventStore.open(paths.database, clock or SystemClock(), backups_dir=paths.backups_dir)
     try:
         decoded = DecodedSetCache(paths.decoded_sets_dir)
         decoded.prune()  # older versions of sets and openings (§4.2)
@@ -957,6 +1163,10 @@ def create_main_window(
 
         def opening_trainer_for(pset: PuzzleSet, mode: OpeningMode | None) -> OpeningTrainer:
             return OpeningTrainer(store, cycles, pset, mode=mode)
+
+        def opening_now(set_id: uuid.UUID) -> PuzzleSet | None:
+            found = (o for o in opening_library.scan().openings if o.set_id == set_id)
+            return next((o.puzzle_set for o in found), None)
 
         pages = _page_factories(
             paths,
@@ -997,6 +1207,9 @@ def create_main_window(
             delete_player_data=delete_player_data,
             sounds=sounds,
             piece_sets=piece_sets,
+            paths=paths,
+            save_dialogs=save_dialogs,
+            opening_now=opening_now,
         )
     except BaseException:
         store.close()
@@ -1273,14 +1486,25 @@ def _sound_backend() -> Player | None:
         return None
 
 
+def startup_paths(
+    environ: Mapping[str, str],
+) -> tuple[AppPaths, Path | None, list[tuple[Path, Path, OSError | None]]]:
+    """The data locations (SPEC §4.1), the dev-only data root if one is set, and the moves of
+    the old app name's folders: none under a data root, which replaces every location."""
+    root = data_root(environ)
+    if root is not None:
+        return AppPaths.under(root), root, []
+    paths = AppPaths.default()
+    return paths, None, [move for old in AppPaths.legacy() for move in paths.adopt(old)]
+
+
 def main(argv: list[str] | None = None) -> int:
     app = QApplication(sys.argv if argv is None else argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setWindowIcon(app_icon())
     app.setDesktopFileName(APP_ID)  # Linux: matches the launcher entry from install.sh (§11)
-    paths = AppPaths.default()
-    moves = [move for old in AppPaths.legacy() for move in paths.adopt(old)]
+    paths, root, moves = startup_paths(os.environ)
     try:
         configure_logging(paths.log_file)
     except OSError as exc:
@@ -1289,6 +1513,8 @@ def main(argv: list[str] | None = None) -> int:
     sys.excepthook = _log_uncaught
     threading.excepthook = _log_uncaught_in_thread
     _log.info("%s %s starting", APP_NAME, __version__)
+    if root is not None:
+        _log.info("data root %s (from %s, for development)", root, DATA_ROOT_VARIABLE)
     for source, target, error in moves:
         if error is None:
             _log.info("moved %s to %s", source, target)

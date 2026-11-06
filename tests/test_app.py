@@ -25,6 +25,7 @@ from chess_trainer.app import (
     configure_logging,
     create_main_window,
     startup_error_message,
+    startup_paths,
 )
 from chess_trainer.clock import ManualClock
 from chess_trainer.endgames import Attempt, Role
@@ -42,7 +43,7 @@ from chess_trainer.setfile import (
 from chess_trainer.settings import AppPaths, SettingsStore
 from chess_trainer.solving import SolvePhase
 from chess_trainer.stats import PuzzleFilter
-from chess_trainer.storage import DigestMismatchError, SchemaVersionError
+from chess_trainer.storage import DigestMismatchError, EventStore, SchemaVersionError
 from chess_trainer.tablebase import ManifestError, TableFile
 from chess_trainer.tablebase import store as store_module
 from chess_trainer.ui import settings_dialog
@@ -600,6 +601,25 @@ def test_an_exception_ending_a_worker_thread_is_logged(
 def test_startup_error_messages(tmp_path: Path, exc: Exception, expected: str) -> None:
     message = startup_error_message(exc, AppPaths.under(tmp_path))
     assert expected in message and str(exc) in message
+
+
+def test_a_data_root_holds_every_location_and_nothing_is_moved(tmp_path: Path) -> None:
+    """CHESS_TRAINER_DATA_ROOT (SPEC §4.1, dev only): a second "device" on one machine."""
+    paths, root, moves = startup_paths({"CHESS_TRAINER_DATA_ROOT": str(tmp_path / "device-b")})
+    assert root == tmp_path / "device-b"
+    assert paths == AppPaths.under(root)
+    assert moves == []  # the old app name's folders are left alone
+
+
+def test_a_data_root_is_a_separate_device(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
+    devices = []
+    for name in ("device-a", "device-b"):
+        paths, _, _ = startup_paths({"CHESS_TRAINER_DATA_ROOT": str(tmp_path / name)})
+        open_window(qtbot, paths, clock).close()
+        assert paths.database.is_file() and paths.database.is_relative_to(tmp_path / name)
+        with EventStore.open(paths.database, clock) as store:
+            devices.append(store.device_id)
+    assert devices[0] != devices[1]
 
 
 def test_corrupt_database_fails_startup_with_a_database_error(

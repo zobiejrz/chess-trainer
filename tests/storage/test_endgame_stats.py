@@ -1,15 +1,17 @@
 """Endgame statistics in the database: aggregates only, migration 4, erase (SPEC §5, §12.12)."""
 
+import dataclasses
 import sqlite3
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from chess_trainer.clock import ManualClock
-from chess_trainer.endgames import Attempt, EndgameAggregate, Role
+from chess_trainer.endgames import LEARNED_ALPHA, Attempt, EndgameAggregate, Role
 from chess_trainer.storage import SCHEMA_VERSION, EventStore, endgame_stats
 from chess_trainer.storage.db import (
     MIGRATIONS,
@@ -19,6 +21,7 @@ from chess_trainer.storage.db import (
     connect,
     migrate,
     schema_version,
+    transaction,
 )
 
 LOCAL = timezone(timedelta(hours=2))
@@ -47,9 +50,10 @@ def store(tmp_path: Path) -> Iterator[EventStore]:
 
 def test_the_schema_has_the_aggregate_table_and_no_per_attempt_one(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
-    assert schema_version(conn) == SCHEMA_VERSION == len(MIGRATIONS) == 5
+    assert schema_version(conn) == SCHEMA_VERSION == len(MIGRATIONS) == 6
     columns = [row[1] for row in conn.execute("PRAGMA table_info(endgame_stats)")]
     assert columns == [
+        "origin",
         "type_id",
         "role",
         "attempts",
@@ -67,7 +71,21 @@ def test_the_schema_has_the_aggregate_table_and_no_per_attempt_one(tmp_path: Pat
         "learned_score",
     ]
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert tables == {"known_sets", "events", "endgame_stats", "sqlite_sequence"}
+    assert tables == {
+        "known_sets",
+        "events",
+        "endgame_stats",
+        "sqlite_sequence",
+        "sync_meta",
+        "sync_tombstones",
+    }
+
+
+V3_COLUMNS = (
+    "id, type, ts_ms, utc_offset_s, set_id, cycle, puzzle_index, shown_id, ply, move_uci, "
+    "correct, data"
+)
+"""The columns of `events` before migration 6 added the identity (§16.1)."""
 
 
 def test_migration_4_keeps_an_existing_history(tmp_path: Path) -> None:
@@ -79,11 +97,11 @@ def test_migration_4_keeps_an_existing_history(tmp_path: Path) -> None:
         "VALUES ('cycle_started', 5, 0, ?, 1, '{}')",
         (bytes(16),),
     )
-    before = old.execute("SELECT * FROM events").fetchall()
+    before = old.execute(f"SELECT {V3_COLUMNS} FROM events").fetchall()
     old.close()
     conn = connect(path)
     assert schema_version(conn) == SCHEMA_VERSION
-    assert conn.execute("SELECT * FROM events").fetchall() == before
+    assert conn.execute(f"SELECT {V3_COLUMNS} FROM events").fetchall() == before
     assert conn.execute("SELECT COUNT(*) FROM endgame_stats").fetchone() == (0,)
 
 
@@ -172,13 +190,14 @@ def test_a_failed_write_changes_nothing(store: EventStore, monkeypatch: pytest.M
 
 def test_the_database_refuses_inconsistent_rows(store: EventStore) -> None:
     conn = store._conn
-    base = ("t", "attack", 1, 1, 0, 1, 1, 1, 1, 0, 0, "[]", 0, 0, 0.5)
-    sql = "INSERT INTO endgame_stats VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    base = (bytes(16), "t", "attack", 1, 1, 0, 1, 1, 1, 1, 0, 0, "[]", 0, 0, 0.5)
+    sql = "INSERT INTO endgame_stats VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
     for bad in (
-        (*base[:1], "draw", *base[2:]),  # a role that does not exist
-        (*base[:2], 2, *base[3:]),  # completed + failed != attempts
+        (*base[:2], "draw", *base[3:]),  # a role that does not exist
+        (*base[:3], 2, *base[4:]),  # completed + failed != attempts
         (*base[:-1], 1.5),  # a score above 1
-        (*base[:7], 5, 2, *base[9:]),  # more correct moves than attempted moves
+        (*base[:8], 5, 2, *base[10:]),  # more correct moves than attempted moves
+        (b"\x00", *base[1:]),  # an origin that is not a device id
     ):
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute(sql, bad)
@@ -213,13 +232,117 @@ def test_a_failed_erase_leaves_the_statistics_alone(
         def __getattr__(self, name: str) -> object:
             return getattr(real, name)
 
-        def execute(self, sql: str) -> sqlite3.Cursor:
+        def execute(self, sql: str, *args: Any) -> sqlite3.Cursor:
             if sql.startswith("DELETE FROM endgame_stats"):
                 raise sqlite3.OperationalError("boom")
-            return real.execute(sql)
+            return real.execute(sql, *args)
 
     monkeypatch.setattr(store, "_conn", Failing())
     with pytest.raises(sqlite3.OperationalError):
         store.erase_history()
     monkeypatch.undo()
     assert len(store.endgame_stats()) == 1  # the transaction rolled back
+    assert store.tombstones() == []  # with its tombstone
+
+
+# --- rows per device (§12.12) ----------------------------------------------------------------
+
+OTHER = uuid.UUID("0f000000-0000-4000-8000-0000000000ff")
+"""Another device, whose rows only a save file brings (§16.11, §16.12)."""
+
+
+def other_row(**fields: object) -> EndgameAggregate:
+    values: dict[str, object] = {
+        "attempts": 2,
+        "completed": 2,
+        "total_ms": 40_000,
+        "best_ms": 15_000,
+        "correct_moves": 8,
+        "attempted_moves": 8,
+        "featured_done": ("fen-elsewhere",),
+        "last_practiced_ms": 1,
+        "learned": 0.5,
+    }
+    return dataclasses.replace(
+        EndgameAggregate("e_kpvk", Role.ATTACK),
+        **(values | fields),  # type: ignore[arg-type]
+    )
+
+
+def origins(store: EventStore) -> set[bytes]:
+    return {row[0] for row in store._conn.execute("SELECT origin FROM endgame_stats")}
+
+
+def test_a_device_writes_only_its_own_rows(store: EventStore) -> None:
+    store.record_endgame_attempt("e_kpvk", Role.ATTACK, attempt())
+    assert origins(store) == {store.device_id.bytes}
+    assert endgame_stats.read_origin(store._conn, store.device_id) == store.endgame_stats()
+
+
+def test_readers_see_every_origin_combined(store: EventStore) -> None:
+    with transaction(store._conn):
+        endgame_stats.replace_origin(store._conn, OTHER, [other_row()])
+    store.record_endgame_attempt("e_kpvk", Role.ATTACK, attempt(ms=10_000, featured="fen-here"))
+    [combined] = store.endgame_stats()
+    assert (combined.attempts, combined.completed, combined.total_ms) == (3, 3, 50_000)
+    assert combined.best_ms == 10_000
+    assert set(combined.featured_done) == {"fen-elsewhere", "fen-here"}
+    assert store.is_featured_done("e_kpvk", Role.ATTACK, "fen-elsewhere")  # done on the other
+    own = endgame_stats.read_own(store._conn, "e_kpvk", Role.ATTACK)
+    assert own is not None and own.attempts == 1  # the sums stay apart
+    assert origins(store) == {store.device_id.bytes, OTHER.bytes}
+
+
+def test_the_learned_score_carries_on_from_the_combined_one(store: EventStore) -> None:
+    clock = store.clock
+    assert isinstance(clock, ManualClock)
+    with transaction(store._conn):
+        endgame_stats.replace_origin(
+            store._conn, OTHER, [other_row(last_practiced_ms=clock.now().ts_ms - 1, learned=0.5)]
+        )
+    result = store.record_endgame_attempt("e_kpvk", Role.ATTACK, attempt(correct=4, attempted=4))
+    expected = 0.5 + LEARNED_ALPHA * (1.0 - 0.5)  # not restarted at this device's first attempt
+    assert result.learned == pytest.approx(expected)
+    assert result.attempts == 3 and result.last_practiced_ms == clock.now().ts_ms
+    own = endgame_stats.read_own(store._conn, "e_kpvk", Role.ATTACK)
+    assert own is not None and own.attempts == 1 and own.learned == pytest.approx(expected)
+
+
+def test_rows_of_one_origin_are_replaced_together(store: EventStore) -> None:
+    store.record_endgame_attempt("d_krvk", Role.DEFEND, attempt())
+    with transaction(store._conn):
+        endgame_stats.replace_origin(
+            store._conn, OTHER, [other_row(), other_row(type_id="c_kqvk", role=Role.DEFEND)]
+        )
+    assert [a.type_id for a in endgame_stats.read_origin(store._conn, OTHER)] == [
+        "c_kqvk",
+        "e_kpvk",
+    ]
+    with transaction(store._conn):
+        endgame_stats.replace_origin(store._conn, OTHER, [other_row(attempts=9, completed=9)])
+    assert [a.attempts for a in endgame_stats.read_origin(store._conn, OTHER)] == [9]
+    assert [a.type_id for a in store.endgame_stats()] == ["d_krvk", "e_kpvk"]  # ours untouched
+
+
+def test_erasing_data_deletes_every_origins_rows(store: EventStore) -> None:
+    store.record_endgame_attempt("e_kpvk", Role.ATTACK, attempt())
+    with transaction(store._conn):
+        endgame_stats.replace_origin(store._conn, OTHER, [other_row()])
+    store.erase_history()
+    assert store.endgame_stats() == [] and origins(store) == set()
+
+
+def test_migration_6_gives_existing_rows_this_device(tmp_path: Path) -> None:
+    path = tmp_path / "db.sqlite3"
+    old = sqlite3.connect(path, isolation_level=None)
+    migrate(old, MIGRATIONS[:5])
+    old.execute(
+        "INSERT INTO endgame_stats VALUES "
+        "('e_kpvk', 'attack', 2, 1, 1, 9, 4, 3, 5, 1, 0, '[\"fen\"]', 77, 3600, 0.25)"
+    )
+    old.close()
+    clock = ManualClock(datetime(2026, 10, 3, 12, tzinfo=LOCAL))
+    with EventStore.open(path, clock) as store:
+        [row] = store.endgame_stats()
+        assert (row.attempts, row.best_ms, row.featured_done, row.learned) == (2, 4, ("fen",), 0.25)
+        assert origins(store) == {store.device_id.bytes}

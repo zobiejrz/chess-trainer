@@ -1,0 +1,213 @@
+"""Tombstones: the user's deletions, replayed by merges. See SPEC.md §5.1 and §16.3.
+
+A tombstone records Erase data (`erase_all`) or deleting a run from the History (`delete_run`),
+with an identity and a place in the log order like an event's (§16.1). Its *coverage* is
+bounded by its key, `(ord, origin, origin_seq)`: an `erase_all` covers every event before it
+and every endgame row last practised at or before its `ord`; a `delete_run` covers the events
+of its set and cycles before it (cycle numbers are reused after a deletion, so a later run's
+events, which sort after it, are not covered); and a covered presentation takes its moves and
+solve with it, so no `shown_id` dangles.
+
+`covered` works on any records with the fields of an event and a tombstone (the store's and a
+save file's alike); `apply` deletes what a tombstone covers from the database, inside the
+caller's transaction with the delete trigger lifted. Tombstones are stored by `store` and never
+changed or deleted, except that a restore replaces the table (§16.11).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from collections import defaultdict
+from collections.abc import Iterable
+from enum import StrEnum
+from typing import Protocol
+
+
+class TombstoneKind(StrEnum):
+    """What a `sync_tombstones` row records (§16.3)."""
+
+    ERASE_ALL = "erase_all"
+    DELETE_RUN = "delete_run"
+
+
+Identity = tuple[uuid.UUID, int]
+"""An event's or tombstone's global identity, `(origin, origin_seq)` (§16.1)."""
+LogKey = tuple[int, bytes, int]
+"""A place in the log order: `(ord, origin bytes, origin_seq)` (§16.1)."""
+
+
+class CoverableEvent(Protocol):
+    """What coverage reads of an event (a save file's `EventRecord`, a `LogEntry`'s view)."""
+
+    @property
+    def origin(self) -> uuid.UUID: ...
+    @property
+    def origin_seq(self) -> int: ...
+    @property
+    def set_id(self) -> uuid.UUID: ...
+    @property
+    def cycle(self) -> int: ...
+    @property
+    def shown_seq(self) -> int | None:
+        """The presentation's `origin_seq` (same origin) for a move or solve."""
+        ...
+
+    @property
+    def log_key(self) -> LogKey: ...
+
+
+class CoveringTombstone(Protocol):
+    @property
+    def kind(self) -> TombstoneKind: ...
+    @property
+    def set_id(self) -> uuid.UUID | None: ...
+    @property
+    def cycles(self) -> tuple[int, ...] | None: ...
+    @property
+    def ord(self) -> int: ...
+    @property
+    def log_key(self) -> LogKey: ...
+
+
+class Coverage:
+    """The union of some tombstones' coverage (§16.3), for asking about events one by one in
+    log order (a presentation before its moves)."""
+
+    def __init__(self, tombstones: Iterable[CoveringTombstone]) -> None:
+        self._erase: LogKey | None = None
+        self.erase_ord: int | None = None
+        """The latest `erase_all`'s `ord`: endgame rows practised at or before it are covered."""
+        self._runs: dict[uuid.UUID, list[tuple[frozenset[int], LogKey]]] = defaultdict(list)
+        for t in tombstones:
+            if t.kind is TombstoneKind.ERASE_ALL:
+                if self._erase is None or t.log_key > self._erase:
+                    self._erase, self.erase_ord = t.log_key, t.ord
+            elif t.set_id is not None and t.cycles:
+                self._runs[t.set_id].append((frozenset(t.cycles), t.log_key))
+        self._covered: set[Identity] = set()
+
+    def covers(self, event: CoverableEvent) -> bool:
+        """Whether `event` is covered, remembering it if so (its moves and solve follow)."""
+        key = event.log_key
+        hit = (
+            (self._erase is not None and key < self._erase)
+            or any(
+                event.cycle in cycles and key < bound for cycles, bound in self._runs[event.set_id]
+            )
+            or (event.shown_seq is not None and (event.origin, event.shown_seq) in self._covered)
+        )
+        if hit:
+            self._covered.add((event.origin, event.origin_seq))
+        return hit
+
+    def covers_endgame(self, last_practiced_ms: int) -> bool:
+        """Whether an endgame row (of any origin) practised then is covered (§16.3)."""
+        return self.erase_ord is not None and last_practiced_ms <= self.erase_ord
+
+
+def covered(
+    events: Iterable[CoverableEvent], tombstones: Iterable[CoveringTombstone]
+) -> set[Identity]:
+    """The identities of `events` (in log order) that `tombstones` cover (§16.3)."""
+    coverage = Coverage(tombstones)
+    return {(e.origin, e.origin_seq) for e in events if coverage.covers(e)}
+
+
+# --- the database --------------------------------------------------------------------------
+
+_KEY = "(ord, origin, origin_seq)"
+
+
+def cycles_json(cycles: Iterable[int]) -> str:
+    """A `delete_run`'s `cycles` column: a JSON array, ascending (§5.3)."""
+    return json.dumps(sorted(set(cycles)), separators=(",", ":"))
+
+
+def store(
+    conn: sqlite3.Connection,
+    origin: uuid.UUID,
+    origin_seq: int,
+    ord_: int,
+    kind: TombstoneKind,
+    set_id: uuid.UUID | None = None,
+    cycles: Iterable[int] | None = None,
+) -> bool:
+    """Store a tombstone unless one of that identity is here; whether it was new. Call inside
+    a transaction."""
+    cursor = conn.execute(
+        "INSERT INTO sync_tombstones (origin, origin_seq, ord, kind, set_id, cycles) "
+        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (origin, origin_seq) DO NOTHING",
+        (
+            origin.bytes,
+            origin_seq,
+            ord_,
+            str(kind),
+            None if set_id is None else set_id.bytes,
+            None if cycles is None else cycles_json(cycles),
+        ),
+    )
+    return cursor.rowcount == 1
+
+
+def _covered_where(
+    kind: TombstoneKind, key: LogKey, set_id: uuid.UUID | None, cycles: Iterable[int] | None
+) -> tuple[str, list[object]]:
+    """The condition (on `events`) of what a tombstone covers directly, without the cascade."""
+    params: list[object] = [*key]
+    where = f"{_KEY} < (?, ?, ?)"
+    if kind is TombstoneKind.DELETE_RUN:
+        assert set_id is not None and cycles is not None
+        numbers = sorted(set(cycles))
+        where += f" AND set_id = ? AND cycle IN ({', '.join('?' * len(numbers))})"
+        params += [set_id.bytes, *numbers]
+    return where, params
+
+
+def count_covered(
+    conn: sqlite3.Connection,
+    kind: TombstoneKind,
+    key: LogKey,
+    set_id: uuid.UUID | None = None,
+    cycles: Iterable[int] | None = None,
+) -> int:
+    """How many events of the database the tombstone would delete (a merge preview, §16.10)."""
+    where, params = _covered_where(kind, key, set_id, cycles)
+    (count,) = conn.execute(
+        f"SELECT COUNT(*) FROM events WHERE {where} OR shown_id IN "
+        f"(SELECT id FROM events WHERE {where})",
+        params * 2,
+    ).fetchone()
+    assert isinstance(count, int)
+    return count
+
+
+def apply(
+    conn: sqlite3.Connection,
+    kind: TombstoneKind,
+    key: LogKey,
+    ord_: int,
+    set_id: uuid.UUID | None = None,
+    cycles: Iterable[int] | None = None,
+) -> tuple[int, int, frozenset[uuid.UUID]]:
+    """Delete what a tombstone covers (§16.3): its events with the moves and solves of covered
+    presentations and, for an `erase_all`, the endgame rows (of any origin) practised at or
+    before `ord_`. Returns the events and endgame rows deleted and the sets of those events.
+    Call inside a transaction with the events' delete trigger lifted (§5.1)."""
+    cycles = None if cycles is None else tuple(cycles)
+    where, params = _covered_where(kind, key, set_id, cycles)
+    sets = frozenset(
+        uuid.UUID(bytes=raw)
+        for (raw,) in conn.execute(f"SELECT DISTINCT set_id FROM events WHERE {where}", params)
+    )
+    events = conn.execute(
+        f"DELETE FROM events WHERE {where} OR shown_id IN (SELECT id FROM events WHERE {where})",
+        params * 2,
+    ).rowcount
+    rows = 0
+    if kind is TombstoneKind.ERASE_ALL:
+        rows = conn.execute(
+            "DELETE FROM endgame_stats WHERE last_practiced_ms <= ?", (ord_,)
+        ).rowcount
+    return events, rows, sets

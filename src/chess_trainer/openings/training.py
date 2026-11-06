@@ -71,7 +71,8 @@ class LineProgress:
     practice: tuple[Attempt, ...]
     """The practice window: the latest `PRACTICE_WINDOW` practice attempts, oldest first."""
     last_shown: int | None
-    """Event id of the line's latest presentation in learn mode (finished or not)."""
+    """Where the line's latest presentation in learn mode (finished or not) is among the set's
+    events read, in log order; larger is later (§16.1: event ids are no order)."""
     last_attempt: Instant | None = None
     """When the line's latest attempt (either mode) was shown; `None` if it has none."""
 
@@ -133,7 +134,12 @@ class OpeningProgress:
         window = self.window()
         if not window:
             return None
-        return min(window, key=lambda i: (self.lines[i].last_shown or -1, i))
+
+        def last(i: int) -> int:
+            shown = self.lines[i].last_shown
+            return -1 if shown is None else shown
+
+        return min(window, key=lambda i: (last(i), i))
 
 
 def practice_weight(
@@ -198,13 +204,13 @@ def attempts(events: Iterable[Event]) -> list[Attempt]:
 
 
 def opening_progress(events: Sequence[Event], line_count: int) -> OpeningProgress:
-    """Every line's learn state and practice window, from one set's puzzle events."""
+    """Every line's learn state and practice window, from one set's puzzle events in log order."""
     done = attempts(events)
     last_shown: dict[int, int] = {}
-    for event in events:
+    for position, event in enumerate(events):
         if event.type is EventType.PUZZLE_SHOWN and _mode(event) is OpeningMode.LEARN:
             assert event.puzzle_index is not None
-            last_shown[event.puzzle_index] = event.id
+            last_shown[event.puzzle_index] = position
     by_line: dict[int, list[Attempt]] = {}
     for attempt in done:
         by_line.setdefault(attempt.index, []).append(attempt)

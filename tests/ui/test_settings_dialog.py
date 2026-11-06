@@ -159,7 +159,7 @@ def test_settings_are_grouped_in_tabs(qtbot: QtBot) -> None:
     dialog = make_dialog(qtbot, SettingsStore(None))
     tabs = dialog.tabs
     names = [tabs.tabText(i) for i in range(tabs.count())]
-    assert names == ["General", "Board", "Moves", "Evaluation"]
+    assert names == ["General", "Board", "Moves", "Evaluation", "Data"]
     assert [tab.value for tab in SettingsTab] == list(range(tabs.count()))
     assert dialog.current_tab() is SettingsTab.GENERAL
 
@@ -173,7 +173,7 @@ def test_settings_are_grouped_in_tabs(qtbot: QtBot) -> None:
     assert tab_of(dialog.sound_box) is SettingsTab.GENERAL
     assert tab_of(dialog.ua_username_edit) is SettingsTab.GENERAL
     assert tab_of(dialog.ua_email_edit) is SettingsTab.GENERAL
-    assert tab_of(dialog.erase_button) is SettingsTab.GENERAL
+    assert tab_of(dialog.erase_button) is SettingsTab.DATA
     assert tab_of(dialog.preview) is SettingsTab.BOARD
     assert tab_of(dialog.piece_combo) is SettingsTab.BOARD
     assert tab_of(dialog.animation_slider) is SettingsTab.MOVES
@@ -198,18 +198,14 @@ def test_show_players_opens_the_evaluation_tab(qtbot: QtBot) -> None:
     assert dialog.current_tab() is SettingsTab.EVALUATION
 
 
-def test_user_agent_section_sits_between_sound_and_the_danger_zone(qtbot: QtBot) -> None:
+def test_user_agent_section_comes_after_sound(qtbot: QtBot) -> None:
     dialog = make_dialog(qtbot, SettingsStore(None), erase_data=lambda: None)
     dialog.show()
     y = {
         name: widget.mapTo(dialog, widget.rect().topLeft()).y()
-        for name, widget in (
-            ("sound", dialog.volume_slider),
-            ("user_agent", dialog.ua_username_edit),
-            ("danger", dialog.erase_button),
-        )
+        for name, widget in (("sound", dialog.volume_slider), ("ua", dialog.ua_username_edit))
     }
-    assert y["sound"] < y["user_agent"] < y["danger"]
+    assert y["sound"] < y["ua"]
 
 
 def test_user_agent_fields(qtbot: QtBot) -> None:

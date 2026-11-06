@@ -1,7 +1,7 @@
 """The settings dialog: look, language, board, moves and sound. See SPEC.md §8, §9.1, §9.2.
 
-The settings are grouped in tabs: General, Board, Moves and Evaluation; the buttons below them
-act on every tab. Controls edit a `SettingsDraft`; nothing is saved or applied until Apply, and
+The settings are grouped in tabs: General, Board, Moves, Evaluation and Data; the buttons below
+them act on every tab. Controls edit a `SettingsDraft`; nothing is saved or applied until Apply, and
 the Apply button is enabled only while something is pending. Reset loads the defaults as
 pending edits; closing with pending edits asks whether to apply or discard them. A small
 preview board on the Board tab shows the pending colours, piece set and animation speed.
@@ -10,8 +10,9 @@ modal, so the board stays usable behind it. Installed piece sets are rescanned w
 dialog is shown and whenever the user piece-set folder changes. The Evaluation tab lists the
 user's accounts (edited at once, outside Apply), the download policy and the Stockfish engine
 (§13.3, §13.10, §13.11). The General tab's User Agent section edits the username and email
-sent with every request to Chess.com and Lichess (§13.7). The danger zone, on the General
-tab, erases all training history after a confirmation.
+sent with every request to Chess.com and Lichess (§13.7). The Data tab (`settings_data`) names
+this computer, exports, restores and undoes save files (§16) and, in its danger zone, erases all
+training history after a confirmation; its actions are not pending edits.
 """
 
 from __future__ import annotations
@@ -99,13 +100,12 @@ from chess_trainer.ui.icons import draw_eyedropper
 from chess_trainer.ui.player_eval.labels import USER_AGENT_PROBLEM_KEYS
 from chess_trainer.ui.player_eval.player_list import AskRemove, PlayerListWidget
 from chess_trainer.ui.player_eval.players import PlayerRegistry
+from chess_trainer.ui.settings_data import Confirm, DataContext, DataTab
 from chess_trainer.ui.theme import board_theme
 from chess_trainer.ui.widgets import ComboBox, Toggle
 
 ColourChooser = Callable[[str, str], str | None]
 """`(title, initial "#rrggbb")` → the chosen `#rrggbb`, or `None` if cancelled."""
-Confirm = Callable[[str, str, str], bool]
-"""`(title, text, action)` → whether the user accepted; Cancel is the default."""
 
 PREVIEW_SIZE = 248
 RESCAN_DELAY_MS = 250
@@ -141,6 +141,7 @@ class SettingsTab(Enum):
     BOARD = 1
     MOVES = 2
     EVALUATION = 3
+    DATA = 4
 
 
 TAB_KEYS = {
@@ -148,6 +149,7 @@ TAB_KEYS = {
     SettingsTab.BOARD: tr_key("settings.board"),
     SettingsTab.MOVES: tr_key("settings.moves"),
     SettingsTab.EVALUATION: tr_key("player_eval.settings.title"),
+    SettingsTab.DATA: tr_key("data.tab"),
 }
 
 _STYLE = f"""
@@ -524,6 +526,7 @@ class SettingsDialog(QDialog):
         choose_colour: ColourChooser | None = None,
         open_folder: Callable[[Path], object] = open_in_file_manager,
         erase_data: Callable[[], object] | None = None,
+        data: DataContext | None = None,
         confirm: Confirm | None = None,
         ask_close: Callable[[], CloseChoice] | None = None,
         players: PlayerRegistry | None = None,
@@ -535,7 +538,8 @@ class SettingsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         """`piece_sets` rescans the installed piece sets; `pieces_dir` is the user folder;
-        `erase_data` deletes the training history (no Erase button without it). `players`
+        `erase_data` deletes the training history (no Erase button without it); `data` is what
+        the Data tab's save-file actions act on (no such section without it). `players`
         and `validate_player` enable the player list; `delete_player_data` removes a
         player's cached games and reports when the user asks for it. `preview_sound` plays
         a sound at the volume (percent) the slider was set to."""
@@ -550,7 +554,6 @@ class SettingsDialog(QDialog):
         self._pieces_dir = pieces_dir
         self._choose_colour = choose_colour or qt_colour_chooser(self)
         self._open_folder = open_folder
-        self._erase_data = erase_data
         self._confirm = confirm or QtDialogs(self).confirm
         self._ask_close = ask_close or qt_ask_close(self)
         self._players = players
@@ -573,11 +576,11 @@ class SettingsDialog(QDialog):
         general.addLayout(self._build_sound())
         general.addWidget(self._rule())
         general.addLayout(self._build_user_agent())
-        danger_rule = self._rule()
-        general.addWidget(danger_rule)
-        general.addLayout(self._build_danger_zone())
-        if self._erase_data is None:
-            danger_rule.hide()
+
+        self.data_tab = DataTab(data, erase_data=erase_data, confirm=self._confirm, edit=self._edit)
+        self.erase_button = self.data_tab.erase_button
+        data_page = QVBoxLayout()
+        data_page.addWidget(self.data_tab)
 
         preview_column = QVBoxLayout()
         preview_column.addWidget(self.preview)
@@ -596,6 +599,7 @@ class SettingsDialog(QDialog):
             (SettingsTab.BOARD, board),
             (SettingsTab.MOVES, self._build_moves()),
             (SettingsTab.EVALUATION, self._build_player_eval()),
+            (SettingsTab.DATA, data_page),
         ):
             self.tabs.addTab(self._page(content), "")
             self._texts.bind(partial(self.tabs.setTabText, tab.value), TAB_KEYS[tab])
@@ -1062,28 +1066,6 @@ class SettingsDialog(QDialog):
         else:
             self.engine_status.setText(tr("player_eval.settings.engine_missing"))
 
-    def _build_danger_zone(self) -> QVBoxLayout:
-        title = QLabel()
-        title.setObjectName("dangerTitle")
-        self._texts.bind(title.setText, "settings.danger_zone")
-        note = _muted()
-        self._texts.bind(note.setText, "settings.erase_note")
-        self.erase_button = QPushButton()
-        self.erase_button.setObjectName("dangerButton")
-        self.erase_button.setAutoDefault(False)
-        self._texts.bind(self.erase_button.setText, "settings.erase")
-        self.erase_button.clicked.connect(self.erase_data)
-        row = QHBoxLayout()
-        row.addWidget(note, 1)
-        row.addWidget(self.erase_button, 0, Qt.AlignmentFlag.AlignTop)
-        column = QVBoxLayout()
-        column.addWidget(title)
-        column.addLayout(row)
-        if self._erase_data is None:
-            for widget in (title, note, self.erase_button):
-                widget.hide()
-        return column
-
     # -- pending changes --------------------------------------------------------------------
 
     @property
@@ -1128,10 +1110,7 @@ class SettingsDialog(QDialog):
 
     def erase_data(self) -> None:
         """Ask "Are you sure?" (Cancel by default), then erase the training history."""
-        if self._erase_data is None:
-            return
-        if self._confirm(tr("settings.erase"), tr("settings.erase_text"), tr("settings.erase")):
-            self._erase_data()
+        self.data_tab.erase_data()
 
     # -- state ------------------------------------------------------------------------------
 
@@ -1180,6 +1159,7 @@ class SettingsDialog(QDialog):
             self.engine_threads_spin.setValue(values.engine_threads)
             self.engine_depth_spin.setValue(values.engine_depth)
             self._show_engine_status(values)
+            self.data_tab.show_transfer(values, self._draft.saved)
         finally:
             self._syncing = False
         self.apply_button.setEnabled(self._draft.pending)

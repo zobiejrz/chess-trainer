@@ -1,6 +1,7 @@
 """Attempt accuracy, the learned score and the aggregates (SPEC §12.12): pure maths."""
 
 import dataclasses
+import uuid
 
 import pytest
 
@@ -13,6 +14,7 @@ from chess_trainer.endgames import (
     attempt_accuracy,
     learned_score,
 )
+from chess_trainer.endgames.scoring import combine
 
 
 def attempt(
@@ -194,3 +196,116 @@ def test_perfect_attempts_keep_the_aggregate_at_exactly_one_but_a_hint_does_not(
     assert perfect.learned == 1.0
     hinted = apply_attempt(perfect, attempt(h1=1), 11, 0)
     assert hinted.learned < 1.0
+
+
+def test_the_learned_score_can_start_from_another_aggregate() -> None:
+    """The store starts from the combined score, so a device carries on from the others
+    (§12.12): the counts are the device's own, the score is not restarted."""
+    elsewhere = dataclasses.replace(FRESH, attempts=4, completed=4, learned=0.5)
+    result = apply_attempt(FRESH, attempt(correct=1, attempted=2), 1, 0, start=elsewhere)
+    assert result.attempts == 1 and result.correct_moves == 1
+    assert result.learned == pytest.approx(0.5 + LEARNED_ALPHA * (0.5 - 0.5))
+    first = apply_attempt(FRESH, attempt(correct=1, attempted=2), 1, 0, start=FRESH)
+    assert first.learned == 0.5  # nothing to start from: the attempt's accuracy
+
+
+# --- combining devices (§12.12) -----------------------------------------------------------------
+
+ORIGIN_A = uuid.UUID("0a000000-0000-4000-8000-000000000000")
+ORIGIN_B = uuid.UUID("0b000000-0000-4000-8000-000000000000")
+ORIGIN_C = uuid.UUID("0c000000-0000-4000-8000-000000000000")
+
+
+def row(**fields: object) -> EndgameAggregate:
+    defaults: dict[str, object] = {"attempts": 1, "completed": 1, "last_practiced_ms": 1}
+    return dataclasses.replace(FRESH, **(defaults | fields))  # type: ignore[arg-type]
+
+
+def test_one_origin_combines_to_its_row() -> None:
+    only = row(attempts=3, completed=2, failed=1, best_ms=900, featured_done=("x", "y"))
+    assert combine({ORIGIN_B: only}) == only
+
+
+def test_combining_two_origins_sums_and_picks_every_field() -> None:
+    older = row(
+        attempts=3,
+        completed=2,
+        failed=1,
+        total_ms=30_000,
+        best_ms=8_000,
+        correct_moves=10,
+        attempted_moves=14,
+        hints_level1=2,
+        hints_level2=1,
+        featured_done=("fen-1", "fen-2"),
+        last_practiced_ms=1_000,
+        last_utc_offset_s=3600,
+        learned=0.9,
+    )
+    newer = row(
+        attempts=2,
+        completed=1,
+        failed=1,
+        total_ms=25_000,
+        best_ms=12_000,
+        correct_moves=6,
+        attempted_moves=9,
+        hints_level1=0,
+        hints_level2=3,
+        featured_done=("fen-3", "fen-1"),
+        last_practiced_ms=2_000,
+        last_utc_offset_s=-18_000,
+        learned=0.4,
+    )
+    combined = combine({ORIGIN_B: older, ORIGIN_A: newer})
+    assert combined == EndgameAggregate(
+        type_id="e_kpvk",
+        role=Role.ATTACK,
+        attempts=5,
+        completed=3,
+        failed=2,
+        total_ms=55_000,
+        best_ms=8_000,
+        correct_moves=16,
+        attempted_moves=23,
+        hints_level1=2,
+        hints_level2=4,
+        featured_done=("fen-3", "fen-1", "fen-2"),  # ORIGIN_A's first: smaller bytes
+        last_practiced_ms=2_000,
+        last_utc_offset_s=-18_000,
+        learned=0.4,  # the most recently practised row's
+    )
+
+
+def test_combining_three_origins_is_the_same_in_any_order() -> None:
+    rows = {
+        ORIGIN_C: row(featured_done=("c", "shared"), best_ms=None, last_practiced_ms=50),
+        ORIGIN_A: row(featured_done=("a",), best_ms=None, last_practiced_ms=70, learned=0.7),
+        ORIGIN_B: row(featured_done=("shared", "b"), best_ms=None, last_practiced_ms=70),
+    }
+    combined = combine(rows)
+    assert combined == combine(dict(reversed(rows.items())))
+    assert combined.featured_done == ("a", "shared", "b", "c")
+    assert combined.best_ms is None  # none of them has completed one
+    assert combined.attempts == combined.completed == 3
+    assert (combined.last_practiced_ms, combined.learned) == (70, 0.7)  # a tie: smaller origin
+
+
+def test_ties_go_to_the_smaller_origin_bytes() -> None:
+    # Unsigned bytes: 0x7f… sorts before 0x80… (a signed comparison would not).
+    late = uuid.UUID(bytes=b"\x80" + bytes(15))
+    early = uuid.UUID(bytes=b"\x7f" + bytes(15))
+    rows = {
+        late: row(last_practiced_ms=5, last_utc_offset_s=1, learned=0.1),
+        early: row(last_practiced_ms=5, last_utc_offset_s=2, learned=0.2),
+    }
+    assert (combine(rows).last_utc_offset_s, combine(rows).learned) == (2, 0.2)
+
+
+def test_only_one_type_and_role_combine() -> None:
+    with pytest.raises(ValueError, match="nothing"):
+        combine({})
+    with pytest.raises(ValueError, match="one endgame type and role"):
+        combine({ORIGIN_A: row(), ORIGIN_B: dataclasses.replace(row(), role=Role.DEFEND)})
+    with pytest.raises(ValueError, match="one endgame type and role"):
+        combine({ORIGIN_A: row(), ORIGIN_B: dataclasses.replace(row(), type_id="d_krvk")})
