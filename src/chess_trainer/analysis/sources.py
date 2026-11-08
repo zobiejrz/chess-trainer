@@ -63,6 +63,23 @@ def from_line(
     return Opened(line_game(start, moves, headers), (0,) * shown, orientation, name)
 
 
+ENDGAME_EVENT = "Rated endgame"
+LICHESS_GAME = "https://lichess.org/{game_id}"
+
+
+def from_endgame(
+    start: chess.Board,
+    moves: Sequence[chess.Move],
+    orientation: chess.Color,
+    game_id: str,
+    name: str,
+) -> Opened:
+    """A rated-endgame attempt's position as presented and the moves played, the last shown;
+    `Site` the Lichess game it was mined from."""
+    headers = {"Event": ENDGAME_EVENT, "Site": LICHESS_GAME.format(game_id=game_id)}
+    return Opened(line_game(start, moves, headers), (0,) * len(moves), orientation, name)
+
+
 RESULTS = {Outcome.WIN: "1-0", Outcome.LOSS: "0-1", Outcome.DRAW: "1/2-1/2"}
 
 

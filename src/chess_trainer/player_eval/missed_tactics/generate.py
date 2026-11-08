@@ -19,6 +19,7 @@ from typing import Any
 
 import chess.engine
 
+from chess_trainer.engines import process
 from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
 from chess_trainer.player_eval.cache.game_store import GameStore
 from chess_trainer.player_eval.engine_pass import EngineConfig, EngineError
@@ -48,7 +49,7 @@ PuzzleEngineFactory = Callable[[str], PuzzleEngine]
 
 
 def popen_puzzle_engine(path: str) -> PuzzleEngine:
-    engine: PuzzleEngine = chess.engine.SimpleEngine.popen_uci(path)
+    engine: PuzzleEngine = process.popen_uci(path)
     return engine
 
 

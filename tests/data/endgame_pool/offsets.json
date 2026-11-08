@@ -1,0 +1,12 @@
+{
+  "band_width": 100,
+  "draw": {
+    "bands": {},
+    "default": 100
+  },
+  "format": 1,
+  "win": {
+    "bands": {},
+    "default": 50
+  }
+}

@@ -265,341 +265,131 @@
     },
     "endgames": {
       "title": "Endgame training",
+      "rating": "{rating}",
+      "rating_provisional": "{rating}?",
+      "mode": {
+        "normal": "Normal",
+        "hard": "Hard",
+        "harder": "Harder",
+        "practice": "Practice",
+        "retry": "Retry"
+      },
+      "target": {
+        "win": "Win",
+        "draw": "Draw"
+      },
+      "outcome": {
+        "success": "Success",
+        "failure": "Failure"
+      },
+      "reason": {
+        "chance": "chance reached",
+        "mate": "mate found",
+        "held": "draw held",
+        "game_end": "game over",
+        "mistake": "mistake",
+        "hint": "hint used",
+        "stall": "no progress",
+        "drawn": "drawn"
+      },
       "page": {
-        "intro": "Theoretical endgames against perfect play, grouped by rating band. Pick an endgame and play its positions one after another.",
-        "average": "Average learned score: {score}",
-        "not_practiced": "Not practiced yet",
-        "attack": "Attack",
-        "defend": "Defend",
-        "attack_tip": "Win the position",
-        "defend_tip": "Hold the draw",
+        "card_title": "Rated endgames",
+        "intro": "Real endgames from Lichess games against a human-like opponent. Your rating chooses what comes next.",
+        "rating_caption": "Your endgame rating",
+        "rating_tip": "Rating deviation: ±{rd}",
+        "rating_tip_provisional": "Provisional (rating deviation ±{rd}): it settles after some rated attempts",
+        "normal_tip": "Positions at your rating (+{offset}): about half are solved",
+        "hard_tip": "Positions {offset} above your rating: about a third are solved",
+        "harder_tip": "Positions {offset} above your rating: about one in seven is solved",
         "play": "Play",
-        "score_tip": "Learned score for this task: {score}",
-        "no_score_tip": "Not practiced yet in this task",
-        "checking": "Checking the tablebases… {percent}%",
-        "checking_tip": "Available once the tablebases have been checked",
+        "practice_title": "Practice at a fixed rating",
+        "practice_hint": "Not rated: the positions and the opponent are set to the rating you choose.",
+        "practice": "Practice",
         "statistics": "Statistics",
-        "statistics_tip": "Your progress per endgame type and task"
+        "checking": "Checking the engines…",
+        "engines_needed": "Rated endgames need Stockfish and Maia-3 on this computer.",
+        "set_up_engines": "Set up engines…",
+        "pool_unavailable": "Rated endgames are unavailable: the bundled positions cannot be read ({detail}). Please reinstall the app."
+      },
+      "session": {
+        "back": "← Endgame training",
+        "back_to_stats": "← Endgame statistics",
+        "mode_normal": "Rated · Normal",
+        "mode_hard": "Rated · Hard",
+        "mode_harder": "Rated · Harder",
+        "mode_practice": "Practice · {rating}",
+        "mode_retry": "Retry",
+        "task_win_white": "White to play and win",
+        "task_win_black": "Black to play and win",
+        "task_draw_white": "White to play and hold the draw",
+        "task_draw_black": "Black to play and hold the draw",
+        "position_rating": "Position rated {rating}",
+        "chance": "Your chance",
+        "no_chance": "—",
+        "percent": "{value}%",
+        "chance_tip": "Your chance of reaching the goal against this opponent. At {threshold}% the attempt is complete.",
+        "chance_name": "Your chance: {value}",
+        "held": "Held {held} of {total}",
+        "stall_warning": "No progress for {moves} moves: make progress or the attempt fails",
+        "your_move": "Your move",
+        "thinking": "Thinking…",
+        "mistake_win": "Mistake: that move gives up the win",
+        "mistake_win_score": "Mistake: that move gives up the win ({score})",
+        "mistake_draw": "Mistake: that move loses",
+        "mistake_draw_score": "Mistake: that move loses ({score})",
+        "complete": "Complete — press Next, or play on",
+        "failed": "Failed — you can keep playing (unrated)",
+        "end_checkmate": "Checkmate",
+        "end_stalemate": "Stalemate: a draw",
+        "end_insufficient": "Draw: insufficient material",
+        "end_repetition": "Draw by threefold repetition",
+        "end_fifty": "Draw by the 50-move rule",
+        "result": "{outcome}: {reason}",
+        "result_rated": "{outcome}: {reason} · {rating} ({change})",
+        "previous": "Last position: {result}",
+        "hint": "Hint",
+        "hint_tip": "Shows the best move's piece, then the move. Using a hint fails the attempt unless it is already decided.",
+        "take_back": "Take back",
+        "next": "Next",
+        "retry": "Retry this position",
+        "analysis_name": "Endgame {rating}",
+        "error_title": "Rated endgames stopped",
+        "an_engine": "An engine",
+        "error_position": "This position cannot be played ({detail}). Please reinstall the app.",
+        "error_empty": "The app’s endgames hold no positions. Please reinstall the app.",
+        "error_gone": "This position is no longer in the app's endgames.",
+        "error_store": "The attempt could not be saved ({detail})."
       },
       "stats": {
         "title": "Endgame statistics",
         "back": "← Endgame training",
         "back_tip": "Back to endgame training",
-        "empty": "No endgame positions finished yet. Play some from Endgame training and your progress appears here.",
-        "caption": "Your progress by endgame type and task, grouped by rating band. Only totals are kept, not individual attempts.",
-        "role_attack": "Win",
-        "role_defend": "Hold the draw",
-        "other": "Other",
-        "band": {
-          "unrated": "Unrated",
-          "E": "Class E · 1000–1199",
-          "D": "Class D · 1200–1399",
-          "C": "Class C · 1400–1599",
-          "B": "Class B · 1600–1799",
-          "A": "Class A · 1800–1999",
-          "expert": "Expert · 2000–2199"
-        },
+        "empty": "No endgames played yet.",
+        "rating_title": "Rating",
+        "current": "Rating",
+        "rating_rd": "{rating} ± {rd}",
+        "peak": "Peak",
+        "rated_attempts": "Rated attempts",
+        "success_rate": "Success rate",
+        "chart_title": "Rating over time",
+        "no_rated": "No rated attempts yet",
+        "by_mode": "By mode",
+        "by_target": "By target",
+        "recent": "Recent attempts",
+        "outcome": "{outcome}: {reason}",
+        "retry": "Retry",
         "column": {
-          "name": "Endgame",
-          "role": "Task",
           "attempts": "Attempts",
-          "completed": "Completed",
-          "failed": "Failed",
-          "accuracy": "Accuracy",
-          "learned": "Learned",
-          "average_time": "Avg time",
-          "best_time": "Best time",
-          "hints": "Hints",
-          "featured": "Featured",
-          "last": "Last practiced"
-        },
-        "column_tip": {
-          "name": "The endgame type",
-          "role": "Win: you play the stronger side. Hold the draw: you defend.",
-          "attempts": "Positions finished, completed or failed",
-          "completed": "Positions whose goal you reached",
-          "failed": "Positions you gave up on or ran out of moves in",
-          "accuracy": "Correct moves over all moves tried, retries included, with every hint counted as a wrong move. Time is ignored.",
-          "learned": "A moving average of your accuracy per position: recent positions weigh more, failed ones count too. Reaches 100% only with perfect positions and no hints.",
-          "average_time": "Average time per position",
-          "best_time": "Your fastest completed position",
-          "hints": "Hints used in total",
-          "featured": "Featured positions completed",
-          "last": "The day you last finished a position of this type and task"
-        },
-        "sort_by": "Sort by",
-        "order_tip": "Reverse the order"
-      },
-      "band": {
-        "unrated": "Unrated",
-        "E": "Class E",
-        "D": "Class D",
-        "C": "Class C",
-        "B": "Class B",
-        "A": "Class A",
-        "expert": "Expert"
-      },
-      "range": {
-        "unrated": "below 1000",
-        "E": "1000–1199",
-        "D": "1200–1399",
-        "C": "1400–1599",
-        "B": "1600–1799",
-        "A": "1800–1999",
-        "expert": "2000–2199"
-      },
-      "damaged": {
-        "title": "Some tablebase files are damaged",
-        "explain": {
-          "one": "{count} downloaded tablebase file no longer matches its checksum ({names}), so endgames cannot be judged reliably. Download it again to repair the tables; the other files are kept.",
-          "other": "{count} downloaded tablebase files no longer match their checksums ({names}), so endgames cannot be judged reliably. Download them again to repair the tables; the other files are kept."
-        },
-        "redownload": "Download again"
-      },
-      "broken": {
-        "title": "Endgame training is unavailable",
-        "explain": "The app's own endgame files are missing or damaged ({detail}). Please reinstall the app to repair them; your puzzle sets, progress and downloaded tablebases are kept.",
-        "manifest": "the list of tablebase files cannot be read"
-      },
-      "download": {
-        "title": "Endgame training needs the tablebases",
-        "explain": "Endgames are played against perfect-play tablebases. They are not part of the app: this is a one-time download of {size} from {host}, saved in {folder}. Nothing else is ever downloaded.",
-        "partial": "{present} of {total} files are already there.",
-        "start": "Download",
-        "running": "Downloading the tablebases…",
-        "progress": "{done} of {total}",
-        "file": "File {number} of {count}: {name}",
-        "size": "{value} MB",
-        "cancel": "Cancel",
-        "stopped": "The download stopped",
-        "failed": "It did not finish: {error}. Files that are complete are kept, and trying again resumes where it stopped.",
-        "no_space": "There is not enough free disk space: {needed} are needed and {free} are free.",
-        "retry": "Try again"
-      },
-      "unrated_kqvk": {
-        "name": "King and queen against king",
-        "description": "Checkmate with the queen, and do not stalemate the lone king."
-      },
-      "unrated_krvk": {
-        "name": "King and rook against king",
-        "description": "Checkmate with the rook, and do not stalemate the lone king."
-      },
-      "unrated_kqqvk": {
-        "name": "Two queens against king",
-        "description": "Checkmate quickly with two queens, avoiding stalemate."
-      },
-      "unrated_kqrvk": {
-        "name": "Queen and rook against king",
-        "description": "Checkmate with the queen and the rook."
-      },
-      "unrated_krrvk": {
-        "name": "Two rooks against king",
-        "description": "Checkmate with two rooks, the ladder mate."
-      },
-      "e_kpvk": {
-        "name": "King and pawn against king: the basics",
-        "description": "Direct opposition, the rook-pawn corner, the rule of the square and escorting the pawn."
-      },
-      "d_kpvk": {
-        "name": "King and pawn against king: opposition",
-        "description": "Distant and diagonal opposition, and both kings in front of the pawn."
-      },
-      "d_krvkp": {
-        "name": "Rook against pawn",
-        "description": "Stop the pawn, whether the defending king is far away or close."
-      },
-      "c_kpvk": {
-        "name": "King and pawn against king: the exception",
-        "description": "Positions where taking the opposition is the wrong idea."
-      },
-      "c_kpvkp": {
-        "name": "King and pawn each: races and the trebuchet",
-        "description": "Pawn races, and the mutual zugzwang of the trebuchet."
-      },
-      "c_kppvk": {
-        "name": "Two pawns against king",
-        "description": "Doubled and connected pawns against the lone king."
-      },
-      "c_kppvkp": {
-        "name": "Two pawns against one",
-        "description": "The outside passed pawn, and a king raiding a pawn."
-      },
-      "c_krpvkb": {
-        "name": "Rook and pawn against bishop",
-        "description": "The bishop that cannot control the queening square."
-      },
-      "c_krpvkr": {
-        "name": "Rook and pawn against rook: Lucena and Philidor",
-        "description": "Win with the bridge, or hold the draw behind the sixth rank."
-      },
-      "c_kqvkp": {
-        "name": "Queen against pawn on the seventh",
-        "description": "When the queen wins, and the drawing tricks with a bishop or rook pawn."
-      },
-      "c_kpvkb": {
-        "name": "Pawn against bishop",
-        "description": "Promote the pawn, or stop it with the bishop."
-      },
-      "c_kpvkn": {
-        "name": "Pawn against knight",
-        "description": "Promote the pawn, or stop it with the knight."
-      },
-      "b_kpvk": {
-        "name": "King and pawn against king: triangulation",
-        "description": "Lose a tempo with a king triangle to win."
-      },
-      "b_kppvk": {
-        "name": "Two pawns against king: triangulation",
-        "description": "Triangulate to reach the winning zugzwang."
-      },
-      "b_kbbvk": {
-        "name": "Two bishops against king",
-        "description": "Checkmate with the bishop pair."
-      },
-      "b_kbnvk": {
-        "name": "Bishop and knight against king",
-        "description": "Checkmate in the right corner, in at most 33 moves."
-      },
-      "b_kqvkr": {
-        "name": "Queen against rook",
-        "description": "Win the rook with checks, forks and skewers."
-      },
-      "b_kppvkp": {
-        "name": "Two pawns against one: a passed pawn",
-        "description": "Use the majority to create a passed pawn."
-      },
-      "b_kbpvkb": {
-        "name": "Bishop and pawn against bishop: opposite colours",
-        "description": "Opposite-coloured bishops: when the draw is not certain."
-      },
-      "b_knpvk": {
-        "name": "Knight and rook pawn against king",
-        "description": "Win, or hold, when the king sits in the corner."
-      },
-      "a_kpvkp": {
-        "name": "King and pawn each: zugzwang",
-        "description": "Blocked pawns, reciprocal zugzwang and corresponding squares."
-      },
-      "a_krpvkr": {
-        "name": "Rook and pawn against rook: rook pawns and the fourth rank",
-        "description": "Lucena with a rook pawn, a rook blocking the seventh-rank pawn, and the border cases."
-      },
-      "a_krpvk": {
-        "name": "Rook and pawn against king: the rook in front",
-        "description": "Free the pawn with tempo when your own rook blocks it."
-      },
-      "a_kbpvkp": {
-        "name": "Bishop and pawn against pawn: fortresses",
-        "description": "Break the fortress, or build it."
-      },
-      "a_kqvkp": {
-        "name": "Queen against pawn: how to win",
-        "description": "Win against a bishop or rook pawn on the seventh, with the king close."
-      },
-      "a_kqvkr": {
-        "name": "Queen against rook: the fortress",
-        "description": "Hold the draw with the rook next to its king."
-      },
-      "a_krvkb": {
-        "name": "Rook against bishop",
-        "description": "Defend against the rook, or catch the bishop."
-      },
-      "a_krvkn": {
-        "name": "Rook against knight",
-        "description": "Defend against the rook, or catch the knight."
-      },
-      "a_kbpvkb": {
-        "name": "Bishop and pawn against bishop: same colour",
-        "description": "Same-coloured bishops: deflect the defender, or build a blockade."
-      },
-      "a_knpvkn": {
-        "name": "Knight and pawn against knight",
-        "description": "Knight endings with a pawn."
-      },
-      "a_kbpvkn": {
-        "name": "Bishop and pawn against knight",
-        "description": "The bad bishop and the blockading knight."
-      },
-      "expert_krpvkr": {
-        "name": "Rook and pawn against rook: Philidor, Lucena, Vancura",
-        "description": "Tell the standard positions apart, and the exceptions."
-      },
-      "expert_kbppvk": {
-        "name": "Bishop and two pawns against king",
-        "description": "Pawns on the bishop's wrong colour."
-      },
-      "expert_kqvkrp": {
-        "name": "Queen against rook and pawn",
-        "description": "Break the blockade, or keep the pawn alive."
-      },
-      "expert_kqpvkq": {
-        "name": "Queen and pawn against queen",
-        "description": "Escape the checks and promote, or find the perpetual."
-      },
-      "expert_kpvkp": {
-        "name": "King and pawn each: the Réti manoeuvre",
-        "description": "The king step that serves two purposes."
-      },
-      "expert_kppvkp": {
-        "name": "Two pawns against one: triangulation and outflanking",
-        "description": "Triangulate or outflank with an extra pawn."
-      },
-      "expert_krbvkr": {
-        "name": "Rook and bishop against rook",
-        "description": "Win, or hold the long defence."
-      },
-      "expert_krnvkr": {
-        "name": "Rook and knight against rook",
-        "description": "Win, or hold the long defence."
-      },
-      "krpkr_lucena": {
-        "hint_bridge": "Build the bridge: bring your rook to the fourth rank, then step your king out of the pawn's way so the rook can shield it from the checks."
-      },
-      "session": {
-        "back_to_endgames": "← Endgames",
-        "task_win": "Your task: win",
-        "task_draw": "Your task: hold the draw",
-        "goal_mate": "Goal: checkmate",
-        "goal_promote": "Goal: promote the pawn",
-        "goal_convert": "Goal: reach {material}",
-        "goal_hold": {
-          "one": "Goal: keep the result for {count} move",
-          "other": "Goal: keep the result for {count} moves"
-        },
-        "material": "{white} vs {black}",
-        "moves": {
-          "one": "{count} move",
-          "other": "{count} moves"
-        },
-        "moves_of": "{moves} of {total} moves",
-        "your_move": "Your move",
-        "thinking": "Your opponent is thinking…",
-        "correct": "Correct",
-        "draws": "That move draws",
-        "loses": "That move loses",
-        "hint": "Hint",
-        "show_why": "Show why",
-        "resign": "Resign",
-        "solved": "Position solved",
-        "out_of_moves": "Out of moves",
-        "out_of_moves_why": "Out of moves: optimal was {optimal}, budget was {budget}. The win was still there, but too slow.",
-        "resigned": "You resigned",
-        "resigned_why": "You gave up this position.",
-        "accuracy": "Accuracy: {percent}%",
-        "accuracy_none": "Accuracy: no moves played",
-        "hints_used": {
-          "one": "Hints used: {count}",
-          "other": "Hints used: {count}"
-        },
-        "time": "Time: {time}",
-        "moves_vs_optimal": "Moves: {moves} (optimal: {optimal})",
-        "moves_held": "Moves: {moves} of {total}",
-        "next": "Next position",
-        "retry": "Retry this position",
-        "back": "Back",
-        "error_title": "This position cannot be played",
-        "error_unsupported": "The tablebases cannot judge this position ({detail}). This is a bug in the app; it was written to the log.",
-        "error_load": "The endgame positions could not be loaded: {detail}"
+          "successes": "Successes",
+          "rate": "Success rate",
+          "average": "Avg. rating",
+          "date": "Date",
+          "mode": "Mode",
+          "target": "Target",
+          "rating": "Rating",
+          "outcome": "Outcome",
+          "change": "Change"
+        }
       }
     },
     "app": {
@@ -804,11 +594,77 @@
       "ua_email_hint": "email",
       "ua_note": "Sent with every request to Chess.com and Lichess, which ask apps to say who is downloading and how to reach them. Player evaluation cannot download anything until both are filled in.",
       "danger_zone": "Danger zone",
-      "erase_note": "Permanently delete all progress history, cycles and endgame statistics. Your settings and puzzle sets are kept.",
+      "erase_note": "Permanently delete all progress history, cycles and endgame attempts. Your settings and puzzle sets are kept.",
       "erase": "Erase data",
-      "erase_text": "Are you sure?\n\nAll your progress history, cycles and endgame statistics will be permanently deleted. Your settings and puzzle sets are kept. This cannot be undone.\n\nThe erase also reaches your other computers: one that merges a save file exported from this computer afterwards erases its progress up to now too.",
+      "erase_text": "Are you sure?\n\nAll your progress history, cycles and endgame attempts will be permanently deleted. Your settings and puzzle sets are kept. This cannot be undone.\n\nThe erase also reaches your other computers: one that merges a save file exported from this computer afterwards erases its progress up to now too.",
       "erase_failed_title": "Data not erased",
-      "erase_failed": "Your data could not be erased:\n\n{error}"
+      "erase_failed": "Your data could not be erased:\n\n{error}",
+      "players": {
+        "tab": "Players",
+        "note": "Your own Chess.com and Lichess accounts, for player evaluation. Players are saved at once; the download choice when you apply it."
+      }
+    },
+    "engines": {
+      "tab": "Engines",
+      "program": "Program",
+      "browse": "Browse…",
+      "checking": "Checking…",
+      "found": "Using {name} ({path})",
+      "stockfish": "Stockfish",
+      "stockfish_auto": "Find stockfish automatically",
+      "choose_stockfish": "Choose the Stockfish program",
+      "no_avx2": "This Stockfish build does not use AVX2; a build with AVX2 makes rated endgames faster.",
+      "analysis": "Analysis and reports",
+      "rated": "Rated endgames",
+      "judge_threads": "Threads",
+      "judge_threads_tip": "CPU threads Stockfish uses to judge your moves in rated endgames; the rest go to Maia-3",
+      "judge_hash": "Hash",
+      "judge_hash_tip": "Memory for Stockfish's search in rated endgames",
+      "mb_suffix": " MB",
+      "judge_nodes": "Nodes per check",
+      "judge_nodes_tip": "How far Stockfish searches each position in rated endgames; more is slower but steadier",
+      "maia": "Maia-3",
+      "maia_note": "The human-like opponent of rated endgames. It is not part of this app: install it once with the steps below.",
+      "maia_auto": "Find maia3-uci automatically",
+      "choose_maia": "Choose the maia3-uci program",
+      "maia_verified": "Maia-3 5M, model verified ({path})",
+      "maia_unverified": "Maia-3 5M; this version does not say which model file it loads, so it could not be verified ({path})",
+      "install": "How to install",
+      "install_linux": "In a terminal, in a folder of your choice (needs Git and Python 3). Torch is installed from its CPU-only index first: the default download is a CUDA build of several GB.",
+      "install_mac": "In a terminal, in a folder of your choice (needs Git and Python 3).",
+      "install_windows": "In a command prompt, in a folder of your choice (needs Git and Python 3).",
+      "install_target": "Then choose {path} in that folder above.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "syzygy": "Syzygy tablebases",
+      "syzygy_note": "Optional. With tables, endgames of up to five pieces are judged exactly.",
+      "syzygy_default": "The app's download folder",
+      "choose_syzygy": "Choose the folder of Syzygy tables",
+      "folder": "Folder",
+      "tables": {
+        "one": "{count} table, up to {pieces} pieces, in {folder}",
+        "other": "{count} tables, up to {pieces} pieces, in {folder}"
+      },
+      "no_tables": "No tables in {folder}",
+      "download": "Download ({size})",
+      "retry": "Try again",
+      "size": "{value} MB",
+      "progress": "{done} of {total}",
+      "file": "File {number} of {count}: {name}",
+      "download_failed": "The download stopped: {error}",
+      "no_space": "Not enough free disk space: {needed} needed, {free} free.",
+      "threshold": "Complete at a chance of",
+      "threshold_note": "A rated endgame is complete once your chance reaches this. Each rated attempt records the value it was played with.",
+      "problem": {
+        "not_found": "{engine} was not found. Install it, or choose its program file.",
+        "not_executable": "{engine} cannot be started ({detail}).",
+        "not_uci": "This program is not a UCI chess engine ({detail}).",
+        "missing_option": "This {engine} lacks an option rated endgames need: {detail}.",
+        "model_not_cached": "The Maia-3 5M model is not downloaded yet: run the last install step (maia3-cache).",
+        "wrong_model": "This Maia-3 loads another model than the 5M one rated endgames are built on ({detail}).",
+        "crashed": "{engine} stopped working ({detail}).",
+        "timeout": "{engine} did not answer in time."
+      }
     },
     "data": {
       "tab": "Data",
@@ -819,7 +675,7 @@
       "name_too_long": "A name has at most {count} characters.",
       "name_control": "A name cannot contain control characters.",
       "save_file": "Save file",
-      "save_file_note": "A save file holds your progress, endgame statistics, settings, opening folders and your own puzzle sets, openings, analyses and reports. Use one to move to another computer, or as a backup.",
+      "save_file_note": "A save file holds your progress, endgame attempts, settings, opening folders and your own puzzle sets, openings, analyses and reports. Use one to move to another computer, or as a backup.",
       "export": "Export…",
       "export_tip": "Save this computer’s progress in a save file",
       "export_title": "Export save file",
@@ -875,12 +731,12 @@
       },
       "preview": {
         "restore": "Restore this computer’s data from {file}?",
-        "restore_explanation": "Your progress, endgame statistics, settings and opening folders are replaced by the file’s. Its puzzle sets, openings, analyses and reports are added, or replace the files of the same name; files that are only on this computer are kept. An automatic backup is saved first, so “Undo last restore or merge” can bring everything back.",
+        "restore_explanation": "Your progress, endgame attempts, settings and opening folders are replaced by the file’s. Its puzzle sets, openings, analyses and reports are added, or replace the files of the same name; files that are only on this computer are kept. An automatic backup is saved first, so “Undo last restore or merge” can bring everything back.",
         "undo_restore": "Undo the restore of {when}?",
         "undo_merge": "Undo the merge of {when}?",
-        "undo_explanation": "This computer’s progress, endgame statistics, settings and opening folders go back to how they were before it; files are kept. An automatic backup is saved first, which “Restore from backup…” can bring back.",
+        "undo_explanation": "This computer’s progress, endgame attempts, settings and opening folders go back to how they were before it; files are kept. An automatic backup is saved first, which “Restore from backup…” can bring back.",
         "merge": "Merge the progress in {file} into this computer’s?",
-        "merge_explanation": "The file’s progress, endgame statistics and files that this computer does not have yet are added; nothing of this computer’s is replaced, except the opening folders and pins when the file’s are newer. Deletions made on the other computer (Erase data, deleted runs) are made here too. An automatic backup is saved first, so “Undo last restore or merge” can bring everything back.",
+        "merge_explanation": "The file’s progress, endgame attempts and files that this computer does not have yet are added; nothing of this computer’s is replaced, except the opening folders and pins when the file’s are newer. Deletions made on the other computer (Erase data, deleted runs) are made here too. An automatic backup is saved first, so “Undo last restore or merge” can bring everything back.",
         "nothing_new": "Nothing new in this file.",
         "nothing_new_explanation": "This computer already has all of its progress and files, so merging it changes nothing.",
         "refused": "This file cannot be restored",
@@ -928,9 +784,25 @@
           "one": "{what}: removes {count} event from this computer",
           "other": "{what}: removes {count:,} events from this computer"
         },
+        "tombstone_removes_attempts": {
+          "one": "{what}: removes {count} event or endgame attempt from this computer",
+          "other": "{what}: removes {count:,} events and endgame attempts from this computer"
+        },
         "tombstone_nothing": "{what}: removes nothing from this computer",
-        "endgames": "Endgame statistics: updates {tasks}",
-        "endgame_task": "{name} ({task})",
+        "endgame_attempts": "Endgame attempts: {in_file:,} in the file, {here:,} on this computer",
+        "endgame_attempts_merge": "Endgame attempts: {in_file:,} in the file, {here:,} on this computer; adds {adds:,}",
+        "attempts_warning": {
+          "one": "This computer has {count} endgame attempt that is not in the file. Restoring removes it; it is kept in the automatic backup.",
+          "other": "This computer has {count:,} endgame attempts that are not in the file. Restoring removes them; they are kept in the automatic backup."
+        },
+        "undo_attempts_warning": {
+          "one": "This computer has {count} endgame attempt that is not in the backup: merged, or recorded since. Undoing removes it; it is kept in the automatic backup.",
+          "other": "This computer has {count:,} endgame attempts that are not in the backup: merged, or recorded since. Undoing removes them; they are kept in the automatic backup."
+        },
+        "attempts_covered": {
+          "one": "{count} of the file’s endgame attempts was deleted (Erase data) and is not brought back.",
+          "other": "{count:,} of the file’s endgame attempts were deleted (Erase data) and are not brought back."
+        },
         "use_settings": "Also use this file’s settings",
         "use_settings_tip": "Replace this computer’s settings with the file’s. Unticked, this computer keeps its own settings.",
         "left_out": {
@@ -1187,7 +1059,17 @@
       "goal_sound": "Daily-goal chime",
       "goal_sound_detail": "Sound for reaching the daily goal, synthesised for this app",
       "eco": "Opening names",
-      "eco_detail": "ECO codes and names on the analysis board"
+      "eco_detail": "ECO codes and names on the analysis board",
+      "endgame_pool": "Rated endgame positions",
+      "endgame_pool_detail": {
+        "one": "{count:,} position from Lichess games",
+        "other": "{count:,} positions from Lichess games"
+      },
+      "external": "Not included: engines and data you install",
+      "stockfish_detail": "Judges rated endgames and evaluates games; you install it and choose it in Settings > Engines",
+      "maia_detail": "The rated endgames' opponent; rated the positions when the pool was built. You install it and choose it in Settings > Engines",
+      "syzygy": "Syzygy tablebases",
+      "syzygy_detail": "3-4-5-piece endgame tables, downloaded from the Lichess tablebase server when you ask (Settings > Engines)"
     },
     "date": {
       "day_month": "{day} {month}",
@@ -1309,8 +1191,6 @@
         "remove_delete": "Remove and delete data"
       },
       "settings": {
-        "title": "Evaluation",
-        "note": "Reports on your own Chess.com and Lichess games. Players are saved at once; the other options when you apply them.",
         "players": "Players",
         "streamer": "Streamer mode",
         "streamer_hide": "Hide usernames",
@@ -1322,13 +1202,6 @@
         "download_always_tip": "Download the games a report needs without asking",
         "download_never": "Never",
         "download_never_tip": "Build reports from the games already downloaded",
-        "engine": "Stockfish",
-        "engine_auto": "Find stockfish automatically",
-        "engine_browse": "Browse…",
-        "engine_choose_title": "Choose the Stockfish program",
-        "engine_found": "Using {path}",
-        "engine_missing": "Stockfish was not found. Install it, or choose its program file. Without it, reports have no engine analysis.",
-        "engine_missing_file": "This file does not exist.",
         "auto": "Automatic",
         "engines": "Engines",
         "engines_tip": "How many engines search side by side, each on its own game or position (never more than the threads); Automatic runs one per thread, which is fastest",

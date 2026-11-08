@@ -675,11 +675,11 @@ def test_engine_settings() -> None:
         EngineConfig(path="/opt/sf", engines=2, threads=8, depth=18, multipv=2),
     )
     assert engine_config_from_settings(settings) == EngineConfig("/opt/sf", 2, 8, 18, 2)
-    data = settings_to_json(settings)["player_eval"]
-    assert data == {
+    data = settings_to_json(settings)
+    assert data["engines"]["stockfish_path"] == "/opt/sf"  # type: ignore[index]
+    assert data["player_eval"] == {
         "players": [],
         "download": "ask",
-        "engine_path": "/opt/sf",
         "engine_count": 2,
         "engine_threads": 8,
         "engine_depth": 18,

@@ -9,13 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from chess_trainer.settings.model import PLAYER_EVAL, TRANSFER
+from chess_trainer.settings.model import ENDGAMES, ENGINES, PLAYER_EVAL, TRANSFER
 
-DEVICE_LOCAL_SETTINGS = frozenset({"window", "language_picker_shown", TRANSFER})
+DEVICE_LOCAL_SETTINGS = frozenset({"window", "language_picker_shown", TRANSFER, ENGINES})
 """Top-level keys that describe this computer: never written to a save file nor replaced from
 one (§9.1)."""
 DEVICE_LOCAL_PLAYER_EVAL_SETTINGS = frozenset({"engine_path", "engine_count", "engine_threads"})
-"""Keys inside `player_eval` that are device-local (§9.1)."""
+"""Keys inside `player_eval` that are device-local (§9.1); `engine_path` is the former
+`engines.stockfish_path`, still in files written before rated endgames."""
 SYNCED_SETTINGS = frozenset(
     {
         "schema_version",
@@ -41,6 +42,7 @@ SYNCED_SETTINGS = frozenset(
         "streamer_mode",
         PLAYER_EVAL,
         "analysis",
+        ENDGAMES,
         "user_agent",
     }
 )

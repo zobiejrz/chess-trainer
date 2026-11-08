@@ -41,13 +41,15 @@ def insert_cycle_started(conn: sqlite3.Connection) -> int:
 
 def test_new_database(tmp_path: Path) -> None:
     conn = connect(tmp_path / "db.sqlite3")
-    assert schema_version(conn) == SCHEMA_VERSION == 6
+    assert schema_version(conn) == SCHEMA_VERSION == 7
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert conn.execute("PRAGMA synchronous").fetchone()[0] == 1  # NORMAL (§5.2)
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
     assert {"known_sets", "events", "events_by_set", "events_no_update"} <= names
     assert {"events_by_ord", "sync_meta", "sync_tombstones"} <= names
+    assert {"endgame_attempts", "endgame_attempts_by_ord", "endgame_attempts_no_delete"} <= names
+    assert "endgame_stats" not in names
 
 
 def test_reopen_keeps_data_and_skips_migrations(tmp_path: Path) -> None:

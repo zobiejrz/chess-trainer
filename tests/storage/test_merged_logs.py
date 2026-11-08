@@ -18,14 +18,14 @@ from pathlib import Path
 import pytest
 
 from chess_trainer.clock import Instant, ManualClock
-from chess_trainer.endgames.codec import Role
-from chess_trainer.endgames.scoring import Attempt, EndgameAggregate
 from chess_trainer.openings.training import read_progress
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.scheduling.cycles import RunStatus
 from chess_trainer.stats.report import build_report
 from chess_trainer.storage import (
     ArchiveReason,
+    AttemptResult,
+    EndgameAttempt,
     Event,
     EventRejectedError,
     EventStore,
@@ -33,6 +33,10 @@ from chess_trainer.storage import (
     History,
     KnownSet,
     LogEntry,
+    Mode,
+    Outcome,
+    Reason,
+    Target,
     Tombstone,
     TombstoneKind,
     queries,
@@ -47,6 +51,44 @@ B = uuid.UUID("0b000000-0000-4000-8000-00000000000b")
 SET = uuid.UUID("5e7c0de5-0000-4000-8000-000000000010")
 T0 = 1_791_000_000_000  # 2026-10-03, about noon UTC
 MINUTE = 60_000
+ATTEMPT = AttemptResult(
+    position_id=bytes(range(16)),
+    target=Target.WIN,
+    orientation=0,
+    seed=1,
+    mode=Mode.HARD,
+    outcome=Outcome.SUCCESS,
+    reason=Reason.MATE,
+    position_rating=1400,
+    user_rating=1000,
+    user_moves=3,
+    duration_ms=1000,
+    threshold=85,
+)
+
+
+def attempt(origin: uuid.UUID, seq: int, ord_: int) -> EndgameAttempt:
+    """An endgame attempt of `origin`, as a save file brings it."""
+    return EndgameAttempt(
+        origin=origin,
+        origin_seq=seq,
+        ord=ord_,
+        ts_ms=ord_,
+        utc_offset_s=0,
+        position_id=bytes(16),
+        target=Target.DRAW,
+        orientation=3,
+        seed=seq,
+        mode=Mode.NORMAL,
+        rated=True,
+        outcome=Outcome.FAILURE,
+        reason=Reason.MISTAKE,
+        position_rating=1500,
+        user_rating=1000,
+        user_moves=2,
+        duration_ms=500,
+        threshold=85,
+    )
 
 
 def start(program_cycle: int, strategy: dict[str, object] = HALVING) -> str:
@@ -376,8 +418,9 @@ def play(store: EventStore, clock: ManualClock, index: int, *, wrong: bool = Fal
 def test_erase_writes_its_tombstone_after_every_event(one: EventStore, clock: ManualClock) -> None:
     one.record_cycle_started(SET, 1, HALVING)
     play(one, clock, 0)
-    one.record_endgame_attempt("KQK", Role.ATTACK, Attempt(True, 3, 3, 0, 0, 1000))
+    recorded = one.record_endgame_attempt(ATTEMPT)
     last = one.events(SET)[-1]
+    assert recorded.origin_seq == last.origin_seq + 1 and recorded.log_key > last.log_key
     one.erase_history()
     [erase] = one.tombstones()
     assert (erase.origin, erase.kind, erase.set_id, erase.cycles) == (
@@ -386,9 +429,23 @@ def test_erase_writes_its_tombstone_after_every_event(one: EventStore, clock: Ma
         None,
         None,
     )
-    assert erase.origin_seq == last.origin_seq + 1 and erase.log_key > last.log_key
+    assert erase.origin_seq == recorded.origin_seq + 1 and erase.log_key > recorded.log_key
     assert sync_meta.next_seq(one._conn) == erase.origin_seq + 1
-    assert one.events(SET) == [] and one.endgame_stats() == []
+    assert one.events(SET) == [] and one.endgame_attempts() == []
+    again = one.record_endgame_attempt(ATTEMPT)  # numbering carries on after the erase
+    assert again.origin_seq == erase.origin_seq + 1 and again.log_key > erase.log_key
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        one._conn.execute("DELETE FROM endgame_attempts")  # the trigger is back
+
+
+def test_deleting_a_run_never_touches_endgame_attempts(one: EventStore, clock: ManualClock) -> None:
+    manager = CycleManager(one)
+    manager.start_cycle(SET)
+    play(one, clock, 0)
+    one.record_endgame_attempt(ATTEMPT)
+    manager.archive_run(SET, ArchiveReason.DELETED)
+    manager.delete_run(SET, 1)
+    assert one.events(SET) == [] and len(one.endgame_attempts()) == 1
 
 
 def test_delete_run_writes_its_tombstone_before_the_archive(
@@ -442,8 +499,12 @@ def test_coverage_is_bounded_by_the_tombstones_key() -> None:
     assert tombstones.covered(events, [erase]) == {(A, 1), (A, 2), (A, 3), (B, 1)}
     tie = Tombstone(A, 4, 300, TombstoneKind.ERASE_ALL)  # equal ord: by origin, then number
     assert (A, 4) not in tombstones.covered(events, [tie])
-    coverage = tombstones.Coverage([erase])
-    assert coverage.covers_endgame(150) and not coverage.covers_endgame(151)
+    coverage = tombstones.Coverage([erase, run])
+    assert coverage.covers_attempt((150, A.bytes, 99))  # A sorts before B at the same ord
+    assert not coverage.covers_attempt((150, B.bytes, 10)) and not coverage.covers_attempt(
+        (151, A.bytes, 1)
+    )
+    assert not tombstones.Coverage([run]).covers_attempt((100, A.bytes, 1))  # never a run's
 
 
 # --- merge_history (§16.12, database part) ----------------------------------------------------
@@ -539,15 +600,15 @@ def test_merging_applies_new_tombstones_and_skips_what_they_cover(
     one: EventStore, clock: ManualClock
 ) -> None:
     one.merge_history(b_history())
-    one.record_endgame_attempt("KQK", Role.ATTACK, Attempt(True, 3, 3, 0, 0, 1000))
+    one.record_endgame_attempt(ATTEMPT)
     erase = Tombstone(B, 7, T0 + 3 * MINUTE + 1, TombstoneKind.ERASE_ALL)  # after the solve
     stats = one.merge_history(b_history(tombstone=erase))
     [applied] = stats.tombstones
-    assert (applied.tombstone, applied.events, applied.endgame_rows) == (erase, 5, 0)
+    assert (applied.tombstone, applied.events, applied.endgame_attempts) == (erase, 5, 0)
     stored = one.snapshot().history.events
     assert [e.event.origin_seq for e in stored] == [6]  # after the erase: kept …
     assert one.events(SET) == []  # … though its cycle has lost its cycle_started (§5.4)
-    assert len(one.endgame_stats()) == 1  # practised after it (the clock is days later)
+    assert len(one.endgame_attempts()) == 1  # after it (the clock is days later)
     assert one.tombstones() == [erase]
     fresh = one.merge_history(b_history(tombstone=erase))
     assert not fresh.changed and fresh.covered == 5  # never brought back
@@ -585,41 +646,34 @@ def test_known_sets_follow_register_sets_rules(one: EventStore) -> None:
     assert one.require_set(unknown) == KnownSet(unknown, b"\x03" * 32, "New", 3, 42)
 
 
-def aggregate(type_id: str, last_ms: int, attempts: int = 1) -> EndgameAggregate:
-    return EndgameAggregate(
-        type_id,
-        Role.ATTACK,
-        attempts=attempts,
-        completed=attempts,
-        total_ms=1000 * attempts,
-        best_ms=1000,
-        correct_moves=3,
-        attempted_moves=3,
-        last_practiced_ms=last_ms,
-        last_utc_offset_s=0,
-        learned=0.5,
-    )
-
-
-def test_endgame_rows_of_other_origins_take_the_more_recent(one: EventStore) -> None:
-    one.record_endgame_attempt("KQK", Role.ATTACK, Attempt(True, 3, 3, 0, 0, 1000))
-    own = one.device_id
-    stale_own = aggregate("KQK", T0 * 2, attempts=9)  # this device's own: never taken
-    first = History(
-        endgames=((B, aggregate("KQK", T0)), (B, aggregate("KRK", T0)), (own, stale_own))
-    )
+def test_endgame_attempts_merge_by_identity_less_what_an_erase_covers(
+    one: EventStore,
+) -> None:
+    own = one.record_endgame_attempt(ATTEMPT)
+    first = History(endgame_attempts=(attempt(B, 1, T0), attempt(B, 2, T0 + 10), own))
     stats = one.merge_history(first)
-    assert stats.endgames == ((B, "KQK", Role.ATTACK), (B, "KRK", Role.ATTACK))
-    older = History(endgames=((B, aggregate("KQK", T0 - 1, attempts=5)),))
-    assert not one.merge_history(older).changed
-    newer = History(endgames=((B, aggregate("KQK", T0 + 1, attempts=2)),))
-    assert one.merge_history(newer).endgames == ((B, "KQK", Role.ATTACK),)
-    by_type = {a.type_id: a for a in one.endgame_stats()}
-    assert by_type["KQK"].attempts == 1 + 2 and by_type["KRK"].attempts == 1
-    erase = Tombstone(B, 50, T0 + 5, TombstoneKind.ERASE_ALL)
-    stats = one.merge_history(History(tombstones=(erase,), endgames=((B, aggregate("KBK", T0)),)))
-    assert stats.tombstones[0].endgame_rows == 2 and stats.endgames == ()  # covered: skipped
-    assert [a.type_id for a in one.endgame_stats()] == ["KQK"]  # this device's, practised later
+    assert (stats.attempts_added, stats.attempts_covered) == (2, 0) and stats.changed
+    assert [a.identity for a in one.endgame_attempts()] == [(B, 1), (B, 2), own.identity]
+    assert not one.merge_history(first).changed  # again: nothing new
+    erase = Tombstone(B, 50, T0 + 5, TombstoneKind.ERASE_ALL)  # after (B, 1) only
+    later = History(
+        tombstones=(erase,), endgame_attempts=(attempt(A, 1, T0 + 1), attempt(A, 2, T0 + 9))
+    )
+    stats = one.merge_history(later)
+    assert stats.tombstones[0].endgame_attempts == 1  # (B, 1) deleted here
+    assert (stats.attempts_added, stats.attempts_covered) == (1, 1)  # (A, 1) is covered
+    held = [a.identity for a in one.endgame_attempts()]
+    assert held == [(A, 2), (B, 2), own.identity]  # in log order
+    again = one.merge_history(first)
+    assert again.attempts_covered == 1 and again.attempts_added == 0  # never brought back
+
+
+@pytest.mark.parametrize("fault", ["order", "repeat"])
+def test_endgame_attempts_out_of_order_are_refused(one: EventStore, fault: str) -> None:
+    second = attempt(B, 2, T0 - 1) if fault == "order" else attempt(B, 1, T0 + 1)
+    with pytest.raises(EventRejectedError, match="endgame attempt 2"):
+        one.merge_history(History(endgame_attempts=(attempt(B, 1, T0), second)))
+    assert one.endgame_attempts() == []
 
 
 def test_events_out_of_order_are_refused(one: EventStore) -> None:

@@ -118,7 +118,7 @@ class Env:
         engine = tmp_path / "stockfish"
         engine.write_text("", encoding="utf-8")  # found, never started
         self.settings = SettingsStore(None)
-        self.settings.update(engine_path=str(engine))
+        self.settings.update(stockfish_path=str(engine))
         self.library = SetLibrary(
             tmp_path / "sets",
             store,
@@ -206,7 +206,7 @@ def test_button_always_enabled(qtbot: QtBot, view: ReportView, env: Env) -> None
     assert view.puzzles_button.text() == tr("player_eval.puzzles.button")
     assert view.puzzles_button.isEnabled()
     view.report_busy = lambda: True
-    env.settings.update(engine_path=None)
+    env.settings.update(stockfish_path=None)
     report = fixture_report()
     report["meta"]["engine"] = None
     with qtbot.waitSignal(view.charts_ready, timeout=30_000):
@@ -226,7 +226,7 @@ def test_unavailable_says_why_with_okay_only(
             view.show_report(uuid.uuid4(), report)
         expected = tr(UNAVAILABLE_KEYS[Unavailable.NO_ENGINE_ANALYSIS])
     elif why == "no_engine":
-        env.settings.update(engine_path=str(tmp_path / "missing"))
+        env.settings.update(stockfish_path=str(tmp_path / "missing"))
         expected = tr(UNAVAILABLE_KEYS[Unavailable.NO_ENGINE])
     elif why == "busy":
         view.report_busy = lambda: True

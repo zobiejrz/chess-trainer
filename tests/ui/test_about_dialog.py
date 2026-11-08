@@ -8,6 +8,7 @@ from chess_trainer.ui.icons import app_icon, app_icon_data
 
 ASSET = Credit("Pieces: <Mine>", "Piece set", "CC0-1.0", "A & B", ("https://example.org/x",))
 LIBRARY = Credit("lib", "1.0", "MIT", sources=("a citation",))
+ENGINE = Credit("Engine", "Installed by you", "GPL-3.0-or-later", "Devs", ("https://e.org",))
 
 
 def test_credits_html_escapes_text_and_links_urls() -> None:
@@ -16,14 +17,22 @@ def test_credits_html_escapes_text_and_links_urls() -> None:
     assert '<a href="https://example.org/x">https://example.org/x</a>' in html
     assert "Source: a citation" in html and '<a href="a citation"' not in html
     assert html.index("Bundled assets") < html.index("Pieces") < html.index("Libraries")
+    assert "Not included" not in html
+
+
+def test_credits_html_lists_what_is_not_shipped_last() -> None:
+    html = credits_html([ASSET], [LIBRARY], [ENGINE])
+    heading = html.index("Not included: engines and data you install")
+    assert html.index("Libraries") < html.index("lib") < heading < html.index("Engine")
 
 
 def test_dialog_shows_credits_and_folders(qtbot: QtBot, tmp_path: Path) -> None:
     folder = tmp_path / "sets"
-    dialog = AboutDialog([ASSET], [LIBRARY], [("Puzzle sets folder", folder)])
+    dialog = AboutDialog([ASSET], [LIBRARY], [("Puzzle sets folder", folder)], [ENGINE])
     qtbot.addWidget(dialog)
     text = dialog.credits.toPlainText()
     assert "Pieces: <Mine>" in text and "Licence: MIT" in text
+    assert "Engine" in text and "Licence: GPL-3.0-or-later" in text
     assert str(folder) in dialog.folders_label.text()
     assert dialog.folders_label.isVisibleTo(dialog)
 

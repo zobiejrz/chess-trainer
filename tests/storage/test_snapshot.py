@@ -8,15 +8,19 @@ import uuid
 import pytest
 
 from chess_trainer.clock import ManualClock
-from chess_trainer.endgames.codec import Role
-from chess_trainer.endgames.scoring import Attempt
 from chess_trainer.storage import (
+    AttemptResult,
+    EndgameAttempt,
     EventRejectedError,
     EventStore,
     EventType,
     History,
     KnownSet,
     LogEntry,
+    Mode,
+    Outcome,
+    Reason,
+    Target,
     Tombstone,
     TombstoneKind,
     sync_meta,
@@ -26,6 +30,20 @@ from chess_trainer.storage.db import transaction
 HALVING = {"kind": "halving"}
 OTHER = uuid.UUID("0f000000-0000-4000-8000-0000000000ff")
 """Another device, whose rows a merge would bring (M2); written with raw SQL here."""
+ATTEMPT = AttemptResult(
+    position_id=bytes(range(16)),
+    target=Target.WIN,
+    orientation=1,
+    seed=99,
+    mode=Mode.NORMAL,
+    outcome=Outcome.SUCCESS,
+    reason=Reason.CHANCE,
+    position_rating=1300,
+    user_rating=1000,
+    user_moves=6,
+    duration_ms=12_000,
+    threshold=85,
+)
 
 
 def train(store: EventStore, clock: ManualClock, set_id: uuid.UUID) -> None:
@@ -40,11 +58,11 @@ def train(store: EventStore, clock: ManualClock, set_id: uuid.UUID) -> None:
     clock.advance(seconds=4)
     second = store.record_puzzle_shown(set_id, 1, data={"mode": "learn"})
     store.record_move(second.id, 0, "g1f3", True, solves=True)
-    store.record_endgame_attempt("KQK", Role.ATTACK, Attempt(True, 5, 6, 0, 0, 12_000))
+    store.record_endgame_attempt(ATTEMPT)
 
 
 def add_other_device_rows(store: EventStore) -> None:
-    """A tombstone and an endgame row of another device, as a merge would store them."""
+    """A tombstone and an endgame attempt of another device, as a merge would store them."""
     conn = store._conn
     with transaction(conn):
         conn.execute(
@@ -53,11 +71,12 @@ def add_other_device_rows(store: EventStore) -> None:
             (OTHER.bytes, uuid.UUID(int=9).bytes),
         )
         conn.execute(
-            "INSERT INTO endgame_stats SELECT ?, type_id, role, attempts, completed, failed, "
-            "total_ms, best_ms, correct_moves, attempted_moves, hints_level1, hints_level2, "
-            "featured_done, last_practiced_ms, last_utc_offset_s, learned_score "
-            "FROM endgame_stats",
-            (OTHER.bytes,),
+            "INSERT INTO endgame_attempts (origin, origin_seq, ord, ts_ms, utc_offset_s, "
+            "position_id, target, orientation, seed, mode, rated, outcome, reason, "
+            "position_rating, user_rating, user_moves, duration_ms, threshold) "
+            "VALUES (?, 3, 1, 1, 0, ?, 'draw', 2, 5, 'practice', 0, 'failure', 'mistake', "
+            "1500, 1000, 4, 9000, 85)",
+            (OTHER.bytes, bytes(16)),
         )
 
 
@@ -92,9 +111,11 @@ def test_the_snapshot_holds_the_whole_database(
     assert history.tombstones == (
         Tombstone(OTHER, 7, 5, TombstoneKind.DELETE_RUN, uuid.UUID(int=9), (2, 3)),
     )
-    origins = [origin for origin, _ in history.endgames]
-    assert sorted(origins, key=lambda o: o.bytes) == origins
-    assert set(origins) == {store.device_id, OTHER}
+    attempts = history.endgame_attempts
+    assert [a.origin for a in attempts] == [OTHER, store.device_id]  # in log order
+    assert attempts == tuple(store.endgame_attempts())
+    assert attempts[1].origin_seq == events[-1].origin_seq + 1  # the shared counter
+    assert attempts[1].ord > events[-1].ord
 
 
 def copy_of(history: History) -> History:
@@ -126,9 +147,11 @@ def test_replace_history_replaces_everything(
             range(1, len(source.history.events) + 1)
         )
         assert sync_meta.next_seq(target._conn) == before  # nothing of its own was stored
-        assert target.endgame_stats() == store.endgame_stats()
+        assert target.endgame_attempts() == store.endgame_attempts()
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             target._conn.execute("DELETE FROM events")  # the trigger is back
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            target._conn.execute("DELETE FROM endgame_attempts")
         # its next event is its own, after everything restored
         shown = target.record_puzzle_shown(set_id, 2)
         assert shown.origin == target.device_id and shown.origin_seq == before
@@ -149,9 +172,37 @@ def test_replace_history_raises_next_seq_above_own_records(
     )
     store.replace_history(own)
     assert sync_meta.next_seq(store._conn) == 31
+    (attempt,) = history.endgame_attempts
+    later = dataclasses.replace(attempt, origin_seq=40)
+    store.replace_history(dataclasses.replace(history, endgame_attempts=(later,)))
+    assert sync_meta.next_seq(store._conn) == 41  # attempts count too
     store.replace_history(History())
-    assert sync_meta.next_seq(store._conn) == 31  # never lowered
+    assert sync_meta.next_seq(store._conn) == 41  # never lowered
     assert store.snapshot().history == History()
+
+
+def attempt_of(store: EventStore, origin_seq: int, ord_: int) -> EndgameAttempt:
+    (attempt,) = store.snapshot().history.endgame_attempts
+    return dataclasses.replace(attempt, origin_seq=origin_seq, ord=ord_)
+
+
+@pytest.mark.parametrize("fault", ["order", "repeat", "an event's"])
+def test_replace_history_refuses_broken_attempts(
+    store: EventStore, clock: ManualClock, set_id: uuid.UUID, fault: str
+) -> None:
+    train(store, clock, set_id)
+    before = store.snapshot()
+    first = before.history.events[0].event
+    attempts: tuple[EndgameAttempt, ...]
+    if fault == "order":
+        attempts = (attempt_of(store, 50, 10**13), attempt_of(store, 51, 10**12))
+    elif fault == "repeat":
+        attempts = (attempt_of(store, 50, 10**12), attempt_of(store, 50, 10**13))
+    else:
+        attempts = (attempt_of(store, first.origin_seq, 10**13),)
+    with pytest.raises(EventRejectedError, match="endgame attempt"):
+        store.replace_history(dataclasses.replace(before.history, endgame_attempts=attempts))
+    assert store.snapshot() == before
 
 
 @pytest.mark.parametrize("fault", ["order", "identity", "presentation", "origin"])

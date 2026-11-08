@@ -1,18 +1,20 @@
-"""What the About dialog lists: bundled assets and libraries with their licences. See SPEC.md §8,
-§9.3.
+"""What the About dialog lists: bundled assets and libraries with their licences, and the
+engines and data the app uses but does not ship. See SPEC.md §8, §9.3.
 
 Asset credits are read from the assets' own metadata (the `.wpset` metadata of the bundled sets
-and the bundled openings, each piece set's manifest) where it exists; sounds and the icon have
-no metadata container, so their credits are constants next to the files' `LICENSE.md`. Library
-licences are fixed SPDX expressions (package metadata is inconsistent, and a frozen build may
-not ship it); versions are read from the installed distributions when available. Credit texts
-are in the current language (§8.1); names, licences and sources are not translated.
+and the bundled openings, the endgame pool's metadata, each piece set's manifest) where it
+exists; sounds and the icon have no metadata container, so their credits are constants next to
+the files' `LICENSE.md`. Library licences are fixed SPDX expressions (package metadata is
+inconsistent, and a frozen build may not ship it); versions are read from the installed
+distributions when available. Credit texts are in the current language (§8.1); names, licences
+and sources are not translated.
 """
 
 from __future__ import annotations
 
 import functools
 import platform
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from importlib import metadata
@@ -25,7 +27,8 @@ from chess_trainer.audio.sounds import (
     SOUNDS_LICENSE,
     SOUNDS_SOURCES,
 )
-from chess_trainer.i18n import tr
+from chess_trainer.endgames.pool import Pool
+from chess_trainer.i18n import tr, tr_key
 from chess_trainer.pieceset import PieceSet
 from chess_trainer.setfile import PuzzleSet
 
@@ -33,6 +36,8 @@ UNKNOWN_LICENSE = "unknown"
 
 ICON_LICENSE = "CC0-1.0"
 ICON_AUTHOR = "chess-trainer contributors"
+
+_URL = re.compile(r"https?://[^\s,;()]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +130,40 @@ def _sources(source: str | None) -> tuple[str, ...]:
     return (source,) if source else ()
 
 
+@dataclass(frozen=True, slots=True)
+class _Engine:
+    name: str
+    detail: str
+    """Message key of what the app uses it for."""
+    license: str
+    author: str
+    source: str
+
+
+ENGINES: tuple[_Engine, ...] = (
+    _Engine(
+        "Stockfish",
+        tr_key("about.stockfish_detail"),
+        "GPL-3.0-or-later",
+        "The Stockfish developers",
+        "https://stockfishchess.org",
+    ),
+    _Engine(
+        "Maia-3",
+        tr_key("about.maia_detail"),
+        "AGPL-3.0-only",
+        "UofT CSSLab",
+        "https://github.com/CSSLab/maia3",
+    ),
+)
+"""The engines rated endgames run (§12.5): installed and chosen by the user, never bundled."""
+
+SYZYGY_LICENSE = UNKNOWN_LICENSE
+"""No licence is stated for the table data (§12.13); the app never redistributes it."""
+SYZYGY_AUTHOR = "Ronald de Man"
+SYZYGY_SOURCE = "https://tablebase.lichess.ovh"
+
+
 def _set_credit(name: str, detail: str, puzzle_set: PuzzleSet) -> Credit:
     meta = puzzle_set.metadata
     return Credit(
@@ -136,13 +175,28 @@ def _set_credit(name: str, detail: str, puzzle_set: PuzzleSet) -> Credit:
     )
 
 
+def _pool_credit(pool: Pool) -> Credit:
+    """The endgame pool, from its metadata (§12.6): its `source` is a citation with the URL in
+    it, shown as the URL (a link) when it has one."""
+    meta = pool.metadata
+    source = meta.get("source")
+    urls = tuple(_URL.findall(source)) if source else ()
+    return Credit(
+        tr("about.endgame_pool"),
+        tr("about.endgame_pool_detail", count=len(pool)),
+        meta.get("license", UNKNOWN_LICENSE),
+        sources=urls or _sources(source),
+    )
+
+
 def asset_credits(
     puzzle_sets: Iterable[PuzzleSet],
     piece_sets: Iterable[PieceSet],
     openings: Iterable[PuzzleSet] = (),
+    pool: Pool | None = None,
 ) -> list[Credit]:
-    """The bundled puzzle sets, the bundled openings, the given piece sets, the sounds, the
-    icon and the opening names (§9.3)."""
+    """The bundled puzzle sets, the bundled openings, the endgame pool (when it reads), the
+    given piece sets, the sounds, the icon and the opening names (§9.3)."""
     credits = [
         _set_credit(
             tr("about.credit_puzzles", name=puzzle_set.name),
@@ -159,6 +213,8 @@ def asset_credits(
         )
         for opening in openings
     ]
+    if pool is not None:
+        credits.append(_pool_credit(pool))
     credits += [
         Credit(
             tr("about.credit_pieces", name=piece_set.name),
@@ -201,3 +257,22 @@ def library_credits() -> list[Credit]:
         Credit(lib.name, _version(lib.distribution), lib.license, sources=(lib.source,))
         for lib in LIBRARIES
     ]
+
+
+def external_credits() -> list[Credit]:
+    """What the app uses but does not ship (§8): the engines the user installs (§12.5) and the
+    Syzygy tablebases it downloads on request (§12.13)."""
+    credits = [
+        Credit(engine.name, tr(engine.detail), engine.license, engine.author, (engine.source,))
+        for engine in ENGINES
+    ]
+    credits.append(
+        Credit(
+            tr("about.syzygy"),
+            tr("about.syzygy_detail"),
+            SYZYGY_LICENSE,
+            SYZYGY_AUTHOR,
+            (SYZYGY_SOURCE,),
+        )
+    )
+    return credits

@@ -1,7 +1,7 @@
 # Third-party notices
 
 Assets bundled with chess-trainer, with their sources and licences
-(SPEC §9.3).
+(SPEC §9.3), and the engines and data it uses without shipping them (SPEC §8).
 
 ## Lichess puzzle database
 
@@ -14,6 +14,21 @@ Assets bundled with chess-trainer, with their sources and licences
   (default set, 1,128 puzzles, SPEC §10.4) and `scripts/build_hard_endgames_set.py`
   (Hard Endgames Set, 1,000 puzzles, SPEC §10.5). The SHA-256 of the input
   `lichess_db_puzzle.csv.zst` is recorded in each set's `source_sha256` metadata.
+
+## Lichess game database
+
+- **Files**: `src/chess_trainer/resources/endgames/pool.wpend` (the rated-endgames
+  position pool), `scripts/endgame_pool/candidates.jsonl.zst` (its build intermediate) and the
+  test pool in `tests/data/endgame_pool/` (`small.wpend`, `candidates.jsonl.zst`, `games.pgn`)
+- **Author**: lichess.org (games played on Lichess)
+- **Source**: https://database.lichess.org/ (`lichess_db_standard_rated_YYYY-MM.pgn.zst`)
+- **Licence**: CC0-1.0 (public domain dedication)
+- **Notes**: endgame positions taken from the games by `scripts/build_endgame_pool.py`
+  (SPEC §12.7); the pool records each position's Lichess game id and ply. The months used, with
+  their SHA-256 (and that of the byte prefix read), are pinned in
+  `scripts/endgame_pool/inputs.json` and recorded in the pool's `inputs` metadata, next to
+  `license` and `source`. The positions' ratings come from the Maia-3 model and their labels
+  from Stockfish, run at build time (see "Not included" below); neither ships with the app.
 
 ## Cburnett chess pieces
 
@@ -121,11 +136,28 @@ About dialog lists them with their versions.
 Report PDFs embed the DejaVu Sans fonts that ship with Matplotlib (Bitstream Vera / DejaVu
 licence, free to embed and redistribute); no other font is bundled.
 
+## Not included: engines the app runs
+
+Rated endgames (SPEC §12) run two chess engines that the user installs and chooses in
+Settings > Engines (SPEC §12.5). Neither is part of the app or its packages; the app starts the
+user's executables as separate processes and talks UCI to them. Player evaluation and the
+analysis board use the same Stockfish.
+
+| Engine | Licence | Source |
+|---|---|---|
+| Stockfish, by the Stockfish developers | GPL-3.0-or-later | https://stockfishchess.org |
+| Maia-3 (`maia3-uci`), by UofT CSSLab | AGPL-3.0-only | https://github.com/CSSLab/maia3 |
+
+Maia-3's model checkpoint (`UofTCSSLab/Maia3-5M`, pinned by revision and SHA-256) is fetched by
+the user's own `maia3-cache` from Hugging Face into their cache; the app never downloads or
+redistributes it.
+
 ## Downloaded at run time
 
-Endgame training downloads Syzygy endgame tablebases once, at the user's request (SPEC §12.10);
-they are not part of the app or its packages.
+The Engines tab downloads the Syzygy endgame tablebases once, at the user's request
+(SPEC §12.13); they are not part of the app or its packages. The bundled
+`resources/tablebases/manifest.json` lists only their names, sizes and SHA-256.
 
 | Data | Source | Licence |
 |---|---|---|
-| Syzygy WDL and DTZ tablebases (3-4-5 pieces), created by Ronald de Man | https://tablebase.lichess.ovh | not stated for the table data (the Syzygy generator is GPL-2.0, the probing code unrestricted); fetched from the server, never redistributed with the app |
+| Syzygy WDL and DTZ tablebases, the full 3-4-5-piece set (290 files, about 1 GB), created by Ronald de Man | https://tablebase.lichess.ovh | not stated for the table data (the Syzygy generator is GPL-2.0, the probing code unrestricted); fetched from the server, never redistributed with the app |

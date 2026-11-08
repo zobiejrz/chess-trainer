@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import __version__
+from chess_trainer.engines import EngineProblem, ProblemKind
 from chess_trainer.i18n import set_language, tr
 from chess_trainer.pieceset import PIECE_KEYS, PieceSetScan, scan_piece_sets
 from chess_trainer.player_eval.http import build_user_agent, user_agent_pieces
@@ -15,6 +16,7 @@ from chess_trainer.settings import (
     BOARD_PRESETS,
     AppTheme,
     BoardColours,
+    DownloadPolicy,
     Settings,
     SettingsStore,
     load_settings,
@@ -138,6 +140,8 @@ def dialog(
 
 
 def make_dialog(qtbot: QtBot, store: SettingsStore, **options: object) -> SettingsDialog:
+    options.setdefault("check_stockfish", lambda path: EngineProblem(ProblemKind.NOT_FOUND))
+    options.setdefault("check_maia", lambda path, threads: EngineProblem(ProblemKind.NOT_FOUND))
     widget = SettingsDialog(
         store,
         lambda: scan_renderable(None),
@@ -159,7 +163,7 @@ def test_settings_are_grouped_in_tabs(qtbot: QtBot) -> None:
     dialog = make_dialog(qtbot, SettingsStore(None))
     tabs = dialog.tabs
     names = [tabs.tabText(i) for i in range(tabs.count())]
-    assert names == ["General", "Board", "Moves", "Evaluation", "Data"]
+    assert names == ["General", "Board", "Moves", "Players", "Engines", "Data"]
     assert [tab.value for tab in SettingsTab] == list(range(tabs.count()))
     assert dialog.current_tab() is SettingsTab.GENERAL
 
@@ -178,7 +182,10 @@ def test_settings_are_grouped_in_tabs(qtbot: QtBot) -> None:
     assert tab_of(dialog.piece_combo) is SettingsTab.BOARD
     assert tab_of(dialog.animation_slider) is SettingsTab.MOVES
     assert tab_of(dialog.auto_advance_box) is SettingsTab.MOVES
-    assert tab_of(dialog.engine_depth_spin) is SettingsTab.EVALUATION
+    assert tab_of(dialog.threshold_slider) is SettingsTab.MOVES
+    assert tab_of(dialog.download_buttons[DownloadPolicy.ASK]) is SettingsTab.PLAYERS
+    assert tab_of(dialog.engine_depth_spin) is SettingsTab.ENGINES
+    assert tab_of(dialog.engines_tab.maia_path_edit) is SettingsTab.ENGINES
     for button in (dialog.reset_button, dialog.apply_button, dialog.close_button):
         assert not tabs.isAncestorOf(button)  # shared by every tab
 
@@ -190,12 +197,28 @@ def test_tab_names_follow_the_language(qtbot: QtBot) -> None:
     assert dialog.tabs.tabText(0) == "General"
 
 
-def test_show_players_opens_the_evaluation_tab(qtbot: QtBot) -> None:
+def test_show_players_opens_the_players_tab(qtbot: QtBot) -> None:
     dialog = make_dialog(qtbot, SettingsStore(None))
     dialog.show()
     dialog.show_tab(SettingsTab.BOARD)
     dialog.show_players()
-    assert dialog.current_tab() is SettingsTab.EVALUATION
+    assert dialog.current_tab() is SettingsTab.PLAYERS
+    dialog.show_engines()
+    assert dialog.current_tab() is SettingsTab.ENGINES
+
+
+def test_the_threshold_slider_edits_through_apply(qtbot: QtBot) -> None:
+    store = SettingsStore(None)
+    dialog = make_dialog(qtbot, store)
+    slider = dialog.threshold_slider
+    assert slider.value == 85 and slider.value_label.text() == "85 %"
+    assert (slider.slider.minimum() * 5, slider.slider.maximum() * 5) == (70, 95)
+    slider.slider.setValue(18)  # 90 %
+    assert dialog.pending and store.current.endgame_threshold == 85
+    dialog.apply()
+    assert store.current.endgame_threshold == 90
+    store.update(endgame_threshold=55)  # hand-edited: shown as it is
+    assert slider.value == 55 and slider.value_label.text() == "55 %"
 
 
 def test_user_agent_section_comes_after_sound(qtbot: QtBot) -> None:

@@ -23,7 +23,7 @@ from chess_trainer.savefile.format import (
     Counts,
     Device,
     DuplicateMemberError,
-    EndgameRecord,
+    EndgameAttemptRecord,
     EventRecord,
     FileEntry,
     FileKind,
@@ -70,6 +70,7 @@ from chess_trainer.savefile.merge import (
 )
 from chess_trainer.savefile.problems import Problem, ProblemKind
 from chess_trainer.savefile.restore import (
+    AttemptsPreview,
     FileAction,
     FileChange,
     OpeningsAction,
@@ -99,12 +100,13 @@ __all__ = [
     "FORMAT",
     "SUFFIX",
     "ArchiveError",
+    "AttemptsPreview",
     "Backup",
     "BackupKind",
     "Counts",
     "Device",
     "DuplicateMemberError",
-    "EndgameRecord",
+    "EndgameAttemptRecord",
     "EventRecord",
     "ExportResult",
     "FileAction",

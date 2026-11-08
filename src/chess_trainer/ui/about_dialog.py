@@ -1,4 +1,5 @@
-"""The About dialog: version, data folders, and every bundled asset and library with its licence.
+"""The About dialog: version, data folders, every bundled asset and library with its licence, and
+the engines and data the app uses but does not ship.
 
 See SPEC.md §8 (About) and §9.3. The credits come from the Qt-free `about` module; this dialog
 only lays them out. It is built in the current language; the main window reopens it after a
@@ -38,8 +39,11 @@ def _link(target: str) -> str:
     return text
 
 
-def credits_html(assets: Sequence[Credit], libraries: Sequence[Credit]) -> str:
-    """The credits as rich text: one block per asset or library."""
+def credits_html(
+    assets: Sequence[Credit], libraries: Sequence[Credit], external: Sequence[Credit] = ()
+) -> str:
+    """The credits as rich text: one block per asset, library or external item, each list under
+    its heading (an empty `external` list has none)."""
 
     def block(credit: Credit) -> str:
         lines = [f"<b>{escape(credit.name)}</b> — {escape(credit.detail)}"]
@@ -55,6 +59,11 @@ def credits_html(assets: Sequence[Credit], libraries: Sequence[Credit]) -> str:
         + "".join(block(credit) for credit in assets)
         + f"<h3>{escape(tr('about.libraries'))}</h3>"
         + "".join(block(credit) for credit in libraries)
+        + (
+            f"<h3>{escape(tr('about.external'))}</h3>" + "".join(block(c) for c in external)
+            if external
+            else ""
+        )
     )
 
 
@@ -66,9 +75,11 @@ class AboutDialog(QDialog):
         assets: Sequence[Credit],
         libraries: Sequence[Credit],
         folders: Sequence[tuple[str, Path]] = (),
+        external: Sequence[Credit] = (),
         parent: QWidget | None = None,
     ) -> None:
-        """`folders` are `(label, path)` pairs shown as links, e.g. the user sets folder."""
+        """`folders` are `(label, path)` pairs shown as links, e.g. the user sets folder;
+        `external` lists what the app uses but does not ship (engines, downloaded data)."""
         super().__init__(parent)
         self.setWindowTitle(tr("about.title", app=APP_NAME))
         self.resize(560, 620)
@@ -105,7 +116,7 @@ class AboutDialog(QDialog):
 
         self.credits = QTextBrowser()
         self.credits.setOpenExternalLinks(True)
-        self.credits.setHtml(credits_html(assets, libraries))
+        self.credits.setHtml(credits_html(assets, libraries, external))
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("common.close"))

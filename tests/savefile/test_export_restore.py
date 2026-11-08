@@ -17,8 +17,6 @@ from pathlib import Path
 import pytest
 
 from chess_trainer.clock import ManualClock
-from chess_trainer.endgames.codec import Role
-from chess_trainer.endgames.scoring import Attempt
 from chess_trainer.openings.folders import OpeningFolder, Pin, openings_to_json
 from chess_trainer.savefile import (
     AUTOMATIC_BACKUPS_KEPT,
@@ -55,9 +53,14 @@ from chess_trainer.stats.report import build_report
 from chess_trainer.storage import (
     SCHEMA_VERSION,
     ArchiveReason,
+    AttemptResult,
     EventStore,
     EventType,
     History,
+    Mode,
+    Outcome,
+    Reason,
+    Target,
     queries,
     read_bundled_default,
     sync_meta,
@@ -68,6 +71,35 @@ LOCAL = timezone(timedelta(hours=2))
 HALVING = {"kind": "halving"}
 REPORT_ID = "6f9c2d0e-1b2a-4c3d-8e4f-5a6b7c8d9e0f"
 FOLDER_ID = uuid.UUID("0b0b0b0b-0000-4000-8000-000000000001")
+WON = AttemptResult(
+    position_id=bytes(range(16)),
+    target=Target.WIN,
+    orientation=1,
+    seed=42,
+    mode=Mode.NORMAL,
+    outcome=Outcome.SUCCESS,
+    reason=Reason.CHANCE,
+    position_rating=1250,
+    user_rating=1000,
+    user_moves=8,
+    duration_ms=30_000,
+    threshold=85,
+)
+"""A rated endgame attempt (SPEC §12.10)."""
+PRACTICE = AttemptResult(
+    position_id=bytes(range(16, 32)),
+    target=Target.DRAW,
+    orientation=2,
+    seed=7,
+    mode=Mode.PRACTICE,
+    outcome=Outcome.FAILURE,
+    reason=Reason.MISTAKE,
+    position_rating=1800,
+    user_rating=1400,
+    user_moves=5,
+    duration_ms=50_000,
+    threshold=80,
+)
 
 
 @pytest.fixture
@@ -187,9 +219,9 @@ def train(root: DeviceRoot, clock: ManualClock) -> None:
     practice = store.record_puzzle_shown(SET_B, 0, data={"mode": "practice"})
     store.record_move(practice.id, 0, "d7d5", True, solves=True)
 
-    store.record_endgame_attempt("KQK", Role.ATTACK, Attempt(True, 6, 8, 1, 0, 30_000, "fen1"))
+    store.record_endgame_attempt(WON)
     clock.advance(minutes=5)
-    store.record_endgame_attempt("KRK", Role.DEFEND, Attempt(False, 2, 5, 0, 1, 50_000))
+    store.record_endgame_attempt(PRACTICE)
     clock.advance(minutes=1)
 
 
@@ -251,7 +283,7 @@ LAPTOP_SETTINGS: dict[str, object] = {
 
 def figures(store: EventStore) -> dict[str, object]:
     """Every derived figure of the stats view for every set, and the endgame view."""
-    out: dict[str, object] = {"endgames": store.endgame_stats()}
+    out: dict[str, object] = {"endgames": store.endgame_attempts()}
     for set_id in sorted(store.sets_with_runs()):
         known = store.require_set(set_id)
         runs = queries.runs(store, set_id)
@@ -284,7 +316,7 @@ def files_of(paths: AppPaths) -> dict[str, bytes]:
 def contents(history: History) -> object:
     """The history without local ids: what a restore must keep."""
     events = [(replace(e.event, id=0, shown_id=None), e.shown_seq) for e in history.events]
-    return (events, history.known_sets, history.tombstones, history.endgames)
+    return (events, history.known_sets, history.tombstones, history.endgame_attempts)
 
 
 @pytest.fixture
@@ -367,7 +399,9 @@ def test_an_export_holds_the_device(desk: DeviceRoot, saved: Path, clock: Manual
     assert [e.origin_seq for e in save.events] == [
         e.event.origin_seq for e in snapshot.history.events
     ]
-    assert [r.origin for r in save.endgames] == [desk.store.device_id] * 2
+    assert [r.origin for r in save.endgame_attempts] == [desk.store.device_id] * 2
+    assert manifest.counts.endgame_attempts == 2
+    assert [r.attempt for r in save.endgame_attempts] == desk.store.endgame_attempts()
     assert {f.member for f in save.files} == {
         "files/analysis/Game one.pgn",
         f"files/opening_icons/{FOLDER_ID}.png",
@@ -468,9 +502,10 @@ def test_restore_into_a_fresh_device(
     shown = laptop.store.record_puzzle_shown(SET_A, 1)
     assert (shown.origin, shown.origin_seq) == (laptop_id, 1)
     assert shown.ord > max(e.event.ord for e in desk.store.snapshot().history.events)
-    laptop.store.record_endgame_attempt("KQK", Role.ATTACK, Attempt(True, 3, 3, 0, 0, 9_000))
-    rows = {origin for origin, _ in laptop.store.snapshot().history.endgames}
-    assert rows == {desk.store.device_id, laptop_id}
+    attempt = laptop.store.record_endgame_attempt(WON)
+    assert (attempt.origin, attempt.origin_seq) == (laptop_id, 2)  # the same counter
+    rows = [a.origin for a in laptop.store.endgame_attempts()]
+    assert rows == [desk.store.device_id] * 2 + [laptop_id]
 
 
 def test_next_seq_never_decreases(
@@ -497,10 +532,14 @@ def test_the_preview_counts(
     (laptop.paths.analysis_dir / "game ONE.pgn").write_text("local version\n", encoding="utf-8")
     (laptop.paths.analysis_dir / "mine.pgn").write_text("kept\n", encoding="utf-8")
 
+    store.record_endgame_attempt(WON)  # not in the file: removed
+
     preview = preview_restore(saved, store, laptop.paths)
     assert preview.ok and preview.manifest is not None
     assert preview.manifest.device.name == "Desk"
     assert preview.missing == 6  # with the cycle_started
+    attempts = preview.attempts
+    assert (attempts.in_file, attempts.here, attempts.missing) == (2, 1, 1)
     by_set = {s.set_id: s for s in preview.sets}
     desk_counts = {s: (c.events, c.solved) for s, c in preview.manifest.sets.items()}
     tactics = by_set[SET_A]
@@ -521,7 +560,8 @@ def test_the_preview_counts(
 
     # on the device that wrote it: nothing missing, until it trains on
     own = preview_restore(saved, desk.store, desk.paths)
-    assert own.ok and own.this_device and own.missing == 0
+    assert own.ok and own.this_device and own.missing == 0 and own.attempts.missing == 0
+    assert store.endgame_attempts() == desk.store.endgame_attempts()  # replaced by the file's
     desk.store.record_puzzle_shown(SET_A, 1)
     assert preview_restore(saved, desk.store, desk.paths).missing == 1
 
@@ -547,7 +587,7 @@ def assert_unchanged(root: DeviceRoot, before: object, files: dict[str, bytes]) 
 
 @pytest.mark.parametrize(
     ("changes", "app_version"),
-    [({"format": 2}, "2.0.0"), ({"schema_version": 99}, "0.11.0")],
+    [({"format": 3}, "2.0.0"), ({"schema_version": 99}, "0.11.0")],
 )
 def test_a_newer_file_is_refused(
     laptop: DeviceRoot,
@@ -625,6 +665,15 @@ def test_a_copied_database_is_refused(desk: DeviceRoot, tmp_path: Path, clock: M
         assert ahead.path is not None
     before, files = contents(desk.store.snapshot().history), files_of(desk.paths)
     refusal = preview_restore(ahead.path, desk.store, desk.paths).refusal
+    assert refusal is not None and refusal.kind is ProblemKind.COPIED_DATA
+    assert_unchanged(desk, before, files)
+
+    # an endgame attempt numbered beyond what the desk has: refused as well
+    with copy_database(desk, twin_paths, clock) as twin:
+        twin.record_endgame_attempt(WON)
+        attempt_ahead = export_to(tmp_path / "twin-attempt.wpsave", twin, twin_paths)
+        assert attempt_ahead.path is not None
+    refusal = preview_restore(attempt_ahead.path, desk.store, desk.paths).refusal
     assert refusal is not None and refusal.kind is ProblemKind.COPIED_DATA
     assert_unchanged(desk, before, files)
 
@@ -805,7 +854,7 @@ def test_undo_returns_to_the_state_before(
     register(laptop, a_set(SET_A, "Tactics"), laptop.paths.sets_dir)
     store.record_cycle_started(SET_A, 1, HALVING)
     solve(laptop, clock, SET_A, 0, wrong=True)
-    store.record_endgame_attempt("KRK", Role.DEFEND, Attempt(True, 4, 4, 0, 0, 20_000))
+    store.record_endgame_attempt(WON)
     write_files(laptop.paths, tag="laptop")
     (laptop.paths.openings_dir / "icons" / f"{FOLDER_ID}.png").unlink()  # added by the restore
     before = (contents(store.snapshot().history), figures(store), settings_of(laptop.paths))

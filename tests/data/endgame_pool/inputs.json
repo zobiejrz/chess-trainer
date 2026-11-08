@@ -1,0 +1,10 @@
+{
+  "months": [
+    {
+      "name": "lichess_db_standard_rated_2026-10.pgn.zst",
+      "sha256": "043906ebfade1bfeb7c00087590fac505370936c028525e4722e2dbd4986ae86",
+      "prefix_bytes": 8388608,
+      "prefix_sha256": "d72364a4f40421d3c4fb0471fd6ec644c094301a0001cd5aaf1ec489d6057ea2"
+    }
+  ]
+}

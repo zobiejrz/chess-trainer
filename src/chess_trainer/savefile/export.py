@@ -29,7 +29,7 @@ from chess_trainer.openings.folders import FolderStore
 from chess_trainer.savefile import format as fmt
 from chess_trainer.savefile.format import (
     Device,
-    EndgameRecord,
+    EndgameAttemptRecord,
     EventRecord,
     FileEntry,
     FileKind,
@@ -138,7 +138,9 @@ def _event_record(row: tuple[Any, ...]) -> EventRecord:
 
 def _records(
     snapshot: Snapshot,
-) -> tuple[list[EventRecord], list[KnownSetRecord], list[TombstoneRecord], list[EndgameRecord]]:
+) -> tuple[
+    list[EventRecord], list[KnownSetRecord], list[TombstoneRecord], list[EndgameAttemptRecord]
+]:
     """The snapshot (taken with `rows`) as save-file records, in the file's orders (§16.5).
     Raises `RecordError` for a row the format rejects."""
     history = snapshot.history
@@ -154,9 +156,8 @@ def _records(
         )
         for t in history.tombstones
     ]
-    endgames = [EndgameRecord.from_aggregate(origin, row) for origin, row in history.endgames]
-    endgames.sort(key=lambda r: r.key)
-    return events, known, tombstones, endgames
+    attempts = [EndgameAttemptRecord(a) for a in history.endgame_attempts]
+    return events, known, tombstones, attempts
 
 
 # --- settings, openings.json and files -----------------------------------------------------
@@ -277,7 +278,7 @@ def build_save(
     snapshot = store.snapshot(rows=True)
     problems: list[Problem] = []
     try:
-        events, known, tombstones, endgames = _records(snapshot)
+        events, known, tombstones, attempts = _records(snapshot)
     except SaveFileError as exc:
         return None, [problem(ProblemKind.NOT_WRITTEN, f"the database holds {exc}")]
     settings = _settings(paths, problems)
@@ -294,7 +295,7 @@ def build_save(
             events=events,
             known_sets=known,
             tombstones=tombstones,
-            endgames=endgames,
+            endgame_attempts=attempts,
             settings=settings,
             openings=openings,
             files=files,

@@ -1,6 +1,6 @@
 """Migration 6 on a version-5 database (SPEC §5.2, §5.3, §16.1, §16.8; DESIGN §15): every row,
 id and order kept, `ord` per §16.1's formula, every derived figure the same, and the copy made
-before migrating."""
+before migrating. (Migration 7 then drops the endgame rows it keyed by origin.)"""
 
 import itertools
 import sqlite3
@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 
 from chess_trainer.clock import ManualClock
-from chess_trainer.endgames import Attempt, Role
 from chess_trainer.openings.training import read_progress
 from chess_trainer.scheduling import (
     CycleManager,
@@ -52,6 +51,11 @@ V5_ENDGAMES = (
     "attempted_moves, hints_level1, hints_level2, featured_done, last_practiced_ms, "
     "last_utc_offset_s, learned_score"
 )
+V5_ENDGAME_ROWS = [
+    ("d_krvk", "defend", 1, 1, 0, 30000, 30000, 7, 7, 0, 0, "[]", 1791100000000, 7200, 1.0),
+    ("e_kpvk", "attack", 2, 1, 1, 24000, 9000, 7, 10, 1, 1, '["fen-1"]', 1791100180000, 7200, 0.6),
+]
+"""The themed trainer's aggregates as an app before migration 6 wrote them."""
 
 
 def solve(store: EventStore, set_id: uuid.UUID, index: int, *, wrong: int = 0) -> None:
@@ -64,7 +68,7 @@ def solve(store: EventStore, set_id: uuid.UUID, index: int, *, wrong: int = 0) -
 def make_history(store: EventStore, clock: ManualClock) -> None:
     """Several sets, cycles and runs, an archived and a deleted run, a removed set, hints,
     wrong moves, unfinished presentations, an opening's tagged presentations, events in one
-    millisecond (the clock stands still), the clock going back, and endgame rows."""
+    millisecond (the clock stands still) and the clock going back."""
     manager = CycleManager(store)
     for set_id, (name, count) in SETS.items():
         store.register_set(set_id, bytes([count]) * 32, name, count)
@@ -125,15 +129,10 @@ def make_history(store: EventStore, clock: ManualClock) -> None:
     manager.start_cycle(DELTA)
     solve(store, DELTA, 0)
 
-    # Endgames.
-    store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(True, 5, 6, 1, 0, 9000, "fen-1"))
-    clock.advance(minutes=3)
-    store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(False, 2, 4, 0, 1, 15000))
-    store.record_endgame_attempt("d_krvk", Role.DEFEND, Attempt(True, 7, 7, 0, 0, 30000))
-
 
 def write_version_5(source: EventStore, path: Path, *, wal: bool = True) -> None:
-    """A version-5 database holding `source`'s rows as an older app wrote them."""
+    """A version-5 database holding `source`'s rows as an older app wrote them, and the
+    endgame rows of `V5_ENDGAME_ROWS`."""
     old = sqlite3.connect(path, isolation_level=None)
     old.execute("PRAGMA foreign_keys = ON")
     if wal:
@@ -144,11 +143,14 @@ def write_version_5(source: EventStore, path: Path, *, wal: bool = True) -> None
         for table, columns, order in (
             ("known_sets", V5_KNOWN_SETS, "set_id"),
             ("events", V5_EVENTS, "id"),
-            ("endgame_stats", V5_ENDGAMES, "type_id, role"),
         ):
             rows = src.execute(f"SELECT {columns} FROM {table} ORDER BY {order}").fetchall()
             marks = ", ".join("?" * len(columns.split(", ")))
             old.executemany(f"INSERT INTO {table} ({columns}) VALUES ({marks})", rows)
+        marks = ", ".join("?" * len(V5_ENDGAMES.split(", ")))
+        old.executemany(
+            f"INSERT INTO endgame_stats ({V5_ENDGAMES}) VALUES ({marks})", V5_ENDGAME_ROWS
+        )
     assert schema_version(old) == 5
     old.close()
 
@@ -158,8 +160,6 @@ def figures(store: EventStore) -> dict[str, Any]:
     manager = CycleManager(store)
     out: dict[str, Any] = {
         "sets": store.sets_with_runs(),
-        "endgames": store.endgame_stats(),
-        "featured": store.is_featured_done("e_kpvk", Role.ATTACK, "fen-1"),
         "history": build_history(store, manager, loaded=[ALPHA, BETA], openings=[OPENING]),
         "opening": read_progress(store, OPENING, 4),
     }
@@ -235,14 +235,14 @@ def test_migrating_a_version_5_history_keeps_every_row_order_and_figure(
     old = sqlite3.connect(path)
     events_before = old.execute(f"SELECT {V5_EVENTS} FROM events ORDER BY id").fetchall()
     sets_before = old.execute(f"SELECT {V5_KNOWN_SETS} FROM known_sets ORDER BY set_id").fetchall()
-    endgames_before = old.execute(f"SELECT {V5_ENDGAMES} FROM endgame_stats").fetchall()
+    assert old.execute(f"SELECT {V5_ENDGAMES} FROM endgame_stats").fetchall() == V5_ENDGAME_ROWS
     old.close()
     ids = [row[0] for row in events_before]
     assert ids != list(range(1, len(ids) + 1))  # the deleted run left a gap
 
     with EventStore.open(path, clock, backups_dir=tmp_path / "backups") as store:
         conn = store._conn
-        assert schema_version(conn) == SCHEMA_VERSION == 6
+        assert schema_version(conn) == SCHEMA_VERSION == 7
         assert conn.execute(f"SELECT {V5_EVENTS} FROM events ORDER BY id").fetchall() == (
             events_before
         )
@@ -264,9 +264,7 @@ def test_migrating_a_version_5_history_keeps_every_row_order_and_figure(
         meta = dict(conn.execute("SELECT key, value FROM sync_meta"))
         assert meta["next_seq"] == max(ids) + 1
         assert meta["device_id"] == device and len(device) == 16
-        assert conn.execute(f"SELECT origin, {V5_ENDGAMES} FROM endgame_stats").fetchall() == [
-            (device, *row) for row in endgames_before
-        ]
+        assert conn.execute("SELECT COUNT(*) FROM endgame_attempts").fetchone() == (0,)
         assert conn.execute("SELECT COUNT(*) FROM sync_tombstones").fetchone() == (0,)
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
         assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
@@ -280,6 +278,21 @@ def test_migrating_a_version_5_history_keeps_every_row_order_and_figure(
         assert next_event.origin_seq == max(ids) + 1 and next_event.ord > max(ords)
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             conn.execute("DELETE FROM events")
+    source.close()
+
+
+def test_migration_6_keys_the_endgame_rows_by_this_device(
+    tmp_path: Path, history: tuple[EventStore, ManualClock]
+) -> None:
+    source, _ = history
+    path = tmp_path / "trainer.sqlite3"
+    write_version_5(source, path)
+    conn = sqlite3.connect(path, isolation_level=None)
+    migrate(conn, MIGRATIONS[:6])
+    (device,) = conn.execute("SELECT value FROM sync_meta WHERE key = 'device_id'").fetchone()
+    rows = conn.execute(f"SELECT origin, {V5_ENDGAMES} FROM endgame_stats ORDER BY type_id")
+    assert rows.fetchall() == [(device, *row) for row in V5_ENDGAME_ROWS]
+    conn.close()
     source.close()
 
 

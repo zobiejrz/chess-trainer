@@ -26,7 +26,6 @@ from pathlib import Path
 
 from chess_trainer import __version__
 from chess_trainer.clock import Clock
-from chess_trainer.endgames.codec import Role
 from chess_trainer.openings.folders import openings_from_json
 from chess_trainer.openings.library import check_opening
 from chess_trainer.savefile import format as fmt
@@ -35,6 +34,7 @@ from chess_trainer.savefile.export import folder_of, openings_path
 from chess_trainer.savefile.format import FileEntry, FileKind, Manifest, OpeningsDoc, SaveFile
 from chess_trainer.savefile.problems import Problem, ProblemKind, problem, read_problem
 from chess_trainer.savefile.restore import (
+    AttemptsPreview,
     Tally,
     _bundled_sets,
     _copied_data,
@@ -144,6 +144,13 @@ class TombstoneMerge:
     """`delete_run`: its set's name (the file's known sets, else this computer's)."""
     events: int
     """This computer's events it deletes."""
+    attempts: int = 0
+    """This computer's endgame attempts it deletes (an `erase_all` only)."""
+
+    @property
+    def deletes(self) -> int:
+        """Everything of this computer it deletes: a warning when not zero (§16.10)."""
+        return self.events + self.attempts
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,8 +169,8 @@ class MergePreview:
     """By folder, then name."""
     tombstones: tuple[TombstoneMerge, ...] = ()
     """In log order."""
-    endgames: tuple[tuple[str, Role], ...] = ()
-    """The endgame types and tasks it updates, sorted."""
+    attempts: AttemptsPreview = field(default_factory=AttemptsPreview)
+    """The endgame attempts in the file and here; `missing` is unused."""
     openings: MergeOpeningsAction = MergeOpeningsAction.NONE
     left_out: int = 0
     """The file's events left out in all (`SetMerge.left_out`)."""
@@ -592,10 +599,11 @@ def _plan(path: Path, store: EventStore, paths: AppPaths) -> _Plan:
                 a.tombstone.set_id,
                 None if a.tombstone.set_id is None else names.get(a.tombstone.set_id),
                 a.events,
+                a.endgame_attempts,
             )
             for a in stats.tombstones
         ),
-        tuple(sorted({(type_id, role) for _, type_id, role in stats.endgames})),
+        AttemptsPreview(len(save.endgame_attempts), len(snapshot.history.endgame_attempts)),
         openings,
         sum(stats.left_out.values()),
         stats.covered,

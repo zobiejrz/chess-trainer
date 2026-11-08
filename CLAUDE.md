@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-Desktop chess trainer (Woodpecker-method puzzles, endgames, openings, player
+Desktop chess trainer (Woodpecker-method puzzles, rated endgames, openings, player
 evaluation): Python 3.12, PySide6 (Qt Widgets), python-chess. Runs on macOS, Windows and Linux. UI should feel like
 chess.com / lichess (board left, panel right, smooth animation).
 
-**[SPEC.md](SPEC.md) is the source of truth** for the `.wpset` and `.wpsave`
+**[SPEC.md](SPEC.md) is the source of truth** for the `.wpset`, `.wpend` and `.wpsave`
 formats, data locations, event log, scheduling, solving rules, settings, language
 files, piece-set folders and device merging. Read the relevant section before touching any of those areas. If a
 change alters specified behaviour, update SPEC.md in the same change; never
@@ -24,9 +24,10 @@ CHESS_TRAINER_DATA_ROOT=/tmp/device-b .venv/bin/python -m chess_trainer  # dev-o
 .venv/bin/python scripts/build_hard_endgames_set.py             # rebuild bundled Hard Endgames Set (SPEC §10.5)
 .venv/bin/python scripts/build_default_openings.py [--check]     # rebuild bundled openings (SPEC §14.2)
 .venv/bin/python scripts/fetch_tablebases.py                   # dev-only: Syzygy 3-4-5 into data/syzygy (SPEC §12.2)
-.venv/bin/python scripts/generate_endgames.py [--only ID|--check]   # endgame position files (SPEC §12.9)
-.venv/bin/python scripts/select_tablebases.py [--check|--verify --jobs N]  # tablebase manifest (SPEC §12.10)
-.venv/bin/python scripts/endgame_demo.py [type_id [attack|defend]]  # endgame session on the dev tables (SPEC §12.11)
+.venv/bin/python scripts/build_endgame_pool.py [--profile small] [--check]  # rated-endgames pool (SPEC §12.7)
+.venv/bin/python scripts/fit_endgame_offsets.py                 # pool rating offsets by simulation (SPEC §12.7)
+.venv/bin/python scripts/build_tablebase_manifest.py [--check]  # Syzygy download manifest (SPEC §12.13)
+.venv/bin/python scripts/rated_endgame_demo.py                  # rated session on real engines (SPEC §12.15)
 .venv/bin/python scripts/board_demo.py                           # board widget demo (SPEC §7, §8)
 .venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.svg
 .venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
@@ -37,8 +38,9 @@ CHESS_TRAINER_DATA_ROOT=/tmp/device-b .venv/bin/python -m chess_trainer  # dev-o
 ```
 
 All four checks (pytest, ruff check, ruff format --check, mypy) must pass
-before a change is done. `pytest` skips `slow` tests; run `pytest -m slow` (minutes) after
-changing templates, the generator or the tablebase selection. On Windows the venv binaries are in `.venv\Scripts\`.
+before a change is done. `pytest` skips `slow` tests; run `pytest -m slow` (minutes: save-file
+scale and merge runs) after changing save files, merging or the event log. On Windows the venv
+binaries are in `.venv\Scripts\`.
 
 ## Layout
 
@@ -57,9 +59,10 @@ src/chess_trainer/
   i18n/        tr(), language files, translator (SPEC §8.1)
   solving/     puzzle state machine            (SPEC §7)
   stats/       statistics report for the stats view (SPEC §5.5, §8)
-  tablebase/   Syzygy tablebase service + one-time download of the tables (SPEC §12, §12.10)
-  endgames/    endgame position files: reader, flip/swap, position selection, session logic,
-               scoring, the endgame page's catalog (SPEC §12.9, §12.11-§12.13)
+  tablebase/   Syzygy tablebase service + optional download of the tables (SPEC §12.3, §12.13)
+  engines/     Maia-3 + Stockfish processes, validation, Protocols (SPEC §12.5)
+  endgames/    rated endgames: pool reader, judge, opponent, attempt, rating, selection, stats
+               (SPEC §12; see "Rated endgames" below)
   openings/    opening files (.wpset + opening.* metadata), progress, stats, folders (SPEC §14)
   player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
   analysis/    analysis board: game tree + undo, PGN files + autosave, engine, opening names (SPEC §15)
@@ -68,15 +71,37 @@ src/chess_trainer/
   pieceset/    piece-set folders + manifests   (SPEC §9.2)
   ui/          PySide6 widgets — the only Qt code (SPEC §8); the settings dialog's Data tab
                (settings_data.py) and the save-file preview/offer dialogs + workers (save_dialogs.py)
-  resources/   bundled puzzle sets and openings, piece sets, sounds, app icon,
+  resources/   bundled puzzle sets and openings, the endgame pool, the tablebase manifest,
+               piece sets, sounds, app icon,
                i18n/<code>.json language files (read via importlib.resources)
   app.py       QApplication bootstrap, logging, startup error dialog
 packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)
 scripts/       default-set and default-openings builders (openings/*.pgn), icon and
                goal-chime writers, board demo,
-               endgames/ + generate_endgames.py (build-time position pipeline)
+               endgame_pool/ + build_endgame_pool.py (build-time pool pipeline),
+               build_tablebase_manifest.py (the Syzygy download manifest)
 tests/         pytest; mirrors the package layout
 ```
+
+## Rated endgames
+
+Real endgame positions from the Lichess game database, rated with Maia-3, judged with Stockfish,
+served by the user's Glicko-2 endgame rating. Architecture, decisions and the work packages
+(WP 2a … 5, with the files each owns): [docs/endgames/DESIGN.md](docs/endgames/DESIGN.md)
+(cite "DESIGN §n" in endgame code); measurements: `docs/endgames/spike.md`. The behaviour is
+SPEC §12, which wins when they differ. The pages are `ui/endgame_view.py` (the card),
+`ui/endgame_session_view.py` (a worker thread owns the engines) and `ui/endgame_stats_view.py`.
+
+- Maia-3 (AGPL-3.0) and Stockfish are never bundled; the app launches the user's executables
+  with pinned flags (SPEC §12.5). Engine calls run off the UI thread; worker results reach
+  widgets only through QObject slots.
+- **Tests never run real engines**: use the fakes in `tests/engines/fakes.py` and the small test
+  pool in `tests/data/endgame_pool/`.
+- Building the pool and fitting its offsets need the user's Stockfish (`--stockfish`) and Maia-3's
+  own Python (`--maia-python` or `$MAIA3_PYTHON`; DESIGN §4.4); `--check` needs neither.
+  The main build takes days of CPU and resumes where it stopped.
+- Endgame attempts are their own append-only table, in the event log's order (SPEC §5.3, §5.4);
+  the rating is derived, never stored.
 
 ## Player evaluation
 
@@ -127,8 +152,8 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
 - **Core is Qt-free.** Only `ui/` and `app.py` may import PySide6.
   `tests/test_package.py` enforces this for every core package; add new core
   packages to its list. Core logic must be testable without a display.
-- **The event log is append-only.** Never UPDATE/DELETE `events` (triggers
-  forbid it). Rows are deleted only by the user actions of SPEC §5.1, each
+- **The event log is append-only.** Never UPDATE/DELETE `events` or
+  `endgame_attempts` (triggers forbid it). Rows are deleted only by the user actions of SPEC §5.1, each
   removing whole groups of events at once: `EventStore.erase_history()` (the
   user's "Erase data"), `EventStore.delete_run()` (one ended run, from the
   History), applying a tombstone received in a merge (one of those two actions

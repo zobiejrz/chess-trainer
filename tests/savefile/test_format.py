@@ -1,5 +1,5 @@
 """The `.wpsave` codec: SPEC §16.4 to §16.7 (vectors, round trips, determinism, every rejection
-of §16.6)."""
+of §16.6), in format 2, and reading format 1 (its endgame statistics ignored)."""
 
 from __future__ import annotations
 
@@ -19,13 +19,11 @@ from typing import Any
 import pytest
 import zstandard
 
-from chess_trainer.endgames.codec import Role
-from chess_trainer.endgames.scoring import EndgameAggregate
 from chess_trainer.savefile import (
     ArchiveError,
     Device,
     DuplicateMemberError,
-    EndgameRecord,
+    EndgameAttemptRecord,
     EventRecord,
     FileEntry,
     FileKind,
@@ -55,7 +53,15 @@ from chess_trainer.savefile import (
     same_name_key,
 )
 from chess_trainer.savefile import format as fmt
-from chess_trainer.storage import SCHEMA_VERSION, EventType
+from chess_trainer.storage import (
+    SCHEMA_VERSION,
+    EndgameAttempt,
+    EventType,
+    Mode,
+    Outcome,
+    Reason,
+    Target,
+)
 
 O1 = uuid.UUID("00112233445566778899aabbccddeeff")
 O2 = uuid.UUID("9c4e0b6f2a1d47e8b35f6a7c8d9e0f12")
@@ -96,35 +102,97 @@ def known_set(set_id: uuid.UUID = SET, *, lines: bytes | None = b"\x22" * 32) ->
     return KnownSetRecord(set_id, b"\x11" * 32, "Test set", 10, T0 - 1000, lines)
 
 
-def tiny_save() -> SaveFile:
-    """The tiny save of SPEC §16.7."""
-    return SaveFile.build(
-        app_version="0.12.0",
-        created_ms=1793836860000,
-        utc_offset_s=3600,
-        device=Device(O1, "Test"),
-        schema_version=6,
-        events=[ev(EventType.CYCLE_STARTED, 1, T0, data=HALVING)],
-        known_sets=[known_set()],
+def attempt(
+    origin: uuid.UUID, seq: int, ord_: int, *, ts: int | None = None, **fields: Any
+) -> EndgameAttemptRecord:
+    """An endgame attempt line; by default the one of SPEC §16.7's vector."""
+    values: dict[str, Any] = {
+        "utc_offset_s": 3600,
+        "position_id": bytes.fromhex("8899aabbccddeeff0011223344556677"),
+        "target": Target.WIN,
+        "orientation": 1,
+        "seed": 123456789,
+        "mode": Mode.NORMAL,
+        "rated": True,
+        "outcome": Outcome.SUCCESS,
+        "reason": Reason.CHANCE,
+        "position_rating": 1450,
+        "user_rating": 1000,
+        "user_moves": 12,
+        "duration_ms": 83000,
+        "threshold": 85,
+    }
+    return EndgameAttemptRecord(
+        EndgameAttempt(
+            origin=origin,
+            origin_seq=seq,
+            ord=ord_,
+            ts_ms=ord_ if ts is None else ts,
+            **(values | fields),
+        )
     )
 
 
-def endgame(origin: uuid.UUID, type_id: str, role: Role, **fields: Any) -> EndgameRecord:
-    values: dict[str, Any] = {
-        "attempts": 3,
-        "completed": 2,
-        "failed": 1,
-        "total_ms": 90_000,
-        "correct_moves": 20,
-        "attempted_moves": 25,
-        "hints_level1": 1,
-        "hints_level2": 0,
-        "featured_done": (),
-        "last_practiced_ms": T0,
-        "last_utc_offset_s": -18000,
-        "learned_score": 0.625,
+def tiny_save() -> SaveFile:
+    """The tiny save of SPEC §16.7 in format 2."""
+    return SaveFile.build(
+        app_version="0.13.0",
+        created_ms=1793836960000,
+        utc_offset_s=3600,
+        device=Device(O1, "Test"),
+        schema_version=7,
+        events=[ev(EventType.CYCLE_STARTED, 1, T0, data=HALVING)],
+        known_sets=[known_set()],
+        endgame_attempts=[attempt(O1, 5, 1793836900000)],
+    )
+
+
+TINY_FORMAT_1_MANIFEST = (
+    b'{"app_version":"0.12.0","counts":{"endgame_rows":0,"events":1,"files":0,"known_sets":1,'
+    b'"tombstones":0},"created_ms":1793836860000,'
+    b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":1,'
+    b'"max_seq":{"00112233445566778899aabbccddeeff":1},"members":{"endgames.jsonl.zst":'
+    b'{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0},'
+    b'"events.jsonl.zst":{"sha256":'
+    b'"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},'
+    b'"known_sets.jsonl.zst":{"sha256":'
+    b'"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},'
+    b'"settings.json":{"sha256":'
+    b'"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},'
+    b'"tombstones.jsonl.zst":{"sha256":'
+    b'"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},'
+    b'"schema_version":6,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
+    b'"utc_offset_s":3600}\n'
+)
+"""The tiny save's manifest in format 1 (SPEC §16.7), as an app before rated endgames wrote it."""
+ENDGAME_ROW = (
+    b'{"attempted_moves":25,"attempts":3,"completed":2,"correct_moves":20,"failed":1,'
+    b'"featured_done":[],"hints_level1":1,"hints_level2":0,"last_practiced_ms":1793836800000,'
+    b'"last_utc_offset_s":3600,"learned_score":0.625,"o":"00112233445566778899aabbccddeeff",'
+    b'"role":"attack","total_ms":90000,"type_id":"kpk"}\n'
+)
+"""A line of a format-1 file's `endgames.jsonl.zst` (the themed trainer's statistics)."""
+
+
+def format_1_contents(endgames: bytes = b"") -> dict[str, bytes]:
+    """The tiny save's member contents in format 1, with these endgame rows."""
+    contents = unpack(encode(tiny_save()))[1]
+    del contents[fmt.ENDGAME_ATTEMPTS]
+    return {
+        fmt.EVENTS: contents[fmt.EVENTS],
+        fmt.KNOWN_SETS: contents[fmt.KNOWN_SETS],
+        fmt.TOMBSTONES: b"",
+        fmt.FORMAT_1_ENDGAMES: endgames,
+        fmt.SETTINGS: contents[fmt.SETTINGS],
     }
-    return EndgameRecord(origin=origin, type_id=type_id, role=role, **(values | fields))
+
+
+def format_1_save(endgames: bytes = b"", **changes: Any) -> bytes:
+    """The tiny save as a format-1 file (§16.5), its manifest refreshed for `endgames` and
+    `changes` applied to it."""
+    contents = format_1_contents(endgames)
+    manifest = refreshed(json.loads(TINY_FORMAT_1_MANIFEST), contents) | changes
+    return pack(manifest, contents, fix=False)
 
 
 def full_save() -> SaveFile:
@@ -168,10 +236,39 @@ def full_save() -> SaveFile:
             TombstoneRecord(O2, 3, T0 + 4600, TombstoneKind.ERASE_ALL),
             TombstoneRecord(O1, 11, T0 + 9000, TombstoneKind.DELETE_RUN, SET, (1, 2)),
         ],
-        endgames=[
-            endgame(O1, "kpk", Role.ATTACK, best_ms=1234, featured_done=("8/8/8/8/8/8/8/K1k5",)),
-            endgame(O1, "kpk", Role.DEFEND, attempts=1, completed=0, learned_score=0.0),
-            endgame(O2, "krk", Role.ATTACK, learned_score=1),
+        endgame_attempts=[
+            attempt(
+                O2,
+                4,
+                T0 + 4550,
+                ts=T0 + 4000,
+                target=Target.DRAW,
+                orientation=3,
+                seed=2**32 - 1,
+                mode=Mode.PRACTICE,
+                rated=False,
+                outcome=Outcome.FAILURE,
+                reason=Reason.STALL,
+                utc_offset_s=-18000,
+            ),
+            attempt(O1, 12, T0 + 9500, mode=Mode.HARDER, reason=Reason.GAME_END, threshold=99),
+            attempt(
+                O1,
+                13,
+                T0 + 9501,
+                mode=Mode.RETRY,
+                rated=False,
+                outcome=Outcome.FAILURE,
+                reason=Reason.HINT,
+                position_id=bytes(16),
+                orientation=0,
+                seed=0,
+                position_rating=0,
+                user_rating=5000,
+                user_moves=0,
+                duration_ms=0,
+                threshold=50,
+            ),
         ],
         settings=SettingsDoc.from_settings(
             {
@@ -271,11 +368,17 @@ def refreshed(manifest: dict[str, Any], contents: Mapping[str, bytes]) -> dict[s
             "events": len(events),
             "tombstones": len(tombstones),
             "known_sets": len(lines(contents[fmt.KNOWN_SETS])),
-            "endgame_rows": len(lines(contents[fmt.ENDGAMES])),
             "files": sum(name.startswith("files/") for name in contents),
         }
+        attempts = []
+        if fmt.FORMAT_1_ENDGAMES in contents:
+            manifest["counts"]["endgame_rows"] = len(contents[fmt.FORMAT_1_ENDGAMES].splitlines())
+        else:
+            raw = contents[fmt.ENDGAME_ATTEMPTS]
+            manifest["counts"]["endgame_attempts"] = len(raw.splitlines())
+            attempts = lines(raw)
         max_seq: dict[str, int] = {}
-        for record in events + tombstones:
+        for record in events + tombstones + attempts:
             if is_id(record.get("o")) and type(record.get("s")) is int and record["s"] >= 1:
                 max_seq[record["o"]] = max(max_seq.get(record["o"], 0), record["s"])
         sets: dict[str, dict[str, int]] = {}
@@ -286,7 +389,7 @@ def refreshed(manifest: dict[str, Any], contents: Mapping[str, bytes]) -> dict[s
             entry["events"] += 1
             entry["solved"] += record["t"] == "puzzle_solved"
         manifest["max_seq"], manifest["sets"] = max_seq, sets
-    except (KeyError, TypeError, ValueError, RecursionError):
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
         pass  # broken on purpose: the test checks what the reader says
     return manifest
 
@@ -348,7 +451,7 @@ def edited(transform: Callable[[list[dict[str, Any]]], list[dict[str, Any]]], me
 
 
 def basic_save() -> SaveFile:
-    """One presentation solved, one tombstone, one endgame row."""
+    """One presentation solved, one tombstone, one endgame attempt."""
     return SaveFile.build(
         app_version="0.12.0",
         created_ms=T0 + 60_000,
@@ -362,7 +465,7 @@ def basic_save() -> SaveFile:
         ],
         known_sets=[known_set()],
         tombstones=[TombstoneRecord(O2, 1, T0 + 3000, TombstoneKind.DELETE_RUN, SET, (1,))],
-        endgames=[endgame(O1, "kpk", Role.ATTACK)],
+        endgame_attempts=[attempt(O1, 5, T0 + 4000)],
         settings=SettingsDoc({"language": "en"}),
     )
 
@@ -456,15 +559,28 @@ def test_the_tiny_save_vector() -> None:
         267,
         "deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa",
     )
-    assert contents[fmt.TOMBSTONES] == contents[fmt.ENDGAMES] == b""
+    attempts = contents[fmt.ENDGAME_ATTEMPTS]
+    assert attempts == (
+        b'{"duration_ms":83000,"mode":"normal","o":"00112233445566778899aabbccddeeff",'
+        b'"off":3600,"ord":1793836900000,"orientation":1,"outcome":"success",'
+        b'"position":"8899aabbccddeeff0011223344556677","position_rating":1450,"rated":1,'
+        b'"reason":"chance","s":5,"seed":123456789,"target":"win","threshold":85,'
+        b'"ts":1793836900000,"user_moves":12,"user_rating":1000}\n'
+    )
+    assert (len(attempts), hashlib.sha256(attempts).hexdigest()) == (
+        348,
+        "101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58",
+    )
+    assert contents[fmt.TOMBSTONES] == b""
     assert hashlib.sha256(b"").hexdigest() == EMPTY_SHA
     assert contents[fmt.SETTINGS] == b"{}\n"
     assert manifest == (
-        b'{"app_version":"0.12.0","counts":{"endgame_rows":0,"events":1,"files":0,"known_sets":1,'
-        b'"tombstones":0},"created_ms":1793836860000,'
-        b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":1,'
-        b'"max_seq":{"00112233445566778899aabbccddeeff":1},"members":{"endgames.jsonl.zst":'
-        b'{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0},'
+        b'{"app_version":"0.13.0","counts":{"endgame_attempts":1,"events":1,"files":0,'
+        b'"known_sets":1,"tombstones":0},"created_ms":1793836960000,'
+        b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":2,'
+        b'"max_seq":{"00112233445566778899aabbccddeeff":5},"members":{'
+        b'"endgame_attempts.jsonl.zst":{"sha256":'
+        b'"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},'
         b'"events.jsonl.zst":{"sha256":'
         b'"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},'
         b'"known_sets.jsonl.zst":{"sha256":'
@@ -473,13 +589,81 @@ def test_the_tiny_save_vector() -> None:
         b'"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},'
         b'"tombstones.jsonl.zst":{"sha256":'
         b'"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},'
-        b'"schema_version":6,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
+        b'"schema_version":7,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
         b'"utc_offset_s":3600}\n'
     )
+    assert (len(manifest), hashlib.sha256(manifest).hexdigest()) == (
+        930,
+        "833ec48455a4013d5c31ffea36f0f3e926237ff41ad75a5022e71dfa76193572",
+    )
+
+
+def test_the_format_1_tiny_save_is_read_without_its_endgame_member() -> None:
+    manifest = TINY_FORMAT_1_MANIFEST
     assert (len(manifest), hashlib.sha256(manifest).hexdigest()) == (
         916,
         "e239aecdcf19901ba4a14bfbbb6b5be258a2b40f2fc9ed83885dba5eba6c4816",
     )
+    data = pack(json.loads(manifest), format_1_contents(), fix=False, manifest_bytes=manifest)
+    save = decode(data)
+    assert save.manifest.format == 1 and save.manifest.schema_version == 6
+    assert save.manifest.counts.endgame_attempts == 0  # its "endgame_rows"
+    assert save.events == tiny_save().events and save.known_sets == tiny_save().known_sets
+    assert save.endgame_attempts == ()
+    with pytest.raises(ManifestError):
+        encode(save)  # never written again: writers write format 2
+
+
+def test_a_format_1_files_endgame_rows_are_checked_as_a_member_and_ignored(
+    tmp_path: Path,
+) -> None:
+    rows = ENDGAME_ROW + ENDGAME_ROW.replace(b'"kpk"', b'"krk"')
+    save = decode(format_1_save(rows))
+    assert save.manifest.counts.endgame_attempts == 2 and save.endgame_attempts == ()
+    path = tmp_path / "old.wpsave"
+    path.write_bytes(format_1_save(rows))
+    assert read(path) == save and read_manifest(path) == save.manifest
+    # rows that are not even JSON are not parsed, so they do not matter …
+    assert decode(format_1_save(b"not a record\n")).endgame_attempts == ()
+    # … but the member's framing, size and digest do
+    with pytest.raises(FramingError, match="newline"):
+        decode(format_1_save(ENDGAME_ROW[:-1]))
+    with pytest.raises(FramingError, match="empty line"):
+        decode(format_1_save(ENDGAME_ROW + b"\n"))
+    contents = format_1_contents(ENDGAME_ROW)
+    manifest = refreshed(json.loads(TINY_FORMAT_1_MANIFEST), contents)
+    with pytest.raises(MemberMismatchError):
+        decode(pack(manifest, {**contents, fmt.FORMAT_1_ENDGAMES: ENDGAME_ROW + b"x"}, fix=False))
+    with pytest.raises(RecordError, match=r'"counts.endgame_rows" is 3, but the file holds 1'):
+        decode(format_1_save(ENDGAME_ROW, counts=manifest["counts"] | {"endgame_rows": 3}))
+
+
+@pytest.mark.parametrize(
+    ("format_", "schema", "message"),
+    [(1, 7, '"schema_version"'), (1, 5, '"schema_version"'), (2, 6, '"schema_version"')],
+)
+def test_the_schema_must_suit_the_format(format_: int, schema: int, message: str) -> None:
+    if format_ == 1:
+        data = format_1_save(schema_version=schema)
+    else:
+        manifest, contents = unpack(encode(basic_save()))
+        data = pack(refreshed(manifest, contents) | {"schema_version": schema}, contents, fix=False)
+    with pytest.raises(ManifestError, match=message):
+        decode(data)
+
+
+def test_each_format_has_its_own_member_5() -> None:
+    contents = format_1_contents()
+    contents[fmt.ENDGAME_ATTEMPTS] = contents.pop(fmt.FORMAT_1_ENDGAMES)
+    manifest = refreshed(json.loads(TINY_FORMAT_1_MANIFEST), contents)
+    with pytest.raises(MemberNameError, match="unexpected") as caught:
+        decode(pack(manifest, contents, fix=False))
+    assert caught.value.member == fmt.ENDGAME_ATTEMPTS
+    manifest, contents = unpack(encode(basic_save()))
+    contents[fmt.FORMAT_1_ENDGAMES] = contents.pop(fmt.ENDGAME_ATTEMPTS)
+    with pytest.raises(MemberNameError, match="unexpected") as caught:
+        decode(pack(manifest, contents))
+    assert caught.value.member == fmt.FORMAT_1_ENDGAMES
 
 
 # --- round trips and determinism ---------------------------------------------------------
@@ -509,10 +693,16 @@ def test_every_record_and_file_kind_survives() -> None:
         "player_eval": {"players": [{"name": "zöe"}]},
         "later": [1, 2.5, None, "ü"],
     }
-    row = save.endgames[2]
-    assert isinstance(row.learned_score, float) and row.learned_score == 1.0
+    assert {r.attempt.mode for r in save.endgame_attempts} == {
+        Mode.PRACTICE,
+        Mode.HARDER,
+        Mode.RETRY,
+    }
+    assert [r.attempt.rated for r in save.endgame_attempts] == [False, True, False]
+    assert save.endgame_attempts == full_save().endgame_attempts
     assert save.known_sets[1].lines_digest is None
-    assert save.manifest.max_seq == {O1: 11, O2: 3}
+    assert save.manifest.max_seq == {O1: 13, O2: 4}
+    assert save.manifest.counts.endgame_attempts == 3
     assert save.manifest.sets[SET].events == 11 and save.manifest.sets[SET].solved == 1
     assert save.manifest.counts.files == 6
 
@@ -531,7 +721,7 @@ def test_encoding_is_deterministic() -> None:
         events=shuffled.events,
         known_sets=shuffled.known_sets,
         tombstones=shuffled.tombstones,
-        endgames=shuffled.endgames,
+        endgame_attempts=shuffled.endgame_attempts,
         settings=shuffled.settings,
         openings=shuffled.openings,
         files=files,
@@ -596,11 +786,10 @@ def test_settings_doc_keeps_device_local_keys_out() -> None:
         SettingsDoc({"player_eval": {"engine_count": 2}})
 
 
-def test_endgame_records_convert_to_and_from_aggregates() -> None:
-    row = endgame(O2, "kqk", Role.DEFEND, best_ms=5, featured_done=("a", "b"))
-    aggregate = row.to_aggregate()
-    assert isinstance(aggregate, EndgameAggregate) and aggregate.learned == 0.625
-    assert EndgameRecord.from_aggregate(O2, aggregate) == row
+def test_attempt_records_hold_the_stored_attempt() -> None:
+    record = attempt(O2, 3, T0, ts=T0 - 5)
+    assert record.origin == O2 and record.origin_seq == 3
+    assert record.log_key == (T0, O2.bytes, 3) == record.attempt.log_key
 
 
 # --- writing invalid data ----------------------------------------------------------------
@@ -615,8 +804,10 @@ def test_records_check_themselves() -> None:
         TombstoneRecord(O1, 1, T0, TombstoneKind.DELETE_RUN, SET, (2, 2))
     with pytest.raises(RecordError, match='"puzzle_count"'):
         KnownSetRecord(SET, b"\0" * 32, "x", 0, 0)
-    with pytest.raises(RecordError, match='"attempted_moves"'):
-        endgame(O1, "kpk", Role.ATTACK, attempted_moves=19)
+    with pytest.raises(RecordError, match='"ord"'):
+        attempt(O1, 5, T0, ts=T0 + 1)
+    with pytest.raises(RecordError, match='"off"'):
+        attempt(O1, 5, T0, utc_offset_s=86400)
     with pytest.raises(MemberNameError, match="Windows device name"):
         FileEntry(FileKind.SET, "aux.wpset", b"")
     with pytest.raises(RecordError, match="valid Unicode"):
@@ -979,7 +1170,7 @@ def test_a_bad_frame_checksum_is_rejected() -> None:
 
 def test_a_newer_format_is_rejected_first() -> None:
     manifest, contents = unpack(encode(basic_save()))
-    newer = refreshed(manifest, contents) | {"format": 2, "app_version": "1.0.0"}
+    newer = refreshed(manifest, contents) | {"format": 3, "app_version": "1.0.0"}
     del newer["counts"]
     data = pack(newer, {**contents, "events.v2.bin": b"?"}, fix=False)
     with pytest.raises(NewerFormatError) as caught:
@@ -1162,8 +1353,8 @@ def test_bad_event_data_is_rejected(type_: str, data: dict[str, Any], message: s
 def test_a_line_that_is_not_a_json_object_is_rejected(line: bytes, message: str) -> None:
     manifest, contents = unpack(encode(basic_save()))
     with pytest.raises(RecordError, match=message) as caught:
-        decode(pack(manifest, {**contents, fmt.ENDGAMES: line}))
-    assert (caught.value.member, caught.value.line) == (fmt.ENDGAMES, 1)
+        decode(pack(manifest, {**contents, fmt.ENDGAME_ATTEMPTS: line}))
+    assert (caught.value.member, caught.value.line) == (fmt.ENDGAME_ATTEMPTS, 1)
 
 
 @pytest.mark.parametrize(
@@ -1184,18 +1375,30 @@ def test_a_line_that_is_not_a_json_object_is_rejected(line: bytes, message: str)
         (fmt.TOMBSTONES, {"set": DROP}, '"set" is required'),
         (fmt.TOMBSTONES, {"kind": "erase_all"}, '"set" is not used by erase_all'),
         (fmt.TOMBSTONES, {"s": 0}, '"s"'),
-        (fmt.ENDGAMES, {"role": "draw"}, '"role"'),
-        (fmt.ENDGAMES, {"type_id": ""}, '"type_id"'),
-        (fmt.ENDGAMES, {"attempts": 0, "completed": 0, "failed": 0}, '"attempts"'),
-        (fmt.ENDGAMES, {"failed": 2}, '"completed" \\+ "failed"'),
-        (fmt.ENDGAMES, {"attempted_moves": 19}, '"attempted_moves"'),
-        (fmt.ENDGAMES, {"best_ms": -1}, '"best_ms"'),
-        (fmt.ENDGAMES, {"featured_done": ["a", "a"]}, "distinct"),
-        (fmt.ENDGAMES, {"featured_done": [1]}, '"featured_done"'),
-        (fmt.ENDGAMES, {"learned_score": 1.5}, '"learned_score"'),
-        (fmt.ENDGAMES, {"learned_score": True}, '"learned_score" must be a number'),
-        (fmt.ENDGAMES, {"last_utc_offset_s": -86400}, '"last_utc_offset_s"'),
-        (fmt.ENDGAMES, {"hints_level2": DROP}, '"hints_level2" is missing'),
+        (fmt.ENDGAME_ATTEMPTS, {"o": O1.hex.upper()}, '"o"'),
+        (fmt.ENDGAME_ATTEMPTS, {"s": 0}, "origin_seq"),
+        (fmt.ENDGAME_ATTEMPTS, {"ts": -1}, '"ts"'),
+        (fmt.ENDGAME_ATTEMPTS, {"ord": T0 + 3999}, '"ord"'),
+        (fmt.ENDGAME_ATTEMPTS, {"off": -86400}, '"off"'),
+        (fmt.ENDGAME_ATTEMPTS, {"position": "8899" * 7}, '"position"'),
+        (fmt.ENDGAME_ATTEMPTS, {"position": "8899AABBCCDDEEFF0011223344556677"}, '"position"'),
+        (fmt.ENDGAME_ATTEMPTS, {"target": "loss"}, '"target" must be one of'),
+        (fmt.ENDGAME_ATTEMPTS, {"orientation": 4}, "orientation"),
+        (fmt.ENDGAME_ATTEMPTS, {"seed": 2**32}, "seed"),
+        (fmt.ENDGAME_ATTEMPTS, {"seed": 1.0}, '"seed" must be an integer'),
+        (fmt.ENDGAME_ATTEMPTS, {"mode": "blitz"}, '"mode" must be one of'),
+        (fmt.ENDGAME_ATTEMPTS, {"rated": 2}, '"rated" must be 0 or 1'),
+        (fmt.ENDGAME_ATTEMPTS, {"rated": True}, '"rated" must be an integer'),
+        (fmt.ENDGAME_ATTEMPTS, {"mode": "practice"}, "rated mode"),
+        (fmt.ENDGAME_ATTEMPTS, {"outcome": "won"}, '"outcome" must be one of'),
+        (fmt.ENDGAME_ATTEMPTS, {"reason": "resigned"}, '"reason" must be one of'),
+        (fmt.ENDGAME_ATTEMPTS, {"reason": "mistake"}, "has no reason"),
+        (fmt.ENDGAME_ATTEMPTS, {"position_rating": 5001}, "position_rating"),
+        (fmt.ENDGAME_ATTEMPTS, {"user_rating": -1}, "user_rating"),
+        (fmt.ENDGAME_ATTEMPTS, {"user_moves": -1}, "user_moves"),
+        (fmt.ENDGAME_ATTEMPTS, {"duration_ms": -1}, "duration_ms"),
+        (fmt.ENDGAME_ATTEMPTS, {"threshold": 100}, "threshold"),
+        (fmt.ENDGAME_ATTEMPTS, {"threshold": DROP}, '"threshold" is missing'),
     ],
 )
 def test_a_bad_record_field_is_rejected(member: str, changes: dict[str, Any], message: str) -> None:
@@ -1257,8 +1460,10 @@ def test_sh_names_a_presentation_of_the_same_origin() -> None:
         (fmt.KNOWN_SETS, lambda r: [r[0] | {"set": SET2.hex}, r[0]], "unique and sorted"),
         (fmt.TOMBSTONES, lambda r: [r[0] | {"o": O1.hex, "s": 2}], "repeats"),
         (fmt.TOMBSTONES, lambda r: [r[0], r[0] | {"s": 2, "ord": r[0]["ord"] - 1}], "log order"),
-        (fmt.ENDGAMES, lambda r: [r[0], r[0]], "unique and sorted"),
-        (fmt.ENDGAMES, lambda r: [r[0] | {"role": "defend"}, r[0]], "unique and sorted"),
+        (fmt.ENDGAME_ATTEMPTS, lambda r: [r[0] | {"s": 6}, r[0]], "log order"),
+        (fmt.ENDGAME_ATTEMPTS, lambda r: [r[0], r[0] | {"ord": r[0]["ord"] + 1}], "repeats"),
+        (fmt.ENDGAME_ATTEMPTS, lambda r: [r[0] | {"s": 4}], "repeats"),  # an event's identity
+        (fmt.ENDGAME_ATTEMPTS, lambda r: [r[0] | {"o": O2.hex, "s": 1}], "repeats"),
     ],
 )
 def test_order_and_uniqueness_are_checked(
@@ -1275,7 +1480,9 @@ def test_order_and_uniqueness_are_checked(
         ({"counts": {"events": 3}}, '"counts.events" is 3, but the file holds 4'),
         ({"counts": {"files": 1}}, '"counts.files"'),
         ({"max_seq": {O1.hex: 4}}, '"max_seq"'),
-        ({"max_seq": {O1.hex: 5, O2.hex: 1}}, '"max_seq"'),
+        ({"max_seq": {O1.hex: 4, O2.hex: 1}}, '"max_seq"'),  # without the attempt
+        ({"max_seq": {O1.hex: 6, O2.hex: 1}}, '"max_seq"'),
+        ({"counts": {"endgame_attempts": 0}}, '"counts.endgame_attempts" is 0'),
         ({"sets": {SET.hex: {"events": 4, "solved": 0}}}, '"sets"'),
         ({"sets": {}}, '"sets"'),
     ],

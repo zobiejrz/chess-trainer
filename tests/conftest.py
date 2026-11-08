@@ -43,12 +43,8 @@ GERMAN = {
         "date": {"month": {"oct": "Okt."}},
         "stats": {"tab_cycles": "Zyklen"},
         "endgames": {
-            "session": {"your_move": "Du bist am Zug", "resign": "Aufgeben"},
-            "download": {
-                "title": "Endspieltraining braucht die Tablebases",
-                "start": "Herunterladen",
-                "size": "{value} MB",
-            },
+            "session": {"your_move": "Du bist am Zug", "hint": "Tipp"},
+            "page": {"play": "Spielen", "practice": "Üben"},
         },
     },
 }

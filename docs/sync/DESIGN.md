@@ -17,8 +17,8 @@ and §12.12), which wins when the two differ (CLAUDE.md: spec and code never dri
   stick, a cloud-drive folder, e-mail. Whatever carries them may be slow, partial (a half-synced
   file) or duplicated, so a file must say what it holds and prove it (§9).
 - **What must move**: everything that is not disposable. The event log (the source of every
-  training metric, SPEC §5.1), `known_sets` (set identity, §3.7), the endgame aggregates (which
-  have no events, §12.12), the settings, the opening folders and pins (`openings.json`, §14.7)
+  training metric, SPEC §5.1, rated-endgame attempts included), `known_sets` (set identity,
+  §3.7), the settings, the opening folders and pins (`openings.json`, §14.7)
   and the user's own files (sets, openings, folder icons, analyses, player-evaluation reports).
   Caches, tablebases and bundled files are rebuilt or reinstalled, never carried.
 - **Size**, measured on the user's data: 25,695 events over 32 days (4.2 MB of JSON lines)
@@ -36,7 +36,7 @@ Each milestone is useful on its own, and none needs the file format to change la
 
 | | What the user gets | Cards (each a fresh session, in order) |
 |---|---|---|
-| **M0** | Nothing visible: device identity, a device-independent log order, endgame rows per device | 2. migration 6 |
+| **M0** | Nothing visible: device identity, a device-independent log order, endgame rows per device (dropped since, §7) | 2. migration 6 |
 | **M1** | Export / Restore of one `.wpsave` file: backups, moving to a new computer, and the trip done one device at a time (export → restore → train → export → restore) | 3. `.wpsave` codec · 4. export, restore, undo core · 5. Settings Data tab |
 | **M2** | Merge another device's file: two devices in use, nothing lost | 6. tombstones and merge core · 7. merge UI |
 | **M3** | A remembered transfer folder: export on quit, offers on startup, "Sync now" | 8. transfer folder |
@@ -164,21 +164,19 @@ archive starts a new run whatever its program cycle (the store already reads his
 their cycles: the figures of those cycles include them, the run stays archived. In a log written
 by one device the effective log is the whole log, so M0 changes no figure.
 
-## 7. Endgame aggregates per device
+## 7. Endgame attempts
 
-The endgame trainer keeps only sums per (type, role) (SPEC §12.12), not events, so a union is not
-available: two devices' rows for the same pair cannot be told apart from one row counted twice.
-Partitioning by writer solves it (a G-counter, in CRDT terms): each device writes only its own
-rows, keyed `(origin, type_id, role)`, and readers combine the partitions — sums for counts and
-times, the minimum for the best time, the union for completed featured positions, and the most
-recently practiced row for the day last practiced and the learned score. A merge replaces another
-origin's row only with a more recently practiced one, so merging an old file, or one device's
-stale copy of a third device's rows, never goes backwards.
+Rated endgames (SPEC §12; endgames DESIGN §13) record one append-only row per decided attempt in
+`endgame_attempts`, a table beside `events` because an attempt has no set or cycle. It shares the
+log machinery: `origin` and `origin_seq` from the device's counter, `ord` on the hybrid clock
+over events, attempts and tombstones, log order `(ord, origin, origin_seq)`. So attempts merge
+exactly as events do: a union by identity, every attempt counting (no effective-log rules), the
+rating derived from them in log order. Save files carry them from format 2 (SPEC §16.5).
 
-The learned score is an exponentially weighted average (§12.12), which does not combine; the most
-recent row's score is the best single answer. So that alternating devices do not restart it, a
-device's update starts from the combined score rather than its own row's: practising on the
-laptop after the desktop carries on from the desktop's score.
+Until schema 7 the themed endgame trainer kept only sums per (type, role), partitioned by writer
+so two devices' rows could be combined (a G-counter); sums could not be cut at a point in time,
+and the learned score of the most recent row stood for all. Migration 7 dropped those rows, and
+format-1 files' copies of them are ignored on import (SPEC §16.16).
 
 ## 8. Deletions as tombstones
 
@@ -193,8 +191,8 @@ is skipped, so the order of merges does not matter. Applying a tombstone is the 
 replayed, so it joins Erase data, Delete run and Restore as the allowed deletion paths (SPEC §5.1,
 CLAUDE.md).
 
-Endgame rows are sums and cannot be cut at a point in time: an `erase_all` deletes the rows last
-practiced before it and keeps the others whole. Tombstones are tiny and kept forever (no garbage
+Endgame attempts are rows in the same log order, so an `erase_all` cuts them by its key like
+events; a `delete_run` never touches them. Tombstones are tiny and kept forever (no garbage
 collection is needed at this scale). They are specified, stored (migration 6) and carried in every
 file from M1, and written from M2, so the format never changes; deletions made before M2 simply do
 not propagate.
@@ -286,8 +284,8 @@ now". Nothing merges without a yes until M4.
 M4 keeps the M3 folder and files and drops the questions: **each device keeps its own save file
 in a shared folder and merges the others' automatically.** This works without a new format
 because the union merge is idempotent and order-independent (§5), deletions travel as tombstones
-(§8), endgame rows are per device (§7), and every file is self-verifying (§9). Left for M4 to
-decide and specify:
+(§8), endgame attempts merge by identity like events (§7), and every file is self-verifying
+(§9). Left for M4 to decide and specify:
 
 - when to merge (a watched folder plus a periodic look, since cloud clients replace files in many
   ways) and when not to (never in the middle of a puzzle: a merged `cycle_started` can change the
@@ -296,8 +294,8 @@ decide and specify:
 - settings merged key by key, last writer wins per key, which needs a modification time per key;
 - automatic backups at a sensible rate (one per merge would rotate quickly) and a notification
   instead of a dialog, with the same undo;
-- if the whole-file rewrite becomes too slow or too large (§14, item 4), a format 2 that splits the
-  events into members per month, so an export rewrites only the current month.
+- if the whole-file rewrite becomes too slow or too large (§14, item 4), a later format that
+  splits the events into members per month, so an export rewrites only the current month.
 
 ## 14. Known trade-offs
 
@@ -329,13 +327,11 @@ decide and specify:
    run holds the write lock 0.3 s. So at a year's size the export on quit outlasts its 5 s wait
    and finishes on its own (SPEC §16.14); reading a file is the floor (about 10 µs per event,
    all of it validation).
-5. **Endgame aggregates cannot be cut in time**: an erase keeps whole the rows practised after it,
-   and when two devices practise one endgame apart, the learned score shown is the most recent
-   device's (§7).
+5. **Endgame attempts are rated in log order**: two devices' attempts made apart interleave by
+   `ord` after a merge, so the rating replays them in that order rather than as each device saw
+   it (§7; endgames DESIGN §11).
 6. **Clocks**: `ord` tolerates skew, but a clock far ahead pushes `ord` ahead for everyone (order
-   stays consistent; `ts_ms`, and so days and durations, are unaffected). Erasing compares the
-   tombstone's `ord` with endgame rows' wall-clock times, so a badly skewed clock can delete or
-   keep a row it should not.
+   stays consistent; `ts_ms`, and so days and durations, are unaffected).
 7. **A copied database** (copied by hand after M0) shares one identity; it is refused, and the
    remedy (a fresh database on one computer, then restore) is manual.
 8. **The daily-goal popup** can appear on each device on the same day; a merged log keeps both
@@ -353,7 +349,7 @@ storage/                 core, Qt-free
   events.py              origin/seq/ord on append, log order, effective log;
                          tombstones written by erase_history / delete_run           §5.4, §16.1, §16.3
   tombstones.py          coverage and application of tombstones                     §16.3
-  endgame_stats.py       rows per origin, the combined view                         §12.12
+  endgame_attempts.py    endgame attempts: append, read, delete (migration 7)       §5.4, §12.10
 savefile/                core, Qt-free (add to tests/test_package.py's core packages)
   format.py              container, canonical JSON, records, portable names,
                          read + validate → SaveFile, write                          §16.4–§16.7

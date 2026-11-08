@@ -96,7 +96,8 @@ from chess_trainer.ui.threads import lingering, wait_for_lingering
 
 if TYPE_CHECKING:  # the pages built on first use, and what only they need (see the module)
     from chess_trainer.analysis import Opened
-    from chess_trainer.endgames import Role
+    from chess_trainer.endgames.turn import SessionEngines
+    from chess_trainer.engines import EngineProblem
     from chess_trainer.openings import OpeningFolder, OpeningProgress
     from chess_trainer.player_eval.http import FetchContext
     from chess_trainer.player_eval.models import Account, Platform
@@ -104,12 +105,12 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.player_eval.services import PlayerEvalServices
     from chess_trainer.savefile import Problem
     from chess_trainer.stats import HistoryRow
-    from chess_trainer.tablebase import TablebaseService, TablebaseStore
+    from chess_trainer.storage import EndgameAttempt, Mode
     from chess_trainer.ui.about_dialog import AboutDialog
     from chess_trainer.ui.analysis.page import AnalysisPage
     from chess_trainer.ui.endgame_session_view import EndgameSessionView
     from chess_trainer.ui.endgame_stats_view import EndgameStatsView
-    from chess_trainer.ui.endgame_view import EndgameView
+    from chess_trainer.ui.endgame_view import EndgameView, PoolSource
     from chess_trainer.ui.history_view import HistoryView
     from chess_trainer.ui.opening_library import LibraryPage
     from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
@@ -225,12 +226,14 @@ class MainWindow(QMainWindow):
         paths: AppPaths | None = None,
         save_dialogs: SaveDialogs | None = None,
         opening_now: Callable[[uuid.UUID], PuzzleSet | None] | None = None,
+        endgame_pool: Callable[[], PoolSource] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`pieces_dir` is the user piece-set folder (§9.2); `None` lists bundled sets only.
         `paths` are the data locations the settings' Data tab exports and restores (§16); without
         them it has only the danger zone; `save_dialogs` replaces its file dialogs and preview.
         `opening_now` rescans the openings for one (by set id) after a restore or merge.
+        `endgame_pool` is the pages' pool source, for the About dialog's credit (§8).
         `sounds` plays the settings dialog's volume preview.
         `players` is the shared player list (§13.3): pages that show players connect to its
         `changed` signal. `piece_sets` is the scan the views were built with."""
@@ -261,6 +264,7 @@ class MainWindow(QMainWindow):
         self._sounds = sounds
         self._settings_dialog: SettingsDialog | None = None
         self._about_dialog: AboutDialog | None = None
+        self._endgame_pool = endgame_pool
         self._paths = paths
         self._opening_now = opening_now
         self._save_files: SaveFiles | None = None
@@ -274,6 +278,9 @@ class MainWindow(QMainWindow):
         """The name of the set shown in the statistics view."""
         self._stats_from_history = False
         """The statistics view was opened from the History page."""
+        self._endgame_from_stats = False
+        """The endgame session replays an attempt of the endgame statistics (back returns
+        there)."""
         self._title: tuple[str, str] | None = None
         """The window title's message key and set name; `None`: the app name alone."""
         self._stack = QStackedWidget()
@@ -365,14 +372,18 @@ class MainWindow(QMainWindow):
 
     def _connect_endgames(self, endgames: EndgameView) -> None:
         endgames.play_requested.connect(self.open_endgame_session)
-        endgames.stats_requested.connect(self.open_endgame_stats)
+        endgames.stats_requested.connect(self.show_endgame_stats)
+        endgames.engines_requested.connect(self.engine_settings)
 
     def _connect_endgame_session(self, session: EndgameSessionView) -> None:
-        session.back_requested.connect(self.show_endgames)
+        session.back_requested.connect(self._endgame_session_back)
         session.analysis_requested.connect(self.open_in_analysis)
+        session.engines_requested.connect(self.engine_settings)
+        session.recorded.connect(self._endgame_recorded)
 
-    def _connect_endgame_stats(self, endgame_stats: EndgameStatsView) -> None:
-        endgame_stats.back_requested.connect(self.show_endgames)
+    def _connect_endgame_stats(self, stats: EndgameStatsView) -> None:
+        stats.back_requested.connect(self.show_endgames)
+        stats.retry_requested.connect(self.open_endgame_retry)
 
     def _connect_player_eval(self, player_eval: PlayerEvalPage) -> None:
         player_eval.manage_players_requested.connect(self.manage_players)
@@ -501,6 +512,7 @@ class MainWindow(QMainWindow):
         for name in (
             "endgame_session",
             "endgames",
+            "endgame_stats",
             "openings",
             "opening_folder",
             "opening_library",
@@ -536,6 +548,7 @@ class MainWindow(QMainWindow):
                 validate_player=self._validate_player,
                 delete_player_data=self._delete_player_data,
                 preview_sound=self._sounds.preview if self._sounds else None,
+                tablebases_dir=None if self._paths is None else self._paths.tablebases_dir,
                 parent=self,
             )
         dialog = self._settings_dialog
@@ -548,6 +561,7 @@ class MainWindow(QMainWindow):
         """Delete all training history (settings and set files are kept) and show every
         view afresh (§8); whether it worked."""
         self.solving.shutdown()
+        self._stop_endgame_session()
         try:
             self._store.erase_history()
         except (sqlite3.Error, StorageError) as exc:
@@ -626,6 +640,7 @@ class MainWindow(QMainWindow):
 
         if isinstance(operation, Operation) and operation.replaces:
             self.solving.shutdown()
+            self._stop_endgame_session()
             self._stack.setEnabled(False)
             self.sidebar.setEnabled(False)
 
@@ -703,10 +718,6 @@ class MainWindow(QMainWindow):
             self.stats.refresh()
         if self.built("history") is not None:
             self.history.refresh()
-        if self.built("endgames") is not None:
-            self.endgames.update_scores()
-        if self.built("endgame_stats") is not None:
-            self.endgame_stats.refresh()
         if self.built("openings") is not None:
             self.openings.update_progress()
         for name in ("opening_folder", "opening_library", "folder_library"):
@@ -716,10 +727,19 @@ class MainWindow(QMainWindow):
             self.opening_stats.refresh()
         if self.built("opening_lines") is not None:
             self.opening_lines.refresh()
+        if self.built("endgames") is not None:
+            self.endgames.refresh()
+        if self.built("endgame_stats") is not None:
+            self.endgame_stats.refresh()
 
     def open_about(self) -> AboutDialog:
         """Show the About dialog with the current credits (one per window, §8)."""
-        from chess_trainer.about import asset_credits, library_credits  # on first open
+        from chess_trainer.about import (  # on first open
+            asset_credits,
+            external_credits,
+            library_credits,
+        )
+        from chess_trainer.endgames.pool import Pool
         from chess_trainer.ui.about_dialog import AboutDialog
 
         if self._about_dialog is not None:
@@ -730,14 +750,17 @@ class MainWindow(QMainWindow):
         if self._pieces_dir is not None:
             folders.append((tr("about.pieces_folder"), self._pieces_dir))
         pieces = scan_renderable(self._pieces_dir).sets.values()
+        pool = self._endgame_pool().get() if self._endgame_pool is not None else None
         dialog = self._about_dialog = AboutDialog(
             asset_credits(
                 [entry.puzzle_set for entry in library.bundled_entries()],
                 pieces,
                 [loads(data) for data in read_bundled_openings()],
+                pool if isinstance(pool, Pool) else None,
             ),
             library_credits(),
             folders,
+            external_credits(),
             parent=self,
         )
         dialog.show()
@@ -816,6 +839,12 @@ class MainWindow(QMainWindow):
         """Open the settings at the player list (the player page's "Manage players…")."""
         dialog = self.open_settings()
         dialog.show_players()
+        return dialog
+
+    def engine_settings(self) -> SettingsDialog:
+        """Open the settings at the Engines tab (the endgame pages' *Set up engines…*)."""
+        dialog = self.open_settings()
+        dialog.show_engines()
         return dialog
 
     def user_agent_settings(self) -> SettingsDialog:
@@ -941,18 +970,50 @@ class MainWindow(QMainWindow):
         self._show_view(self.endgames)
         self._set_title(None)
 
-    def open_endgame_stats(self) -> None:
-        """Show the endgame statistics (§12.12), read afresh."""
+    def show_endgame_stats(self) -> None:
+        """The endgame statistics (§12.16), read afresh."""
+        self._leave_solving()
         self._show_view(self.endgame_stats)
         self._set_title(None)
 
-    def open_endgame_session(self, type_id: str, role: Role) -> None:
-        """Play the positions of endgame type `type_id` as `role` (§12.11)."""
+    def open_endgame_session(self, mode: Mode, rating: int | None = None) -> None:
+        """Play rated-endgame positions in `mode` (practice: at `rating`), §12.15."""
         self._leave_solving()
+        self._endgame_from_stats = False
+        self.endgame_session.set_back(from_stats=False)
         self._show_view(self.endgame_session)
-        self.endgame_session.start(type_id, role)
-        entry = self.endgame_session.entry
-        self._set_title(tr_key("app.title_set"), tr(entry.name_key) if entry else "")
+        self._set_title(None)
+        self.endgame_session.start(mode, rating)
+
+    def open_endgame_retry(self, attempt: EndgameAttempt) -> None:
+        """Replay an attempt of the endgame statistics (mode `retry`); back returns there."""
+        self._leave_solving()
+        self._endgame_from_stats = True
+        self.endgame_session.set_back(from_stats=True)
+        self._show_view(self.endgame_session)
+        self._set_title(None)
+        self.endgame_session.start_retry(attempt)
+
+    def _endgame_session_back(self) -> None:
+        """The session's back: to the statistics for a replay opened there, else the page."""
+        if self._endgame_from_stats:
+            self.show_endgame_stats()
+        else:
+            self.show_endgames()
+
+    def _stop_endgame_session(self) -> None:
+        """Before the log is erased or replaced, an endgame attempt on the board is left (a
+        completed one records its success first) and its engines stop; the session shows its
+        page again when reopened."""
+        if self.built("endgame_session") is not None:
+            self.endgame_session.shutdown()
+            if self.current_view() is self.endgame_session:
+                self.show_endgames()
+
+    def _endgame_recorded(self) -> None:
+        """An attempt was recorded: the endgame page's rating follows."""
+        if self.built("endgames") is not None:
+            self.endgames.refresh()
 
     def open_set(self, entry: SetEntry) -> None:
         """Solve `entry`'s puzzles; it becomes the active set (§9.1)."""
@@ -1168,6 +1229,7 @@ def create_main_window(
             found = (o for o in opening_library.scan().openings if o.set_id == set_id)
             return next((o.puzzle_set for o in found), None)
 
+        endgame_pool = _Lazy(_endgame_pool)
         pages = _page_factories(
             paths,
             store,
@@ -1179,7 +1241,7 @@ def create_main_window(
             folder_store,
             players,
             _Lazy(lambda: _player_eval_services(paths, settings, store, library)),
-            _Lazy(lambda: _tablebases(paths)),
+            endgame_pool,
             dialogs,
         )
         services = pages.services
@@ -1210,6 +1272,7 @@ def create_main_window(
             paths=paths,
             save_dialogs=save_dialogs,
             opening_now=opening_now,
+            endgame_pool=endgame_pool,
         )
     except BaseException:
         store.close()
@@ -1238,16 +1301,14 @@ def _player_eval_services(
     return PlayerEvalServices.for_paths(paths, settings, store.clock, library)
 
 
-def _tablebases(paths: AppPaths) -> TablebaseStore | None:
-    """The user's tables; `None` (logged) if the bundled manifest is unusable, which the endgame
-    page reports."""
-    from chess_trainer.tablebase import ManifestError, TablebaseStore
+def _endgame_pool() -> PoolSource:
+    """The bundled rated-endgames pool (§12.6), read when first asked for."""
+    from importlib import resources
 
-    try:
-        return TablebaseStore(paths.tablebases_dir)
-    except (ManifestError, OSError) as exc:  # a packaging bug: the endgame page says so
-        _log.error("the bundled tablebase manifest is unusable: %s", exc)
-        return None
+    from chess_trainer.ui.endgame_view import PoolSource
+
+    bundled = resources.files("chess_trainer").joinpath("resources", "endgames", "pool.wpend")
+    return PoolSource(Path(str(bundled)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -1267,7 +1328,7 @@ def _page_factories(
     folder_store: FolderStore,
     players: PlayerRegistry,
     services: _Lazy[PlayerEvalServices],
-    tablebases: _Lazy[TablebaseStore | None],
+    endgame_pool: _Lazy[PoolSource],
     dialogs: Dialogs | None,
 ) -> _Pages:
     """How to build every page of `LAZY_PAGES`; each imports its modules when it is built."""
@@ -1356,35 +1417,23 @@ def _page_factories(
 
         return OpeningLineStatsView(opening_progress, settings)
 
-    def endgames(pieces: PieceSetScan) -> EndgameView:
+    def endgames(_pieces: PieceSetScan) -> EndgameView:
         from chess_trainer.ui.endgame_view import EndgameView
 
-        return EndgameView(tablebases(), settings, pieces, store.endgame_stats)
-
-    def open_service() -> TablebaseService:
-        found = tablebases()
-        if found is None:
-            raise FileNotFoundError("the bundled tablebase manifest is unusable")
-        return found.open_service()
+        return EndgameView(store, settings, endgame_pool())
 
     def endgame_session(pieces: PieceSetScan) -> EndgameSessionView:
-        from chess_trainer.endgames import PositionSelector
-        from chess_trainer.ui.endgame_session_view import EndgameSessionView
+        from chess_trainer.ui.endgame_session_view import EndgameSessionView, start_engines
 
-        return EndgameSessionView(
-            open_service,
-            PositionSelector(store.is_featured_done),
-            store.record_endgame_attempt,
-            settings,
-            sounds,
-            pieces,
-            clock=store.clock,
-        )
+        def engines(current: Settings) -> SessionEngines | EngineProblem:
+            return start_engines(current, paths.tablebases_dir)
+
+        return EndgameSessionView(store, endgame_pool(), engines, settings, sounds, pieces)
 
     def endgame_stats(_pieces: PieceSetScan) -> EndgameStatsView:
         from chess_trainer.ui.endgame_stats_view import EndgameStatsView
 
-        return EndgameStatsView(store.endgame_stats, settings)
+        return EndgameStatsView(store, settings, endgame_pool())
 
     def player_eval(pieces: PieceSetScan) -> PlayerEvalPage:
         from chess_trainer.ui.player_eval.page import PlayerEvalPage

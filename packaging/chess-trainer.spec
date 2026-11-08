@@ -29,8 +29,11 @@ VERSION = re.search(
     r'__version__ = "([^"]+)"', (PACKAGE / "__init__.py").read_text(encoding="utf-8")
 ).group(1)
 
-# Bundled sets, piece sets, sounds and the icon, read at run time with importlib.resources
-# (SPEC §4.1); distribution metadata so the About dialog can show library versions.
+# Bundled sets, openings, the endgame pool (resources/endgames/pool.wpend, SPEC §12.6), the
+# tablebase manifest (SPEC §12.13), piece sets, sounds, language files and the icon: every data
+# file of the package, read at run time with importlib.resources (SPEC §4.1). Stockfish, Maia-3
+# and the Syzygy tables are never bundled (SPEC §12.5). Distribution metadata so the About
+# dialog can show library versions.
 datas = collect_data_files("chess_trainer", excludes=["**/__pycache__"])
 for distribution in (
     "chess",

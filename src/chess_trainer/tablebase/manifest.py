@@ -1,7 +1,9 @@
-"""The list of tablebase files the endgame trainer needs. See SPEC.md §12.10.
+"""The list of Syzygy files the optional download fetches: the full 3-4-5 piece set. See
+SPEC.md §12.13.
 
-The tables themselves are not bundled (about 950 MB); the app bundles only this manifest, which
-names every file with its size and SHA-256 so that a one-time download can be verified.
+The tables themselves are not bundled (about 1 GB); the app bundles only this manifest, written by
+`scripts/build_tablebase_manifest.py`, which names every file with its size and SHA-256 so that
+the download can be verified.
 """
 
 from __future__ import annotations

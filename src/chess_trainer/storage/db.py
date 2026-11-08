@@ -220,7 +220,57 @@ sequence number; `events` rebuilt (as in migrations 2 and 3) with `origin`, `ori
 rows in `id` order, needing SQLite ≥ 3.25 for the windows); `endgame_stats` keyed by origin
 first (§12.12); and the empty `sync_tombstones` (§16.3)."""
 
-MIGRATIONS: tuple[str, ...] = (SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6)
+ENDGAME_ATTEMPTS_NO_DELETE = """CREATE TRIGGER endgame_attempts_no_delete BEFORE DELETE ON
+    endgame_attempts BEGIN SELECT RAISE(ABORT, 'endgame attempts are append-only'); END;"""
+
+SCHEMA_V7 = f"""
+DROP TABLE endgame_stats;
+
+CREATE TABLE endgame_attempts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    origin          BLOB    NOT NULL CHECK (length(origin) = 16),
+    origin_seq      INTEGER NOT NULL CHECK (origin_seq >= 1),
+    ord             INTEGER NOT NULL,
+    ts_ms           INTEGER NOT NULL,
+    utc_offset_s    INTEGER NOT NULL,
+    position_id     BLOB    NOT NULL CHECK (length(position_id) = 16),
+    target          TEXT    NOT NULL CHECK (target IN ('win', 'draw')),
+    orientation     INTEGER NOT NULL CHECK (orientation BETWEEN 0 AND 3),
+    seed            INTEGER NOT NULL CHECK (seed BETWEEN 0 AND 4294967295),
+    mode            TEXT    NOT NULL
+                    CHECK (mode IN ('normal', 'hard', 'harder', 'practice', 'retry')),
+    rated           INTEGER NOT NULL CHECK (rated IN (0, 1)),
+    outcome         TEXT    NOT NULL CHECK (outcome IN ('success', 'failure')),
+    reason          TEXT    NOT NULL,
+    position_rating INTEGER NOT NULL CHECK (position_rating BETWEEN 0 AND 5000),
+    user_rating     INTEGER NOT NULL CHECK (user_rating BETWEEN 0 AND 5000),
+    user_moves      INTEGER NOT NULL CHECK (user_moves >= 0),
+    duration_ms     INTEGER NOT NULL CHECK (duration_ms >= 0),
+    threshold       INTEGER NOT NULL CHECK (threshold BETWEEN 50 AND 99),
+    UNIQUE (origin, origin_seq),
+    CHECK (rated = 0 OR mode IN ('normal', 'hard', 'harder')),
+    CHECK ((outcome = 'success' AND reason IN ('chance', 'mate', 'held', 'game_end'))
+        OR (outcome = 'failure' AND reason IN ('mistake', 'hint', 'stall', 'drawn')))
+);
+CREATE INDEX endgame_attempts_by_ord ON endgame_attempts (ord, origin, origin_seq);
+
+CREATE TRIGGER endgame_attempts_no_update BEFORE UPDATE ON endgame_attempts
+    BEGIN SELECT RAISE(ABORT, 'endgame attempts are append-only'); END;
+{ENDGAME_ATTEMPTS_NO_DELETE}
+"""
+"""Rated endgames (§5.3, §12.10): drops the themed trainer's `endgame_stats` (aggregates that
+cannot become attempts; the backup before migrating keeps them) and creates the append-only
+`endgame_attempts`, which shares the log order and the device counter with `events` (§16.1)."""
+
+MIGRATIONS: tuple[str, ...] = (
+    SCHEMA_V1,
+    SCHEMA_V2,
+    SCHEMA_V3,
+    SCHEMA_V4,
+    SCHEMA_V5,
+    SCHEMA_V6,
+    SCHEMA_V7,
+)
 """Migration *n* (1-based) brings the schema from version n - 1 to n. Append only."""
 
 SCHEMA_VERSION = len(MIGRATIONS)

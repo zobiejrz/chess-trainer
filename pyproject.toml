@@ -46,9 +46,9 @@ packages = ["src/chess_trainer"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not slow"]
-markers = ["slow: minutes long (regenerates every endgame file); run with -m slow"]
+markers = ["slow: minutes long (save-file scale and merge runs); run with -m slow"]
 xfail_strict = true
-pythonpath = ["scripts"]
+pythonpath = ["scripts", "tests/engines"]  # tests/engines: the engine fakes (fakes.py)
 qt_api = "pyside6"
 
 [tool.ruff]

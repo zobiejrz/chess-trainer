@@ -35,10 +35,9 @@ from pytestqt.qtbot import QtBot
 from chess_trainer import __version__, app
 from chess_trainer.app import MainWindow, create_main_window
 from chess_trainer.clock import ManualClock
-from chess_trainer.endgames import Role, load_index
-from chess_trainer.i18n import tr
 from chess_trainer.openings import SIDE_KEY, Opening, OpeningLibrary
 from chess_trainer.savefile import (
+    AttemptsPreview,
     BackupKind,
     MergeAction,
     MergePreview,
@@ -65,7 +64,16 @@ from chess_trainer.savefile import Device as SaveDevice
 from chess_trainer.scheduling import HalvingStrategy, Plan
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_board
 from chess_trainer.settings import AppPaths, SettingsStore
-from chess_trainer.storage import EventStore, History, MergeStats
+from chess_trainer.storage import (
+    AttemptResult,
+    EventStore,
+    History,
+    MergeStats,
+    Mode,
+    Outcome,
+    Reason,
+    Target,
+)
 from chess_trainer.storage.queries import CycleSummary
 from chess_trainer.ui import save_dialogs
 from chess_trainer.ui.dialogs import QtDialogs
@@ -81,7 +89,6 @@ from chess_trainer.ui.save_dialogs import (
     Round,
     SaveFiles,
     TransferSync,
-    endgame_tasks,
     format_size,
     problem_text,
     tombstone_text,
@@ -91,6 +98,20 @@ from chess_trainer.ui.settings_dialog import SettingsDialog, SettingsTab
 from chess_trainer.ui.threads import wait_for_lingering
 
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-0000000000da")
+ATTEMPT = AttemptResult(
+    position_id=bytes(range(16)),
+    target=Target.WIN,
+    orientation=0,
+    seed=3,
+    mode=Mode.NORMAL,
+    outcome=Outcome.SUCCESS,
+    reason=Reason.CHANCE,
+    position_rating=1200,
+    user_rating=1000,
+    user_moves=7,
+    duration_ms=20_000,
+    threshold=85,
+)
 OTHER_ID = uuid.UUID("05e70002-0000-4000-8000-0000000000da")
 WAIT_MS = 30_000
 
@@ -595,6 +616,7 @@ def test_the_preview_warns_when_this_computers_events_would_be_lost(
     exported = export_file(qtbot, desktop, tmp_path / "desktop.wpsave")
     laptop = devices("Laptop")
     train(laptop, mistake=True)
+    laptop.window._store.record_endgame_attempt(ATTEMPT)
     here = len(laptop.events())
 
     laptop.save_dialogs.save_file = exported
@@ -613,6 +635,14 @@ def test_the_preview_warns_when_this_computers_events_would_be_lost(
         f"This computer has {here} events that are not in the file. Restoring removes them; "
         "they are kept in the automatic backup."
     )
+    assert preview.attempts == AttemptsPreview(0, 1, 1)
+    assert dialog.attempts_warning is not None and dialog.attempts_warning.text() == (
+        "This computer has 1 endgame attempt that is not in the file. Restoring removes it; "
+        "it is kept in the automatic backup."
+    )
+    assert "Endgame attempts: 0 in the file, 1 on this computer" in [
+        label.text() for label in dialog.lines
+    ]
     headers, rows = table_text(dialog.sets_table)
     assert headers[3] == "Removed"
     (row,) = [r for r in rows if r[0] == "Mine"]
@@ -807,6 +837,7 @@ def test_merging_another_devices_file_adds_its_progress_and_keeps_this_computers
 ) -> None:
     desktop = devices("Desktop")
     train(desktop)
+    desktop.window._store.record_endgame_attempt(ATTEMPT)
     exported = export_file(qtbot, desktop, tmp_path / "desktop.wpsave")
     clock.advance(minutes=5)
     laptop = devices("Laptop")
@@ -846,7 +877,10 @@ def test_merging_another_devices_file_adds_its_progress_and_keeps_this_computers
     assert rows[0][0] == "Mine" and rows[0][2] == "\u2013" and rows[0][3] == rows[0][1]
     assert rows[0][3].endswith(", 1 solved")
     assert rows[1][0] == "Other" and rows[1][1] == rows[1][3] == "\u2013"
-    assert [label.text() for label in dialog.lines] == ["Puzzle sets: adds mine.wpset"]
+    assert [label.text() for label in dialog.lines] == [
+        "Puzzle sets: adds mine.wpset",
+        "Endgame attempts: 1 in the file, 0 on this computer; adds 1",
+    ]
     assert dialog.deletions is None and dialog.warning is None
     assert dialog.use_settings is not None and not dialog.use_settings.isChecked()
     assert dialog.use_settings.text() == "Also use this file\u2019s settings"
@@ -993,10 +1027,12 @@ def test_deletions_are_worded_with_their_day(clock: ManualClock) -> None:
     )
 
 
-def test_endgame_tasks_are_named_as_the_statistics_name_them() -> None:
-    entry = load_index()[0]
-    text = endgame_tasks([(entry.id, Role.ATTACK), ("no-such-type", Role.DEFEND)])
-    assert text == f"{tr(entry.name_key)} (Win), no-such-type (Hold the draw)"
+def test_an_erase_counts_the_endgame_attempts_it_removes(clock: ManualClock) -> None:
+    erase = TombstoneMerge(TombstoneKind.ERASE_ALL, clock.now().ts_ms, None, None, 3, 2)
+    assert erase.deletes == 5
+    assert tombstone_text(erase, clock) == (
+        "Erase data on 3 Oct 2026: removes 5 events and endgame attempts from this computer"
+    )
 
 
 def test_undo_after_a_merge_returns_to_the_state_before_it(
@@ -1044,7 +1080,7 @@ def test_a_file_of_a_newer_version_is_refused(
     desktop = devices("Desktop")
     train(desktop)
     exported = export_file(qtbot, desktop, tmp_path / "desktop.wpsave")
-    newer = rewrite_manifest(exported, tmp_path / "newer.wpsave", format=2, app_version="9.0")
+    newer = rewrite_manifest(exported, tmp_path / "newer.wpsave", format=3, app_version="9.0")
     laptop = devices("Laptop")
 
     laptop.save_dialogs.save_file = newer

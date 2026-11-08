@@ -55,7 +55,6 @@ from PySide6.QtWidgets import (
 
 from chess_trainer import APP_NAME
 from chess_trainer.clock import Clock, Instant
-from chess_trainer.endgames import EndgameFileError, Role, load_index
 from chess_trainer.i18n import format_day_month_year, format_day_month_year_time, tr, tr_key
 from chess_trainer.savefile import (
     SUFFIX,
@@ -512,7 +511,7 @@ def file_lines(preview: RestorePreview | MergePreview) -> list[str]:
 
 def tombstone_text(tombstone: TombstoneMerge, clock: Clock) -> str:
     """A deletion the merge makes here (§16.10): what, on which day (this computer's local date
-    of its `ord`), and how many of this computer's events it removes."""
+    of its `ord`), and how many of this computer's events and endgame attempts it removes."""
     moment = Instant(tombstone.ord, clock.now().utc_offset_s).local_time()
     day = format_day_month_year(moment.date())
     if tombstone.kind is TombstoneKind.ERASE_ALL:
@@ -520,35 +519,11 @@ def tombstone_text(tombstone: TombstoneMerge, clock: Clock) -> str:
     else:
         name = tombstone.set_name or ("" if tombstone.set_id is None else tombstone.set_id.hex)
         what = tr("data.preview.run_tombstone", set=name, date=day)
+    if tombstone.attempts:
+        return tr("data.preview.tombstone_removes_attempts", what=what, count=tombstone.deletes)
     if tombstone.events:
         return tr("data.preview.tombstone_removes", what=what, count=tombstone.events)
     return tr("data.preview.tombstone_nothing", what=what)
-
-
-ROLE_KEYS = {
-    Role.ATTACK: tr_key("endgames.stats.role_attack"),
-    Role.DEFEND: tr_key("endgames.stats.role_defend"),
-}
-
-
-def endgame_tasks(endgames: Sequence[tuple[str, Role]]) -> str:
-    """The endgame types and tasks a merge updates, named as the endgame statistics name them
-    (an id the bundled index does not list, as it is)."""
-    try:
-        names = {entry.id: entry.name_key for entry in load_index()}
-    except (EndgameFileError, OSError):  # a damaged install: the ids still say which
-        _log.exception("the endgame index cannot be read")
-        names = {}
-    return _listed(
-        [
-            tr(
-                "data.preview.endgame_task",
-                name=tr(names[type_id]) if type_id in names else type_id,
-                task=tr(ROLE_KEYS[role]),
-            )
-            for type_id, role in endgames
-        ]
-    )
 
 
 class PreviewDialog(QDialog):
@@ -588,6 +563,8 @@ class PreviewDialog(QDialog):
         self.title.setWordWrap(True)
         content.addWidget(self.title)
         self.warning: QLabel | None = None
+        self.attempts_warning: QLabel | None = None
+        """A restore or undo: this computer's endgame attempts it removes."""
         self.sets_table: QTableWidget | None = None
         self.refusal: QLabel | None = None
         self.accept_button: QPushButton | None = None
@@ -744,7 +721,22 @@ class PreviewDialog(QDialog):
                 rows.append(cells)
             content.addWidget(self._sets_table(headers, rows))
 
+        attempts = preview.attempts
+        if attempts.missing > 0:
+            self.attempts_warning = QLabel(
+                tr("data.preview.undo_attempts_warning", count=attempts.missing)
+                if undoing
+                else tr("data.preview.attempts_warning", count=attempts.missing)
+            )
+            self.attempts_warning.setObjectName("previewWarning")
+            self.attempts_warning.setWordWrap(True)
+            content.addWidget(self.attempts_warning)
+
         lines = file_lines(preview)
+        if attempts.in_file or attempts.here:
+            lines.append(
+                tr("data.preview.endgame_attempts", in_file=attempts.in_file, here=attempts.here)
+            )
         if preview.openings is OpeningsAction.WRITE:
             lines.append(tr("data.preview.openings_replaced"))
         lines += [problem_text(note) for note in preview.notes]
@@ -772,7 +764,7 @@ class PreviewDialog(QDialog):
         if preview.tombstones:  # each changes something: never "nothing new"
             texts = [tombstone_text(tombstone, clock) for tombstone in preview.tombstones]
             self.deletions = QLabel("\n".join([tr("data.preview.deletions"), *texts]))
-            if any(tombstone.events for tombstone in preview.tombstones):
+            if any(tombstone.deletes for tombstone in preview.tombstones):
                 self.deletions.setObjectName("previewWarning")
             self.deletions.setWordWrap(True)
             content.addWidget(self.deletions)
@@ -804,14 +796,25 @@ class PreviewDialog(QDialog):
                     rows.append(cells)
                 content.addWidget(self._sets_table(headers, rows))
             lines += file_lines(preview)
-            if preview.endgames:
-                lines.append(tr("data.preview.endgames", tasks=endgame_tasks(preview.endgames)))
+            attempts = preview.attempts
+            if attempts.in_file or attempts.here:
+                lines.append(
+                    tr(
+                        "data.preview.endgame_attempts_merge",
+                        in_file=attempts.in_file,
+                        here=attempts.here,
+                        adds=preview.stats.attempts_added,
+                    )
+                )
             if preview.openings is MergeOpeningsAction.REPLACE:
                 lines.append(tr("data.preview.openings_newer"))
             elif preview.openings is MergeOpeningsAction.KEEP_NEWER:
                 lines.append(tr("data.preview.openings_kept_newer"))
         if preview.covered:
             lines.append(tr("data.preview.covered", count=preview.covered))
+        if preview.stats.attempts_covered:
+            count = preview.stats.attempts_covered
+            lines.append(tr("data.preview.attempts_covered", count=count))
         if preview.left_out:
             lines.append(tr("data.preview.merge_left_out", count=preview.left_out))
         lines += [

@@ -28,6 +28,7 @@ import chess
 import chess.engine
 
 from chess_trainer.analysis.tree import AnalysisTree
+from chess_trainer.engines import process
 from chess_trainer.player_eval.engine_pass import EngineError, search_eval, split_threads
 from chess_trainer.player_eval.live_eval import EnginePool, terminal_eval
 from chess_trainer.player_eval.positions import POSITION_CACHE_SIZE, PositionEval, position_key
@@ -223,7 +224,7 @@ AnalysisEngineFactory = Callable[[str], AnalysisEngine]
 
 
 def popen_analysis_engine(path: str) -> AnalysisEngine:
-    engine: AnalysisEngine = chess.engine.SimpleEngine.popen_uci(path)
+    engine: AnalysisEngine = process.popen_uci(path)
     return engine
 
 

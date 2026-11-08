@@ -3,15 +3,18 @@
 A cross-platform desktop chess trainer. At its core is the **Woodpecker
 method**: solve the same ordered set of tactics puzzles again and again in
 *cycles*, each cycle faster than the last (28 days, then 14, 7, 4, 2, 1).
-It also trains endgames against tablebases and openings, and builds reports
-on your own chess.com / lichess games. It runs on
+It also trains openings, serves rated endgames (real positions from Lichess
+games, played against the Maia-3 engine and judged by Stockfish, both of which
+you install yourself), and builds reports on your own chess.com / lichess
+games. It runs on
 macOS, Windows and Linux (Python 3.12, PySide6, python-chess) and ships with
 1,128 puzzles from the Lichess puzzle database.
 
 - [SPEC.md](SPEC.md) is the design and file-format specification.
 - [CLAUDE.md](CLAUDE.md) has the development commands and code conventions.
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every bundled asset
-  and library with its licence; the app's **About** dialog shows the same.
+  and library with its licence, and the engines the app runs without shipping
+  them; the app's **About** dialog shows the same.
 
 ## Running from source
 

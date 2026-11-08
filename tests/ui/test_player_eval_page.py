@@ -143,8 +143,8 @@ def make_page(
     """The analysis board evaluates with `engine` (default `StubEngine`), never Stockfish, and
     offers `openings` as its book."""
     fetcher = fetcher or Fetcher()
-    if store.current.engine_path is None:
-        store.update(engine_path=sys.executable)  # any file: the stub is what runs
+    if store.current.stockfish_path is None:
+        store.update(stockfish_path=sys.executable)  # any file: the stub is what runs
     cache = ProfileCache(tmp_path / "profiles")
     paths = AppPaths.under(tmp_path)
     services = PlayerEvalServices(
@@ -700,7 +700,7 @@ def test_a_deep_evaluation_shows_the_preview_graph_while_deepening(
 def test_without_an_engine_the_board_says_so(
     qtbot: QtBot, store: SettingsStore, tmp_path: Path
 ) -> None:
-    store.update(engine_path=str(tmp_path / "no-stockfish"))
+    store.update(stockfish_path=str(tmp_path / "no-stockfish"))
     _page, view = open_first_game(qtbot, store, tmp_path)
     qtbot.waitUntil(
         lambda: view.eval_progress.label.text() == tr("player_eval.eval.no_engine"), timeout=5000

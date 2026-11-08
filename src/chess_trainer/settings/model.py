@@ -35,6 +35,12 @@ MAX_SOUND_VOLUME = 100
 MAX_ANALYSIS_LINES = 5
 MAX_USER_AGENT_FIELD_CHARS = 100
 """Upper bound for `user_agent.username` and `user_agent.email` (§9.1, §13.7)."""
+JUDGE_THREADS_RANGE = (1, 64)
+JUDGE_HASH_MB_RANGE = (16, 1024)
+JUDGE_NODES_RANGE = (10_000, 5_000_000)
+"""`engines.judge_*`: the rated-endgames judge's budget (§9.1, §12.5)."""
+ENDGAME_THRESHOLD_RANGE = (50, 99)
+"""`endgames.threshold`, a percentage (§9.1, §12.10); the Moves tab offers 70 to 95."""
 
 _log = logging.getLogger(__name__)
 _COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -103,8 +109,6 @@ class Settings:
     """Hide usernames and real names on screen (§13.3)."""
     player_eval_download: DownloadPolicy = DownloadPolicy.ASK
     """`player_eval.download` (§13.11)."""
-    engine_path: str | None = None
-    """`player_eval.engine_path`: the Stockfish executable; `None`: `stockfish` on `PATH`."""
     engine_count: int = 0
     """`player_eval.engine_count`: engines run side by side; 0 = automatic (§13.10)."""
     engine_threads: int = 0
@@ -126,6 +130,20 @@ class Settings:
     none. Device-local (§9.1)."""
     transfer_export_on_quit: bool = True
     """`transfer.export_on_quit`: write this device's save file there on quit (§16.14)."""
+    stockfish_path: str | None = None
+    """`engines.stockfish_path` (formerly `player_eval.engine_path`): the Stockfish executable
+    of rated endgames, player evaluation and the analysis boards; `None`: `stockfish` on
+    `PATH`. Device-local, like every `engines` key (§9.1)."""
+    maia_path: str | None = None
+    """`engines.maia_path`: Maia-3's `maia3-uci`; `None`: `maia3-uci` on `PATH` (§12.5)."""
+    syzygy_path: str | None = None
+    """`engines.syzygy_path`: a folder of Syzygy tables; `None`: the download folder (§4.1)."""
+    judge_threads: int = 2
+    judge_hash_mb: int = 64
+    judge_nodes: int = 150_000
+    """`engines.judge_*`: the rated-endgames judge's threads, hash and nodes per check."""
+    endgame_threshold: int = 85
+    """`endgames.threshold`: the chance (percent) that completes an attempt (§12.10)."""
     extra: Mapping[str, object] = field(default_factory=dict, compare=False)
     """Keys this version does not model, preserved on save."""
 
@@ -200,7 +218,8 @@ def _download(value: object) -> object:
         return _INVALID
 
 
-def _engine_path(value: object) -> object:
+def _path(value: object) -> object:
+    """A non-empty path of at most 4096 characters, or `None`."""
     if value is None:
         return None
     ok = isinstance(value, str) and 0 < len(value) <= MAX_PATH_CHARS and "\x00" not in value
@@ -261,7 +280,6 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "language_picker_shown": _bool,
     "streamer_mode": _bool,
     "player_eval_download": _download,
-    "engine_path": _engine_path,
     "engine_count": _int_in(0, MAX_ENGINE_COUNT),
     "engine_threads": _int_in(0, MAX_ENGINE_THREADS),
     "engine_depth": _int_in(1, MAX_ENGINE_DEPTH),
@@ -273,15 +291,23 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "user_agent_email": _user_agent_field,
     "transfer_folder": _transfer_folder,
     "transfer_export_on_quit": _bool,
+    "stockfish_path": _path,
+    "maia_path": _path,
+    "syzygy_path": _path,
+    "judge_threads": _int_in(*JUDGE_THREADS_RANGE),
+    "judge_hash_mb": _int_in(*JUDGE_HASH_MB_RANGE),
+    "judge_nodes": _int_in(*JUDGE_NODES_RANGE),
+    "endgame_threshold": _int_in(*ENDGAME_THRESHOLD_RANGE),
 }
 
 PLAYER_EVAL = "player_eval"
 ANALYSIS = "analysis"
 USER_AGENT = "user_agent"
 TRANSFER = "transfer"
+ENGINES = "engines"
+ENDGAMES = "endgames"
 _NESTED: dict[str, tuple[str, str]] = {
     "player_eval_download": (PLAYER_EVAL, "download"),
-    "engine_path": (PLAYER_EVAL, "engine_path"),
     "engine_count": (PLAYER_EVAL, "engine_count"),
     "engine_threads": (PLAYER_EVAL, "engine_threads"),
     "engine_depth": (PLAYER_EVAL, "engine_depth"),
@@ -293,9 +319,18 @@ _NESTED: dict[str, tuple[str, str]] = {
     "user_agent_email": (USER_AGENT, "email"),
     "transfer_folder": (TRANSFER, "folder"),
     "transfer_export_on_quit": (TRANSFER, "export_on_quit"),
+    "stockfish_path": (ENGINES, "stockfish_path"),
+    "maia_path": (ENGINES, "maia_path"),
+    "syzygy_path": (ENGINES, "syzygy_path"),
+    "judge_threads": (ENGINES, "judge_threads"),
+    "judge_hash_mb": (ENGINES, "judge_hash_mb"),
+    "judge_nodes": (ENGINES, "judge_nodes"),
+    "endgame_threshold": (ENDGAMES, "threshold"),
 }
 """Settings stored inside an object of the file (`{"player_eval": {"download": …}}`); the
 object's other keys (the players list, §13.3) stay in `extra`."""
+_FORMER: dict[str, tuple[str, str]] = {"stockfish_path": (PLAYER_EVAL, "engine_path")}
+"""Where a setting was stored before: read when the new key is missing, dropped on save."""
 
 
 def _parse(name: str, value: object) -> object:
@@ -323,27 +358,34 @@ def settings_from_json(data: object) -> Settings:
         return Settings()
     values: dict[str, Any] = {}
     for name in _PARSERS:
-        container, key = data, name
-        if name in _NESTED:
-            parent, key = _NESTED[name]
-            nested = data.get(parent)
-            if not isinstance(nested, Mapping):
-                continue
-            container = nested
-        if key not in container:
+        found = _stored(data, _NESTED.get(name, (name,)))
+        if found is None and name in _FORMER:
+            found = _stored(data, _FORMER[name])
+        if found is None:
             continue
-        parsed = _parse(name, container[key])
+        label, value = found
+        parsed = _parse(name, value)
         if parsed is _INVALID:
-            label = ".".join(_NESTED.get(name, (name,)))
-            _log.warning("invalid setting %s=%r; using the default", label, container[key])
+            _log.warning("invalid setting %s=%r; using the default", label, value)
         else:
             values[name] = parsed
     extra = {k: v for k, v in data.items() if k not in _PARSERS and k != "schema_version"}
     for parent in {parent for parent, _ in _NESTED.values()}:
         if isinstance(extra.get(parent), Mapping):
-            modeled = {key for p, key in _NESTED.values() if p == parent}
+            modeled = {key for p, key in [*_NESTED.values(), *_FORMER.values()] if p == parent}
             extra[parent] = {k: v for k, v in extra[parent].items() if k not in modeled}
     return Settings(**values, extra=extra)
+
+
+def _stored(data: Mapping[str, Any], where: tuple[str, ...]) -> tuple[str, object] | None:
+    """The value at `where` (a top-level key, or an object and its key) with its dotted name;
+    `None` if it is missing."""
+    container: object = data
+    for key in where[:-1]:
+        container = container.get(key) if isinstance(container, Mapping) else None
+    if not isinstance(container, Mapping) or where[-1] not in container:
+        return None
+    return ".".join(where), container[where[-1]]
 
 
 def settings_to_json(settings: Settings) -> dict[str, object]:

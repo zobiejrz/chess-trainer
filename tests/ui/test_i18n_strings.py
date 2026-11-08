@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 import chess_trainer
-from chess_trainer.endgames import load_endgame, load_index
 from chess_trainer.i18n import DEFAULT_LANGUAGE, Translator
 
 PACKAGE = Path(chess_trainer.__file__).parent
@@ -203,19 +202,8 @@ def used_keys(source: str) -> set[str]:
     return keys
 
 
-def data_keys() -> set[str]:
-    """Message keys that bundled data refers to: the endgame index's names and descriptions,
-    and the hint texts of featured endgame positions."""
-    keys: set[str] = set()
-    for entry in load_index():
-        keys |= {entry.name_key, entry.description_key}
-        keys |= {p.hint_key for p in load_endgame(entry).positions if p.hint_key}
-    return keys
-
-
 def all_used_keys() -> set[str]:
-    code = set().union(*(used_keys(m.read_text(encoding="utf-8")) for m in ALL_MODULES))
-    return code | data_keys()
+    return set().union(*(used_keys(m.read_text(encoding="utf-8")) for m in ALL_MODULES))
 
 
 def test_every_key_used_in_code_exists_in_english() -> None:
@@ -226,12 +214,6 @@ def test_every_key_used_in_code_exists_in_english() -> None:
 def test_every_english_key_is_used_in_code() -> None:
     unused = Translator().keys(DEFAULT_LANGUAGE) - all_used_keys()
     assert not unused, f"keys in en.json that no code uses: {sorted(unused)}"
-
-
-def test_the_keys_of_the_bundled_endgame_data_exist_in_english() -> None:
-    missing = data_keys() - Translator().keys(DEFAULT_LANGUAGE)
-    assert not missing, f"endgame names, descriptions or hints without text: {sorted(missing)}"
-    assert len(data_keys()) >= 2 * 44 + 1
 
 
 def test_used_keys_finds_every_form() -> None:

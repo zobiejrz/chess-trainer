@@ -20,7 +20,7 @@ import os
 import uuid
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
@@ -44,6 +44,7 @@ from chess_trainer.savefile.problems import Problem, ProblemKind, problem, read_
 from chess_trainer.setfile import Puzzle, content_digest, decode_payload, decompress, lines_digest
 from chess_trainer.settings import AppPaths, with_device_local
 from chess_trainer.storage import (
+    EndgameAttempt,
     Event,
     EventStore,
     EventType,
@@ -115,6 +116,16 @@ class OpeningsAction(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class AttemptsPreview:
+    """The endgame attempts in the file and on this computer (§16.10)."""
+
+    in_file: int = 0
+    here: int = 0
+    missing: int = 0
+    """This computer's attempts whose identity the file lacks: the restore removes them."""
+
+
+@dataclass(frozen=True, slots=True)
 class RestorePreview:
     """A restore (or undo) planned without changing anything (§16.10). With a `refusal` it
     cannot go ahead and the rest is empty."""
@@ -139,6 +150,8 @@ class RestorePreview:
     """What the restore will report and go on: `openings.json` left as it is."""
     undo_of: Backup | None = None
     """For an undo: the automatic backup it restores."""
+    attempts: AttemptsPreview = field(default_factory=AttemptsPreview)
+    """The endgame attempts in the file, here and removed (none in a format-1 file)."""
 
     @property
     def ok(self) -> bool:
@@ -257,12 +270,37 @@ def _local_tombstone(t: Tombstone) -> tuple[object, ...]:
     return ("tombstone", t.ord, t.kind.value, t.set_id, t.cycles)
 
 
+def _attempt_content(a: EndgameAttempt) -> tuple[object, ...]:
+    """Every column of an endgame attempt but its identity (§16.11 *copied data*)."""
+    return (
+        "attempt",
+        a.ord,
+        a.ts_ms,
+        a.utc_offset_s,
+        a.position_id,
+        a.target,
+        a.orientation,
+        a.seed,
+        a.mode,
+        a.rated,
+        a.outcome,
+        a.reason,
+        a.position_rating,
+        a.user_rating,
+        a.user_moves,
+        a.duration_ms,
+        a.threshold,
+    )
+
+
 def _copied_data(save: SaveFile, snapshot: Snapshot) -> str | None:
     """Why the file comes from a copy of this device's database (§16.11 *copied data*): an
-    own-origin record at or beyond `next_seq`, or a local identity with other content."""
+    own-origin record (event, endgame attempt or tombstone) at or beyond `next_seq`, or a local
+    identity with other content."""
     own = snapshot.device_id
     identities = [(e.origin, e.origin_seq) for e in save.events]
     identities += [(t.origin, t.origin_seq) for t in save.tombstones]
+    identities += [(a.origin, a.origin_seq) for a in save.endgame_attempts]
     for origin, seq in identities:
         if origin == own and seq >= snapshot.next_seq:
             return (
@@ -274,8 +312,11 @@ def _copied_data(save: SaveFile, snapshot: Snapshot) -> str | None:
         local[entry.event.origin, entry.event.origin_seq] = _local_event(entry)
     for t in snapshot.history.tombstones:
         local[t.origin, t.origin_seq] = _local_tombstone(t)
+    for a in snapshot.history.endgame_attempts:
+        local[a.identity] = _attempt_content(a)
     files = [((e.origin, e.origin_seq), _file_event(e)) for e in save.events]
     files += [((t.origin, t.origin_seq), _file_tombstone(t)) for t in save.tombstones]
+    files += [(r.attempt.identity, _attempt_content(r.attempt)) for r in save.endgame_attempts]
     for identity, content in files:
         found = local.get(identity)
         if found is not None and found != content:
@@ -305,7 +346,8 @@ def _event(r: EventRecord) -> Event:
 
 
 def _history(save: SaveFile, covered: set[_Identity]) -> History:
-    """The file's database part as `replace_history` takes it, without covered events."""
+    """The file's database part as `replace_history` (and `merge_history`) take it, without
+    covered events; its endgame attempts as they are (§16.11 step 4)."""
     return History(
         events=tuple(
             LogEntry(_event(e), e.shown_seq)
@@ -322,7 +364,7 @@ def _history(save: SaveFile, covered: set[_Identity]) -> History:
             )
             for t in save.tombstones
         ),
-        endgames=tuple((r.origin, r.to_aggregate()) for r in save.endgames),
+        endgame_attempts=tuple(r.attempt for r in save.endgame_attempts),
     )
 
 
@@ -352,6 +394,13 @@ def _sets(save: SaveFile, snapshot: Snapshot) -> tuple[tuple[SetPreview, ...], i
     ]
     sets.sort(key=lambda s: (s.name.casefold(), s.set_id.hex))
     return tuple(sets), sum(s.missing for s in sets)
+
+
+def _attempts(save: SaveFile, snapshot: Snapshot) -> AttemptsPreview:
+    """The endgame attempts in the file and here, and those here the restore removes."""
+    in_file = {r.attempt.identity for r in save.endgame_attempts}
+    here = snapshot.history.endgame_attempts
+    return AttemptsPreview(len(in_file), len(here), sum(a.identity not in in_file for a in here))
 
 
 def _listing(folder: Path) -> dict[str, str]:
@@ -469,6 +518,7 @@ def _plan(path: Path, store: EventStore, paths: AppPaths, undo_of: Backup | None
         len(covered),
         () if note is None else (note,),
         undo_of,
+        _attempts(save, snapshot),
     )
     return _Plan(
         preview,

@@ -1,34 +1,35 @@
-"""The endgame files, their templates and the bundled tables stay in step (SPEC §12.9, §12.10).
+"""Generated content stays in step with its sources.
 
-`select_tablebases --check` is quick (it hashes the bundled files). `generate_endgames --check`
-regenerates every endgame file from the dev tablebases, which takes minutes, so it is marked
-`slow`: run it with `pytest -m slow`.
+The tablebase download manifest (SPEC §12.13): `build_tablebase_manifest --check` compares
+`resources/tablebases/manifest.json` with `scripts/tablebases.sha256` and the dev cache's sizes.
+
+The rated-endgames pools (SPEC §12.7): `build_endgame_pool --check` reselects a pool from its
+committed candidates and offsets (no engines, no game files) and compares the payload.
 """
-
-import os
-from pathlib import Path
 
 import pytest
 
-import generate_endgames
-import select_tablebases
+import build_endgame_pool
+import build_tablebase_manifest
+from endgame_pool.common import PROFILES
 
-DEV_CACHE = Path(__file__).resolve().parent.parent / "data" / "syzygy"
 
-
-def test_the_bundled_tables_are_what_the_endgame_files_need(
+def test_the_tablebase_manifest_is_what_the_dev_manifest_lists(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert select_tablebases.main(["--check"]) == 0, capsys.readouterr().err
+    assert build_tablebase_manifest.main(["--check"]) == 0, capsys.readouterr().err
 
 
-@pytest.mark.slow
-def test_the_endgame_files_are_what_the_templates_generate(
+def test_the_small_endgame_pool_is_what_its_candidates_select(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    if not DEV_CACHE.is_dir() or not any(DEV_CACHE.glob("*.rtbz")):
-        pytest.skip(f"no dev tablebase cache at {DEV_CACHE}: run scripts/fetch_tablebases.py")
-    jobs = str(max(1, (os.cpu_count() or 2) - 1))
-    assert generate_endgames.main(["--check", "--jobs", jobs]) == 0, capsys.readouterr().err
-    # ... and the tables follow from exactly those files.
-    assert select_tablebases.main(["--check"]) == 0, capsys.readouterr().err
+    assert build_endgame_pool.main(["--profile", "small", "--check"]) == 0, capsys.readouterr().err
+
+
+def test_the_endgame_pool_is_what_its_candidates_select(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    main = PROFILES["main"]
+    if not main.candidates_file.exists() and not main.pool_file.exists():
+        pytest.skip("the full pool is not built yet (DESIGN §19, WP 3b)")
+    assert build_endgame_pool.main(["--check"]) == 0, capsys.readouterr().err

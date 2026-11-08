@@ -9,6 +9,7 @@ from PySide6.QtCore import QModelIndex
 from PySide6.QtWidgets import QLineEdit
 from pytestqt.qtbot import QtBot
 
+from chess_trainer.engines import EngineProblem, ProblemKind
 from chess_trainer.i18n import tr
 from chess_trainer.player_eval.adapters.base import AccountError, AccountProblem
 from chess_trainer.player_eval.http import (
@@ -316,12 +317,16 @@ def make_dialog(
         delete_player_data=lambda account: None,
         ask_remove_player=AskRemove(RemoveChoice.KEEP_DATA),
         choose_engine=lambda title: chosen,
+        check_stockfish=lambda path: EngineProblem(ProblemKind.NOT_FOUND),
+        check_maia=lambda path, threads: EngineProblem(ProblemKind.NOT_FOUND),
     )
     qtbot.addWidget(dialog)
     return dialog
 
 
-def test_dialog_download_policy_and_engine_go_through_apply(qtbot: QtBot, tmp_path: Path) -> None:
+def test_dialog_download_policy_and_engine_settings_go_through_apply(
+    qtbot: QtBot, tmp_path: Path
+) -> None:
     store = SettingsStore(tmp_path / "settings.json")
     engine = tmp_path / "stockfish"
     engine.write_text("", encoding="utf-8")
@@ -336,22 +341,21 @@ def test_dialog_download_policy_and_engine_go_through_apply(qtbot: QtBot, tmp_pa
     dialog.engine_depth_spin.setValue(18)
     dialog.engine_threads_spin.setValue(3)
     dialog.engine_count_spin.setValue(2)
-    dialog.engine_browse_button.click()
-    assert dialog.pending and dialog.engine_path_edit.text() == str(engine)
-    assert dialog.engine_status.text() == tr("player_eval.settings.engine_found", path=str(engine))
+    dialog.engines_tab.stockfish_browse_button.click()
+    assert dialog.pending and dialog.engines_tab.stockfish_path_edit.text() == str(engine)
     assert store.current.player_eval_download is DownloadPolicy.ASK  # not yet saved
     dialog.apply()
-    saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))["player_eval"]
-    assert saved["download"] == "never" and saved["engine_depth"] == 18
-    assert saved["engine_threads"] == 3 and saved["engine_path"] == str(engine)
-    assert saved["engine_count"] == 2
+    saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert saved["player_eval"]["download"] == "never"
+    assert saved["player_eval"]["engine_depth"] == 18
+    assert saved["player_eval"]["engine_threads"] == 3
+    assert saved["player_eval"]["engine_count"] == 2
+    assert saved["engines"]["stockfish_path"] == str(engine)
 
-    dialog.engine_path_edit.setText(str(tmp_path / "missing"))
-    dialog.engine_path_edit.editingFinished.emit()
-    assert dialog.engine_status.text() == tr("player_eval.settings.engine_missing_file")
-    dialog.engine_path_edit.setText("")
-    dialog.engine_path_edit.editingFinished.emit()
-    assert dialog.draft.values.engine_path is None
+    path_edit = dialog.engines_tab.stockfish_path_edit
+    path_edit.setText("")
+    path_edit.editingFinished.emit()
+    assert dialog.draft.values.stockfish_path is None
     dialog.reset()
     assert dialog.draft.values.player_eval_download is DownloadPolicy.ASK
     assert dialog.engine_depth_spin.value() == 14
@@ -377,19 +381,6 @@ def test_dialog_without_players_has_no_list(qtbot: QtBot, tmp_path: Path) -> Non
     dialog = make_dialog(qtbot, SettingsStore(None), None, tmp_path)
     assert dialog.player_list is None
     assert dialog.download_buttons[DownloadPolicy.ASK].isChecked()
-
-
-def test_engine_status_without_a_configured_path(
-    qtbot: QtBot, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("shutil.which", lambda name: None)
-    dialog = make_dialog(qtbot, SettingsStore(None), None, tmp_path)
-    assert dialog.engine_status.text() == tr("player_eval.settings.engine_missing")
-    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/stockfish")
-    dialog.engine_threads_spin.setValue(1)  # any edit refreshes the status
-    assert dialog.engine_status.text() == tr(
-        "player_eval.settings.engine_found", path="/usr/bin/stockfish"
-    )
 
 
 # --- streamer mode -------------------------------------------------------------------------

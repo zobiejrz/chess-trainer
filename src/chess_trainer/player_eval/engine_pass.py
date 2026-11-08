@@ -33,6 +33,7 @@ from typing import Any, Protocol
 import chess
 import chess.engine
 
+from chess_trainer.engines import process
 from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
     EngineSetting,
@@ -150,9 +151,10 @@ class EngineConfig:
 
 
 def engine_config_from_settings(settings: Settings) -> EngineConfig:
-    """The engine settings (`player_eval.engine_*`, validated by the settings model)."""
+    """The engine settings (`engines.stockfish_path`, `player_eval.engine_*`; validated by the
+    settings model)."""
     return EngineConfig(
-        settings.engine_path,
+        settings.stockfish_path,
         settings.engine_count,
         settings.engine_threads,
         settings.engine_depth,
@@ -162,7 +164,7 @@ def engine_config_from_settings(settings: Settings) -> EngineConfig:
 
 def settings_with_engine_config(settings: Settings, config: EngineConfig) -> Settings:
     return settings.replace(
-        engine_path=config.path,
+        stockfish_path=config.path,
         engine_count=config.engines,
         engine_threads=config.threads,
         engine_depth=config.depth,
@@ -190,7 +192,7 @@ EngineFactory = Callable[[str], Engine]
 
 
 def popen_engine(path: str) -> Engine:
-    engine: Engine = chess.engine.SimpleEngine.popen_uci(path)
+    engine: Engine = process.popen_uci(path)
     return engine
 
 

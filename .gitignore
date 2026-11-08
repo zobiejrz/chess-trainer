@@ -220,7 +220,8 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Downloaded source data (e.g. the Lichess puzzle DB for scripts/build_default_set.py)
+# Downloaded source data (e.g. the Lichess puzzle DB for scripts/build_default_set.py) and
+# work files (data/endgame_pool/: the endgame pool's mined entry points, SPEC §12.7)
 /data/
 /html_dumps/
 

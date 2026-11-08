@@ -19,8 +19,6 @@ import chess
 import pytest
 
 from chess_trainer.clock import ManualClock
-from chess_trainer.endgames.codec import Role
-from chess_trainer.endgames.scoring import Attempt
 from chess_trainer.openings.folders import OpeningFolder, Pin, openings_to_json
 from chess_trainer.savefile import (
     BackupKind,
@@ -37,7 +35,7 @@ from chess_trainer.savefile import (
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.scheduling.cycles import RunStatus
 from chess_trainer.scheduling.plan import Plan
-from chess_trainer.scheduling.strategies import HalvingStrategy
+from chess_trainer.scheduling.strategies import FixedDaysStrategy, HalvingStrategy
 from chess_trainer.setfile import (
     Puzzle,
     PuzzleSet,
@@ -50,9 +48,14 @@ from chess_trainer.settings import DEVICE_LOCAL_SETTINGS, AppPaths, synced_setti
 from chess_trainer.stats.report import build_report
 from chess_trainer.storage import (
     ArchiveReason,
+    AttemptResult,
     EventStore,
     History,
+    Mode,
     NoCycleError,
+    Outcome,
+    Reason,
+    Target,
     TombstoneKind,
     queries,
     sync_meta,
@@ -179,12 +182,12 @@ def history_of(store: EventStore) -> object:
     """The database part without local ids: events by (origin, seq, ord) with their content."""
     history = store.snapshot().history
     events = [(replace(e.event, id=0, shown_id=None), e.shown_seq) for e in history.events]
-    return (events, history.known_sets, history.tombstones, history.endgames)
+    return (events, history.known_sets, history.tombstones, history.endgame_attempts)
 
 
 def figures(store: EventStore) -> dict[str, object]:
     """Every derived figure of the stats view for every set, and the endgame view."""
-    out: dict[str, object] = {"endgames": store.endgame_stats()}
+    out: dict[str, object] = {"endgames": store.endgame_attempts()}
     manager = CycleManager(store)
     for set_id in sorted(store.sets_with_runs()):
         known = store.require_set(set_id)
@@ -211,8 +214,26 @@ def assert_same(*roots: Device) -> None:
         assert figures(other.store) == figures(first.store)
 
 
-def endgame(root: Device, type_id: str, role: Role, *, completed: bool = True) -> None:
-    root.store.record_endgame_attempt(type_id, role, Attempt(completed, 4, 5, 1, 0, 30_000))
+def result(*, completed: bool = True, mode: Mode = Mode.NORMAL) -> AttemptResult:
+    """A decided endgame attempt (SPEC §12.10)."""
+    return AttemptResult(
+        position_id=bytes(range(16)),
+        target=Target.WIN,
+        orientation=0,
+        seed=11,
+        mode=mode,
+        outcome=Outcome.SUCCESS if completed else Outcome.FAILURE,
+        reason=Reason.CHANCE if completed else Reason.MISTAKE,
+        position_rating=1300,
+        user_rating=1000,
+        user_moves=5,
+        duration_ms=30_000,
+        threshold=85,
+    )
+
+
+def endgame(root: Device, *, completed: bool = True) -> None:
+    root.store.record_endgame_attempt(result(completed=completed))
     root.clock.advance(seconds=40)
 
 
@@ -226,14 +247,15 @@ def test_a_sequential_handoff_gives_the_same_figures(
     install(desk, tactics(), desk.paths.sets_dir)
     desk.manager.start_run(SET_A, Plan(HalvingStrategy(), desk.manager.today()))
     solve(desk, 0, wrong=True)
-    endgame(desk, "KQK", Role.ATTACK)
+    endgame(desk)
 
     first = desk.export(tmp_path)
     preview = preview_merge(first, laptop.store, laptop.paths)
     assert preview.ok and not preview.nothing_new
     [tactics_row] = preview.sets
     assert tactics_row.adds.events == tactics_row.in_file.events and tactics_row.adds.solved == 1
-    assert preview.endgames == (("KQK", Role.ATTACK),)
+    assert (preview.attempts.in_file, preview.attempts.here) == (1, 0)
+    assert preview.stats.attempts_added == 1
     laptop.merge(first)
     assert (laptop.paths.sets_dir / "Tactics.wpset").exists()
     assert sync_meta.merged(laptop.store._conn, desk.store.device_id) is not None
@@ -243,15 +265,17 @@ def test_a_sequential_handoff_gives_the_same_figures(
     solve(laptop, 2, hint=True)
     laptop.manager.start_cycle(SET_A)
     solve(laptop, 2)
-    endgame(laptop, "KQK", Role.ATTACK, completed=False)
+    endgame(laptop, completed=False)
 
     laptop.merge(laptop.export(tmp_path))  # its own file: nothing new
     desk.merge(laptop.export(tmp_path))
     assert_same(desk, laptop)
     state = desk.manager.state(SET_A)
     assert state is not None and (state.cycle, state.program_cycle, state.solved) == (2, 2, 1)
-    [kqk] = desk.store.endgame_stats()
-    assert kqk.attempts == 2  # both devices' rows combined
+    assert [a.origin for a in desk.store.endgame_attempts()] == [
+        desk.store.device_id,
+        laptop.store.device_id,
+    ]  # both devices' attempts, in log order
 
 
 def test_both_trained_the_same_set_offline(
@@ -268,8 +292,8 @@ def test_both_trained_the_same_set_offline(
     solve(laptop, 2)
     solve(desk, 2, wrong=True)
     solve(laptop, 1)
-    endgame(desk, "KRK", Role.DEFEND)
-    endgame(laptop, "KRK", Role.DEFEND, completed=False)
+    endgame(desk)
+    endgame(laptop, completed=False)
     # … both start cycle 2; the laptop deletes the training cycle while the desk trains on.
     laptop.manager.start_cycle(SET_A)
     desk.manager.start_cycle(SET_A)
@@ -277,7 +301,7 @@ def test_both_trained_the_same_set_offline(
     solve(desk, 0)
     laptop.manager.archive_run(SET_A, ArchiveReason.DELETED)
     solve(desk, 1)
-    endgame(laptop, "KQK", Role.ATTACK)
+    endgame(laptop)
 
     from_desk, from_laptop = desk.export(tmp_path), laptop.export(tmp_path)
     preview = preview_merge(from_laptop, desk.store, desk.paths)
@@ -297,9 +321,7 @@ def test_both_trained_the_same_set_offline(
     assert stats[1].presentations == 2  # both devices' presentations of puzzle 1 in cycle 2
     [run] = CycleManager(store).runs(SET_A)
     assert run.status is RunStatus.DELETED  # archived on the laptop stays archived
-    by_type = {(a.type_id, a.role): a for a in store.endgame_stats()}
-    assert by_type["KRK", Role.DEFEND].attempts == 2
-    assert by_type["KQK", Role.ATTACK].attempts == 1
+    assert len(store.endgame_attempts()) == 3  # the union of both devices' attempts
 
 
 # --- tombstones -------------------------------------------------------------------------------
@@ -312,7 +334,7 @@ def test_an_erase_carries_over_bounded_by_its_key(
     install(desk, tactics(), desk.paths.sets_dir)
     desk.manager.start_run(SET_A, Plan(HalvingStrategy(), desk.manager.today()))
     solve(desk, 0)
-    endgame(desk, "KQK", Role.ATTACK)
+    endgame(desk)
     laptop.merge(desk.export(tmp_path))
     solve(laptop, 1)  # before the erase: erased too
 
@@ -323,12 +345,13 @@ def test_an_erase_carries_over_bounded_by_its_key(
     laptop.manager.archive_run(SET_A, ArchiveReason.DELETED)
     laptop.manager.start_run(SET_A, Plan(HalvingStrategy(), laptop.manager.today()))
     solve(laptop, 0)  # a new run after the erase: kept and counted
-    endgame(laptop, "KRK", Role.ATTACK)
+    endgame(laptop)
 
     from_desk = desk.export(tmp_path)
     preview = preview_merge(from_desk, laptop.store, laptop.paths)
     [erase] = preview.tombstones
     assert erase.kind is TombstoneKind.ERASE_ALL and erase.events > 0
+    assert erase.attempts == 1  # the desk's attempt, merged here before the erase
     laptop.merge(from_desk)
     desk.merge(laptop.export(tmp_path))
     assert_same(desk, laptop)
@@ -340,7 +363,7 @@ def test_an_erase_carries_over_bounded_by_its_key(
     assert {e.origin for e in survivors} == {laptop.store.device_id}
     [run] = queries.runs(store, SET_A)  # the run that started after the erase
     assert set(store.first_solves(SET_A, run.cycles[0])) == {0}
-    assert [a.type_id for a in store.endgame_stats()] == ["KRK"]
+    assert [a.origin for a in store.endgame_attempts()] == [laptop.store.device_id]
 
 
 def test_a_deleted_run_carries_over_with_its_cycle_numbers_reused(
@@ -373,6 +396,49 @@ def test_a_deleted_run_carries_over_with_its_cycle_numbers_reused(
     first, second = queries.runs(laptop.store, SET_A)
     assert (first.cycles, second.cycles) == ((1,), (2,))
     assert set(laptop.store.first_solves(SET_A, 2)) == {2}  # the new run's, not the old one's
+
+
+def test_a_run_whose_program_cycles_fall_after_a_merge_ends_at_its_completed_cycle(
+    devices: Callable[[str], Device], tmp_path: Path
+) -> None:
+    """A run planned on one device starts at a cycle number that another device used to
+    continue the old run, which defines it (§5.4 *Merged logs*): the new run's cycles join the
+    old one, whose program cycles then fall (1, 2, 3, 2). The run is completed once any of its
+    cycles at or past the plan is complete, not only its current one (§5.4 *Runs*, §6.2)."""
+    desk, laptop = devices("desk"), devices("laptop")
+    for root in (desk, laptop):
+        install(root, tactics(), root.paths.sets_dir)
+    desk.manager.start_run(SET_A, Plan(FixedDaysStrategy(1, 2), desk.manager.today()))
+    laptop.merge(desk.export(tmp_path))
+
+    for index in range(3):  # the desk extends the plan and goes on to cycle 3 …
+        solve(desk, index)
+    desk.manager.start_cycle(SET_A)
+    desk.manager.change_schedule(SET_A, FixedDaysStrategy(1, 3))
+    for index in range(3):
+        solve(desk, index)
+    assert desk.manager.start_cycle(SET_A).cycle == 3
+
+    for _ in range(2):  # … while the laptop finishes the plan of two and plans a new run
+        for index in range(3):
+            solve(laptop, index)
+        if laptop.manager.state(SET_A) is not None:
+            laptop.manager.start_cycle(SET_A)
+    assert laptop.manager.finished(SET_A)
+    laptop.manager.start_run(SET_A, Plan(FixedDaysStrategy(1, 3), laptop.manager.today()))
+    for index in range(3):
+        solve(laptop, index)  # cycle 3 of its new run
+    laptop.manager.start_cycle(SET_A)  # cycle 4, program cycle 2
+
+    laptop.merge(desk.export(tmp_path))
+    desk.merge(laptop.export(tmp_path))
+    assert_same(desk, laptop)
+    [run] = queries.runs(laptop.store, SET_A)
+    assert run.cycles == (1, 2, 3, 4)
+    assert [i.program_cycle for i in queries.cycles(laptop.store, SET_A)] == [1, 2, 3, 2]
+    [listed] = laptop.manager.runs(SET_A)
+    assert listed.status is RunStatus.COMPLETED  # cycle 3 (program cycle 3 of 3) is complete
+    assert laptop.manager.state(SET_A) is None and laptop.manager.finished(SET_A)
 
 
 def test_a_file_never_brings_back_what_a_tombstone_deleted(
@@ -408,7 +474,7 @@ def test_merging_the_same_file_twice_changes_nothing(
     install(desk, tactics(), desk.paths.sets_dir)
     desk.manager.start_run(SET_A, Plan(HalvingStrategy(), desk.manager.today()))
     solve(desk, 0)
-    endgame(desk, "KQK", Role.ATTACK)
+    endgame(desk)
     desk.store.erase_history()
     desk.manager.start_run(SET_A, Plan(HalvingStrategy(), desk.manager.today()))
     solve(desk, 1)
@@ -440,11 +506,11 @@ def test_undo_after_a_merge_returns_to_the_state_before(
     laptop.store.erase_history()  # a tombstone the undo must keep
     laptop.manager.start_run(SET_A, Plan(HalvingStrategy(), laptop.manager.today()))
     solve(laptop, 2)
-    endgame(laptop, "KRK", Role.DEFEND)
+    endgame(laptop)
     install(desk, tactics(), desk.paths.sets_dir)
     desk.manager.start_run(SET_A, Plan(HalvingStrategy(), desk.manager.today()))
     solve(desk, 0)
-    endgame(desk, "KQK", Role.ATTACK)
+    endgame(desk)
     write_settings(desk.paths, {"rollover_hour": 2, "window": {"geometry": "desk"}})
     write_settings(laptop.paths, {"rollover_hour": 5, "window": {"geometry": "laptop"}})
     before = (history_of(laptop.store), figures(laptop.store), settings_of(laptop.paths))
@@ -762,10 +828,11 @@ class Simulation:
         root.store.erase_history()
 
     def endgame(self, root: Device) -> None:
-        type_id = self.random.choice(("KQK", "KRK"))
-        role = self.random.choice((Role.ATTACK, Role.DEFEND))
+        # three draws, as before rated endgames, so every seed keeps its scenario
+        mode = self.random.choice((Mode.NORMAL, Mode.PRACTICE))
+        mode = self.random.choice((mode, Mode.HARD if mode is Mode.NORMAL else Mode.RETRY))
         completed = self.random.random() < 0.6
-        root.store.record_endgame_attempt(type_id, role, Attempt(completed, 3, 4, 0, 0, 9_000))
+        root.store.record_endgame_attempt(result(completed=completed, mode=mode))
 
     def merge(self, root: Device) -> None:
         source = self.random.choice([d for d in self.devices if d is not root])

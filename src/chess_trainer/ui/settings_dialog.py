@@ -1,18 +1,20 @@
 """The settings dialog: look, language, board, moves and sound. See SPEC.md §8, §9.1, §9.2.
 
-The settings are grouped in tabs: General, Board, Moves, Evaluation and Data; the buttons below
-them act on every tab. Controls edit a `SettingsDraft`; nothing is saved or applied until Apply, and
-the Apply button is enabled only while something is pending. Reset loads the defaults as
-pending edits; closing with pending edits asks whether to apply or discard them. A small
-preview board on the Board tab shows the pending colours, piece set and animation speed.
+The settings are grouped in tabs: General, Board, Moves, Players, Engines and Data; the buttons
+below them act on every tab. Controls edit a `SettingsDraft`; nothing is saved or applied until
+Apply, and the Apply button is enabled only while something is pending. Reset loads the
+defaults as pending edits; closing with pending edits asks whether to apply or discard them. A
+small preview board on the Board tab shows the pending colours, piece set and animation speed.
 Settings saved elsewhere show up in every control the user has not edited. The dialog is not
 modal, so the board stays usable behind it. Installed piece sets are rescanned whenever the
-dialog is shown and whenever the user piece-set folder changes. The Evaluation tab lists the
-user's accounts (edited at once, outside Apply), the download policy and the Stockfish engine
-(§13.3, §13.10, §13.11). The General tab's User Agent section edits the username and email
-sent with every request to Chess.com and Lichess (§13.7). The Data tab (`settings_data`) names
-this computer, exports, restores and undoes save files (§16) and, in its danger zone, erases all
-training history after a confirmation; its actions are not pending edits.
+dialog is shown and whenever the user piece-set folder changes. The Moves tab also holds the
+rated-endgames completion threshold (§12.10). The Players tab (`settings_players`) lists the
+user's accounts (edited at once, outside Apply) and the download policy (§13.3, §13.11); the
+Engines tab (`settings_engines`) Stockfish, Maia-3 and the Syzygy tables (§12.5). The General
+tab's User Agent section edits the username and email sent with every request to Chess.com and
+Lichess (§13.7). The Data tab (`settings_data`) names this computer, exports, restores and
+undoes save files (§16) and, in its danger zone, erases all training history after a
+confirmation; its actions are not pending edits.
 """
 
 from __future__ import annotations
@@ -50,7 +52,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSlider,
-    QSpinBox,
     QTabWidget,
     QToolButton,
     QVBoxLayout,
@@ -65,7 +66,6 @@ from chess_trainer.i18n import (
     translator,
 )
 from chess_trainer.pieceset import PieceSetScan
-from chess_trainer.player_eval.engine_pass import EngineConfig
 from chess_trainer.player_eval.http import (
     UserAgentError,
     UserAgentProblem,
@@ -79,19 +79,12 @@ from chess_trainer.settings import (
     AppTheme,
     BoardColours,
     BoardPreset,
-    DownloadPolicy,
     Settings,
     SettingsDraft,
     SettingsStore,
     preset_for,
 )
-from chess_trainer.settings.model import (
-    MAX_ENGINE_COUNT,
-    MAX_ENGINE_DEPTH,
-    MAX_ENGINE_THREADS,
-    MAX_SOUND_VOLUME,
-    MAX_USER_AGENT_FIELD_CHARS,
-)
+from chess_trainer.settings.model import MAX_SOUND_VOLUME, MAX_USER_AGENT_FIELD_CHARS
 from chess_trainer.ui.appearance import BAD
 from chess_trainer.ui.board import ChessBoardWidget
 from chess_trainer.ui.dialogs import QtDialogs
@@ -101,6 +94,13 @@ from chess_trainer.ui.player_eval.labels import USER_AGENT_PROBLEM_KEYS
 from chess_trainer.ui.player_eval.player_list import AskRemove, PlayerListWidget
 from chess_trainer.ui.player_eval.players import PlayerRegistry
 from chess_trainer.ui.settings_data import Confirm, DataContext, DataTab
+from chess_trainer.ui.settings_engines import (
+    EnginesTab,
+    MaiaCheck,
+    StockfishCheck,
+    TablebaseSource,
+)
+from chess_trainer.ui.settings_players import PlayersTab
 from chess_trainer.ui.theme import board_theme
 from chess_trainer.ui.widgets import ComboBox, Toggle
 
@@ -116,22 +116,11 @@ THEME_KEYS = {
     AppTheme.LIGHT: tr_key("settings.theme_light"),
     AppTheme.DARK: tr_key("settings.theme_dark"),
 }
-DOWNLOAD_KEYS = {
-    DownloadPolicy.ASK: (
-        tr_key("player_eval.settings.download_ask"),
-        tr_key("player_eval.settings.download_ask_tip"),
-    ),
-    DownloadPolicy.ALWAYS: (
-        tr_key("player_eval.settings.download_always"),
-        tr_key("player_eval.settings.download_always_tip"),
-    ),
-    DownloadPolicy.NEVER: (
-        tr_key("player_eval.settings.download_never"),
-        tr_key("player_eval.settings.download_never_tip"),
-    ),
-}
 EngineChooser = Callable[[str], str | None]
-"""`(title)` → the chosen engine executable, or `None` if cancelled."""
+"""`(title)` → the chosen engine executable (or Syzygy folder), or `None` if cancelled."""
+THRESHOLD_RANGE = (70, 95)
+THRESHOLD_STEP = 5
+"""The Moves tab's *Complete at a chance of* slider (DESIGN §18 #9: 70 to 95 %, steps of 5)."""
 
 
 class SettingsTab(Enum):
@@ -140,20 +129,23 @@ class SettingsTab(Enum):
     GENERAL = 0
     BOARD = 1
     MOVES = 2
-    EVALUATION = 3
-    DATA = 4
+    PLAYERS = 3
+    ENGINES = 4
+    DATA = 5
 
 
 TAB_KEYS = {
     SettingsTab.GENERAL: tr_key("settings.general"),
     SettingsTab.BOARD: tr_key("settings.board"),
     SettingsTab.MOVES: tr_key("settings.moves"),
-    SettingsTab.EVALUATION: tr_key("player_eval.settings.title"),
+    SettingsTab.PLAYERS: tr_key("settings.players.tab"),
+    SettingsTab.ENGINES: tr_key("engines.tab"),
     SettingsTab.DATA: tr_key("data.tab"),
 }
 
 _STYLE = f"""
 #sectionTitle {{ font-size: 15px; font-weight: 600; }}
+#subsectionTitle {{ font-weight: 600; }}
 #dangerTitle {{ font-size: 15px; font-weight: 600; color: {BAD}; }}
 #segment {{ padding: 6px 16px; border-radius: 0; }}
 #segment:checked {{ color: palette(highlighted-text); background: palette(highlight);
@@ -331,6 +323,59 @@ class VolumeSlider(QWidget):
         self._value = volume
         self._show(volume)
         self.committed.emit(volume)
+
+
+class PercentSlider(QWidget):
+    """A percentage slider from `low` to `high` in `step` steps with its value beside it.
+
+    Like `MsSlider`, `committed(percent)` fires on release or keyboard, not while dragging; a
+    value outside the range (hand-edited file) is shown as it is until the slider is moved.
+    """
+
+    committed = Signal(int)
+
+    def __init__(self, low: int, high: int, step: int) -> None:
+        super().__init__()
+        self._step = step
+        self._low = low
+        self._value = low
+        self.slider = QSlider(Qt.Orientation.Horizontal)
+        self.slider.setRange(low // step, high // step)
+        self.slider.setPageStep(1)
+        self.slider.setTracking(False)
+        self.slider.valueChanged.connect(self._on_committed)
+        self.slider.sliderMoved.connect(lambda steps: self._show(steps * self._step))
+        self.value_label = QLabel()
+        self.value_label.setMinimumWidth(56)
+        self.value_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.slider, 1)
+        layout.addWidget(self.value_label)
+        on_language_changed(self, self.retranslate)
+
+    def retranslate(self) -> None:
+        self._show(self._value)
+
+    @property
+    def value(self) -> int:
+        return self._value
+
+    def set_value(self, percent: int) -> None:
+        """Show `percent` without emitting `committed`."""
+        self._value = percent
+        self.slider.blockSignals(True)
+        self.slider.setValue(round(percent / self._step))
+        self.slider.blockSignals(False)
+        self._show(percent)
+
+    def _show(self, percent: int) -> None:
+        self.value_label.setText(tr("settings.percent", value=percent))
+
+    def _on_committed(self, steps: int) -> None:
+        self._value = steps * self._step
+        self._show(self._value)
+        self.committed.emit(self._value)
 
 
 class Swatch(QToolButton):
@@ -534,7 +579,12 @@ class SettingsDialog(QDialog):
         delete_player_data: Callable[[Account], object] | None = None,
         ask_remove_player: AskRemove | None = None,
         choose_engine: EngineChooser | None = None,
+        choose_folder: EngineChooser | None = None,
         preview_sound: Callable[[int], object] | None = None,
+        tablebases_dir: Path | None = None,
+        check_stockfish: StockfishCheck | None = None,
+        check_maia: MaiaCheck | None = None,
+        tablebases: Callable[[Path], TablebaseSource | None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`piece_sets` rescans the installed piece sets; `pieces_dir` is the user folder;
@@ -542,7 +592,10 @@ class SettingsDialog(QDialog):
         the Data tab's save-file actions act on (no such section without it). `players`
         and `validate_player` enable the player list; `delete_player_data` removes a
         player's cached games and reports when the user asks for it. `preview_sound` plays
-        a sound at the volume (percent) the slider was set to."""
+        a sound at the volume (percent) the slider was set to. `tablebases_dir` is the app's
+        Syzygy download folder (no Syzygy section without it); `check_stockfish` and
+        `check_maia` replace the Engines tab's engine checks, `tablebases` its store of the
+        download folder (tests)."""
         super().__init__(parent)
         self._texts = Texts()
         self._texts.bind(self.setWindowTitle, "common.settings")
@@ -556,10 +609,6 @@ class SettingsDialog(QDialog):
         self._open_folder = open_folder
         self._confirm = confirm or QtDialogs(self).confirm
         self._ask_close = ask_close or qt_ask_close(self)
-        self._players = players
-        self._validate_player = validate_player
-        self._delete_player_data = delete_player_data
-        self._ask_remove_player = ask_remove_player
         self._choose_engine = choose_engine or qt_engine_chooser(self)
         self._preview_sound = preview_sound
         self._syncing = False
@@ -579,6 +628,32 @@ class SettingsDialog(QDialog):
 
         self.data_tab = DataTab(data, erase_data=erase_data, confirm=self._confirm, edit=self._edit)
         self.erase_button = self.data_tab.erase_button
+        self.players_tab = PlayersTab(
+            edit=self._edit,
+            players=players,
+            validate_player=validate_player,
+            ask_remove_player=ask_remove_player,
+            delete_player_data=delete_player_data,
+        )
+        self.player_list: PlayerListWidget | None = self.players_tab.player_list
+        self.download_buttons = self.players_tab.download_buttons
+        checks: dict[str, Any] = {}
+        if check_stockfish is not None:
+            checks["check_stockfish"] = check_stockfish
+        if check_maia is not None:
+            checks["check_maia"] = check_maia
+        if tablebases is not None:
+            checks["tablebases"] = tablebases
+        self.engines_tab = EnginesTab(
+            edit=self._edit,
+            tablebases_dir=tablebases_dir,
+            choose_file=self._choose_engine,
+            choose_folder=choose_folder,
+            **checks,
+        )
+        self.engine_count_spin = self.engines_tab.engine_count_spin
+        self.engine_threads_spin = self.engines_tab.engine_threads_spin
+        self.engine_depth_spin = self.engines_tab.engine_depth_spin
         data_page = QVBoxLayout()
         data_page.addWidget(self.data_tab)
 
@@ -598,7 +673,8 @@ class SettingsDialog(QDialog):
             (SettingsTab.GENERAL, general),
             (SettingsTab.BOARD, board),
             (SettingsTab.MOVES, self._build_moves()),
-            (SettingsTab.EVALUATION, self._build_player_eval()),
+            (SettingsTab.PLAYERS, self._wrap(self.players_tab)),
+            (SettingsTab.ENGINES, self._wrap(self.engines_tab)),
             (SettingsTab.DATA, data_page),
         ):
             self.tabs.addTab(self._page(content), "")
@@ -662,6 +738,12 @@ class SettingsDialog(QDialog):
         scrollbar = scroll.verticalScrollBar().sizeHint().width()
         scroll.setMinimumWidth(page.minimumSizeHint().width() + scrollbar)
         return scroll
+
+    @staticmethod
+    def _wrap(widget: QWidget) -> QVBoxLayout:
+        layout = QVBoxLayout()
+        layout.addWidget(widget)
+        return layout
 
     @staticmethod
     def _rule() -> QFrame:
@@ -837,9 +919,20 @@ class SettingsDialog(QDialog):
         self._row(form, "", self.advance_slider)
         note = _muted()
         self._texts.bind(note.setText, "settings.moves_note")
+        self.threshold_slider = PercentSlider(*THRESHOLD_RANGE, THRESHOLD_STEP)
+        self._texts.bind(self.threshold_slider.slider.setAccessibleName, "engines.threshold")
+        self.threshold_slider.committed.connect(lambda n: self._edit(endgame_threshold=n))
+        threshold_note = _muted()
+        self._texts.bind(threshold_note.setText, "engines.threshold_note")
+        rated = self._form()
+        self._row(rated, tr_key("engines.threshold"), self.threshold_slider)
+        self._row(rated, "", threshold_note)
         column = QVBoxLayout()
         column.addWidget(note)
         column.addLayout(form)
+        column.addWidget(self._rule())
+        column.addWidget(_section(self._texts, tr_key("engines.rated")))
+        column.addLayout(rated)
         return column
 
     def _build_sound(self) -> QVBoxLayout:
@@ -919,103 +1012,6 @@ class SettingsDialog(QDialog):
         self.ua_problem.setText(tr(USER_AGENT_PROBLEM_KEYS[problem]) if bad and problem else "")
         self.ua_problem.setVisible(bad)
 
-    def _segments(
-        self, choices: dict[Any, tuple[str, str]], edit: Callable[[Any], None]
-    ) -> tuple[QButtonGroup, dict[Any, QPushButton], QHBoxLayout]:
-        """A segmented control: one checkable button per choice (label key, tooltip key)."""
-        group = QButtonGroup(self)
-        group.setExclusive(True)
-        buttons: dict[Any, QPushButton] = {}
-        row = QHBoxLayout()
-        row.setSpacing(0)
-        for index, (choice, (label, tip)) in enumerate(choices.items()):
-            button = QPushButton()
-            self._texts.bind(button.setText, label)
-            if tip:
-                self._texts.bind(button.setToolTip, tip)
-            button.setObjectName("segment")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            if index == 0:
-                button.setProperty("position", "first")
-            elif index == len(choices) - 1:
-                button.setProperty("position", "last")
-            group.addButton(button)
-            buttons[choice] = button
-            row.addWidget(button)
-            button.clicked.connect(lambda _checked, c=choice: edit(c))
-        row.addStretch(1)
-        return group, buttons, row
-
-    def _build_player_eval(self) -> QVBoxLayout:
-        form = self._form()
-        self.player_list: PlayerListWidget | None = None
-        if self._players is not None and self._validate_player is not None:
-            self.player_list = PlayerListWidget(
-                self._players,
-                self._validate_player,
-                ask_remove=self._ask_remove_player,
-                delete_data=self._delete_player_data,
-            )
-            self._row(form, tr_key("player_eval.settings.players"), self.player_list)
-
-        self.download_group, self.download_buttons, download_row = self._segments(
-            DOWNLOAD_KEYS, lambda policy: self._edit(player_eval_download=policy)
-        )
-        self._row(form, tr_key("player_eval.settings.downloads"), download_row)
-
-        self.engine_path_edit = QLineEdit()
-        self._texts.bind(
-            self.engine_path_edit.setPlaceholderText, "player_eval.settings.engine_auto"
-        )
-        self._texts.bind(self.engine_path_edit.setAccessibleName, "player_eval.settings.engine")
-        self.engine_path_edit.setClearButtonEnabled(True)
-        self.engine_path_edit.editingFinished.connect(self._on_engine_path_edited)
-        self.engine_browse_button = QPushButton()
-        self._texts.bind(self.engine_browse_button.setText, "player_eval.settings.engine_browse")
-        self.engine_browse_button.setAutoDefault(False)
-        self.engine_browse_button.clicked.connect(self._browse_engine)
-        path_row = QHBoxLayout()
-        path_row.addWidget(self.engine_path_edit, 1)
-        path_row.addWidget(self.engine_browse_button)
-        self.engine_status = _muted()
-        engine = QVBoxLayout()
-        engine.setSpacing(4)
-        engine.addLayout(path_row)
-        engine.addWidget(self.engine_status)
-        self._row(form, tr_key("player_eval.settings.engine"), engine)
-
-        self.engine_count_spin = QSpinBox()
-        self.engine_count_spin.setRange(0, MAX_ENGINE_COUNT)
-        self._texts.bind(self.engine_count_spin.setSpecialValueText, "player_eval.settings.auto")
-        self._texts.bind(self.engine_count_spin.setToolTip, "player_eval.settings.engines_tip")
-        self.engine_count_spin.valueChanged.connect(lambda n: self._edit(engine_count=n))
-        self.engine_threads_spin = QSpinBox()
-        self.engine_threads_spin.setRange(0, MAX_ENGINE_THREADS)
-        self._texts.bind(self.engine_threads_spin.setSpecialValueText, "player_eval.settings.auto")
-        self._texts.bind(self.engine_threads_spin.setToolTip, "player_eval.settings.threads_tip")
-        self.engine_threads_spin.valueChanged.connect(lambda n: self._edit(engine_threads=n))
-        self.engine_depth_spin = QSpinBox()
-        self.engine_depth_spin.setRange(1, MAX_ENGINE_DEPTH)
-        self._texts.bind(self.engine_depth_spin.setToolTip, "player_eval.settings.depth_tip")
-        self.engine_depth_spin.valueChanged.connect(lambda n: self._edit(engine_depth=n))
-        for key, spin in (
-            (tr_key("player_eval.settings.engines"), self.engine_count_spin),
-            (tr_key("player_eval.settings.threads"), self.engine_threads_spin),
-            (tr_key("player_eval.settings.depth"), self.engine_depth_spin),
-        ):
-            row = QHBoxLayout()
-            row.addWidget(spin)
-            row.addStretch(1)
-            self._row(form, key, row)
-
-        note = _muted()
-        self._texts.bind(note.setText, "player_eval.settings.note")
-        column = QVBoxLayout()
-        column.addWidget(note)
-        column.addLayout(form)
-        return column
-
     def current_tab(self) -> SettingsTab:
         return SettingsTab(self.tabs.currentIndex())
 
@@ -1023,16 +1019,20 @@ class SettingsDialog(QDialog):
         self.tabs.setCurrentIndex(tab.value)
 
     def show_players(self) -> None:
-        """Show the Evaluation tab and focus the player list (or, without players, the
+        """Show the Players tab and focus the player list (or, without players, the
         username field)."""
-        self.show_tab(SettingsTab.EVALUATION)
+        self.show_tab(SettingsTab.PLAYERS)
         page = self.tabs.currentWidget()
         assert isinstance(page, QScrollArea)
         page.verticalScrollBar().setValue(0)  # the player list is at the top
-        players = self.player_list
-        if players is not None:
-            target = players.list if players.players else players.add_widget.username
-            target.setFocus(Qt.FocusReason.OtherFocusReason)
+        self.players_tab.focus_players()
+
+    def show_engines(self) -> None:
+        """Show the Engines tab (the endgame page's *Set up engines…*)."""
+        self.show_tab(SettingsTab.ENGINES)
+        page = self.tabs.currentWidget()
+        assert isinstance(page, QScrollArea)
+        page.verticalScrollBar().setValue(0)
 
     def show_user_agent(self) -> None:
         """Show the General tab's User Agent section and focus its first empty field (the
@@ -1044,27 +1044,6 @@ class SettingsDialog(QDialog):
         username, email = self.ua_username_edit, self.ua_email_edit
         target = email if username.text().strip() and not email.text().strip() else username
         target.setFocus(Qt.FocusReason.OtherFocusReason)
-
-    def _on_engine_path_edited(self) -> None:
-        self.engine_path_edit.setModified(False)
-        text = self.engine_path_edit.text().strip()
-        self._edit(engine_path=text or None)
-
-    def _browse_engine(self) -> None:
-        chosen = self._choose_engine(tr("player_eval.settings.engine_choose_title"))
-        if chosen:
-            self.engine_path_edit.setModified(False)
-            self._edit(engine_path=chosen)
-
-    def _show_engine_status(self, values: Settings) -> None:
-        config = EngineConfig(path=values.engine_path)
-        found = config.engine_path()
-        if found is not None:
-            self.engine_status.setText(tr("player_eval.settings.engine_found", path=found))
-        elif values.engine_path:
-            self.engine_status.setText(tr("player_eval.settings.engine_missing_file"))
-        else:
-            self.engine_status.setText(tr("player_eval.settings.engine_missing"))
 
     # -- pending changes --------------------------------------------------------------------
 
@@ -1108,6 +1087,11 @@ class SettingsDialog(QDialog):
         if self.confirm_close():
             super().reject()
 
+    def done(self, result: int) -> None:
+        """Closing cancels the tablebase download (§12.13); what was fetched is kept."""
+        self.engines_tab.shutdown()
+        super().done(result)
+
     def erase_data(self) -> None:
         """Ask "Are you sure?" (Cancel by default), then erase the training history."""
         self.data_tab.erase_data()
@@ -1150,15 +1134,9 @@ class SettingsDialog(QDialog):
             self.volume_slider.set_dimmed(not values.sound_enabled)
             self.streamer_box.setChecked(values.streamer_mode)
             self._show_user_agent(values)
-            self.download_buttons[values.player_eval_download].setChecked(True)
-            # a path being typed is kept until editing finishes
-            typing = self.engine_path_edit.isModified()
-            if not typing and self.engine_path_edit.text() != (values.engine_path or ""):
-                self.engine_path_edit.setText(values.engine_path or "")
-            self.engine_count_spin.setValue(values.engine_count)
-            self.engine_threads_spin.setValue(values.engine_threads)
-            self.engine_depth_spin.setValue(values.engine_depth)
-            self._show_engine_status(values)
+            self.threshold_slider.set_value(values.endgame_threshold)
+            self.players_tab.show_values(values)
+            self.engines_tab.show_values(values)
             self.data_tab.show_transfer(values, self._draft.saved)
         finally:
             self._syncing = False

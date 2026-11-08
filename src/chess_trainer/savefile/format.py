@@ -6,6 +6,10 @@ bytes for one zstd version, §16.4); `decode`, `read` and `read_manifest` check 
 every rule of §16.6 and raise a `SaveFileError` subclass, never anything else, for one that
 breaks a rule (an `OSError` opening or reading a path is the caller's "cannot read", §16.15).
 Records validate themselves when constructed, so a writer cannot build a file a reader rejects.
+
+Writers write format 2 (§16.5): member 5 is `endgame_attempts.jsonl.zst`. Readers also read
+format 1 (schema 6), whose member 5 `endgames.jsonl.zst` (the themed trainer's statistics) is
+checked only as a member and ignored: such a file reads as one without endgame attempts.
 """
 
 from __future__ import annotations
@@ -30,35 +34,49 @@ from typing import Any, BinaryIO, ClassVar, NoReturn
 
 import zstandard
 
-from chess_trainer.endgames.codec import Role
-from chess_trainer.endgames.scoring import EndgameAggregate
 from chess_trainer.scheduling.strategies import strategy_from_config
 from chess_trainer.settings.synced import (
     DEVICE_LOCAL_PLAYER_EVAL_SETTINGS,
     DEVICE_LOCAL_SETTINGS,
 )
 from chess_trainer.storage.db import SCHEMA_VERSION
+from chess_trainer.storage.endgame_attempts import (
+    AttemptError,
+    EndgameAttempt,
+    Mode,
+    Outcome,
+    Reason,
+    Target,
+)
 from chess_trainer.storage.events import EventType
 from chess_trainer.storage.events import TombstoneKind as TombstoneKind
 from chess_trainer.storage.sync_meta import DeviceNameError, check_device_name
 
-FORMAT = 1
-"""The container format this module reads and writes (§16.16)."""
-MIN_SCHEMA_VERSION = 6
-"""The oldest database schema a save file can record (§16.5)."""
+FORMAT = 2
+"""The container format this module writes, and the newest it reads (§16.16)."""
+FORMAT_1 = 1
+"""The format before rated endgames, which readers still read (§16.5)."""
+FORMAT_1_SCHEMA_VERSION = 6
+"""The schema a format-1 file records."""
+MIN_SCHEMA_VERSION = 7
+"""The oldest database schema a format-2 file records (§16.5)."""
 SUFFIX = ".wpsave"
 
 MANIFEST = "manifest.json"
 EVENTS = "events.jsonl.zst"
 KNOWN_SETS = "known_sets.jsonl.zst"
 TOMBSTONES = "tombstones.jsonl.zst"
-ENDGAMES = "endgames.jsonl.zst"
+ENDGAME_ATTEMPTS = "endgame_attempts.jsonl.zst"
+FORMAT_1_ENDGAMES = "endgames.jsonl.zst"
+"""Member 5 of a format-1 file: the themed trainer's statistics, read as a member and ignored."""
 SETTINGS = "settings.json"
 OPENINGS = "openings.json"
 FILES_PREFIX = "files/"
-MEMBERS = (MANIFEST, EVENTS, KNOWN_SETS, TOMBSTONES, ENDGAMES, SETTINGS, OPENINGS)
+MEMBERS = (MANIFEST, EVENTS, KNOWN_SETS, TOMBSTONES, ENDGAME_ATTEMPTS, SETTINGS, OPENINGS)
 """The members of §16.5 in their order; then the `files/` members, sorted by name."""
 REQUIRED_MEMBERS = MEMBERS[:6]
+FORMAT_1_MEMBERS = (MANIFEST, EVENTS, KNOWN_SETS, TOMBSTONES, FORMAT_1_ENDGAMES, SETTINGS, OPENINGS)
+"""The members of a format-1 file."""
 DOCUMENT_MEMBERS = frozenset({MANIFEST, SETTINGS, OPENINGS})
 """The JSON members with the smaller size limit (§16.6 rule 3)."""
 
@@ -91,6 +109,7 @@ _ZIP_FLAG_ENCRYPTED = 0x1
 _ZIP_FLAG_UTF8 = 0x800
 
 _HEX32 = re.compile(r"[0-9a-f]{32}")
+
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _CANONICAL_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _UCI = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?")
@@ -665,110 +684,34 @@ class TombstoneRecord:
 
 
 @dataclass(frozen=True, slots=True)
-class EndgameRecord:
-    """One line of `endgames.jsonl.zst` (§16.5): an `endgame_stats` row of `origin`."""
+class EndgameAttemptRecord:
+    """One line of `endgame_attempts.jsonl.zst` (§16.5, format 2): an `endgame_attempts` row,
+    as `storage.EndgameAttempt`, with the table's checks and those of an event's `s`, `ts`,
+    `ord` and `off`."""
 
-    origin: uuid.UUID
-    type_id: str
-    role: Role
-    attempts: int
-    completed: int
-    failed: int
-    total_ms: int
-    correct_moves: int
-    attempted_moves: int
-    hints_level1: int
-    hints_level2: int
-    featured_done: tuple[str, ...]
-    last_practiced_ms: int
-    last_utc_offset_s: int
-    learned_score: float
-    best_ms: int | None = None
+    attempt: EndgameAttempt
 
     def __post_init__(self) -> None:
+        a = self.attempt
         try:
-            self._check()
+            _check_int('"s"', a.origin_seq, 1)
+            _check_int('"ts"', a.ts_ms, 0)
+            _check_int('"ord"', a.ord, a.ts_ms)
+            _check_offset('"off"', a.utc_offset_s)
         except _Invalid as exc:
             raise RecordError(str(exc)) from None
-        object.__setattr__(self, "learned_score", float(self.learned_score))
-
-    def _check(self) -> None:
-        _check_str('"type_id"', self.type_id)
-        if not isinstance(self.role, Role):
-            raise _Invalid(f'"role" must be "attack" or "defend": {self.role!r}')
-        _check_int('"attempts"', self.attempts, 1)
-        for key in (
-            "completed",
-            "failed",
-            "total_ms",
-            "correct_moves",
-            "hints_level1",
-            "hints_level2",
-            "last_practiced_ms",
-        ):
-            _check_int(f'"{key}"', getattr(self, key), 0)
-        if self.completed + self.failed != self.attempts:
-            raise _Invalid('"completed" + "failed" must equal "attempts"')
-        _check_int('"attempted_moves"', self.attempted_moves, self.correct_moves)
-        if self.best_ms is not None:
-            _check_int('"best_ms"', self.best_ms, 0)
-        for fen in self.featured_done:
-            if not isinstance(fen, str) or _utf8_size(fen, '"featured_done"') > MAX_STRING_BYTES:
-                raise _Invalid(f'"featured_done" must hold strings of at most 4096 bytes: {fen!r}')
-        if len(set(self.featured_done)) != len(self.featured_done):
-            raise _Invalid('"featured_done" must hold distinct strings')
-        _check_offset('"last_utc_offset_s"', self.last_utc_offset_s)
-        score = self.learned_score
-        if isinstance(score, bool) or not isinstance(score, int | float):
-            raise _Invalid(f'"learned_score" must be a number: {score!r}')
-        if not 0 <= score <= 1:
-            raise _Invalid(f'"learned_score" must be in 0..1: {score!r}')
 
     @property
-    def key(self) -> tuple[bytes, str, int]:
-        """Its place in the file's order: (`o`, `type_id`, `role`)."""
-        return (self.origin.bytes, self.type_id, self.role.value)
+    def origin(self) -> uuid.UUID:
+        return self.attempt.origin
 
-    @classmethod
-    def from_aggregate(cls, origin: uuid.UUID, aggregate: EndgameAggregate) -> EndgameRecord:
-        a = aggregate
-        return cls(
-            origin=origin,
-            type_id=a.type_id,
-            role=a.role,
-            attempts=a.attempts,
-            completed=a.completed,
-            failed=a.failed,
-            total_ms=a.total_ms,
-            best_ms=a.best_ms,
-            correct_moves=a.correct_moves,
-            attempted_moves=a.attempted_moves,
-            hints_level1=a.hints_level1,
-            hints_level2=a.hints_level2,
-            featured_done=tuple(a.featured_done),
-            last_practiced_ms=a.last_practiced_ms,
-            last_utc_offset_s=a.last_utc_offset_s,
-            learned_score=a.learned,
-        )
+    @property
+    def origin_seq(self) -> int:
+        return self.attempt.origin_seq
 
-    def to_aggregate(self) -> EndgameAggregate:
-        return EndgameAggregate(
-            type_id=self.type_id,
-            role=self.role,
-            attempts=self.attempts,
-            completed=self.completed,
-            failed=self.failed,
-            total_ms=self.total_ms,
-            best_ms=self.best_ms,
-            correct_moves=self.correct_moves,
-            attempted_moves=self.attempted_moves,
-            hints_level1=self.hints_level1,
-            hints_level2=self.hints_level2,
-            featured_done=self.featured_done,
-            last_practiced_ms=self.last_practiced_ms,
-            last_utc_offset_s=self.last_utc_offset_s,
-            learned=self.learned_score,
-        )
+    @property
+    def log_key(self) -> tuple[int, bytes, int]:
+        return self.attempt.log_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -859,7 +802,8 @@ class Counts:
     events: int
     tombstones: int
     known_sets: int
-    endgame_rows: int
+    endgame_attempts: int
+    """The records of member 5: `endgame_attempts`, or a format-1 file's `endgame_rows`."""
     files: int
 
 
@@ -902,8 +846,8 @@ class Manifest:
             raise ManifestError(str(exc), member=MANIFEST) from None
 
     def _check(self) -> None:
-        if self.format != FORMAT:
-            raise _Invalid(f'"format" must be {FORMAT}: {self.format!r}')
+        if self.format not in (FORMAT_1, FORMAT):
+            raise _Invalid(f'"format" must be {FORMAT_1} or {FORMAT}: {self.format!r}')
         version = self.app_version
         if not isinstance(version, str) or len(version) > MAX_APP_VERSION_CHARS:
             raise _Invalid(f'"app_version" must be a string of at most 100 characters: {version!r}')
@@ -915,9 +859,14 @@ class Manifest:
                 raise _Invalid(f'"device.name" must be trimmed: {self.device.name!r}')
         except DeviceNameError as exc:
             raise _Invalid(f'"device.name": {exc}') from None
-        _check_int('"schema_version"', self.schema_version, MIN_SCHEMA_VERSION, SCHEMA_VERSION)
-        for key in ("events", "tombstones", "known_sets", "endgame_rows", "files"):
-            _check_int(f'"counts.{key}"', getattr(self.counts, key), 0)
+        if self.format == FORMAT_1:
+            schema = FORMAT_1_SCHEMA_VERSION
+            _check_int('"schema_version"', self.schema_version, schema, schema)
+        else:
+            _check_int('"schema_version"', self.schema_version, MIN_SCHEMA_VERSION, SCHEMA_VERSION)
+        for key in ("events", "tombstones", "known_sets", "endgame_attempts", "files"):
+            name = _attempts_key(self.format) if key == "endgame_attempts" else key
+            _check_int(f'"counts.{name}"', getattr(self.counts, key), 0)
         for origin, seq in self.max_seq.items():
             _check_int(f'"max_seq.{origin.hex}"', seq, 1)
         for set_id, counts in self.sets.items():
@@ -944,13 +893,18 @@ def _manifest_json(m: Manifest) -> dict[str, object]:
             "events": m.counts.events,
             "tombstones": m.counts.tombstones,
             "known_sets": m.counts.known_sets,
-            "endgame_rows": m.counts.endgame_rows,
+            _attempts_key(m.format): m.counts.endgame_attempts,
             "files": m.counts.files,
         },
         "max_seq": {origin.hex: seq for origin, seq in m.max_seq.items()},
         "sets": {s.hex: {"events": c.events, "solved": c.solved} for s, c in m.sets.items()},
         "members": {n: {"sha256": d.sha256, "size": d.size} for n, d in m.members.items()},
     }
+
+
+def _attempts_key(format_: int) -> str:
+    """The manifest's `counts` key of member 5's records in a file of `format_`."""
+    return "endgame_rows" if format_ == FORMAT_1 else "endgame_attempts"
 
 
 def _check_version(obj: Mapping[str, object]) -> None:
@@ -972,6 +926,9 @@ def _check_version(obj: Mapping[str, object]) -> None:
 
 
 def _manifest_from_json(obj: Mapping[str, object]) -> Manifest:
+    format_ = _int(obj, "format")
+    if format_ not in (FORMAT_1, FORMAT):
+        raise _Invalid(f'"format" must be {FORMAT_1} or {FORMAT}: {format_!r}')
     device = _object(obj, "device")
     counts = _object(obj, "counts")
     max_seq: dict[uuid.UUID, int] = {}
@@ -993,7 +950,7 @@ def _manifest_from_json(obj: Mapping[str, object]) -> Manifest:
             raise _Invalid(f'"members.{name}.sha256" must be a string')
         members[name] = MemberDigest(sha, _int(entry, "size"))
     return Manifest(
-        format=_int(obj, "format"),
+        format=format_,
         app_version=_str(obj, "app_version"),
         created_ms=_int(obj, "created_ms"),
         utc_offset_s=_int(obj, "utc_offset_s"),
@@ -1003,7 +960,7 @@ def _manifest_from_json(obj: Mapping[str, object]) -> Manifest:
             events=_int(counts, "events"),
             tombstones=_int(counts, "tombstones"),
             known_sets=_int(counts, "known_sets"),
-            endgame_rows=_int(counts, "endgame_rows"),
+            endgame_attempts=_int(counts, _attempts_key(format_)),
             files=_int(counts, "files"),
         ),
         max_seq=max_seq,
@@ -1135,54 +1092,70 @@ def _tombstone_from_json(obj: Mapping[str, object]) -> TombstoneRecord:
     )
 
 
-_ENDGAME_INTS = (
-    "attempts",
-    "completed",
-    "failed",
-    "total_ms",
-    "correct_moves",
-    "attempted_moves",
-    "hints_level1",
-    "hints_level2",
-    "last_practiced_ms",
-    "last_utc_offset_s",
-)
+def _attempt_json(r: EndgameAttemptRecord) -> dict[str, object]:
+    a = r.attempt
+    return {
+        "o": a.origin.hex,
+        "s": a.origin_seq,
+        "ord": a.ord,
+        "ts": a.ts_ms,
+        "off": a.utc_offset_s,
+        "position": a.position_id.hex(),
+        "target": a.target.value,
+        "orientation": a.orientation,
+        "seed": a.seed,
+        "mode": a.mode.value,
+        "rated": int(a.rated),
+        "outcome": a.outcome.value,
+        "reason": a.reason.value,
+        "position_rating": a.position_rating,
+        "user_rating": a.user_rating,
+        "user_moves": a.user_moves,
+        "duration_ms": a.duration_ms,
+        "threshold": a.threshold,
+    }
 
 
-def _endgame_json(r: EndgameRecord) -> dict[str, object]:
-    obj: dict[str, object] = {"o": r.origin.hex, "type_id": r.type_id, "role": _role_name(r.role)}
-    obj |= {key: getattr(r, key) for key in _ENDGAME_INTS}
-    obj["featured_done"] = list(r.featured_done)
-    obj["learned_score"] = r.learned_score
-    if r.best_ms is not None:
-        obj["best_ms"] = r.best_ms
-    return obj
+def _choice[E: StrEnum](obj: Mapping[str, object], key: str, kind: type[E]) -> E:
+    value = _str(obj, key)
+    try:
+        return kind(value)
+    except ValueError:
+        allowed = ", ".join(f'"{member.value}"' for member in kind)
+        raise _Invalid(f'"{key}" must be one of {allowed}: {value!r}') from None
 
 
-def _role_name(role: Role) -> str:
-    return role.name.lower()
-
-
-def _endgame_from_json(obj: Mapping[str, object]) -> EndgameRecord:
-    role = _str(obj, "role")
-    if role not in ("attack", "defend"):
-        raise _Invalid(f'"role" must be "attack" or "defend": {role!r}')
-    featured = _get(obj, "featured_done")
-    if not isinstance(featured, list) or not all(isinstance(f, str) for f in featured):
-        raise _Invalid(f'"featured_done" must be a list of strings: {featured!r}')
-    score = _get(obj, "learned_score")
-    if isinstance(score, bool) or not isinstance(score, int | float):
-        raise _Invalid(f'"learned_score" must be a number: {score!r}')
-    ints = {key: _int(obj, key) for key in _ENDGAME_INTS}
-    return EndgameRecord(
-        origin=_id(obj, "o"),
-        type_id=_str(obj, "type_id"),
-        role=Role[role.upper()],
-        featured_done=tuple(featured),
-        learned_score=float(score),
-        best_ms=_opt_int(obj, "best_ms"),
-        **ints,
-    )
+def _attempt_from_json(obj: Mapping[str, object]) -> EndgameAttemptRecord:
+    position = _get(obj, "position")
+    if not isinstance(position, str) or not _HEX32.fullmatch(position):
+        raise _Invalid(f'"position" must be 32 lowercase hex digits: {position!r}')
+    rated = _int(obj, "rated")
+    if rated not in (0, 1):
+        raise _Invalid(f'"rated" must be 0 or 1: {rated}')
+    try:
+        attempt = EndgameAttempt(
+            origin=_id(obj, "o"),
+            origin_seq=_int(obj, "s"),
+            ord=_int(obj, "ord"),
+            ts_ms=_int(obj, "ts"),
+            utc_offset_s=_int(obj, "off"),
+            position_id=bytes.fromhex(position),
+            target=_choice(obj, "target", Target),
+            orientation=_int(obj, "orientation"),
+            seed=_int(obj, "seed"),
+            mode=_choice(obj, "mode", Mode),
+            rated=rated == 1,
+            outcome=_choice(obj, "outcome", Outcome),
+            reason=_choice(obj, "reason", Reason),
+            position_rating=_int(obj, "position_rating"),
+            user_rating=_int(obj, "user_rating"),
+            user_moves=_int(obj, "user_moves"),
+            duration_ms=_int(obj, "duration_ms"),
+            threshold=_int(obj, "threshold"),
+        )
+    except AttemptError as exc:
+        raise _Invalid(str(exc)) from None
+    return EndgameAttemptRecord(attempt)
 
 
 def _openings_from_json(obj: object) -> OpeningsDoc:
@@ -1203,7 +1176,8 @@ class SaveFile:
     events: tuple[EventRecord, ...]
     known_sets: tuple[KnownSetRecord, ...]
     tombstones: tuple[TombstoneRecord, ...]
-    endgames: tuple[EndgameRecord, ...]
+    endgame_attempts: tuple[EndgameAttemptRecord, ...]
+    """None in a format-1 file (its endgame statistics are ignored)."""
     settings: SettingsDoc
     openings: OpeningsDoc | None = None
     files: tuple[FileEntry, ...] = ()
@@ -1221,24 +1195,24 @@ class SaveFile:
         events: Iterable[EventRecord] = (),
         known_sets: Iterable[KnownSetRecord] = (),
         tombstones: Iterable[TombstoneRecord] = (),
-        endgames: Iterable[EndgameRecord] = (),
+        endgame_attempts: Iterable[EndgameAttemptRecord] = (),
         settings: SettingsDoc | None = None,
         openings: OpeningsDoc | None = None,
         files: Iterable[FileEntry] = (),
     ) -> SaveFile:
-        """A save of these records, with its manifest. Records must already be in the
+        """A format-2 save of these records, with its manifest. Records must already be in the
         file's order (§16.5): `encode` checks it; files are sorted here."""
         events_ = tuple(events)
         known_sets_ = tuple(known_sets)
         tombstones_ = tuple(tombstones)
-        endgames_ = tuple(endgames)
+        attempts_ = tuple(endgame_attempts)
         settings_ = SettingsDoc() if settings is None else settings
         files_ = tuple(sorted(files, key=lambda f: f.member))
-        contents = _contents(events_, known_sets_, tombstones_, endgames_, settings_, openings)
+        contents = _contents(events_, known_sets_, tombstones_, attempts_, settings_, openings)
         header = _Header(app_version, created_ms, utc_offset_s, device, schema_version)
-        manifest = header.manifest(contents, events_, known_sets_, tombstones_, endgames_, files_)
+        manifest = header.manifest(contents, events_, known_sets_, tombstones_, attempts_, files_)
         return cls(
-            manifest, events_, known_sets_, tombstones_, endgames_, settings_, openings, files_
+            manifest, events_, known_sets_, tombstones_, attempts_, settings_, openings, files_
         )
 
 
@@ -1262,10 +1236,10 @@ class _Header:
         events: Sequence[EventRecord],
         known_sets: Sequence[KnownSetRecord],
         tombstones: Sequence[TombstoneRecord],
-        endgames: Sequence[EndgameRecord],
+        attempts: Sequence[EndgameAttemptRecord],
         files: Sequence[FileEntry],
     ) -> Manifest:
-        max_seq, sets = _tallies(events, tombstones)
+        max_seq, sets = _tallies(events, tombstones, attempts)
         members = {name: _digest_of(content) for name, content in contents.items()}
         members |= {f.member: _digest_of(f.data) for f in files}
         return Manifest(
@@ -1275,7 +1249,7 @@ class _Header:
             utc_offset_s=self.utc_offset_s,
             device=self.device,
             schema_version=self.schema_version,
-            counts=Counts(len(events), len(tombstones), len(known_sets), len(endgames), len(files)),
+            counts=Counts(len(events), len(tombstones), len(known_sets), len(attempts), len(files)),
             max_seq=max_seq,
             sets=sets,
             members=members,
@@ -1283,12 +1257,16 @@ class _Header:
 
 
 def _tallies(
-    events: Sequence[EventRecord], tombstones: Sequence[TombstoneRecord]
+    events: Sequence[EventRecord],
+    tombstones: Sequence[TombstoneRecord],
+    attempts: Sequence[EndgameAttemptRecord],
 ) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, SetCounts]]:
     """The manifest's `max_seq` and `sets` of these records."""
     max_seq: dict[uuid.UUID, int] = {}
     identities = itertools.chain(
-        ((e.origin, e.origin_seq) for e in events), ((t.origin, t.origin_seq) for t in tombstones)
+        ((e.origin, e.origin_seq) for e in events),
+        ((t.origin, t.origin_seq) for t in tombstones),
+        ((a.origin, a.origin_seq) for a in attempts),
     )
     for origin, seq in identities:
         if seq > max_seq.get(origin, 0):
@@ -1315,7 +1293,7 @@ def _contents(
     events: Sequence[EventRecord],
     known_sets: Sequence[KnownSetRecord],
     tombstones: Sequence[TombstoneRecord],
-    endgames: Sequence[EndgameRecord],
+    attempts: Sequence[EndgameAttemptRecord],
     settings: SettingsDoc,
     openings: OpeningsDoc | None,
 ) -> dict[str, bytes]:
@@ -1324,7 +1302,7 @@ def _contents(
         EVENTS: _jsonl(map(_event_json, events), EVENTS),
         KNOWN_SETS: _jsonl(map(_known_set_json, known_sets), KNOWN_SETS),
         TOMBSTONES: _jsonl(map(_tombstone_json, tombstones), TOMBSTONES),
-        ENDGAMES: _jsonl(map(_endgame_json, endgames), ENDGAMES),
+        ENDGAME_ATTEMPTS: _jsonl(map(_attempt_json, attempts), ENDGAME_ATTEMPTS),
         SETTINGS: canonical_json(settings.values),
     }
     if openings is not None:
@@ -1343,7 +1321,8 @@ def _digest_of(content: bytes) -> MemberDigest:
 
 
 def _check_records(save: SaveFile) -> None:
-    """The cross-checks of §16.5: order, uniqueness, known sets and indexes, every `sh`."""
+    """The cross-checks of §16.5: order, uniqueness, known sets and indexes, every `sh`. The
+    tombstones and attempts are checked after the events (their identities shared)."""
     previous_set = b""
     for n, known in enumerate(save.known_sets, 1):
         if known.set_id.bytes <= previous_set:
@@ -1400,13 +1379,22 @@ def _check_records(save: SaveFile) -> None:
             raise RecordError(f'repeats "o", "s" {_identity(identity)}', member=TOMBSTONES, line=n)
         identities.add(identity)
 
-    previous_row: tuple[bytes, str, int] | None = None
-    for n, row in enumerate(save.endgames, 1):
-        if previous_row is not None and row.key <= previous_row:
+    previous = None
+    for n, attempt in enumerate(save.endgame_attempts, 1):
+        key = attempt.log_key
+        if previous is not None and key <= previous:
             raise RecordError(
-                'rows must be unique and sorted by "o", "type_id", "role"', member=ENDGAMES, line=n
+                "endgame attempts must be in strictly ascending log order",
+                member=ENDGAME_ATTEMPTS,
+                line=n,
             )
-        previous_row = row.key
+        previous = key
+        identity = (attempt.origin, attempt.origin_seq)
+        if identity in identities:
+            raise RecordError(
+                f'repeats "o", "s" {_identity(identity)}', member=ENDGAME_ATTEMPTS, line=n
+            )
+        identities.add(identity)
 
 
 def _identity(identity: tuple[uuid.UUID, int]) -> str:
@@ -1425,16 +1413,22 @@ def _compress(content: bytes) -> bytes:
 
 
 def encode(save: SaveFile) -> bytes:
-    """The save file's bytes (§16.4): deterministic for one zstd version.
+    """The save file's bytes (§16.4), always format 2: deterministic for one zstd version.
 
-    Raises `SaveFileError` when the records break §16.5 or the manifest does not match them."""
+    Raises `SaveFileError` when the records break §16.5 or the manifest does not match them (so
+    a format-1 file read is never written again)."""
     contents = _contents(
-        save.events, save.known_sets, save.tombstones, save.endgames, save.settings, save.openings
+        save.events,
+        save.known_sets,
+        save.tombstones,
+        save.endgame_attempts,
+        save.settings,
+        save.openings,
     )
     _check_records(save)
     files = sorted(save.files, key=lambda f: f.member)
     expected = _Header.of(save.manifest).manifest(
-        contents, save.events, save.known_sets, save.tombstones, save.endgames, files
+        contents, save.events, save.known_sets, save.tombstones, save.endgame_attempts, files
     )
     if expected != save.manifest:
         raise ManifestError("does not match the content (SaveFile.build makes one that does)")
@@ -1534,14 +1528,15 @@ def _check_entry(info: zipfile.ZipInfo, name: str) -> None:
         raise ArchiveError("damaged entry in the central directory", member=name)
 
 
-def _classify(name: str) -> FileKind | None:
-    """Rule 2 for one name: `None` for a member of §16.5's table, else its file kind."""
+def _classify(name: str, members: Sequence[str]) -> FileKind | None:
+    """Rule 2 for one name: `None` for a member of §16.5's table (`members`, of the file's
+    format), else its file kind."""
     if name.startswith("/") or "\\" in name or ":" in name:
         raise MemberNameError("unsafe name (absolute, or holds \\ or :)", member=name)
     parts = name.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise MemberNameError("unsafe name (an empty, . or .. component)", member=name)
-    if name in MEMBERS:
+    if name in members:
         return None
     if len(parts) == 3 and parts[0] == FILES_PREFIX[:-1]:
         kind = FileKind.of_folder(parts[1])
@@ -1567,13 +1562,15 @@ class _Archive:
         if len(manifests) > 1:
             raise DuplicateMemberError("appears twice", member=MANIFEST)
         obj = self._manifest_object(manifests[0])
+        self.members = FORMAT_1_MEMBERS if obj.get("format") == FORMAT_1 else MEMBERS
+        """§16.5's members of the file's format."""
 
         self.entries: dict[str, zipfile.ZipInfo] = {}
         self.kinds: dict[str, FileKind] = {}
         keys: dict[str, str] = {}
         for name, info in entries:
             _check_entry(info, name)
-            kind = _classify(name)
+            kind = _classify(name, self.members)
             key = same_name_key(name)
             if key in keys:
                 raise DuplicateMemberError(f"the same name as {keys[key]!r}", member=name)
@@ -1581,7 +1578,7 @@ class _Archive:
             self.entries[name] = info
             if kind is not None:
                 self.kinds[name] = kind
-        for name in REQUIRED_MEMBERS:
+        for name in self.members[:6]:
             if name not in self.entries:
                 raise MissingMemberError("required member is missing", member=name)
 
@@ -1757,7 +1754,13 @@ def _read_save(zip_archive: zipfile.ZipFile) -> SaveFile:
     events = _records(archive, EVENTS, _event_from_json)
     known_sets = _records(archive, KNOWN_SETS, _known_set_from_json)
     tombstones = _records(archive, TOMBSTONES, _tombstone_from_json)
-    endgames = _records(archive, ENDGAMES, _endgame_from_json)
+    if manifest.format == FORMAT_1:
+        # checked as a member (size, digest, frame, JSONL framing), its records not parsed
+        attempts: tuple[EndgameAttemptRecord, ...] = ()
+        format_1_rows = len(_lines(b"".join(archive.content(FORMAT_1_ENDGAMES)), FORMAT_1_ENDGAMES))
+    else:
+        attempts = _records(archive, ENDGAME_ATTEMPTS, _attempt_from_json)
+        format_1_rows = None
 
     settings_value = _document(archive, SETTINGS)
     if not isinstance(settings_value, dict):
@@ -1781,30 +1784,35 @@ def _read_save(zip_archive: zipfile.ZipFile) -> SaveFile:
         )
 
     save = SaveFile(
-        manifest, events, known_sets, tombstones, endgames, settings, openings, tuple(files)
+        manifest, events, known_sets, tombstones, attempts, settings, openings, tuple(files)
     )
     _check_records(save)
-    _compare_manifest(save)
+    _compare_manifest(save, format_1_rows)
     return save
 
 
-def _compare_manifest(save: SaveFile) -> None:
-    """`counts`, `max_seq` and `sets` match the records (rule 5)."""
+def _compare_manifest(save: SaveFile, format_1_rows: int | None = None) -> None:
+    """`counts`, `max_seq` and `sets` match the records (rule 5); a format-1 file's
+    `endgame_rows` the lines of its `endgames.jsonl.zst` (`format_1_rows`)."""
     manifest = save.manifest
     found = Counts(
         len(save.events),
         len(save.tombstones),
         len(save.known_sets),
-        len(save.endgames),
+        len(save.endgame_attempts) if format_1_rows is None else format_1_rows,
         len(save.files),
     )
-    for key in ("events", "tombstones", "known_sets", "endgame_rows", "files"):
+    for key in ("events", "tombstones", "known_sets", "endgame_attempts", "files"):
         if (listed := getattr(manifest.counts, key)) != (held := getattr(found, key)):
+            name = _attempts_key(manifest.format) if key == "endgame_attempts" else key
             raise RecordError(
-                f'"counts.{key}" is {listed}, but the file holds {held}', member=MANIFEST
+                f'"counts.{name}" is {listed}, but the file holds {held}', member=MANIFEST
             )
-    max_seq, sets = _tallies(save.events, save.tombstones)
+    max_seq, sets = _tallies(save.events, save.tombstones, save.endgame_attempts)
     if manifest.max_seq != max_seq:
-        raise RecordError('"max_seq" does not match the events and tombstones', member=MANIFEST)
+        raise RecordError(
+            '"max_seq" does not match the events, endgame attempts and tombstones',
+            member=MANIFEST,
+        )
     if manifest.sets != sets:
         raise RecordError('"sets" does not match the events', member=MANIFEST)

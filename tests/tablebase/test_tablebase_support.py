@@ -1,6 +1,5 @@
 """Which positions the service accepts (SPEC §12.3). Needs no real tables."""
 
-import random
 from pathlib import Path
 
 import chess
@@ -45,8 +44,6 @@ def test_missing_table_is_unsupported_not_an_exception(krvk_only: TablebaseServi
         krvk_only.probe_dtz(board),
         krvk_only.classify_moves(board),
         krvk_only.result_preserving_moves(board),
-        krvk_only.best_defense(board, random.Random(0)),
-        krvk_only.trickiest_try(board, random.Random(0)),
     ):
         assert outcome == problem
 

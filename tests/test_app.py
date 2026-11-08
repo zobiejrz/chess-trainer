@@ -1,4 +1,3 @@
-import hashlib
 import importlib.util
 import logging
 import random
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import APP_NAME
+from chess_trainer import app as app_module
 from chess_trainer.analysis import from_line
 from chess_trainer.app import (
     LAZY_PAGES,
@@ -28,7 +28,7 @@ from chess_trainer.app import (
     startup_paths,
 )
 from chess_trainer.clock import ManualClock
-from chess_trainer.endgames import Attempt, Role
+from chess_trainer.engines import EngineProblem, ProblemKind
 from chess_trainer.openings import FolderStore, OpeningMode, OpeningTrainer, Pin
 from chess_trainer.pieceset.folder import bundled_pieces_root
 from chess_trainer.scheduling import HalvingStrategy, Plan
@@ -43,9 +43,16 @@ from chess_trainer.setfile import (
 from chess_trainer.settings import AppPaths, SettingsStore
 from chess_trainer.solving import SolvePhase
 from chess_trainer.stats import PuzzleFilter
-from chess_trainer.storage import DigestMismatchError, EventStore, SchemaVersionError
-from chess_trainer.tablebase import ManifestError, TableFile
-from chess_trainer.tablebase import store as store_module
+from chess_trainer.storage import (
+    AttemptResult,
+    DigestMismatchError,
+    EventStore,
+    Mode,
+    Outcome,
+    Reason,
+    SchemaVersionError,
+    Target,
+)
 from chess_trainer.ui import settings_dialog
 from chess_trainer.ui.analysis.dialogs import Unsaved
 from chess_trainer.ui.board import ChessBoardWidget
@@ -58,6 +65,22 @@ from chess_trainer.ui.sidebar import Page
 from chess_trainer.ui.stats_view import PuzzleColumn
 
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
+
+
+ATTEMPT = AttemptResult(
+    position_id=bytes(range(16)),
+    target=Target.WIN,
+    orientation=0,
+    seed=7,
+    mode=Mode.NORMAL,
+    outcome=Outcome.SUCCESS,
+    reason=Reason.CHANCE,
+    position_rating=1200,
+    user_rating=1000,
+    user_moves=9,
+    duration_ms=30_000,
+    threshold=85,
+)
 
 
 def open_window(qtbot: QtBot, paths: AppPaths, clock: ManualClock) -> MainWindow:
@@ -105,139 +128,148 @@ def test_main_window_opens_on_the_home_screen(
     window.close()  # closes the event store
 
 
-def test_the_endgame_page_asks_for_the_download_next_to_the_sets(
+SMALL_POOL = Path(__file__).resolve().parent / "data" / "endgame_pool" / "small.wpend"
+NO_STOCKFISH = EngineProblem(ProblemKind.NOT_FOUND, "stockfish is not on PATH")
+
+
+@pytest.fixture(autouse=True)
+def fake_endgame_engines(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+    """Rated endgames in these tests: the small test pool, engine checks that find no Stockfish
+    (or, `checks["ok"] = True`, both engines) and the engine fakes for a session; never a real
+    engine."""
+    from fakes import FakeJudge, FakeMaiaLauncher
+
+    from chess_trainer.endgames.turn import SessionEngines
+    from chess_trainer.engines.status import MaiaStatus, StockfishStatus
+    from chess_trainer.ui import endgame_session_view, endgame_view
+
+    checks: dict[str, object] = {"ok": False}
+
+    def check_stockfish(_path: str | None) -> StockfishStatus | EngineProblem:
+        return (
+            StockfishStatus(Path("stockfish"), "Stockfish", True) if checks["ok"] else NO_STOCKFISH
+        )
+
+    def check_maia(_path: str | None, _threads: int) -> MaiaStatus:
+        return MaiaStatus(Path("maia3-uci"), None)
+
+    def start_engines(_settings: object, _tablebases: Path) -> SessionEngines:
+        return SessionEngines(FakeJudge(), FakeMaiaLauncher())
+
+    monkeypatch.setattr(endgame_view, "_check_stockfish", check_stockfish)
+    monkeypatch.setattr(endgame_view, "_check_maia", check_maia)
+    monkeypatch.setattr(endgame_session_view, "start_engines", start_engines)
+    monkeypatch.setattr(app_module, "_endgame_pool", lambda: endgame_view.PoolSource(SMALL_POOL))
+    return checks
+
+
+def endgame_checked(qtbot: QtBot, window: MainWindow) -> None:
+    page = window.endgames
+    qtbot.waitUntil(lambda: not page.checking and page.maia_result is not None, timeout=5000)
+
+
+def users_turn(qtbot: QtBot, window: MainWindow) -> None:
+    from chess_trainer.endgames.attempt import Phase
+
+    session = window.endgame_session
+    qtbot.waitUntil(
+        lambda: session.attempt is not None and session.attempt.phase is Phase.USER_TO_MOVE,
+        timeout=5000,
+    )
+
+
+def test_the_endgame_page_names_a_missing_engine_and_opens_the_engines_tab(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
     paths = AppPaths.under(tmp_path)
     window = open_window(qtbot, paths, clock)
     window.sidebar.page_buttons[Page.ENDGAMES].click()
     assert window.current_view() is window.endgames
-    assert window.endgames.stack.currentIndex() == window.endgames.PROMPT
-    assert paths.tablebases_dir.parent == paths.sets_dir.parent
-    assert str(paths.tablebases_dir) in window.endgames.explain_label.text()
-    assert not window.endgames.title_label.isVisible()  # nothing but the prompt
+    page = window.endgames
+    endgame_checked(qtbot, window)
+    assert "Stockfish was not found" in page.status_label.text()
+    assert not page.play_button.isEnabled()
+    page.engines_button.click()
+    dialog = window.open_settings()
+    assert dialog.tabs.currentIndex() == settings_dialog.SettingsTab.ENGINES.value
+    # the Syzygy section knows the download folder (§12.13)
+    assert dialog.engines_tab._tablebases_dir == paths.tablebases_dir
+    dialog.close()
     window.close()
 
 
 def test_an_endgame_session_opens_collapses_the_sidebar_and_back_returns_to_the_page(
-    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, fake_endgame_engines: dict[str, object]
 ) -> None:
-    paths = AppPaths.under(tmp_path)
-    window = open_window(qtbot, paths, clock)
-    window.show()
-    window.open_endgame_session("e_kpvk", Role.ATTACK)
+    fake_endgame_engines["ok"] = True
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    window.show_endgames()
+    endgame_checked(qtbot, window)
+    window.endgames.play_button.click()
     assert window.current_view() is window.endgame_session
     assert window.sidebar.collapsed and window.sidebar.current_page() is Page.ENDGAMES
-    # the tablebases are not downloaded in this fresh data folder: a clear error, no crash
-    assert window.endgame_session.pages.currentIndex() == 2
-    window.endgame_session.error_back_button.click()
+    users_turn(qtbot, window)
+    assert window.endgame_session.mode_label.text() == "Rated · Normal"
+    window.endgame_session.back_button.click()
     assert window.current_view() is window.endgames and not window.sidebar.collapsed
     window.close()
 
 
-def fake_tables(paths: AppPaths, monkeypatch: pytest.MonkeyPatch, *, damage: bool = False) -> None:
-    """A two-file manifest whose files are in the user's tablebase folder (damaged: with the
-    right size but the wrong bytes)."""
-    blobs = {"KQvK.rtbw": b"w" * 1000, "KQvK.rtbz": b"z" * 2000}
-    files = [TableFile(n, len(b), hashlib.sha256(b).hexdigest()) for n, b in blobs.items()]
-    monkeypatch.setattr(store_module, "load_bundled_manifest", lambda: tuple(files))
-    paths.tablebases_dir.mkdir(parents=True)
-    for name, data in blobs.items():
-        (paths.tablebases_dir / name).write_bytes(data.upper() if damage else data)
-
-
-def test_play_on_an_endgame_card_opens_its_session(
-    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+def test_the_endgame_statistics_open_from_the_page_and_retry_returns_there(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
-    paths = AppPaths.under(tmp_path)
-    fake_tables(paths, monkeypatch)
-    window = open_window(qtbot, paths, clock)
-    window.sidebar.page_buttons[Page.ENDGAMES].click()
-    page = window.endgames
-    assert page.stack.currentIndex() == page.READY
-    qtbot.waitUntil(lambda: page.verified, timeout=3000)
-    card = page.cards["c_krpvkr"]
-    card.role_buttons[Role.DEFEND].click()
-    card.play_button.click()
-    assert window.current_view() is window.endgame_session
-    assert window.endgame_session.entry is not None
-    assert window.endgame_session.entry.id == "c_krpvkr"
-    window.close()
+    from chess_trainer.endgames.pool import Pool, load_pool
 
-
-def test_erase_data_empties_the_rings_of_the_endgame_page(
-    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
-) -> None:
     paths = AppPaths.under(tmp_path)
-    fake_tables(paths, monkeypatch)
     window = open_window(qtbot, paths, clock)
-    store = window.endgame_session._record.__self__  # type: ignore[attr-defined]
-    store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(True, 4, 4, 0, 0, 9_000))
+    pool = load_pool(SMALL_POOL)
+    assert isinstance(pool, Pool)
+    window._store.record_endgame_attempt(
+        AttemptResult(
+            position_id=pool.position_id(0),
+            target=Target.WIN if pool.task(0).target == 0 else Target.DRAW,
+            orientation=0,
+            seed=5,
+            mode=Mode.NORMAL,
+            outcome=Outcome.FAILURE,
+            reason=Reason.MISTAKE,
+            position_rating=pool.rating(0),
+            user_rating=1000,
+            user_moves=3,
+            duration_ms=9000,
+            threshold=85,
+        )
+    )
     window.show_endgames()
-    ring = window.endgames.cards["e_kpvk"].ring
-    assert ring.text() == "100%"
-    assert window.erase_data()
-    assert ring.value is None
-    window.close()
-
-
-def test_the_endgame_page_opens_its_statistics_and_back_returns_to_it(
-    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    paths = AppPaths.under(tmp_path)
-    fake_tables(paths, monkeypatch)
-    window = open_window(qtbot, paths, clock)
-    store = window.endgame_session._record.__self__  # type: ignore[attr-defined]
-    store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(True, 4, 4, 0, 0, 9_000))
-    window.sidebar.page_buttons[Page.ENDGAMES].click()
     window.endgames.stats_button.click()
-    assert window.current_view() is window.endgame_stats
-    assert window.sidebar.current_page() is Page.ENDGAMES and not window.sidebar.collapsed
-    assert [len(cards) for _, cards in window.endgame_stats.cards] == [1]
-    window.endgame_stats.back_button.click()
+    stats = window.endgame_stats
+    assert window.current_view() is stats
+    assert window.sidebar.current_page() is Page.ENDGAMES
+    assert stats.stats is not None and stats.stats.rated.attempts == 1
+    button, _attempt = stats.retry_buttons[0]
+    button.click()
+    assert window.current_view() is window.endgame_session
+    users_turn(qtbot, window)
+    session = window.endgame_session
+    assert session.attempt is not None and session.attempt.serving.mode is Mode.RETRY
+    assert session.back_button.text() == "← Endgame statistics"
+    session.back_button.click()
+    assert window.current_view() is stats
+    stats.back_button.click()
     assert window.current_view() is window.endgames
-    window.close()
-
-
-def test_damaged_tables_are_found_on_the_first_visit(
-    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    paths = AppPaths.under(tmp_path)
-    fake_tables(paths, monkeypatch, damage=True)
-    window = open_window(qtbot, paths, clock)
-    window.show_endgames()
-    page = window.endgames
-    qtbot.waitUntil(lambda: page.stack.currentIndex() == page.DAMAGED, timeout=3000)
-    assert "KQvK.rtbw, KQvK.rtbz" in page.damaged_label.text()
-    window.close()
-
-
-def test_an_unreadable_manifest_leaves_the_rest_of_the_app_working(
-    qtbot: QtBot, tmp_path: Path, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def broken() -> tuple[TableFile, ...]:
-        raise ManifestError("malformed tablebase manifest")
-
-    monkeypatch.setattr(store_module, "load_bundled_manifest", broken)
-    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
-    assert window.current_view() is window.home
-    window.show_endgames()
-    assert window.endgames.stack.currentIndex() == window.endgames.BROKEN
-    assert "reinstall" in window.endgames.broken_label.text()
-    window.open_endgame_session("e_kpvk", Role.ATTACK)  # an error page, not a crash
-    assert window.endgame_session.pages.currentIndex() == 2
     window.close()
 
 
 def test_leaving_an_endgame_session_through_the_sidebar_drops_the_position(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
-    paths = AppPaths.under(tmp_path)
-    window = open_window(qtbot, paths, clock)
-    window.open_endgame_session("e_kpvk", Role.ATTACK)
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    window.open_endgame_session(Mode.PRACTICE, 1200)
+    users_turn(qtbot, window)
+    assert window.endgame_session.mode_label.text() == "Practice · 1200"
     window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
     assert window.current_view() is window.home
-    assert window.endgame_session.session is None
+    assert window.endgame_session.attempt is None
     window.close()
 
 
@@ -506,19 +538,15 @@ def test_erase_data_clears_history_and_refreshes_views(
     window.close()
 
 
-def test_erase_data_also_erases_the_endgame_statistics(
+def test_erase_data_also_erases_the_endgame_attempts(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
     window = open_window(qtbot, AppPaths.under(tmp_path), clock)
-    store = window.endgame_session._record.__self__  # type: ignore[attr-defined]
-    store.record_endgame_attempt("e_kpvk", Role.ATTACK, Attempt(True, 4, 4, 0, 0, 9_000, "fen"))
-    assert store.is_featured_done("e_kpvk", Role.ATTACK, "fen")
-    window.open_endgame_stats()
-    assert window.endgame_stats.groups  # the endgame statistics have the row
+    store = window._store
+    store.record_endgame_attempt(ATTEMPT)
+    assert len(store.endgame_attempts()) == 1
     assert window.erase_data()
-    assert store.endgame_stats() == []
-    assert not store.is_featured_done("e_kpvk", Role.ATTACK, "fen")
-    assert window.endgame_stats.groups == []
+    assert store.endgame_attempts() == []
     window.close()
 
 
@@ -545,6 +573,10 @@ def test_about_dialog_lists_assets_libraries_and_folders(
     dialog = window.open_about()  # reopening replaces the first one
     text = dialog.credits.toPlainText()
     for expected in ("WP Puzzle Set", "CC0-1.0", "Cburnett", "Kenney", "python-chess"):
+        assert expected in text
+    # the endgame pool from its metadata, and the engines the app runs but does not ship (§8)
+    assert "Rated endgame positions — 500 positions from Lichess games" in text
+    for expected in ("database.lichess.org", "Stockfish", "Maia-3", "AGPL-3.0", "Syzygy"):
         assert expected in text
     assert str(paths.sets_dir) in dialog.folders_label.text()
     assert str(paths.pieces_dir) in dialog.folders_label.text()
@@ -878,7 +910,7 @@ def test_player_evaluation_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock
 
     dialog = window.manage_players()
     assert dialog.isVisible() and dialog.player_list is not None
-    assert dialog.current_tab() is SettingsTab.EVALUATION
+    assert dialog.current_tab() is SettingsTab.PLAYERS
     assert dialog.player_list.isVisible()
     assert dialog.player_list.players == ()
     dialog.close()
@@ -888,7 +920,7 @@ def test_player_evaluation_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock
 
 def test_analysis_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
     paths = AppPaths.under(tmp_path)
-    SettingsStore(paths.settings_file).update(engine_path=str(tmp_path / "no-engine"))
+    SettingsStore(paths.settings_file).update(stockfish_path=str(tmp_path / "no-engine"))
     window = open_window(qtbot, paths, clock)
     assert paths.analysis_dir.is_dir()
     window.sidebar.page_buttons[Page.ANALYSIS].click()

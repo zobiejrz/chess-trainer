@@ -33,13 +33,13 @@ freely, in random order and without recording anything (§7.3).
 
 ### 1.2 Non-goals (v1)
 
-- Engine analysis in training (it belongs to the Evaluation page, §13, and the analysis
-  board, §15), "show solution" (outside review, §7.1, and free play, §7.3),
-  skipping puzzles.
+- Engine analysis in puzzle and opening training (it belongs to the Evaluation page, §13, and
+  the analysis board, §15; in rated endgames, §12, engines play and judge, they do not
+  analyse), "show solution" (outside review, §7.1, and free play, §7.3), skipping puzzles.
 - Accepting alternative solutions (including alternative mates).
 - Chess960 / variants.
-- Online accounts, a sync service, or network access of any kind, except the one-time,
-  user-started download of the endgame tablebases (§12.10) and player evaluation's downloads
+- Online accounts, a sync service, or network access of any kind, except the optional,
+  user-started download of the Syzygy tablebases (§12.13) and player evaluation's downloads
   (§13.7). Devices exchange progress only through save files the user moves (§16).
 - Editing puzzle sets inside the app (sets are built by a separate tool).
 
@@ -61,6 +61,8 @@ freely, in random order and without recording anything (§7.3).
 | **Local day** | A calendar date in local time, shifted by the rollover hour (§6.1). |
 | **Opening** | A set whose metadata marks it as an opening repertoire for one side (§14.1). |
 | **Line** | One puzzle of an opening: a sequence of repertoire moves to play from memory (§14.1). |
+| **Pool position** | One position of the rated-endgames pool, with a target (win or draw) and a rating, identified by its position id (§12.6). |
+| **Endgame attempt** | One decided play of a pool position in rated endgames, recorded as a row of `endgame_attempts` (§5.4, §12.10). |
 
 ---
 
@@ -353,7 +355,8 @@ touched. Each move, or the error that stopped it, is logged.
 | Openings (§14.2) | `user_data_dir/openings/*.wpset` |
 | Opening folders and pins (§14.7) | `user_data_dir/openings/openings.json` (replaces `folders.json`, converted once) |
 | Opening folder icons (§14.7) | `user_data_dir/openings/icons/<folder id>.png` |
-| Endgame tablebases (downloaded, §12.10) | `user_data_dir/tablebases/*.rtbw`, `*.rtbz` |
+| Syzygy tablebases (optional download, §12.13) | `user_data_dir/tablebases/*.rtbw`, `*.rtbz` (or the folder `engines.syzygy_path` names, §9.1) |
+| Engines for rated endgames (§12.5) | installed by the user wherever they like (`engines.*_path`, §9.1); Maia-3's checkpoint stays in the user's Hugging Face cache; the app writes neither |
 | User piece sets | `user_data_dir/pieces/<id>/` |
 | Logs | `user_log_dir/trainer.log` (rotated at 1 MiB, 3 old files kept) |
 | Player-evaluation reports (§13.1) | `user_data_dir/player_eval/reports/<uuid>.json` |
@@ -382,6 +385,8 @@ work):
 chess_trainer/resources/
   sets/default.wpset, hard_endgames.wpset
   openings/*.wpset            (bundled openings, §14.2)
+  endgames/pool.wpend         (rated-endgames position pool, §12.6)
+  tablebases/manifest.json    (the Syzygy download's file list, §12.13)
   pieces/<id>/manifest.json, *.svg, LICENSE.md
   sounds/move.ogg, capture.ogg, wrong.ogg, solved.ogg, goal.wav, LICENSE.md
   icons/app.png, LICENSE.md
@@ -467,17 +472,18 @@ to change the icon.
 
 ### 5.1 Principles
 
-- The `events` table is **append-only**. Rows are never updated; triggers
-  enforce this. Rows are deleted only by these explicit user actions, each one
+- The log is two **append-only** tables: `events` (puzzle and opening training, §5.4) and
+  `endgame_attempts` (rated endgames, §12.10), in one log order (§5.2). Rows are never
+  updated; triggers enforce this. Rows are deleted only by these explicit user actions, each one
   transaction that lifts and restores the delete trigger, after which the file
   is vacuumed so no deleted row lingers. Foreign keys are not enforced in such a
   transaction and are checked (`PRAGMA foreign_key_check`) before it commits, a
   violation rolling it back: enforced, every deleted event would look up the
   moves naming it one by one (`shown_id` has no index), which grows with the
   square of the log (20 s for 25,000 events):
-  - **Erase data** (§8): every event is deleted at once, and `endgame_stats`
-    is emptied too (every origin's rows, §12.12); `known_sets` is kept. From M2
-    an `erase_all` tombstone (§16.3) is written in the same transaction.
+  - **Erase data** (§8): every event and every endgame attempt is deleted at once;
+    `known_sets` is kept. From M2 an `erase_all` tombstone (§16.3) is written in the same
+    transaction.
   - **Deleting a run from the History** (§8): every event of one ended run of
     one set (all events of the set whose `cycle` is one of the run's) is
     deleted. If the deleted run was the set's latest and the run before it
@@ -487,18 +493,17 @@ to change the icon.
     is written in the same transaction, before that `run_archived`.
   - **Applying a received tombstone** (merge, §16.3, §16.12): one of the two
     actions above, as the user did it on another device, replayed here: the
-    events it covers are deleted.
+    events (and, for an erase, endgame attempts) it covers are deleted.
   - **Restore** and **Undo** (§16.11, §16.13): the whole log is replaced by a
     save file's, after an automatic backup of it (§16.8).
 
-  Single events are never removed on their own.
+  Single events and single endgame attempts are never removed on their own.
 - **All metrics are derived from events** (§5.5). Any other table is either
   metadata (`known_sets`; `sync_meta`, this device's identity, §16.1; and
   `sync_tombstones`, the deletions to replay, §16.3) or a disposable cache that
-  can be rebuilt from events at any time, with one exception: `endgame_stats`
-  (§12.12), the aggregates of the endgame trainer, which has no events. It holds
-  sums per device, endgame type and role, never individual attempts, and cannot
-  be rebuilt.
+  can be rebuilt from events at any time. (Until schema 7 the themed endgame trainer kept
+  aggregates in `endgame_stats`, which no events backed; migration 7 dropped it, §5.3.) The
+  endgame rating is derived from the attempts (§12.11).
 - Every attempt is recorded, including every retry of a wrong move.
 - Events that belong together (e.g. the final correct move and
   `puzzle_solved`) are written in one transaction.
@@ -529,14 +534,16 @@ to change the icon.
   event, so local days can be derived later regardless of travel or DST.
   Durations are differences of `ts_ms`, clamped at 0.
 - **Log order** is ascending `(ord, origin, origin_seq)` (§16.1), the same on
-  every device; never `ts_ms`, and never `id` (a local row id, which after a
-  merge no longer follows the log order).
+  every device, over the events, the endgame attempts and the tombstones together; never
+  `ts_ms`, and never `id` (a local row id, which after a merge no longer follows the log
+  order).
 
-### 5.3 Schema (version 6)
+### 5.3 Schema (version 7)
 
 Version 1 had the same tables with only the first five event types; migration
 2 added `goal_reached`, migration 3 `run_archived`, migration 4 the
-`endgame_stats` table (§12.12), which touches nothing else, and migration 5
+`endgame_stats` table (the themed endgame trainer's aggregates; dropped by migration 7), which
+touches nothing else, and migration 5
 the `known_sets.lines_digest` column (§3.7), `NULL` in existing rows.
 Migrations 2 and 3 each rebuild `events` to widen its `CHECK` (SQLite cannot alter one): it creates the new table
 referencing itself under a temporary name, copies every row with its id, drops
@@ -554,6 +561,11 @@ constraint and the `events_by_ord` index; rebuilds `endgame_stats` with
 `origin` (= `device_id`) first in its key; and creates the empty
 `sync_tombstones` (written from M2, §16.3). `device_name` is written by the
 store when it opens a database without one (§16.1).
+
+Migration 7 (rated endgames, §12) drops `endgame_stats` — the themed trainer's aggregates,
+which cannot become attempts and are not kept — and creates `endgame_attempts` with its index
+and triggers. Nothing else changes. Being a pending migration, it is preceded by the backup of
+§5.2, which keeps the dropped rows.
 
 ```sql
 CREATE TABLE known_sets (
@@ -595,26 +607,37 @@ CREATE TRIGGER events_no_update BEFORE UPDATE ON events
 CREATE TRIGGER events_no_delete BEFORE DELETE ON events
     BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
 
-CREATE TABLE endgame_stats (                       -- migration 4, §12.12
-    origin            BLOB    NOT NULL CHECK (length(origin) = 16),  -- migration 6: writing device
-    type_id           TEXT    NOT NULL,            -- endgame type id (the index's)
-    role              TEXT    NOT NULL CHECK (role IN ('attack', 'defend')),
-    attempts          INTEGER NOT NULL CHECK (attempts >= 1),
-    completed         INTEGER NOT NULL CHECK (completed >= 0),
-    failed            INTEGER NOT NULL CHECK (failed >= 0),
-    total_ms          INTEGER NOT NULL CHECK (total_ms >= 0),
-    best_ms           INTEGER CHECK (best_ms >= 0), -- fastest completed attempt
-    correct_moves     INTEGER NOT NULL CHECK (correct_moves >= 0),
-    attempted_moves   INTEGER NOT NULL CHECK (attempted_moves >= correct_moves),
-    hints_level1      INTEGER NOT NULL CHECK (hints_level1 >= 0),
-    hints_level2      INTEGER NOT NULL CHECK (hints_level2 >= 0),
-    featured_done     TEXT    NOT NULL,            -- JSON array: FENs of completed featured positions
-    last_practiced_ms INTEGER NOT NULL,
-    last_utc_offset_s INTEGER NOT NULL,
-    learned_score     REAL    NOT NULL CHECK (learned_score BETWEEN 0 AND 1),
-    PRIMARY KEY (origin, type_id, role),           -- migration 6: was (type_id, role)
-    CHECK (completed + failed = attempts)
-) WITHOUT ROWID;
+CREATE TABLE endgame_attempts (                    -- migration 7, §12.10
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,  -- local row id
+    origin          BLOB    NOT NULL CHECK (length(origin) = 16),
+    origin_seq      INTEGER NOT NULL CHECK (origin_seq >= 1),
+    ord             INTEGER NOT NULL,
+    ts_ms           INTEGER NOT NULL,              -- when the outcome was decided
+    utc_offset_s    INTEGER NOT NULL,
+    position_id     BLOB    NOT NULL CHECK (length(position_id) = 16),  -- §12.6
+    target          TEXT    NOT NULL CHECK (target IN ('win', 'draw')),
+    orientation     INTEGER NOT NULL CHECK (orientation BETWEEN 0 AND 3),
+    seed            INTEGER NOT NULL CHECK (seed BETWEEN 0 AND 4294967295),
+    mode            TEXT    NOT NULL CHECK (mode IN ('normal', 'hard', 'harder', 'practice', 'retry')),
+    rated           INTEGER NOT NULL CHECK (rated IN (0, 1)),
+    outcome         TEXT    NOT NULL CHECK (outcome IN ('success', 'failure')),
+    reason          TEXT    NOT NULL,
+    position_rating INTEGER NOT NULL CHECK (position_rating BETWEEN 0 AND 5000),
+    user_rating     INTEGER NOT NULL CHECK (user_rating BETWEEN 0 AND 5000),
+    user_moves      INTEGER NOT NULL CHECK (user_moves >= 0),
+    duration_ms     INTEGER NOT NULL CHECK (duration_ms >= 0),
+    threshold       INTEGER NOT NULL CHECK (threshold BETWEEN 50 AND 99),
+    UNIQUE (origin, origin_seq),
+    CHECK (rated = 0 OR mode IN ('normal', 'hard', 'harder')),
+    CHECK ((outcome = 'success' AND reason IN ('chance', 'mate', 'held', 'game_end'))
+        OR (outcome = 'failure' AND reason IN ('mistake', 'hint', 'stall', 'drawn')))
+);
+CREATE INDEX endgame_attempts_by_ord ON endgame_attempts (ord, origin, origin_seq);
+
+CREATE TRIGGER endgame_attempts_no_update BEFORE UPDATE ON endgame_attempts
+    BEGIN SELECT RAISE(ABORT, 'endgame attempts are append-only'); END;
+CREATE TRIGGER endgame_attempts_no_delete BEFORE DELETE ON endgame_attempts
+    BEGIN SELECT RAISE(ABORT, 'endgame attempts are append-only'); END;
 
 CREATE TABLE sync_meta (                           -- migration 6, §16.1
     key           TEXT PRIMARY KEY,                -- device_id, device_name, next_seq, merged:<id>
@@ -717,6 +740,27 @@ Rules:
   run that the other device archived. In a log written by one device the
   effective log is the whole log; the rules of this section then hold as written.
 
+**Endgame attempts** (§12.10) are rows of `endgame_attempts`, not of `events`: they belong to
+no set and no cycle. One row is appended, in its own transaction, when an attempt's outcome is
+decided; its `origin`, `origin_seq` and `ord` are assigned as for an event (§16.1), from the
+same counter, and `ts_ms` is the clock's time then. Columns (§5.3):
+
+| Column | Meaning |
+|---|---|
+| `position_id`, `target` | the pool position (§12.6) and its target |
+| `orientation` | the orientation it was served in (§12.6) |
+| `seed` | the opponent's seed (§12.8) |
+| `mode` | `normal`, `hard`, `harder` (rated modes), `practice` or `retry` (§12.12, §12.10) |
+| `rated` | 1 iff the attempt counts for the rating (§12.11); 1 only in a rated mode, and every attempt of a rated mode is written with 1 (the flag, not the mode, is what the rating reads) |
+| `outcome`, `reason` | `success` (`chance`, `mate`, `held`, `game_end`) or `failure` (`mistake`, `hint`, `stall`, `drawn`) (§12.10) |
+| `position_rating` | the position's rating in the pool when it was served |
+| `user_rating` | the rating it was played at (§12.11) |
+| `user_moves`, `duration_ms` | the user's moves before the decision, and the time from the position's first display to it |
+| `threshold` | `endgames.threshold` (§9.1) at the time |
+
+Every attempt in the table counts: there is no effective-log filtering for attempts (they have
+no runs or presentations), and a merged log is their union by `(origin, origin_seq)`.
+
 ### 5.5 Derived metrics (non-exhaustive)
 
 All per set and cycle unless stated, over the effective log (§5.4). "First"
@@ -746,6 +790,8 @@ not `ts_ms` and not `id`; in a log written by one device it is the `id` order.
   solve time of presentations started that day.
 - **Solved today**, streaks, per-tier/section breakdowns, cycle-over-cycle
   comparisons.
+- **Endgames** (over every endgame attempt, in log order): the endgame rating and its history
+  (§12.11), the positions served and when (§12.12), and the statistics of §12.16.
 
 ---
 
@@ -899,8 +945,8 @@ quota          = ceil(remaining / remaining_days)        # default
    the attempt has a mistake (§14.3). Asking again after level 2 shows it again
    and records nothing; the next move starts again at level 1. The status line
    is unchanged (an opening in practice mode does not name the move). In
-   review (§7.1) and free play (§7.3) hints work the same and record nothing. Endgames have their
-   own hints with the same two levels (§12.11).
+   review (§7.1) and free play (§7.3) hints work the same and record nothing. Rated endgames have
+   their own hints with the same two levels, the first of which fails the attempt (§12.10).
 
 ### 7.1 Review
 
@@ -972,7 +1018,7 @@ run. It does not change `active_set_id` (§9.1).
   current screen beside it. The screens are the *home screen*, the *solving
   view*, the *statistics view*, the *History* (ended training cycles), the *opening training* page, its libraries and the *opening
   statistics* page (§14.4, §14.6, §14.9), the *endgame training* page, the *endgame
-  statistics* page, the *player evaluation* page (§13.12) and the *analysis board* (§15). The app
+  session* view and the *endgame statistics* page (§12.14–§12.16), the *player evaluation* page (§13.12) and the *analysis board* (§15). The app
   starts on the home screen; opening a set (training it, or playing it freely,
   §7.3) switches to the solving view, a card's "Statistics" button to that
   set's statistics view, and the History button to the History. Each has a
@@ -986,14 +1032,14 @@ run. It does not change `active_set_id` (§9.1).
   Back shortcut) returns to the statistics with the tab, scroll position,
   sort and filter as they were left.
 - **Startup**: only the home screen and the solving view are built when the window opens
-  (the analysis board's PGN and engine code, player evaluation's network code and the
-  tablebase code are not even imported); every other page is built the first time it is
+  (the analysis board's PGN and engine code, player evaluation's network code, the engine
+  code of rated endgames and the tablebase code are not even imported); every other page is built the first time it is
   shown, and from then on kept for the run of the app, as if built at startup. Erasing the
   history (§5.1), and a restore, merge or undo (§16.11–§16.13), refresh the pages built so far;
   the others read the log when built. Once the home screen shows, the transfer folder's offers
   (M3, §16.14) may follow.
 - **Quitting**: closing the window cancels every worker thread (downloads, checks, report
-  jobs, profile fetches) and waits a few seconds for each to stop. A worker still blocked
+  jobs, profile fetches, an endgame session's engines, §12.15) and waits a few seconds for each to stop. A worker still blocked
   then (a network read cannot be interrupted) is detached from the window and left to end
   on its own; the window closes, and the process exits once the worker has ended, or after
   60 s at most without further cleanup. A running thread is never destroyed (Qt would abort).
@@ -1005,9 +1051,8 @@ run. It does not change `active_set_id` (§9.1).
   "Puzzle sets" (the home screen; also marked while the History shows, or the
   statistics or the solving view shows a puzzle set), "Opening training" (§14.4; an open book;
   also marked while the solving view shows an opening or the opening
-  statistics show), "Endgame training" (the endgame page, §12.13, or,
-  until the tablebases are downloaded, only the prompt to download them, §12.10;
-  also marked while an endgame session or the endgame statistics show) and,
+  statistics show), "Endgame training" (the endgame page, §12.14; also marked while an
+  endgame session or the endgame statistics show) and,
   below a thin horizontal divider that sets it apart from the three training pages,
   "Evaluation" (§13.12; a bar chart with a rising line) and "Analysis" (§15.3; a magnifying
   glass). The current page's item is marked with a
@@ -1147,26 +1192,11 @@ run. It does not change `active_set_id` (§9.1).
     missed at least once / missed in its latest attempt / latest solve
     slower than the one before. Each row ends with a play button that
     replays the puzzle in review (§7.1).
-- **Endgame statistics**: the endgame statistics (§12.12) on a page of their
-  own, opened by the "Statistics" button beside the endgame training page's
-  title (§12.13); "← Endgame training" (or the platform Back shortcut)
-  returns to that page. The figures are read again each time the page is
-  shown and after "Erase data". A "Sort by" selector (any of the figures,
-  default the learned score) with a button that reverses the order sits above a vertically
-  scrolling list with one heading per rating band (Unrated, then Class E to
-  A, then Expert; bands with nothing played are left out, and a type no
-  longer in the catalog goes last under "Other") and under each heading one
-  *card* per endgame type and task (Win / Hold the draw). A card shows the
-  type's name and the task, and below them the figures, each with a small
-  caption: attempts, completed, failed, accuracy, learned score, average and
-  best time, hints, featured positions completed and the day last
-  practiced. The figures flow left to right and wrap onto further lines when
-  the width runs out, so the list never scrolls sideways. Choosing a sort
-  orders the cards within each band (the bands keep their order); the
-  natural direction is weakest or quickest first, except attempts,
-  completed, failed, hints, featured and last practiced, which start with
-  the biggest. Percentages are whole numbers, but 100% only ever means
-  exactly 1.0. Before anything was played it says so.
+- **Endgame statistics**: the rated-endgames statistics (§12.16) on a page of their own,
+  opened by the "Statistics" button of the endgame page (§12.14); "← Endgame training" (or the
+  platform Back shortcut) returns to that page. It scrolls vertically, never sideways: the
+  rating figures, the rating chart (`ui/charts.py`, as the other statistics), the mode and
+  target tables and the recent attempts, each a card.
 - **Solving view**: the board on the left (square, resizes with the window,
   keeps aspect ratio, slightly rounded corners) and a side panel on the
   right, centred together in the window with the panel as tall as the board.
@@ -1282,15 +1312,15 @@ run. It does not change `active_set_id` (§9.1).
   set's border, table row selections, play triangles, toggle switches, segmented
   choices, combo-box selections, slider fills, swatch selection and focus rings.
   Text on it is white, or dark on a light accent. Progress bars, chart marks, the
-  endgame score ring and the "correct" status stay a fixed green. Controls that would otherwise need image files (move navigation
+  endgame chance meter and the "correct" status stay a fixed green. Controls that would otherwise need image files (move navigation
   arrows, toggle switches, combo-box arrows) are painted in code; the
   sidebar's icons (puzzle piece, open book, king, bar chart, gear, question mark) are line-art SVGs
   written in code and drawn in the palette's button-text colour, so they
   follow the light and dark looks.
 - **Settings dialog**: a non-modal window with tabs along the top, left to
   right: **General** (*Appearance*, *Sound*, *User Agent*), **Board** (with a
-  preview board), **Moves**, **Evaluation** and **Data** (*This computer*, *Save file*,
-  *Transfer folder*, *Danger zone*). A tab that is too tall scrolls
+  preview board), **Moves** (with *Rated endgames*), **Players**, **Engines** and **Data**
+  (*This computer*, *Save file*, *Transfer folder*, *Danger zone*). A tab that is too tall scrolls
   down. The dialog keeps its tab while the app runs.
   - *Pending changes*: edits are pending — shown in the controls and the
     preview board, but neither saved nor applied — until **Apply** saves
@@ -1298,7 +1328,8 @@ run. It does not change `active_set_id` (§9.1).
     below the tabs and shared by all of them: **Reset**, **Apply**, **Close**. Apply is disabled (greyed out) while
     nothing is pending; an edit undone by hand leaves nothing pending.
     Reset loads the default values of every setting in the dialog, except
-    the language, the remembered custom colours, the User Agent fields and the
+    the language, the remembered custom colours, the User Agent fields, the
+    engine paths (`engines.stockfish_path`, `maia_path`, `syzygy_path`) and the
     transfer folder settings (§16.14), as pending edits. Closing
     with pending edits (Close, the window's close button, Escape, or closing
     the main window) asks "Closing will discard your changes." with Apply,
@@ -1333,7 +1364,9 @@ run. It does not change `active_set_id` (§9.1).
     steps), `premoves` ("Allow premoves"), and `auto_advance` with
     `auto_advance_delay_ms` (0–5000 ms, 100 ms steps). A slider edits when released or moved by keyboard, not
     while dragging. A value outside a slider's range (hand-edited file) is
-    shown as it is and kept until the slider is moved.
+    shown as it is and kept until the slider is moved. Under *Rated endgames* (§12.10), a
+    slider "Complete at a chance of" for `endgames.threshold` (70–95 %, steps of 5), with a
+    note that rated attempts record it.
   - *Sound*: `sound_enabled` ("Play sounds") and a *Volume* slider for
     `sound_volume` (0–100 %, steps of 5), which edits like the move sliders.
     While sound is off the slider looks disabled but stays usable: grabbing
@@ -1346,7 +1379,7 @@ run. It does not change `active_set_id` (§9.1).
     a field has a character the User-Agent cannot carry, the problem in red, and a note that
     the line is sent with every request to Chess.com and Lichess and that player evaluation
     downloads nothing until both are filled in. Reset keeps both fields.
-  - *Evaluation* (§13):
+  - *Players* (§13; the tab was called *Evaluation*):
     - *Players*: the user's accounts (§13.3), each with a platform badge (a
       coloured square with a pawn, drawn in code; not the sites' logos), the
       first marked "(default)". Reorder by dragging or with Move up / Move
@@ -1365,9 +1398,23 @@ run. It does not change `active_set_id` (§9.1).
       outside Apply; a shared player list announces every change (also
       changes saved elsewhere) so pages that show players follow.
     - *Downloads*: Ask, Always or Never (`player_eval.download`).
-    - *Stockfish*: the engine's path (empty: `stockfish` on `PATH`) with
-      Browse…, and below it the engine that would be used or why there is
-      none; *Engines* and *Threads* (each 0 = Automatic) and *Search depth*.
+  - *Engines* (§12.5, §13.10), every control a pending edit; the checks run in a worker
+    thread after an edit and when the tab is first shown:
+    - *Stockfish*: the engine's path (`engines.stockfish_path`; empty: `stockfish` on `PATH`)
+      with Browse…, and below it the engine that would be used (its `id name`, and the AVX2
+      note of §12.5) or why there is none. *Analysis and reports* (§13.10, §15.4): *Engines*
+      and *Threads* (each 0 = Automatic) and *Search depth*. *Rated endgames*: *Threads*
+      (`engines.judge_threads`), *Hash* (`engines.judge_hash_mb`) and *Nodes per check*
+      (`engines.judge_nodes`).
+    - *Maia-3*: the path of `maia3-uci` (`engines.maia_path`; empty: `maia3-uci` on `PATH`)
+      with Browse…, its state ("Maia-3 5M, model verified", or the problem in words: not
+      found, not a UCI engine, a missing option, model not downloaded, another model), and an
+      expandable *How to install* with the steps of §12.5 for this operating system and a
+      copy button.
+    - *Syzygy tablebases* (optional): the folder (`engines.syzygy_path`; empty: the app's
+      download folder, §4.1) with Browse… and how many tables it holds, and the download of
+      §12.13 while the app's folder is in use; closing the dialog cancels a running download
+      (what was fetched is kept).
   - *Data* (§16):
     - *This computer*: "Name", a text field with the device name (§16.1) and a note that it
       names this computer's progress in save files. It is not a pending edit: it is saved when
@@ -1399,9 +1446,9 @@ run. It does not change `active_set_id` (§9.1).
       why). The Data tab follows up only the operations it started itself: the transfer
       folder's previews and merges never open its own dialogs.
     - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
-      progress history, cycles and endgame statistics will be permanently
+      progress history, cycles and endgame ratings will be permanently
       deleted while settings and puzzle sets are kept; Cancel is the default.
-      Confirming erases the whole event log and the endgame statistics at once
+      Confirming erases the whole event log, endgame attempts included, at once
       (§5.1) and every view rereads them; it is an action, not a pending edit.
       From M2 the confirmation also says that the erase reaches other devices
       when they merge this computer's save file (§16.3).
@@ -1412,10 +1459,12 @@ run. It does not change `active_set_id` (§9.1).
   links to the user puzzle-set and piece-set folders (§4.1); and every bundled
   asset and library with its author, licence (SPDX) and source (§9.3). Asset
   credits are read from the assets' own metadata where they have it (the
-  `.wpset` metadata of each bundled set and each bundled opening, §14.2,
-  piece-set manifests, including installed user piece sets); the sounds and icon, which have none, use constants that
+  `.wpset` metadata of each bundled set and each bundled opening, §14.2, the endgame pool's
+  metadata, §12.6, piece-set manifests, including installed user piece sets); the sounds and icon, which have none, use constants that
   match their `LICENSE.md`. Library versions are read from the installed
-  distributions.
+  distributions. A separate list names the engines the app runs but does not ship (Stockfish,
+  GPL-3.0; Maia-3, AGPL-3.0, §12.5) and the data it downloads on request (the Syzygy
+  tablebases, §12.13).
 - **Startup failure**: if the app cannot start (a damaged bundled set,
   a database written by a newer version (§5.2) or not a database at all, a
   backup before migrating that could not be written (§5.2), an
@@ -1521,13 +1570,17 @@ warning too: the change still applies until the app quits.
   "player_eval": {
     "players": [{"platform": "lichess", "username": "Me", "platform_id": "me"}],
     "download": "ask",
-    "engine_path": null,
     "engine_count": 0,
     "engine_threads": 0,
     "engine_depth": 14,
     "engine_multipv": 3
   },
   "analysis": {"lines": 3, "engine": true, "best_arrow": true},
+  "engines": {
+    "stockfish_path": null, "maia_path": null, "syzygy_path": null,
+    "judge_threads": 2, "judge_hash_mb": 64, "judge_nodes": 150000
+  },
+  "endgames": {"threshold": 85},
   "user_agent": {"username": "", "email": ""},
   "transfer": {"folder": null, "export_on_quit": true},
   "window": {"geometry": "<base64 QByteArray>", "state": "<base64>"}
@@ -1552,10 +1605,10 @@ integer percentage in `[0, 100]`, kept while `sound_enabled` is false; `app_them
 `dark` colour, and it is always written; `custom_board_theme` is `null` (default: no custom pair yet) or like
 `board_theme`, the user's custom colours kept while a preset is in use (§8).
 `player_eval` is an object: `players` (§13.3), `download` one of `"ask"` (default),
-`"always"`, `"never"` (§13.11), and the engine settings of §13.10 (`engine_path` a non-empty
-string of at most 4096 characters or `null`; `engine_count` 0–64; `engine_threads` 0–256;
-`engine_depth` 1–30;
-`engine_multipv` 1–10). An invalid value inside it falls back to its default like any other
+`"always"`, `"never"` (§13.11), and the search settings of §13.10 (`engine_count` 0–64;
+`engine_threads` 0–256; `engine_depth` 1–30; `engine_multipv` 1–10). Its former
+`engine_path` (files written before rated endgames) is read as `engines.stockfish_path` when
+that is missing, and the next save writes it there and drops it here. An invalid value inside it falls back to its default like any other
 setting; its unknown keys are kept; a `player_eval` that is not an object is replaced on the
 next save. `analysis` is an object (§15.4): `lines` 1–5 (default 3), the engine lines shown;
 `engine` (default `true`), the engine toggle; `best_arrow` (default `true`), the best-move
@@ -1570,18 +1623,27 @@ load time without rewriting the setting.
 non-empty string of at most 4096 characters) or `null` (default: none); `export_on_quit`
 (default `true`), whether this device's save file is written there on quit. It is handled like
 `player_eval`.
+`engines` is an object (§12.5), handled like `player_eval`: `stockfish_path` (Stockfish, for
+rated endgames, player evaluation and the analysis boards; `null`, the default: `stockfish` on
+`PATH`), `maia_path` (Maia-3's `maia3-uci`; `null`: `maia3-uci` on `PATH`) and `syzygy_path`
+(a folder of Syzygy tables; `null`: the app's download folder, §4.1), each a non-empty string of
+at most 4096 characters or `null`; `judge_threads` 1–64 (default 2), `judge_hash_mb` 16–1024
+(default 64) and `judge_nodes` 10,000–5,000,000 (default 150,000), the rated-endgames judge's
+budget per check. `endgames` is an object, handled the same way: `threshold`, an integer
+percentage in `[50, 99]` (default `85`), the chance at which a rated-endgames attempt is
+complete (§12.10).
 
 **Synced and device-local settings** (§16.5). Save files carry the *synced* settings: every key
 of the file, unknown keys included, except the *device-local* ones, which describe this
 computer rather than the user's preferences and are never written to a save file nor replaced
 from one:
 
-- device-local: `window`, `language_picker_shown`, `transfer`, and inside `player_eval`
-  `engine_path`, `engine_count` and `engine_threads`;
+- device-local: `window`, `language_picker_shown`, `transfer`, `engines` (every key), and
+  inside `player_eval` `engine_count` and `engine_threads` (and the former `engine_path`);
 - synced: everything else — `schema_version`, `active_set_id`, the board, move and sound
   settings, `rollover_hour`, `app_theme`, `language`, `streamer_mode`, the rest of
-  `player_eval` (`players`, `download`, `engine_depth`, `engine_multipv`), `analysis` and
-  `user_agent`.
+  `player_eval` (`players`, `download`, `engine_depth`, `engine_multipv`), `analysis`,
+  `endgames` and `user_agent`.
 
 A restore, or a merge with "Also use this file's settings" (§16.11, §16.12), writes the file's
 synced settings together with this device's device-local ones as the new settings file; a key the
@@ -1638,7 +1700,11 @@ One folder per piece set. The folder name is the piece-set **id**
 - The bundled puzzle sets are derived from the Lichess puzzle database
   (CC0-1.0); their `.wpset` metadata records `license` and `source`. The bundled
   openings (§14.2) are original to this project (CC0-1.0); their metadata
-  records `license`.
+  records `license`. The endgame pool (§12.6) is derived from the Lichess game
+  database (CC0-1.0); its metadata records `license` and `source`.
+- Engines and data the app uses but does not ship (Stockfish, Maia-3, §12.5;
+  the Syzygy tablebases, §12.13) are listed with their licences in
+  `THIRD_PARTY_NOTICES.md` and in the About dialog's separate list (§8).
 - Assets without a verified licence MUST NOT be committed.
 - The About dialog (§8) shows these licences, and those of the libraries the
   app runs on, to the user.
@@ -1808,7 +1874,15 @@ cross-compile, so each OS builds its own.
   `resources/icons/app.png`, converted to `.ico` / `.icns` by PyInstaller
   with Pillow. Unused weight is left out: zstandard's cffi backend, Qt's QML
   modules and Qt's translations (the app's own texts are in its language
-  files, §8.1, which are collected with `resources/`).
+  files, §8.1, which are collected with `resources/`). Stockfish, Maia-3 and the
+  Syzygy tables are never bundled (§12.5, §12.13). In a build, every engine process
+  (§12.5, §13.10, §15.4) starts with the environment from before PyInstaller pointed the
+  library search path at the bundle, so a user's engine (Maia-3's torch above all) loads
+  its own libraries: `LD_LIBRARY_PATH` is restored from `LD_LIBRARY_PATH_ORIG`, or
+  removed if there was none (Linux); entries inside the bundle are removed from `PATH`
+  and `DYLD_LIBRARY_PATH` (Windows, macOS); and on Windows the bootloader's DLL directory,
+  which child processes inherit, is reset while the process is created. Run from source,
+  engines inherit the environment unchanged.
   On Linux the spec also copies `packaging/linux/install.sh`,
   `uninstall.sh` and the icon (as `chess-trainer.png`) into the output
   folder. `install.sh` installs for the current user without root: it copies
@@ -1826,52 +1900,42 @@ cross-compile, so each OS builds its own.
 
 ---
 
-## 12. Endgame training
+## 12. Rated endgames
 
-Endgame training drills theoretical endgames (KPvK opposition, KRvK, Lucena,
-…) against a perfect opponent backed by Syzygy tablebases. This section fixes
-the design: the tablebase service (§12.3-§12.8), the dev fetch script
-(§12.2), the position pipeline (§12.9), the table pruning and download (§12.10), the session
-(§12.11), its statistics (§12.12) and the page that picks an endgame type and role (§12.13).
+Rated endgames train real endgame positions, mined from the Lichess game database, against a
+human-like opponent (Maia-3) while Stockfish judges every move; the user's endgame rating
+(Glicko-2) chooses what comes next. Why it is built this way, and the measurements behind its
+numbers: `docs/endgames/DESIGN.md`, which "DESIGN §n" means in this section and in the code
+that implements it (the spike it rests on is `docs/endgames/spike.md`). This section fixes the
+engines (§12.5), the position pool and its build (§12.6, §12.7), the opponent and chance
+(§12.8), judging (§12.9), an attempt (§12.10), the rating (§12.11), selection (§12.12), the
+optional tablebases (§12.2–§12.4, §12.13) and the pages (§12.14–§12.16).
+
+*Status*: implemented by the work packages of DESIGN §19; the themed trainer this section
+replaced (tablebase-generated drills per rating band) is gone (WP 4). Until the full pool is
+built (WP 3b) the page reports the missing `pool.wpend` as a pool that does not read (§12.14).
 
 ### 12.1 Decisions
 
-1. **One download, then offline.** The tablebases are Syzygy WDL+DTZ tables of
-   at most 5 pieces, exactly those reachable from the bundled endgame positions
-   through captures and promotions (§12.10, about 950 MB). They are *not*
-   bundled: the app bundles only their manifest, and the user downloads the
-   files once, from the page that needs them, into `user_data_dir/tablebases/`
-   (§4.1). That download is the app's only network access, it happens only when
-   the user asks for it, and it is verified against the manifest. There is no
-   chess engine.
-2. **Content is pregenerated.** Scripts in `scripts/` write one compressed
-   position file per endgame *type* into `resources/endgames/` (20-100
-   positions each), plus an index (§12.9). A type is one rating band plus one
-   material (e.g. Class A `KPvKP`) and holds several *themes*; each stored
-   position carries the id of the theme that produced it, its role and its
-   goal, and the app does not tell the user which theme a position belongs
-   to. The app never generates positions.
-3. **Difficulty is the rating band, nothing else.** Each band has its own
-   groups and themes (e.g. KPvK simple opposition in Class E; distant and
-   diagonal opposition in Class D). There is no per-position or adaptive
-   difficulty.
-4. **Variety at load time.** The app randomly applies a horizontal file flip
-   and/or a colour swap to each stored position; with a colour swap the board
-   orientation follows the user's side. Stored positions are canonical: the
-   stronger / task side is White, and positions are deduplicated under these
-   symmetries.
-5. **Judging.** A user move is correct iff it preserves the game-theoretic
-   result of the user's side under the 50-move rule (§12.5). Every such move
-   is accepted.
-6. **Progress.** Winning goals have a move budget, stored per position and
-   derived from the tablebase-optimal length against best defence. Exceeding
-   it fails the attempt, with an explanation.
-7. **Opponent.** When the user is winning, the opponent plays the *longest
-   resistance* (best result, then maximal DTZ, random tie-break). When the
-   user is defending, the opponent plays its *trickiest try* (§12.7). Both
-   take a seedable `random.Random`.
-8. **Out of scope for v1:** anything needing 6 or more pieces. Statistics
-   store aggregates only, never individual runs.
+1. **One trainer, no themes.** One "Rated endgames" card replaces every themed card and band. A
+   themed selection may come later; it is out of scope.
+2. **Positions are real and pregenerated.** A bundled pool (`resources/endgames/pool.wpend`,
+   §12.6) of ~100k positions from Lichess games (CC0-1.0), any number of pieces, each with a
+   target (win or draw), the user's colour and a rating, built by a checked-in deterministic
+   script (§12.7). The app never generates or rates positions.
+3. **Engines are required for this page only.** Maia-3 (the opponent, and the user's chance) and
+   Stockfish (the judge) are installed by the user, never bundled (§12.5); without them the page
+   shows how to set them up and the rest of the app is unaffected. Syzygy tablebases are
+   optional: with them, positions of at most 5 pieces are judged exactly.
+4. **The opponent is a fixed-strength human model**: Maia-3 5M at Elo 2400 for every user,
+   sampling its policy, never giving away its result (§12.8).
+5. **Difficulty is adaptive**: positions are rated where the user has a 50% chance; the user's
+   Glicko-2 rating, derived from the attempts, selects positions at the rating plus the mode's
+   offset (§12.11, §12.12). No Woodpecker cycles, no quota.
+6. **Every attempt is an event** (`endgame_attempts`, §5.3, §5.4): the rating and the statistics
+   are derived from them, never stored.
+7. **Network**: none, except the optional, user-started tablebase download (§12.13). The engines
+   never touch the network (§12.5).
 
 ### 12.2 Dev-only table fetching
 
@@ -1881,7 +1945,7 @@ files, about 1 GB), or the named tables / files, into `data/syzygy/`
 verifies every file against the committed manifest `scripts/tablebases.sha256`
 (`sha256sum` format). The first full fetch creates the manifest; later full
 fetches add entries only for files it does not list, and a mismatch deletes
-the file and fails. It is dev-only; the app's own download (§12.10) is separate
+the file and fails. It is dev-only; the app's own download (§12.13) is separate
 code in `tablebase/store.py`.
 
 Source: `https://tablebase.lichess.ovh/tables/standard/`, directories
@@ -1890,17 +1954,17 @@ Source: `https://tablebase.lichess.ovh/tables/standard/`, directories
 
 ### 12.3 Tablebase service
 
-`chess_trainer.tablebase.TablebaseService(directory)` (Qt-free) reads
-the tables in `directory`: the app passes the user's downloaded folder
-(§12.10), scripts and tests pass the dev cache. A table counts as available when both
-its `.rtbw` and `.rtbz` file exist. Files are opened lazily.
+`chess_trainer.tablebase.TablebaseService(directory)` (Qt-free) reads the tables in
+`directory`: the app passes the Syzygy folder (§12.5), scripts and tests pass the dev cache. A
+table counts as available when both its `.rtbw` and `.rtbz` file exist. Files are opened
+lazily.
 
 - `supports(board)` is true iff the board is valid, has no castling rights and
   every table it may need is available. "Needed" is the position's own table
   plus every table reachable by captures and promotions
   (`chess.syzygy.all_dependencies`). Positions with insufficient material need
   no table.
-- `result(board)`: `Result.WIN` / `DRAW` / `LOSS` for the side to move, §12.5.
+- `result(board)`: `Result.WIN` / `DRAW` / `LOSS` for the side to move, §12.4.
 - `probe_wdl(board)`, `probe_dtz(board)`: the raw Syzygy values (clock-blind,
   python-chess conventions); checkmate is WDL -2 / DTZ 0, stalemate and
   insufficient material are 0 / 0.
@@ -1917,29 +1981,19 @@ its `.rtbw` and `.rtbz` file exist. Files are opened lazily.
   the legal moves. It equals `result(board)` except where DTZ rounding puts a
   win exactly on the 50-move boundary (python-chess documents DTZ as possibly
   off by one ply).
-- `best_defense(board, rng)`, `trickiest_try(board, rng)`: §12.7; they return
-  a `MoveEval`, or `None` when there is no legal move.
 - Checkmate (loss for the mated side, a mating move is a win with `dtz` 1),
   stalemate, insufficient material and en passant (probed by python-chess,
   including its effect on DTZ) are handled exactly.
 - A position the service cannot judge yields a typed `Unsupported(reason,
   detail)` (`INVALID_POSITION`, `CASTLING_RIGHTS`, `MISSING_TABLES`) from every
-  method; `MissingTableError` never reaches callers.
+  method; `MissingTableError` never reaches callers. The judge (§12.9) then uses Stockfish.
 
 Thread safety: python-chess probes are thread-safe on distinct board objects
 but `probe_dtz` pushes and pops moves on its argument, so the service probes a
 private copy of every board it is given. It has no other mutable state, so one
 instance may be shared between threads.
 
-### 12.4 Table files
-
-Standard Syzygy files, named as in python-chess (`KRPvKR.rtbw`, `.rtbz`). Pawnless
-and pawnful tables are both used. The bundled subset is chosen by §12.10. Its licence is
-not verified (the Syzygy generator is GPL-2.0 and the probing code unrestricted, but
-no licence for the table data was found). The app does not redistribute the files: the user
-downloads them from the Lichess tablebase server, which `THIRD_PARTY_NOTICES.md` credits.
-
-### 12.5 Judging and the 50-move rule
+### 12.4 Tablebase results and the 50-move rule
 
 Syzygy values assume the halfmove clock is 0. The service turns a raw DTZ `d`
 at halfmove clock `c` into a result for the side to move:
@@ -1950,385 +2004,402 @@ at halfmove clock `c` into a result for the side to move:
   wins or losses that the clock pushes past 100 plies): **DRAW**.
 
 Checkmate is a loss for the mated side whatever the clock, stalemate and
-dead positions are draws.
+dead positions are draws. Because the clock is part of the judgement, the same move can keep
+a win at clock 0 and lose it at clock 90. Pool positions start with clock 0 (§3.5); the clock
+then counts the attempt's moves.
 
-A user move is *correct* iff its `result` (for the user) equals the user's
-result before the move, i.e. it is in `result_preserving_moves`. Because the
-clock is part of the judgement, the same move can be correct at clock 0 and
-wrong at clock 90.
+### 12.5 Engines
 
-### 12.6 Move budgets
+Neither engine is bundled; their paths are settings of this computer (`engines`, §9.1), edited
+on the settings dialog's Engines tab (§8). The Qt-free code is `chess_trainer.engines`
+(DESIGN §5.4): Protocols for the opponent (`MaiaEngine`, started by a `MaiaLauncher` with a
+seed) and the judge (`Judge`), value types, and `EngineProblem` (kinds `NOT_FOUND`,
+`NOT_EXECUTABLE`, `NOT_UCI`, `MISSING_OPTION`, `MODEL_NOT_CACHED`, `WRONG_MODEL`, `CRASHED`,
+`TIMEOUT`, each with a detail): every engine failure is such a value, never an exception
+reaching the UI. Tests use fakes (`tests/engines/fakes.py`) and never start a real engine.
 
-A winning goal's budget is the number of the user's moves in the
-tablebase-optimal line against best defence (§12.7), computed when the
-position file is generated and stored with the position. A user who has made
-more moves than the budget without finishing fails the attempt; the UI
-explains that the win was still available but too slow. Drawing goals have no
-budget.
-
-### 12.7 Opponent policy
-
-- **`best_defense`**: among the opponent's moves with the best result, those
-  with the smallest signed `dtz` (for a losing side: the longest resistance,
-  i.e. maximal |DTZ|; for a draw all moves tie), then `rng.choice`.
-- **`trickiest_try`**: among the opponent's result-preserving moves, the one
-  after which the user has the most replies that *worsen* their result (a reply
-  is worse than the best reply the user has), ties by smallest signed `dtz`
-  (none when drawing), then `rng.choice`.
-
-Candidates are considered in `board.legal_moves` order, so a seeded
-`random.Random` reproduces the choice.
-
-### 12.8 Performance
-
-Measured on an AMD Ryzen 5 5600, Python 3.12, python-chess 1.11.2, full 3-4-5
-set on a warm disk cache, one thread, 150 random legal positions per material
-(`classify_moves`) or 60 drawn positions with the stronger side to move
-(`trickiest_try`, the case it is used for: the user defends a draw). Times in
-ms, median / 90th percentile (95th for `classify_moves`) / maximum:
-
-| Call | Material | Median | p90 / p95 | Max |
-|---|---|---|---|---|
-| `classify_moves` | KPvK | 0.8 | 7 | 11 |
-| | KRBvKR | 1.9 | 5 | 9 |
-| | KRPvKR | 2.0 | 42 | 74 |
-| | KQPvKQ | 2.8 | 17 | 44 |
-| | KQvKR | 8.9 | 87 | 120 |
-| | KBNvK | 9.2 | 38 | 58 |
-| `trickiest_try` (drawn) | KPvK | 4 | 8 | 11 |
-| | KNPvKB | 12 | 19 | 35 |
-| | KBPvKB | 14 | 19 | 45 |
-| | KRPvKR | 24 | 39 | 104 |
-| | KQPvKQ | 45 | 196 | 326 |
-| | KRBvKR | 48 | 118 | 182 |
-
-`best_defense` is one `classify_moves` call. `trickiest_try` costs one call per
-candidate move, so with a decisive position where every move is a candidate
-(not a use case: the opponent then plays `best_defense`) it is far slower:
-KBNvK 0.4 s median, 1.0 s maximum; KQvKR 0.12 s median.
-
-Typical `trickiest_try` calls stay well under the 150 ms budget, so no cache was
-added: a cache of `classify_moves` results cannot help, because every turn
-probes positions the previous turn did not. The service therefore has no
-mutable state of its own. If a future endgame theme pushes `trickiest_try` over
-budget, run it off the UI thread (the service is thread-safe) before
-considering a cache. The cost is dominated by python-chess's `probe_dtz`
-falling back to a search over the moves when a DTZ table stores only one side
-to move.
-
-### 12.9 Position pipeline and files
-
-**Build time only** (`scripts/endgames/`, `scripts/generate_endgames.py`); the only
-shipped code is the reader, `chess_trainer.endgames` (Qt-free).
-`docs/endgame_catalog.md` is the human-readable catalog; `templates.json` is its
-encoding.
-
-*Templates* (`scripts/endgames/templates.json`; adding an endgame type or theme needs
-no code). A template is an endgame type: `id`, `band` (`unrated`, `E`, `D`, `C`, `B`,
-`A`, `expert`), `material` (Syzygy notation, at most 5 pieces; the first side is the
-stronger side and White in stored positions), `representative_fen` and `themes`. A
-theme has an `id` (unique in the catalog), `constraints`, `roles`, optional
-`min_optimal_moves` (default 1) and `max_optimal_moves`, and optional `featured`
-(`fen`, optional `hint_key`, optional `role`). A role is `attack` (user plays White,
-`target_result` win) or `defend` (user plays Black, `target_result` draw), with
-`task_side`, a `goal` and, for winning goals, `budget_factor` (>= 1) and
-`budget_slack`. Goals: `mate`; `promote` (optional `piece`, default Q); `convert` (the
-`material` to reach, written task side first, so a defender who catches a pawn
-converts to `KvK`); `hold` (`moves` of the user's moves). `tr()` keys are by convention
-`endgames.<id>.name` and `endgames.<id>.description`.
-
-*Constraints* are objects `{"name": ..., params}` from a fixed vocabulary
-(`scripts/endgames/predicates.py`), composable with `any_of` and `none_of`. Ranks are
-counted from the owner's side except in `rank_diff`; `a`, `b` name pieces
-(`wK`, `bP`, `wB1`/`wB2` for twins). Placement predicates (they also narrow the squares
-sampled): `side_to_move` (default: the user moves first), `pawn_on_rank`,
-`piece_on_rank`, `pawn_file`, `piece_on_file`, `on_edge`, `near_corner`, `rook_on_rank`;
-relations: `king_distance`, `file_distance`, `rank_distance`, `rank_diff`, `closer`,
-`promotion_distance`, `kings_facing` (axis and the empty squares between), `kings_in_opposition`,
-`king_in_square_of_pawn`, `defending_king_cut_off`, `bishop_colors`, `square_colors`,
-`bishop_color_vs_promotion`, `pawns_same_file`, `pawns_blocked`, `piece_in_front_of_pawn`.
-*Signatures* use the tablebases on a legal position with the target result:
-`result_flips_with_side_to_move` (mutual zugzwang), `preserving_moves` and `result_moves`
-(how many of the user's moves keep the best result, or have a given result),
-`opposition_is_a_mistake` (every move taking direct, distant or diagonal opposition loses
-the result).
-
-*Generator*: per theme and role, sample placements satisfying the constraints; require
-legality (kings apart, side not to move not in check, no pawns on ranks 1/8, the side to
-move has a move); require the target result for the user (§12.5) and the signatures; find
-the optimal line to get `optimal_length`, the user's moves up to the one completing the
-goal. A winning user plays the result-preserving move with the smallest signed DTZ (a
-goal-completing one first) against `best_defense` (ties to the first move); a defender's
-`convert` goal is searched breadth-first (at most 150 nodes) against `best_defense`. A
-position is rejected if the line is shorter than `min_optimal_moves` or longer than
-`max_optimal_moves`, if its first move completes the goal by a capture or promotion, or if no
-line completes the goal (a `convert` goal the fastest win skips, or out of reach of the
-search). `budget = ceil(optimal_length * factor) + slack` for winning goals, none otherwise;
-a `hold` position has `optimal_length` = its N and must offer a losing move when the user is
-to move. Positions are canonicalised (the smaller encoding of the position and its
-horizontal flip) and deduplicated across the whole type. Featured positions are verified the
-same way and a failure fails the type.
-
-*Selection*: at most 100 positions per type, split evenly between the roles, then between
-the themes of a role (a short share goes to the others), at least 10 per role and 20 in all,
-and every theme present, else the script exits non-zero naming the type and the acceptance of
-each theme and role (accepted of judged: the share of constraint-satisfying placements the
-tablebases accepted). Beyond the quota, positions are chosen greedily for diversity over pawn
-file, king placements and `optimal_length`. Order: featured first, then role, theme (catalog
-order), `optimal_length`, encoding. Seeds derive from the constant `SEED` in
-`generate_endgames.py` (`seed/type/theme/role`); `--only <id>` limits the run, `--jobs N` uses N
-processes (the output does not depend on it), `--check` compares decompressed payloads and
-the index text with the committed files without writing. A markdown report (positions per
-role, acceptance, optimal-length range, time) goes to stdout.
-
-*Position file* `<id>.wpend`: the §3.1 container (one checksummed zstd frame, level 19)
-around this payload, read with the §3.2 primitives:
+**Maia-3** (`github.com/CSSLab/maia3`, AGPL-3.0; the user installs it, its torch dependency
+and its 5M checkpoint). `engines.maia_path` names the user's `maia3-uci` executable (`null`:
+`maia3-uci` on `PATH`). The app always starts it itself as
 
 ```
-payload  := "WPEG" version_major u8 (1) version_minor u8 (0) type_id str
-            generator_version varint variant_count varint (1..64) variant × variant_count
-            count varint (1..1000) record × count
-variant  := theme str  role u8 (0 attack, 1 defend)  goal u8
-            (0 mate | 1 promote, piece u8 | 2 convert, material str | 3 hold, moves varint 1..100)
-record   := varint length, then: position (§3.5)  variant varint  flags u8
-            (bit 0 featured, bit 1 hint; others 0)  optimal_length varint (>= 1)
-            budget varint (0 none, else >= optimal_length)  hint_key str (with the hint flag)
-            extension (ignored)
+<maia_path> --model 5m --revision b6559de2398d7140b985f28fd2c19fb5e47ddabe
+            --local-files-only --device cpu --seed <seed>
 ```
 
-A variant is one (theme, role) pair in use; a `convert` material is in canonical colours
-(White first). No moves are stored; positions have no castling rights and must be valid.
-Readers reject files above 1 MiB, any failed check, trailing bytes.
+with `OMP_NUM_THREADS` = max(1, logical CPUs − `engines.judge_threads`), so the model is the
+pinned one whatever the user's defaults, and the process never downloads. It is *valid* when,
+within 30 s, it answers `uci` with the spin options `SelfElo` and `OppoElo` (ranges covering
+0–3000) and `MultiPV` (maximum ≥ 10) and the option `Temperature`, then `readyok`; and the
+checkpoint its stderr names (`loading Maia3 checkpoint <path>`) has the SHA-256
+`ba14208b2992d85502f5fb501934abf6aaaeb355e9f3fdf90e326911f562524f` (`maia3-5m.pt`; hashed once
+per path and modification time in a run). Another hash is `WRONG_MODEL`; a checkpoint missing
+from the Hugging Face cache (the process exits with a `--local-files-only` error) is
+`MODEL_NOT_CACHED`; when no such stderr line appears the hash cannot be checked, which is logged
+and accepted (the flags pin the file). Every attempt runs in a process started with its seed
+(§12.8); the session keeps a spare process with the next attempt's seed warm. The UCI options
+per attempt: `Temperature` `1.0`, `MultiPV` `10`, `SelfElo` 2400, `OppoElo` the attempt's user
+rating.
 
-*Index* `index.json`: `{"schema_version": 1, "endgames": [...]}`, one object per
-type ordered by band then catalog order: `id`, `band`, `name_key`, `description_key`,
-`representative_fen`, `file`.
+The Engines tab shows the install steps, with a copy button: clone the repository; create a
+virtual environment; on Linux install torch from `https://download.pytorch.org/whl/cpu` first
+(the default wheel is a multi-GB CUDA build; macOS and Windows wheels are CPU builds); install
+the clone; run `maia3-cache --model 5m --revision b6559de2398d7140b985f28fd2c19fb5e47ddabe`;
+point the app at the environment's `maia3-uci` (`Scripts\maia3-uci.exe` on Windows).
 
-*Run time* (`endgames.pick`): choose a position (of a role, if asked), then flip the
-files with probability 1/2 and swap the colours (python-chess `mirror`; a `convert`
-material is written Black side first) with probability 1/2. Both preserve the user's
-result; the user's side, and so the board orientation, is White for attack and Black for
-defend, inverted by a swap.
+**Stockfish** (the *judge*): `engines.stockfish_path` (`null`: `stockfish` on `PATH`), the same
+engine player evaluation (§13.10) and the analysis board (§15.4) use. *Valid* when it answers
+`uci` and `readyok` within 10 s. For rated endgames one process per session, with `Threads` =
+`engines.judge_threads`, `Hash` = `engines.judge_hash_mb`, `SyzygyPath` = the Syzygy folder when
+it holds tables, and every check limited to `engines.judge_nodes` nodes. The Engines tab shows
+its `id name`, and when its `compiler` output does not list AVX2 a note that a build with AVX2
+makes rated endgames faster.
 
-### 12.10 Tablebase selection and download
+**Syzygy** (optional): the folder is `engines.syzygy_path`, or (`null`) the download folder
+`user_data_dir/tablebases/` (§4.1, §12.13). The tablebase service (§12.3) reads it.
 
-**Selection** (`scripts/select_tablebases.py`, dev time) writes
-`resources/tablebases/manifest.json`, the only thing bundled:
+### 12.6 The position pool
 
-1. **Materials**: the files in `resources/endgames/` are read and the material of every
-   stored position collected (`chess.syzygy.calc_key`, normalised with
-   `normalize_tablename`: stronger side first, pieces in the order K Q R B N P, so a colour
-   swap is the same table).
-2. **Closure**: structurally, every material reachable from those by a capture (any non-king
-   piece of either side), a promotion (a pawn becomes Q, R, B or N) or a capture-promotion,
-   recursively. `KvK` has no table. This equals python-chess's `all_dependencies` (a test
-   compares them for every table), which is also what `TablebaseService.supports` demands
-   (§12.3). At the time of writing: 125 tables, 250 files, 949 MB; pruning removes only 20 of
-   the 145 3-4-5 tables, because the 5-piece pawn endings (the three `KPPvKP` types above all)
-   reach almost every 5-piece table by promotion.
-3. **Manifest**: `{"schema_version": 1, "tables": [{"file", "size", "sha256"}, ...]}`, sorted by
-   file name, with sizes and hashes of the dev cache's files (checked against
-   `scripts/tablebases.sha256`). Any table file left in `resources/tablebases/` is removed.
-4. **Verification**, with the service on a staging directory (`data/syzygy-pruned/`, hard links)
-   holding only the selected files: every stored position is supported and `classify_moves`
-   works on it and on every child; 50 seeded playouts per position (each ply best play or a
-   random legal move, to the end of the game, at most 300 plies) raise no missing-table error.
-   A gap exits non-zero; the fix is to the closure, never a table added by hand. The full run
-   (4105 positions, 205,250 playouts) found no gap and probed all 125 tables.
-5. `--check` needs no dev cache: it recomputes the selection from the endgame files and compares
-   the manifest's names and hashes (and sizes, given a dev cache) with it and with the dev hashes.
+`resources/endgames/pool.wpend`: the §3.1 container (one checksummed zstd frame, level 19)
+around this payload, read with the §3.2 primitives. Readers reject files above 16 MiB, any
+failed check and trailing bytes; the bundled pool failing to read makes the page show "Rated
+endgames are unavailable" (§12.14). Loading checks every record's framing and fields (piece
+codes, state byte, task, band, game id, order and uniqueness); a record's position is fully
+checked (§3.5 validity, no castling rights, not game over) when it is served, so a 100k-record
+pool loads without decoding every board (`chess_trainer.endgames.pool`); a record failing then
+is a reported problem and is never served.
 
-**Download** (`tablebase/manifest.py`, `tablebase/store.py`; Qt-free). `TablebaseStore(directory)`
-knows the manifest; a file counts as present when it exists with the manifest's size, and the
-tables are *accessible* when every file is present. `download()` fetches the missing files one
-at a time from `https://tablebase.lichess.ovh/tables/standard/` (`3-4-5-wdl/` for `.rtbw`,
-`3-4-5-dtz/` for `.rtbz`), into `name.part`, resuming a `.part` file with a `Range` request
-(restarting if the server ignores it), hashing as it goes. A file is renamed to its final name
-only when its size and SHA-256 match the manifest; otherwise the partial file is deleted. It
-reports `Progress` (bytes in place, total, current file) and stops at the next chunk when its
-cancel event is set, keeping the `.part` file. Free disk space is checked first (the missing
-bytes plus 64 MiB): `NotEnoughSpace`. Any network or HTTP failure is a `DownloadError` naming
-the file; calling `download()` again resumes. Only `tablebase/store.py` imports network
-modules (a test enforces it, and that only `ui/endgame_view.py` reaches it).
+```
+payload  := "WPEG" version_major u8 (2) version_minor u8 (0)
+            metadata  (varint n, then n × (str key, str value); keys unique, sorted by UTF-8 bytes)
+            band_floor varint  band_width varint (≥ 1)  band_count varint (1..64)
+            band_size × band_count  (varint each)
+            record × Σ band_size
+record   := varint length, then: position (§3.5)  task u8  rating varint
+            game 6 bytes  ply varint  extension (ignored)
+```
 
-**The endgame page** (`ui/endgame_view.py`) shows, until the tables are accessible, nothing
-but a prompt: a heading, a sentence saying that this is a one-time download of N MB from
-`tablebase.lichess.ovh` into the folder (the missing size if some files are present, with a
-note of how many files already are) and a "Download" button. The download runs in a worker
-thread: the prompt gives way to a progress bar, "N MB of M MB", "File i of n: name" and a
-"Cancel" button (back to the prompt, keeping what was fetched). A failure shows "The download
-stopped", the reason (or the free-space shortfall) and "Try again". When the tables are
-accessible, also when the page is shown again, it shows the page itself, after the checks of
-§12.13. Closing the window cancels a running download without waiting out a timeout. `tablebases_dir` is a sibling of `sets_dir` (`AppPaths`).
+- `task`: bit 0 the target (0 win, 1 draw), bit 1 the user's colour (0 White, 1 Black); other
+  bits 0. The builder writes the side to move as the user's colour; a reader accepts either (the
+  opponent then moves first).
+- `rating`: the position's stored rating (§12.7); band *k* holds the records with `band_floor +
+  k × band_width ≤ rating < band_floor + (k + 1) × band_width`, `band_size[k]` of them, and the
+  records are sorted ascending by (rating, position id), so a band is a contiguous slice.
+- `game`: the Lichess game id, 8 characters of `0-9A-Za-z` read as a base-62 number (digit
+  values in that order), stored as 48-bit little-endian; `ply`: the plies played before the
+  position in that game.
+- Positions are valid (§3.5), have **no castling rights**, are not game over, and are unique by
+  position id.
+- Metadata keys: `license` (`CC0-1.0`), `source`, `created`, `maia.model` (`5m`),
+  `maia.revision`, `maia.sha256`, `opponent_elo` (`2400`), `stockfish` (its `id name`),
+  `offsets` (§12.7, compact JSON), `inputs` (the months used).
+- A **version-1** `.wpend` (the themed trainer's) is rejected by version-2 readers.
 
-`tests/test_content_sync.py` runs `select_tablebases --check` always and `generate_endgames
---check` as the `slow` test (`pytest -m slow`), so the content and the manifest cannot drift apart.
+**Position id** = the first 16 bytes of SHA-256 of the ASCII bytes `WPEG-id`, the encoded
+position (§3.5) and the task byte. It identifies a position across rebuilds (never the file
+index); events store it (§5.4).
 
-### 12.11 The endgame session
+**Orientation**, applied when a position is served: 0–3, bit 0 a horizontal file flip, bit 1 a
+colour swap (python-chess `Board.mirror()`: board flipped vertically, colours and side to move
+swapped, so the user's colour swaps too). Both keep the target result.
 
-The session view (`ui/endgame_session_view.py`) plays the positions of one endgame type as one
-role (`attack`: the user wins, as White; `defend`: the user draws, as Black), one after another.
-There is no difficulty or position choice of any kind; `MainWindow.open_endgame_session(type_id,
-role)` opens it, and its back button returns to the endgame page. The game logic is Qt-free
-(`endgames/selection.py`, `session.py`, `scoring.py`); the view only forwards input and shows
-verdicts. The board is the puzzle view's `ChessBoardWidget`: orientation is the user's side
-(inverted by a colour swap), and the appearance settings, premoves, and the user's arrows and
-highlights apply as there. The sidebar collapses as in the solving view.
+**Test vectors** (covered by `tests/endgame/test_pool.py`): the position
+`8/8/8/4k3/8/8/4P3/4K3 w - - 0 1` encodes (§3.5) as `10 10 00 00 10 00 00 00 16 0e 00`; with
+task 0 (win, White) its position id is `789f8da14dd13dd6f8a0b93bc82fff02`, and the same squares
+with Black to move and task 3 (draw, Black) give `41183c7a2f01ab9b1871cec069fd9973`. Game id
+`Q8ku5wgM` packs to `c2 4a 03 3d ba 53` (`zzzzzzzz`, 62⁸ − 1, to `ff 00 6f 44 94 c6`). A pool of
+that one record (rating 1234, game `Q8ku5wgM`, ply 40) with the single metadata pair `license` =
+`CC0-1.0` and bands 600 / 100 / 20 has the 69-byte payload
 
-**Position selection** (`PositionSelector`): featured positions of the role that the user has not
-completed come first, in file order, each once per run of the app (a featured position that is
-failed or skipped comes first again next run). The rest come from a shuffle bag per (type, role),
-held in memory: every position once in random order, then a reshuffle (the position shown last is
-not the first of the next bag). A pending featured position is kept out of the bag; once
-completed it is an ordinary position. The reader's random flip and colour swap (§12.9) are
-applied to each. Whether a featured position is completed is asked of the statistics (§12.12),
-which remember the FEN of its stored board per type and role when a success completes it.
+```
+57 50 45 47 02 00 01 07 6c 69 63 65 6e 73 65 07 43 43 30 2d 31 2e 30 d8 04 64 14
+00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00
+15 10 10 00 00 10 00 00 00 16 0e 00 00 d2 09 c2 4a 03 3d ba 53 28
+```
 
-**Moves** (`EndgameSession`). The user's move is classified with `classify_moves` on the position
-before it (§12.3, §12.5): it is *correct* iff its result equals the best result of the legal moves.
-A correct move is kept and counted; then the opponent replies per §12.7 (`best_defense` when the
-user attacks, `trickiest_try` when defending), computed on a worker thread (`choose_reply`, a pure
-function of a board copy, the role and a seed), shown after at least 300 ms (more if the settings'
-opponent reply delay is larger). Meanwhile the board takes no input (premoves are queued) and the
-UI stays responsive. A *wrong* move is shown in red, the status says "That move draws" or "That
-move loses" (what the move is worth), the move is taken back and the user must retry; the position,
-move count and clock are unaffected, but the attempt counts against accuracy. "Show why" draws the
-opponent's best reply to the mistake (`best_defense` on the post-mistake position) as a red arrow
-for a few seconds, or until the user acts. A position that starts with the opponent to move lets
-it reply first.
+### 12.7 Building the pool
 
-**Hints** ("Hint" in the panel), two levels per move as in §7 rule 9, counted once per level
-revealed, each as a mistake (§12.12; asking again repeats level 2; a new move starts again at
-level 1): (1) a piece that has a result-preserving move is highlighted (for a featured position
-with a `hint_key` whose text exists, that text is shown as well); (2) that piece stays highlighted
-and one such move of it is drawn as an arrow: one that completes the goal at once if
-there is one, else the smallest DTZ (the rule the optimal lengths were computed with, §12.9; DTZ counts
-plies to the next capture or pawn move, so by itself it can prefer a sacrifice to mate). Hints are not
-given while the opponent moves or after the end.
+**Build time only**: `scripts/build_endgame_pool.py` with `scripts/endgame_pool/` (DESIGN §4.4);
+the only shipped code is the reader, `endgames/pool.py`.
 
-**Ending.** The goal is met by: checkmate (`mate`); any promotion by a correct move (`promote`);
-reaching the material (`convert`, compared with the goal's material, which a colour swap writes
-Black side first); the Nth correct move (`hold N`). A game that ends by the rules after a correct
-move or a reply (mate, or stalemate or a dead position, which for a defender is the draw they were
-after) also succeeds. Only these three endings stop a position: repetitions and the 50/75-move
-rules do not (the tablebases ignore them, and the 50-move rule is already part of judging,
-§12.5), so an attacker cannot end a won position as a success by repeating it. A winning goal with a budget (§12.6) fails when the budget's last move is
-made without the goal being met ("Out of moves: optimal was 18, budget was 27. The win was still
-there, but too slow."); resigning fails. The summary shows the outcome, accuracy (the attempt
-accuracy, §12.12: hints count as mistakes), hints used, the time (from the start of the position to its end) and the moves made
-against the optimal length (against N for a hold goal), with "Next position" (the selector again),
-"Retry this position" (the same position, flip and colours as shown, fresh counters) and "Back".
-The panel also has *Open in analysis board* (§15.6) throughout.
+1. **Inputs** (`scripts/endgame_pool/inputs.json`): Lichess monthly game files
+   (`lichess_db_standard_rated_YYYY-MM.pgn.zst`, CC0-1.0) by name and SHA-256, each optionally
+   cut to a byte prefix with its own SHA-256; read from a local folder or streamed, and verified.
+2. **Games**: `Event` beginning with "Rated"; `TimeControl` base + 40 × increment ≥ 180 s
+   (correspondence excluded); both Elos 600–2800; `Result` not `*`; `Termination` `Normal` or
+   `Time forfeit`.
+3. **Entry points**: once the game is in the endgame (at most 6 queens, rooks, bishops and
+   knights on the board in all), each capture yields at most one: the first position after it
+   whose side to move is not in check and whose next move in the game is not a capture, with at
+   least 30 s on the mover's clock and no castling rights (a quiet position failing either is
+   skipped, not replaced by a later one). At most 2 per game: those with the smallest *pick
+   key*, the SHA-256 of the ASCII text `pick:<game id>:<ply>` (the game id from `Site`,
+   `https://lichess.org/<id>` or `https://lichess.org/game/<id>`). Each kept entry's *sampling
+   key*, the SHA-256 of `<game id>:<ply>`, orders the sampling and the engine work; the two keys
+   are independent, so a game with many entry points is not early in that order more often.
+4. **Labels**: Stockfish at 50,000 nodes, 1 thread, with Syzygy, a new game (cleared hash) per
+   position, on the position with clocks reset as the pool serves it, from the side to move:
+   *win* at ≥ +200 cp or a mate for it, *draw* at |cp| ≤ 50, otherwise dropped. Target = the label;
+   the user plays the side to move.
+5. **Rating**: r50 = the Elo R at which Maia-3 5M's value head (the pinned checkpoint) gives the
+   target result 50% for the user at SelfElo R, OppoElo 2400, user to move (in-process: a
+   200-Elo grid over 0–3000, then bisection inside the crossing's bracket to ≤ 10 Elo and linear
+   interpolation there, rounded). Dropped: r50 ≥ 2600, a curve crossing 0.5 more than once on
+   the grid (or only downwards; ≥ 0.5 already at 0 or still < 0.5 at 3000 is dropped too), and a
+   stored rating below 600 or from 2600. **Stored rating** = r50 + the offset of its target and
+   the 100-Elo band of its raw r50 (`scripts/endgame_pool/offsets.json`, a target's default
+   where a band has no value; starting values +50 win, +100 draw),
+   fitted by `scripts/fit_endgame_offsets.py`, which simulates the attempt rules of this section
+   with Maia-5M as the user (sampling at SelfElo R, OppoElo 2400; the judge at 50,000 nodes) and
+   solves for the shift that makes success 50% at R = the rating (~1,200 attempts per target and
+   band), on the candidates of step 7 or on those the engine work has collected so far. Two
+   rules then apply: a **flat** cell (success rises by less than 3 standard errors from its
+   lowest to its highest tested shift, √(p₁(1−p₁)/n + p₂(1−p₂)/n) with n attempts per shift;
+   a fall counts as flat) keeps its target's default offset, and every offset is **capped** at
+   ±200. The fit's report lists the cells that fell back or were capped, with their raw values.
+   Last, each target's offsets over the raw bands 500–2500 are **smoothed**: a band's offset is
+   the rounded mean of its own and up to 2 neighbouring bands' on each side (fewer at the ends),
+   and every one of those bands is written to `offsets.json`.
+6. **Selection**: bands of 100 from 600 to 2600 (`band_floor` 600, `band_width` 100, 20 bands),
+   at most 5,000 positions per band (the lowest sampling keys), duplicates by position id
+   removed first (the first by month, then game id, then ply). Sampling and the engine work
+   follow the sampling key, so a rerun picks the same positions.
+7. **Intermediate**: every rated candidate that lands in a band (up to 1.2 × each band's quota,
+   with the offsets of the engine run; a band that had more when the cap was lowered keeps them)
+   is written with its engine outputs (label score, raw r50,
+   crossings) to the committed `scripts/endgame_pool/candidates.jsonl.zst`, after a header line
+   with the engines' identities, the inputs, the date (the pool's `created`) and the funnel
+   counts. `--check` redoes step 6 and the writing from it and the offsets, without engines or
+   game files, and compares the decompressed payload with the committed pool;
+   `tests/test_content_sync.py` runs it. A markdown report (positions per band and target, drops
+   by reason, time) goes to stdout. The same script builds the **test pool**
+   (`--profile small`: `tests/data/endgame_pool/`, an 8 MiB prefix of one month, 25 positions per
+   band) that the endgame tests use.
 
-**Robustness.** A position the service reports as unsupported (a tablebase gap, which
-`select_tablebases` should make impossible), a failing worker, or unreadable endgame data ends the
-session in an error page with the reason and "Back", logs it, and never raises into the UI.
-Closing the window or leaving the session cancels a pending reply, which is discarded.
+### 12.8 The opponent and the chance
 
-`scripts/endgame_demo.py` plays a session on the dev tablebases without the download.
+- **Opponent**: Maia-3 5M (§12.5) at SelfElo **2400** and OppoElo = the attempt's *user
+  rating* (§12.11, §12.12), `Temperature` 1: each `go` samples a move from its policy (its
+  `bestmove`), and returns 10 candidate lines.
+- **Veto**: the judge (§12.9) checks the position after the sampled move. From the previous
+  check, the opponent is *winning* if the user's score is ≤ −200 cp or a mate or tablebase loss
+  for the user, *losing* if it is ≥ +200 cp or a mate or tablebase win for the user, else
+  *holding*. A move is vetoed when, for a holding opponent, the user's score after it is
+  ≥ +150 cp or a mate or tablebase win for the user; for a winning one, > −100 cp or a tablebase
+  draw or win for the user. A losing opponent is never vetoed. A vetoed move is replaced by
+  another `go` on the same position; after 8 vetoes, by the first candidate line (in their
+  order) whose check is not vetoed, and if there is none, the judge's best move.
+- **Seed**: each attempt's Maia process starts with the attempt's seed (§12.5), recorded in its
+  event; a retry (§12.10) starts one with the same seed, so the same user moves meet the same
+  replies (except where Stockfish's multi-threaded search varies near a veto threshold).
+- **Chance**: after an opponent move, the user's chance is read from that `go`'s candidate line
+  of the move played (the position after it, user to move, at SelfElo = user rating, OppoElo =
+  2400, from the opponent's side): the line's *loss* permille for a win target, *draw + loss*
+  for a draw target. When the move played has no line (the fallback above), the chance of the
+  previous turn stands. Before the user's first move there is no chance ("—").
 
-### 12.12 Endgame statistics
+### 12.9 Judging moves
 
-Only aggregates per (endgame type, role) are kept, never individual attempts (§12.1, item 8): the
-`endgame_stats` table (§5.3) holds one row per device (`origin`, §16.1) and pair that device has
-played, with the sums below. The arithmetic is `endgames/scoring.py` (Qt-free, pure).
+The judge checks a position with the tablebase service (§12.3) when it has at most 5 pieces, no
+castling rights and the tables are available, else with Stockfish (§12.5). A check gives the
+score for the user — centipawns; a mate as ±(100,000 − its distance in plies); a tablebase win,
+draw or loss as +100,000, 0 or −100,000 — and the best move (Stockfish's, or the
+result-preserving move with the smallest `dtz`).
 
-- **Per device** (M0): a device writes only its own rows (`origin` = its `device_id`);
-  `EventStore.record_endgame_attempt` reads its row, applies the attempt and writes it back in
-  one transaction, at the clock's time. The learned score's update starts from the *combined*
-  learned score (below), so it carries on from practice on other devices; every other figure
-  adds to the device's own row. Rows of other origins come only from save files (§16.11,
-  §16.12).
-- **Combined** (what every reader sees: the pages, §12.11's featured positions): per (type,
-  role), the rows of all origins give attempts, completed, failed, total time, correct and
-  attempted moves and both hint counts as sums; best time as the minimum of the rows' (none if
-  none has one); the completed featured positions as the union, the rows taken in ascending
-  `origin` bytes, each FEN where it first appears; and the day last practiced with its UTC
-  offset, and the learned score, from the most recently practiced row (greatest
-  `last_practiced_ms`; a tie goes to the smaller `origin` bytes). With one device this is its
-  row.
+Every user move is judged on the check *before* it (of the start position, or of the
+opponent's move) and a check *after* it:
 
-- **What an attempt is**: a position that ended in the session (§12.11): a success, running out of
-  moves, or resigning. A position left unfinished (back, another page, closing the window) is not
-  recorded at all. The view records it when the summary appears; a storage error is logged and the
-  summary still shown.
-- **Aggregates**: attempts, completed, failed (`completed + failed = attempts`), total time and
-  *best* time (the fastest completed attempt; none until one completes), total correct moves,
-  total attempted moves (wrong moves and retries included), hints used (level 1 and level 2
-  apart), the FENs of the featured positions completed (§12.11 asks the store, which is how a
-  completed featured position stops coming first), when it was last practiced (with its UTC offset,
-  for the local day) and the learned score.
-- **Attempt accuracy** = `correct moves / (attempted moves + level-1 hints + level-2 hints)`: each
-  hint level revealed counts as a mistake, like one more wrong move; in 0..1; 0 if the denominator is 0 (a resignation before any move or hint). Time plays no
-  part. The endgame statistics page's accuracy applies the same formula to the totals.
-- **Learned score** = an exponentially weighted average of the attempt accuracies: the first
-  attempt's accuracy initialises it, afterwards `score + alpha * (accuracy - score)` with `alpha =
-  0.3` (`LEARNED_ALPHA`). That form leaves the score exactly unchanged by an attempt as good as it,
-  so attempts that are all perfect and hint-free give exactly 1.0 (shown as 100%); a hint or a
-  retry can only lower it. Failed attempts count with their accuracy.
-- **No adaptation**: nothing in the trainer reads these figures to choose what is offered; positions
-  come only from §12.11's selection.
-- **Erase data** (§5.1, §8) deletes the table's rows, of every origin, with the events, in the same
-  transaction; the completed featured positions are among them, so they are pending again. On
-  another device, the erase's tombstone deletes the rows last practiced before it (§16.3).
+- **Line**: +100 cp for a win target, −300 cp for a draw target (only a move into a clear loss
+  fails a defender).
+- A move is a **mistake** when its *after* score is below the line and either the *before*
+  score was not, or (the previous estimate having been optimistic) *after* is more than 100 cp
+  below *before*. With tablebase checks on both sides, exactly: a win target's mistake is a move
+  that loses the win (§12.4), a draw target's one that loses.
+- **Rules of the game**: the attempt's game ends at checkmate, stalemate, insufficient
+  material, threefold repetition and when the halfmove clock reaches 100 (the app applies the
+  repetition and 50-move rules itself, without a claim, because Maia does not see them). A draw
+  is the target result of a draw target and a failure (`drawn`) of a win target; a win reaches
+  either target; a loss (the user mated) is a failure, recorded as `mistake`.
 
-### 12.13 The endgame page
+### 12.10 An attempt
 
-The page (`ui/endgame_view.py`) lists every endgame type of `resources/endgames/index.json`. Its
-data is Qt-free (`endgames/overview.py`): `load_catalog()` reads the index and every position
-file (checksummed, §12.9) and gives each type its *trainable roles*, the roles its file holds
-positions for. It checks each file's checksum and structure (header, variants, every record's
-framing and variant) but skips the positions' squares, which are decoded and checked when the
-file is played.
+The Qt-free state machine `endgames/attempt.py` follows one attempt; the engine calls of a turn
+are `endgames/turn.py`, run on a worker thread (§12.15).
 
-**Layout.** One row per rating band that has types, in band order (Unrated, Class E to A,
-Expert), the types in index order. A row's header shows the band name, its rating range
-(Unrated: below 1000; Class E 1000–1199 … Expert 2000–2199) and the band's *average learned
-score*: the mean, over the band's practiced types, of each type's score, a type's score being
-the mean of the learned scores (§12.12) of its practiced roles. Unpracticed types are left out;
-a band with none says "Not practiced yet". Under the header, the band's cards run left to right
-and wrap onto further lines when the page is too narrow for them, so a band grows downwards and
-nothing scrolls sideways; the page scrolls vertically. A card shows:
+- **Completion**, the first of: the chance (§12.8) at a user turn ≥ the threshold
+  (`endgames.threshold`, default 85%); for a win target, a check after a user move showing a
+  mate or a tablebase win for the user; for a draw target, the user's 10th move without a
+  mistake (`held`); the game ending with the target result.
+- **Decision** of the outcome — and the attempt's event (§5.4), written then — at the first of:
+  the user presses **Next** (offered from completion on, also if the chance falls again, except
+  while a move played after completion is being judged): success; the game ends (§12.9): success iff the target result, after completion or not;
+  a mistake, a hint or the stall rule: failure. Leaving the session (back, another page,
+  closing the window) before completion records nothing; leaving after completion records the
+  success.
+- **Hints**: level 1 highlights the piece of the best move of the *before* check, level 2 also
+  draws the move as an arrow. Before the decision, the first hint fails the attempt (`hint`).
+- **Stall rule** (win targets, before completion): a user move *makes progress* when the chance
+  after the reply exceeds the best chance of the attempt by more than 2 points, when it is a
+  capture or a pawn move, or when the check after it shows a shorter mate for the user than any
+  before (a mate shown completes the attempt, so in practice this kind never applies). After 8
+  user moves in a row without progress the panel warns; after 16 the attempt fails (`stall`).
+- **After a failure** play goes on, unrated: the user may take back (their last move and the
+  reply before it, repeatedly) and play on against the same opponent; nothing more is recorded.
+  Next moves on to a new position.
+- **Retry this position**, always offered: the same position, orientation and seed from the
+  start, in mode `retry`, never rated. Its outcome is recorded like any attempt's.
+- **Reasons**: a success is `chance`, `mate`, `held` (how completion was first reached) or
+  `game_end` (the game ended with the target result before completion); a failure is `mistake`,
+  `hint`, `stall` or `drawn`.
+- Recorded: the position id, its target, orientation, seed, mode, the rated flag, outcome and
+  reason, the position's rating, the user rating played at, the user's moves made and the time
+  from the position's first display to the decision, and the threshold (§5.4).
 
-- a static thumbnail of the type's representative FEN in the user's board colours and piece set
-  (no coordinates, interaction or animation), from the side the user plays in the selected role:
-  White for attack, Black for defend. Thumbnails are cached pixmaps (per position, size, device
-  pixel ratio and side), all painted again when the board colours or the piece set change, or
-  the piece sets are rescanned;
-- the type's name, with its description as the tooltip;
-- the learned score of the selected role as a progress ring with the percentage inside (whole
-  numbers, 100% only for exactly 1.0, as in the statistics); empty, with a dash, before the role
-  has been practiced;
-- when both roles are trainable, an Attack / Defend toggle (Attack selected first); the ring and
-  the thumbnail follow it, and the choice is kept per type for the run of the app. A type with
-  one role names it instead;
-- "Play", which opens the session for the type and the selected role (§12.11).
+### 12.11 The rating
 
-A "Statistics" button beside the page's title opens the endgame statistics page (§8, §12.12).
+The user's endgame rating is Glicko-2 over the attempts with `rated = 1`, in log order (§5.2,
+§16.1), computed by `endgames/rating.py` and never stored:
 
-The scores are read again whenever the page is shown and after "Erase data".
+- start at rating 1000, deviation (RD) 350, volatility 0.06; system constant τ = 0.5;
+- each rated attempt is one rating period with one result: against the attempt's
+  `position_rating` with an RD of 100, scoring 1 for a success and 0 for a failure;
+- before each one, φ² grows by σ² × the days (from `ts_ms`, clamped at 0) since the previous
+  rated attempt; RD stays within 45–350;
+- shown as a whole number, marked *provisional* (`1000?`) while RD > 110.
 
-**Checks on first open.** The tables are downloaded, not bundled (§12.1): what is bundled is the
-manifest and the endgame files. The first time the page is shown in a run of the app it checks:
+The *user rating* of an attempt — the opponent's `OppoElo`, the chance's SelfElo and the
+selection's base — is the rating rounded and clamped to 600–2600 in the rated modes, the chosen
+rating in practice (§12.12), and the original attempt's in a retry.
 
-1. *at once*, the bundled data: the manifest (read when the app starts; if it cannot be read, the
-   rest of the app still works) and `load_catalog()` (every file present and passing its checks,
-   each type with a position and a valid representative FEN). A failure shows "Endgame training
-   is unavailable" with the reason and asks the user to reinstall the app; nothing else of the
-   page is offered, and the failure is logged;
-2. *at once*, the tables' sizes against the manifest (§12.10): a missing file, or one of the wrong
-   size, brings back the download prompt;
-3. *in a worker thread*, the tables' SHA-256 against the manifest
-   (`TablebaseStore.damaged_files`), with its progress ("Checking the tablebases… 40%") above the
-   cards. The cards show meanwhile, but "Play" stays disabled until the check passes, so that a
-   session never fails half-way on a corrupt table. Damaged files show "Some tablebase files are
-   damaged", naming them, with "Download again", which deletes them and downloads them again
-   (§12.10). A bug in the check is logged and does not lock the page.
+### 12.12 Selection
 
-The hash check runs once per run of the app; when the page is shown again only the size check
-is repeated. A completed download counts as checked if a hash check completed earlier in the run
-(downloaded files are verified as they arrive); otherwise the check runs. A cancelled check
-(closing the window) runs again the next time the page is shown.
+`endgames/picker.py` chooses the next position (pure: pool, attempt rows, random source):
+
+- **Modes**: *Normal*, *Hard* and *Harder* are rated and aim at the user rating plus 0, 150
+  and 300; *Practice* aims at a rating the user chooses (600–2600, steps of 25) and is not
+  rated. The target rating is clamped to the pool's ratings.
+- **Window**: positions whose rating is within 50 of the target, widened by 50 at a time until
+  one is eligible (that is, while it is empty: the last kind below is always eligible).
+- **Eligible**, in this order of preference: a position never served; one served once, at least
+  30 local days and 200 attempts ago (served again in an orientation not used before); failing
+  both, the window's least recently served position. *Served* means it has an attempt row
+  (retries do not count again as a serving, but the days and attempts count from the position's
+  latest row, a retry's included).
+- Among the eligible positions of the first kind present, one is chosen uniformly, then a
+  uniform orientation (among those unused, for a position served before, while any is left) and
+  a 32-bit seed.
+
+### 12.13 Tablebase download
+
+**Optional.** The Engines tab (§8) offers the download of the full 3-4-5 piece set into
+`user_data_dir/tablebases/`, the folder used while `engines.syzygy_path` is `null`.
+`resources/tablebases/manifest.json` (`{"schema_version": 1, "tables": [{"file", "size",
+"sha256"}, ...]}`, sorted by file name) lists the 290 files of `scripts/tablebases.sha256` with
+their sizes (about 1 GB), written by `scripts/build_tablebase_manifest.py` (`--check` compares).
+The files are standard Syzygy tables named as in python-chess (`KRPvKR.rtbw`, `.rtbz`). Their
+licence is not verified (the Syzygy generator is GPL-2.0 and the probing code unrestricted, but
+no licence for the table data was found); the app does not redistribute them: the user downloads
+them from the Lichess tablebase server, which `THIRD_PARTY_NOTICES.md` credits.
+
+`TablebaseStore(directory)` (`tablebase/manifest.py`, `tablebase/store.py`; Qt-free) knows the
+manifest; a file counts as present when it exists with the manifest's size. `download()` fetches
+the missing files one at a time from `https://tablebase.lichess.ovh/tables/standard/`
+(`3-4-5-wdl/` for `.rtbw`, `3-4-5-dtz/` for `.rtbz`), into `name.part`, resuming a `.part` file
+with a `Range` request (restarting if the server ignores it), hashing as it goes. A file is
+renamed to its final name only when its size and SHA-256 match the manifest; otherwise the
+partial file is deleted. It reports `Progress` (bytes in place, total, current file) and stops at
+the next chunk when its cancel event is set, keeping the `.part` file. Free disk space is checked
+first (the missing bytes plus 64 MiB): `NotEnoughSpace`. Any network or HTTP failure is a
+`DownloadError` naming the file; calling `download()` again resumes. Only `tablebase/store.py`
+imports network modules (a test enforces it, and that only the Engines tab, `ui/settings_engines.py`, reaches it).
+
+The Engines tab's Syzygy section shows the folder, how many tables it holds (and the largest
+piece count), and while the download folder is in use and incomplete "Download (N MB)"; during
+the download a progress bar, "N MB of M MB", "File i of n: name" and Cancel (keeping what was
+fetched); a failure shows the reason (or the free-space shortfall) and "Try again". The download
+runs in a worker thread; closing the window cancels it without waiting out a timeout. Downloaded
+files are verified as they arrive; tables found otherwise are not hashed (a damaged table is a
+`MISSING_TABLES`-like failure of the service, and the judge falls back to Stockfish).
+
+### 12.14 The endgame page
+
+The page (`ui/endgame_view.py`) holds one **Rated endgames** card:
+
+- the user's rating (§12.11; provisional marked) with its RD as a tooltip;
+- a Normal / Hard / Harder choice (Normal first; kept for the run of the app) and **Play**, which
+  opens the session (§12.15) in that mode;
+- *Practice at a fixed rating*: a spin box (600–2600, steps of 25; it follows the user rating,
+  rounded to the steps, until the user changes it in that run) and **Practice**;
+- **Statistics** (§12.16).
+
+When the page is shown it checks, in a worker thread and once per run (again after the engine
+settings change), that the pool reads and that Maia-3 and Stockfish are valid (§12.5). Meanwhile
+Play and Practice are disabled with "Checking the engines…". A missing or invalid engine shows
+what is wrong (the `EngineProblem`, in words) and **Set up engines…**, which opens the settings
+dialog's Engines tab; Statistics stays available. A pool that does not read shows "Rated
+endgames are unavailable", the reason and a request to reinstall the app, and is logged.
+
+### 12.15 The session view
+
+`ui/endgame_session_view.py` plays one position after another in the chosen mode;
+`MainWindow.open_endgame_session(mode, rating=None)` opens it, and its back button returns to
+the endgame page. The board is the puzzle view's `ChessBoardWidget`, oriented for the user's side
+(after the orientation, §12.6); appearance settings, premoves and the user's arrows and
+highlights apply as there; the sidebar collapses as in the solving view.
+
+**Panel**: back; the mode ("Rated · Normal", "Practice · 1600", "Retry"); the task ("White to
+play and win", "Black to play and hold the draw"); "Position rated *r*"; the chance meter (the
+user's chance as a bar and a percentage, the threshold marked on it, "—" before the first
+reading); for a draw target "Held *n* of 10"; the stall warning ("No progress for 8 moves: make
+progress or the attempt fails"); the status line ("Your move", "Thinking…", "Mistake: that move
+gives up the win" / "… loses", "Complete — press Next, or play on", "Failed — you can keep
+playing (unrated)", the game's ending; a mistake names the judge's evaluation after it when it
+is not a tablebase verdict, "… gives up the win (+0.4)"); after the decision the result line:
+the outcome, its reason and, for a rated attempt, the new rating and its change ("Success:
+chance reached · 1032 (+18)"); Next, which decides a completed attempt and moves on at once,
+keeps it on the next position as "Last position: …"; the buttons Hint (its tooltip: a hint
+fails an undecided attempt; a second press of the same turn adds the move's arrow), Take back
+(after a failure), **Next**, Retry this position, and *Open in analysis board* (§15.6).
+
+**Turns**: the user's move is shown at once; the board then takes no input (premoves queue) while
+the turn's engine work runs on the session's worker thread (DESIGN §10): the check after the
+move and Maia's `go` in parallel, then the check of the sampled move (and of resamples). The reply
+is shown after at least the opponent reply delay (§9.1). A position whose opponent moves first
+gets its reply the same way. The worker thread owns the engine processes; its results reach the
+view only through slots of QObjects; each carries the attempt's token, and a result of an
+earlier attempt is dropped.
+
+**Robustness**: an engine that fails or crashes mid-attempt ends it unrecorded, with an error
+page (the reason, **Set up engines…**, Back), logged; nothing raises into the UI. A pool or
+position that does not read, and an attempt the log cannot store, end in the same page without
+*Set up engines…*. Leaving the
+session or closing the window stops the engines (killed after 2 s) and the thread; a pending
+turn's result is discarded.
+
+`scripts/rated_endgame_demo.py` plays a session against the real engines for development.
+
+### 12.16 Endgame statistics
+
+A page of its own (§8), opened by Statistics on the endgame page; "← Endgame training" (or the
+platform Back shortcut) returns. Every figure comes from the attempt rows (§5.4), read again
+when the page is shown and after Erase data, a restore, merge or undo (`endgames/stats.py`,
+Qt-free):
+
+- **Rating**: the current rating (provisional marked) ± RD, the peak rating (the highest after
+  any rated attempt while RD ≤ 110), rated attempts and their success rate;
+- **Rating over time**: a line of the rating after each local day's last rated attempt (§6.1),
+  with a band of ± RD;
+- **By mode**: Normal, Hard, Harder, Practice and Retry, each with attempts, successes, the
+  success rate and the average position rating;
+- **By target**: win and draw, the same figures;
+- **Recent attempts**: the last 50 (newest first): the local date, mode, target, the position's
+  rating, the outcome and its reason, and for rated ones the rating change; each with **Retry**,
+  which opens the session on that position, orientation and seed (mode `retry`; a position the
+  pool no longer holds has no Retry). Such a session's back button reads "← Endgame
+  statistics", and its back and Next return to the statistics.
+
+Percentages are whole numbers, but 100% only ever means exactly 1.0. Before any attempt it says
+"No endgames played yet."
 
 ## 13. Player evaluation
 
@@ -2703,9 +2774,10 @@ Intervals are `[lower, upper]` or `null` (also when infinite). `low_sample_warni
 
 ### 13.10 Engine pass and engine statistics
 
-**Settings** (in the `player_eval` object of settings.json, §9.1 rules: an invalid value falls
-back to its default with a warning): `engine_path` (string or `null` = `stockfish` on `PATH`;
-Stockfish is not bundled), `engine_count` (0–64; the engines that run side by side; 0 = one
+**Settings** (§9.1 rules: an invalid value falls back to its default with a warning; edited on
+the settings dialog's Engines tab, §8): the engine is `engines.stockfish_path` (string or `null`
+= `stockfish` on `PATH`; Stockfish is not bundled; shared with rated endgames, §12.5, and
+formerly `player_eval.engine_path`); in the `player_eval` object, `engine_count` (0–64; the engines that run side by side; 0 = one
 per thread of the budget, at most 64), `engine_threads` (0–256; the CPU threads the engines
 share; 0 = the CPU threads this process may run on: its CPU affinity where the system has one,
 else the CPU count), `engine_depth` (1–30, default 14) and `engine_multipv` (1–10, default 3).
@@ -2837,7 +2909,7 @@ The sidebar's "Evaluation" page (§8 Navigation).
   of the settings dialog (§8), nothing else. Adding the first player shows the summary.
 - **Header**: at the top left, the selected player (platform badge + username) opening a
   menu of every player with its badge (the selected one checked and bold), then, after a
-  small blank gap, a plain **Manage players…** row that opens the settings dialog's Evaluation tab at the player list (focused; the username
+  small blank gap, a plain **Manage players…** row that opens the settings dialog's Players tab at the player list (focused; the username
   field without players). The selection starts at the default player, stays for the run
   of the app while the player is listed and falls back to the default when it is removed.
   At the top right, the page's navigation: **Summary**, **Reports**, **New report**
@@ -3140,7 +3212,7 @@ refused for its name can be retried under another without searching again. Every
 below is a named constant of the module given, to be tuned on real reports.
 
 **Preconditions** (`unavailable_reason`, `Unavailable`): the report has engine analysis
-(`meta.engine` not `null`), else `no_engine_analysis`; an engine is found (§13.10 `engine_path`),
+(`meta.engine` not `null`), else `no_engine_analysis`; an engine is found (§13.10 `engines.stockfish_path`),
 else `no_engine`; and at least one *analysed game*, else `no_analysed_games`. The analysed
 games are the report's games (only `meta.engine.sampled_ids` when sampled) still in the game
 cache (§13.4: the player's games of the time class ended at the row's `end_time`, same id)
@@ -3349,7 +3421,7 @@ is derived from the event log over all cycles and runs; nothing is stored
   window; 0 with an empty window. **Practice progress** of an opening = the mean practice score
   of its lines (unpractised lines count 0).
 
-Both are in 0..1; percentages are whole numbers and 100% only means exactly 1.0, as in §12.12.
+Both are in 0..1; percentages are whole numbers and 100% only means exactly 1.0, as in §12.16.
 
 **The progress bar** (opening cards, the training panel, the statistics table) is one bar with
 two layers: the learn progress in yellow from the left, and on top of it the practice progress
@@ -3359,15 +3431,17 @@ further along.
 ### 14.4 The opening page
 
 The page shows only what the user pinned (§14.7, §14.9): the pinned folders and openings as
-cards, mixed, in the order of the pins. The cards flow left to right and wrap, as on the endgame
-page (§12.13), and the page scrolls vertically; they are reordered by dragging (§14.9). A pinned
+cards, mixed, in the order of the pins. The cards flow left to right and wrap onto further lines when
+the page is too narrow for them, so nothing scrolls sideways, and the page scrolls vertically; they are reordered by dragging (§14.9). A pinned
 opening whose file does not load has no card (it keeps its pin, §14.7). With nothing pinned
 (and an opening or a folder to pin) the page says "Pin openings and folders to keep them here"
 and how. An opening card shows:
 
 - a static thumbnail of the opening's representative position (`opening.fen`, §14.1) in the
-  user's board colours and piece set, from the user's side, cached and repainted as on the endgame
-  page, with the pin toggle (§14.9) in its top right corner;
+  user's board colours and piece set, from the user's side (no coordinates, interaction or
+  animation), as cached pixmaps (per position, size, device pixel ratio and side), all painted
+  again when the board colours or the piece set change or the piece sets are rescanned, with the
+  pin toggle (§14.9) in its top right corner;
 - the opening's name;
 - the two-layer progress bar (§14.3), with "*l*% / *p*%" under it: the learned lines' share and
   the practice score, explained by its tooltip ("Learned: *l*% · Practice: *p*%");
@@ -3835,7 +3909,7 @@ other pages show (§8: activating its item does not reset it).
 
 ### 15.4 Engine analysis
 
-Uses the engine settings of §13.10 (`engine_path`, `engine_threads`, `engine_count`); its own
+Uses the engine settings of §13.10 (`engines.stockfish_path`, `engine_threads`, `engine_count`); its own
 settings are `analysis.lines`, `analysis.engine` and `analysis.best_arrow` (§9.1).
 
 - **Quick pass**: when an analysis is opened (Open, New, a paste, the autosave, §15.6) while
@@ -3895,10 +3969,11 @@ line. The names are not written to the PGN.
 
 A magnifying-glass button ("Open in analysis board" as tooltip and accessible name) in the
 puzzle review and free-play panel (§7.1, §7.3), the Evaluation analysis board's panel (§13.12) and the endgame
-session's panel (§12.11). It asks about unsaved changes first (§15.1), then shows the Analysis
+session's panel (§12.15). It asks about unsaved changes first (§15.1), then shows the Analysis
 page (marked in the sidebar) with a new unbound analysis, oriented as the source board and
 showing the node of the source's shown position; the source is left as by its back button (an
-endgame position unfinished, §12.12; a review ended).
+endgame attempt left: unrecorded before completion, a success after it, §12.10; a review
+ended).
 
 - *Puzzle review* and *free play*: the root is the pre-setup position (`FEN`, `SetUp "1"` headers), the main
   line the moves of §7.2's navigation (the setup move, the correct moves and replies, revealed
@@ -3908,18 +3983,19 @@ endgame position unfinished, §12.12; a review ended).
   `White`, `Black`, `Result`, `TimeControl`, `WhiteElo` and `BlackElo`, `ECO` and `Opening`
   (when the platform gave them), and each move's clock as `[%clk]`. Suggested name: "{White}
   vs {Black} {date}".
-- *Endgame session* (the button is in the playing panel and on the summary): the root is the
-  position as it was presented (flip and colour swap applied), the main line the correct moves
-  and replies played (wrong moves were taken back), the last one shown. Suggested name: the
-  endgame type's name.
+- *Endgame session*: the root is the position as it was presented (its orientation applied,
+  `FEN` and `SetUp "1"` headers), the main line the moves played (after a take-back, the line as
+  it now stands), the last one shown; `Event` "Rated endgame", `Site` the Lichess game
+  (`https://lichess.org/<game id>`, before any orientation). Suggested name: "Endgame
+  {position rating}".
 
 ---
 
 ## 16. Save files and device merging
 
 The user's progress moves between computers (*devices*) as *save files* (`.wpsave`). A save file
-holds everything of one device that is not disposable: the event log, the known sets, the
-tombstones, the endgame statistics, the synced settings, the opening folders and the user's own
+holds everything of one device that is not disposable: the event log (endgame attempts
+included), the known sets, the tombstones, the synced settings, the opening folders and the user's own
 files. It is used to back up and **restore** (this device's data replaced by the file's, §16.11)
 and to **merge** another device's progress into this one's (a union, §16.12); a remembered
 **transfer folder** exchanges the files on quit and on startup (§16.14). There is no server and
@@ -3933,7 +4009,7 @@ It lands in milestones; each part names the card that implements it:
 
 | Milestone | Card | Implements |
 |---|---|---|
-| **M0** device identity and log order (no visible change) | migration 6 | §4.1 `CHESS_TRAINER_DATA_ROOT`; §5.2 backup before migrating; §5.3 schema 6; log order wherever events are ordered (§5.4, §5.5); §16.1; endgame rows per device (§12.12) |
+| **M0** device identity and log order (no visible change) | migration 6 | §4.1 `CHESS_TRAINER_DATA_ROOT`; §5.2 backup before migrating; §5.3 schema 6; log order wherever events are ordered (§5.4, §5.5); §16.1; endgame rows per device (the themed trainer's, dropped by migration 7) |
 | **M1** export and restore | `.wpsave` codec | §16.4–§16.7 |
 | | export, restore, undo core | §16.8, §16.9, §16.10 (restore), §16.11, §16.13 |
 | | Settings Data tab | §8 *Data* without Merge and the transfer folder; Erase data moved there |
@@ -3941,6 +4017,7 @@ It lands in milestones; each part names the card that implements it:
 | | merge UI | §8 *Merge from another device…*; §16.10 (merge) |
 | **M3** transfer folder | transfer folder | §9.1 `transfer`; §16.14; §8 *Transfer folder*, quitting, startup |
 | **M4** automatic sync | later | direction only (§16.16, DESIGN §13) |
+| **Rated endgames** | events, migration, Glicko, `.wpsave` (endgames DESIGN §19 WP 2c) | §5.3 schema 7; endgame attempts in §16.1, §16.3, §16.9–§16.12, §16.14; format 2 (§16.5–§16.7, §16.16) |
 
 Device ids, origins and set ids written as text (save files, `sync_meta` keys) are 32 lowercase
 hexadecimal digits (`uuid.UUID.hex` byte order for sets, §3.2); digests are 64.
@@ -3960,17 +4037,18 @@ A *device* is one installation's database (§5.2): copying the database copies i
 **Identity.** An event's *global identity* is `(origin, origin_seq)`: the id of the device that
 appended it and that device's sequence number. Its `id` stays a local row id: `shown_id` refers
 to local ids, rows are never renumbered, and ids mean nothing on another device. A save file
-names a presentation by its `origin_seq` (§16.5). Tombstones (§16.3) take their `origin_seq` from
-the same counter, so no event and tombstone of one origin share a number.
+names a presentation by its `origin_seq` (§16.5). Endgame attempts (§5.4) and tombstones (§16.3)
+take their `origin_seq` from the same counter, so no event, attempt and tombstone of one origin
+share a number; an attempt's global identity is `(origin, origin_seq)` too.
 
-**Local append.** In the transaction of every append (events and tombstones): `origin =
+**Local append.** In the transaction of every append (events, endgame attempts and tombstones): `origin =
 device_id`; `origin_seq = next_seq`, and `next_seq` becomes `next_seq + 1`; `ts_ms` is the
 clock's time as before (§5.2); `ord = max(ts_ms, H + 1)`, where H is the largest `ord` of the
-database's events and tombstones (none: `ord = ts_ms`).
+database's events, endgame attempts and tombstones (none: `ord = ts_ms`).
 
 **Log order** is ascending `(ord, origin, origin_seq)`, `origin` compared as bytes. It is a total
 order, the same on every device that holds the same events, and replaces `id` wherever an order
-of events is meant (§5.4 runs, §5.5 "first" and "last", every read of `EventStore`). `ord` is a
+of events or endgame attempts is meant (§5.4 runs, §5.5 "first" and "last", every read of `EventStore`). `ord` is a
 hybrid logical clock: a device's own events are in append order; an event appended after a merge
 sorts after everything merged; `ord ≥ ts_ms`; with clocks in step it equals `ts_ms` save for
 events in one millisecond (DESIGN §4). `ts_ms` stays the wall clock: local days and durations
@@ -3997,6 +4075,11 @@ union. So (DESIGN §5, §14):
   count in it.
 - A run archived on one device while the other kept training stays archived; the events the other
   device recorded in its cycles count in those cycles.
+- A run's program cycles need not rise in a merged log: when one device plans a new run while
+  another keeps training the old one, their cycles interleave in log order, or the new run's
+  first `cycle_started` is not the first of its cycle and the new run's cycles join the old run.
+  The run is still completed once any of its cycles at or past the plan is complete (§5.4), even
+  if a later cycle has a lower program cycle.
 - Each device shows the daily-goal popup once a day (§5.4 `goal_reached`); a merged log may hold
   one per device and day.
 
@@ -4013,8 +4096,8 @@ that merges replay it on every device instead of bringing the deleted events bac
   Tombstones are never changed or deleted, except that a restore replaces the table (§16.11).
   Deletions made before M2 wrote none, and do not propagate.
 - **Coverage**, with key(x) = (`ord`, `origin`, `origin_seq`):
-  - an `erase_all` T covers every event e with key(e) < key(T), and every endgame row (§12.12),
-    of any origin, with `last_practiced_ms ≤ T.ord`;
+  - an `erase_all` T covers every event and every endgame attempt e with key(e) < key(T), of
+    any origin;
   - a `delete_run` T covers every event e of `set_id` whose `cycle` is in `cycles` and with
     key(e) < key(T) (cycle numbers are reused after a deletion, §5.4, so a later run's events,
     which sort after T, are not covered);
@@ -4022,14 +4105,15 @@ that merges replay it on every device instead of bringing the deleted events bac
     `shown_id` dangles.
 - **Applying** a tombstone deletes what it covers, in one transaction that lifts and restores the
   delete trigger; the file is vacuumed afterwards (§5.1). A local deletion is the same with a new
-  tombstone: Erase data deletes every event and (as before) every endgame row; Delete run deletes
+  tombstone: Erase data deletes every event and every endgame attempt; Delete run deletes
   the run's events, and the `run_archived` it may append (§5.1) is written after the tombstone.
 - **Received** tombstones (merge) are stored, by `(origin, origin_seq)`, and applied. An imported
-  event or endgame row covered by any stored tombstone is skipped, so a deletion stays deleted
+  event or endgame attempt covered by any stored tombstone is skipped, so a deletion stays deleted
   whatever order files are merged in.
 - An `erase_all` deletes nothing that sorts after it: progress another device recorded after the
-  erase survives, and an endgame row practised after it survives whole, attempts from before it
-  included (rows hold sums, which cannot be split).
+  erase survives. A `delete_run` never covers endgame attempts. (Format-1 save files, §16.5,
+  hold the themed trainer's endgame rows, which this app ignores: tombstones no longer apply to
+  them.)
 
 ### 16.4 Save file container
 
@@ -4071,12 +4155,15 @@ that merges replay it on every device instead of bringing the deleted events bac
 | 2 | `events.jsonl.zst` | JSONL | every event, in log order |
 | 3 | `known_sets.jsonl.zst` | JSONL | every `known_sets` row, by `set` |
 | 4 | `tombstones.jsonl.zst` | JSONL | every tombstone, in log order |
-| 5 | `endgames.jsonl.zst` | JSONL | every `endgame_stats` row of every origin, by (`o`, `type_id`, `role`) |
+| 5 | `endgame_attempts.jsonl.zst` | JSONL | every endgame attempt, in log order (format 2) |
 | 6 | `settings.json` | JSON | the synced settings |
 | 7 | `openings.json` | JSON | the opening folders and pins; optional |
 | 8… | `files/…` | bytes | the user's files, byte for byte; optional |
 
-Members 1–6 are required. The `files/` members:
+Members 1–6 are required. This is **format 2**, which writers write. A **format-1** file (written
+before rated endgames, schema 6) has `endgames.jsonl.zst` as member 5 instead — one line per row
+of the themed trainer's `endgame_stats`, which migration 7 dropped — and its manifest counts it as
+`endgame_rows`; readers read such files (§16.6) and ignore that member. The `files/` members:
 
 | Member | Source (§4.1) | Which files |
 |---|---|---|
@@ -4095,13 +4182,13 @@ tablebases and everything under `user_cache_dir` never are.
 
 ```json
 {
-  "format": 1,
-  "app_version": "0.12.0",
+  "format": 2,
+  "app_version": "0.13.0",
   "created_ms": 1793836860000,
   "utc_offset_s": 3600,
   "device": {"id": "00112233445566778899aabbccddeeff", "name": "Desk"},
-  "schema_version": 6,
-  "counts": {"events": 25695, "tombstones": 1, "known_sets": 9, "endgame_rows": 38, "files": 14},
+  "schema_version": 7,
+  "counts": {"events": 25695, "endgame_attempts": 412, "tombstones": 1, "known_sets": 9, "files": 14},
   "max_seq": {"00112233445566778899aabbccddeeff": 25012, "9c4e0b6f2a1d47e8b35f6a7c8d9e0f12": 731},
   "sets": {"0f0e0d0c0b0a09080706050403020100": {"events": 20211, "solved": 4380}},
   "members": {
@@ -4113,13 +4200,13 @@ tablebases and everything under `user_cache_dir` never are.
 
 | Key | Value |
 |---|---|
-| `format` | `1`. |
+| `format` | `2` (`1` in files written before rated endgames). |
 | `app_version` | The writer's `chess_trainer.__version__`; at most 100 characters. |
 | `created_ms`, `utc_offset_s` | The writer's clock when the export began. |
 | `device` | The writer's `device_id` and `device_name` (§16.1). |
-| `schema_version` | The writer's database schema version (§5.2), ≥ 6. |
-| `counts` | Records in `events`, `tombstones`, `known_sets`, `endgames` (as `endgame_rows`), and the number of `files/` members. |
-| `max_seq` | For every origin with an event or tombstone in the file, the largest `origin_seq` among them. |
+| `schema_version` | The writer's database schema version (§5.2): ≥ 7 in format 2; 6 in format 1. |
+| `counts` | Records in `events`, `endgame_attempts`, `tombstones` and `known_sets`, and the number of `files/` members (format 1: `endgame_rows`, the records of `endgames`, instead of `endgame_attempts`). |
+| `max_seq` | For every origin with an event, endgame attempt or tombstone in the file, the largest `origin_seq` among them. |
 | `sets` | For every set with an event in the file: its `events` and its `puzzle_solved` events (`solved`), for previews. |
 | `members` | Every member but the manifest, with its content's `size` in bytes and `sha256` (hex). |
 
@@ -4147,7 +4234,7 @@ A key the event's type does not use is absent. `d` holds what §5.4 allows: `cyc
 `mode` (`learn` or `practice`); `move_attempted`: `hint` (1 or 2, with `ok` 0); `run_archived`:
 optionally `reason` (`deleted` or `set_removed`); `goal_reached`: `quota` and `solved_today`
 (integers ≥ 0). Other keys inside `d` are kept as they are. Across lines: keys strictly ascending
-in log order; `(o, s)` unique over events and tombstones; every `sh` names an earlier line of the
+in log order; `(o, s)` unique over events, endgame attempts and tombstones; every `sh` names an earlier line of the
 same origin that is a `puzzle_shown` of the same set, cycle and puzzle index.
 
 **`known_sets.jsonl.zst`**, one line per row, sorted by `set`, sets unique: `set`, `digest`,
@@ -4158,12 +4245,16 @@ same origin that is a `puzzle_shown` of the same set, cycle and puzzle index.
 (`erase_all` or `delete_run`), and for `delete_run` only `set` and `cycles` (non-empty, strictly
 ascending integers ≥ 1).
 
-**`endgames.jsonl.zst`**, one line per row, sorted by (`o`, `type_id`, `role`), that triple
-unique: `o` and the columns of §5.3 under their names — `type_id` (non-empty), `role` (`attack`
-or `defend`), `attempts`, `completed`, `failed`, `total_ms`, `best_ms` (when not `NULL`),
-`correct_moves`, `attempted_moves`, `hints_level1`, `hints_level2`, `featured_done` (an array of
-distinct strings), `last_practiced_ms`, `last_utc_offset_s`, `learned_score` (a number, written
-as Python's `float` repr) — with the table's checks.
+**`endgame_attempts.jsonl.zst`** (format 2), one line per attempt, in log order (keys strictly
+ascending, `(o, s)` unique as above): `o`, `s`, `ord` (≥ `ts`), `ts`, `off` as in events, and the
+columns of §5.3 under their names — `position` (`position_id`, 32 lowercase hexadecimal digits),
+`target`, `orientation`, `seed`, `mode`, `rated`, `outcome`, `reason`, `position_rating`,
+`user_rating`, `user_moves`, `duration_ms`, `threshold` — every one present, with the table's
+checks.
+
+**`endgames.jsonl.zst`** (format 1 only) is read as a member (§16.6 rules 1–3 and its manifest
+size and digest); its records are not parsed and nothing uses them, but its lines are counted:
+`counts.endgame_rows` must equal their number (§16.6 rule 5).
 
 **`settings.json`**: the settings file (§9.1) as an object without its device-local keys (§9.1),
 unknown keys included; not the defaults of missing keys. A missing settings file, or one that is
@@ -4190,22 +4281,23 @@ rejected for:
    256 MiB; a `.zst` member that is not one frame with its content size and a checksum that
    holds; a line above 1 MiB (before its `\n`); a non-empty JSONL member not ending in `\n`, or
    with an empty line.
-4. **Manifest**: a `format` that is not an integer, or above 1 (*newer format*); a
-   `schema_version` above this app's (*newer schema*) or below 6; a field of the wrong type or
-   range; `members` not listing exactly the other members; a size or SHA-256 that does not match.
+4. **Manifest**: a `format` that is not an integer, or above 2 (*newer format*), or below 1; a
+   `schema_version` above this app's (*newer schema*), other than 6 in format 1, or below 7 in
+   format 2; a field of the wrong type or range; `members` not listing exactly the other members
+   (of its format); a size or SHA-256 that does not match.
 5. **Records**: not UTF-8 or not JSON, an object with a repeated key, `NaN` or `Infinity`, a
    field of the wrong type or out of range, a required field missing or one the record does not
    use; the cross-checks of §16.5 (order, uniqueness, a dangling `sh`, an unknown set, an index
    out of range); `counts`, `max_seq` or `sets` not matching the records.
 
 Unknown keys of the manifest, of its `device` and `counts` objects and of a `sets` or `members`
-entry, at the top level of a record, and of `openings.json`'s object are ignored (format 1 readers
-stay forward compatible); device-local keys found in `settings.json` are dropped. A manifest's
+entry, at the top level of a record, and of `openings.json`'s object are ignored (readers stay forward compatible within a
+format); device-local keys found in `settings.json` are dropped. A manifest's
 `format` and `schema_version` are checked before anything else but the archive and that member,
 so a file of a newer version is reported as one (§16.11) whatever else it holds. The transfer
 folder's offers (§16.14) first read a manifest alone, with checks 1–4 for that member; the full
-read comes before anything is merged. Readers accept every `schema_version` from 6 to their own
-(§16.16).
+read comes before anything is merged. Readers accept format 1 with schema 6 and format 2 with
+every `schema_version` from 7 to their own (§16.16).
 
 ### 16.7 Test vectors
 
@@ -4248,8 +4340,28 @@ SHA-256 `e239aecdcf19901ba4a14bfbbb6b5be258a2b40f2fc9ed83885dba5eba6c4816`:
 {"app_version":"0.12.0","counts":{"endgame_rows":0,"events":1,"files":0,"known_sets":1,"tombstones":0},"created_ms":1793836860000,"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":1,"max_seq":{"00112233445566778899aabbccddeeff":1},"members":{"endgames.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0},"events.jsonl.zst":{"sha256":"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},"known_sets.jsonl.zst":{"sha256":"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},"settings.json":{"sha256":"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},"tombstones.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},"schema_version":6,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},"utc_offset_s":3600}
 ```
 
+Those are format 1, which readers still read. In **format 2**, an endgame attempt (`origin_seq`
+5, `ord` = `ts_ms` = 1793836900000, offset 3600, position `8899aabbccddeeff0011223344556677`,
+target win, orientation 1, seed 123456789, mode normal, rated, success by chance, position rating
+1450, user rating 1000, 12 user moves, 83 s, threshold 85) is this line, 348 bytes with its `\n`,
+SHA-256 `101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58`:
+
+```
+{"duration_ms":83000,"mode":"normal","o":"00112233445566778899aabbccddeeff","off":3600,"ord":1793836900000,"orientation":1,"outcome":"success","position":"8899aabbccddeeff0011223344556677","position_rating":1450,"rated":1,"reason":"chance","s":5,"seed":123456789,"target":"win","threshold":85,"ts":1793836900000,"user_moves":12,"user_rating":1000}
+```
+
+The tiny save above in format 2 (app 0.13.0, exported at 1793836960000, offset 3600), with the same
+event, known set, settings and no tombstones, plus that attempt as its `endgame_attempts.jsonl.zst`
+content, has this `manifest.json`, 930 bytes, SHA-256
+`833ec48455a4013d5c31ffea36f0f3e926237ff41ad75a5022e71dfa76193572`:
+
+```
+{"app_version":"0.13.0","counts":{"endgame_attempts":1,"events":1,"files":0,"known_sets":1,"tombstones":0},"created_ms":1793836960000,"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":2,"max_seq":{"00112233445566778899aabbccddeeff":5},"members":{"endgame_attempts.jsonl.zst":{"sha256":"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},"events.jsonl.zst":{"sha256":"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},"known_sets.jsonl.zst":{"sha256":"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},"settings.json":{"sha256":"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},"tombstones.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},"schema_version":7,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},"utc_offset_s":3600}
+```
+
 These vectors MUST be covered by unit tests, together with round trips (export, read, the same
-records; the same data, the same bytes) and a rejection test for each rule of §16.6.
+records; the same data, the same bytes), reading the format-1 tiny save (its endgame member
+ignored) and a rejection test for each rule of §16.6.
 
 ### 16.8 Backups
 
@@ -4276,8 +4388,8 @@ Nothing else in the folder is written or deleted.
 
 *Card: export, restore, undo core (M1).* "Export…" (§8) writes this device's save file:
 
-- The database part — `sync_meta`, the events in log order, the known sets, tombstones and
-  endgame rows — is read in one read transaction, so it is consistent; then the settings,
+- The database part — `sync_meta`, the events and the endgame attempts in log order, the known
+  sets and tombstones — is read in one read transaction, so it is consistent; then the settings,
   `openings.json` with its modification time and the files (§16.5) are read. Events appended
   meanwhile are simply not in the file.
 - Each file is taken under its NFC-normalised name (a name stored decomposed, as on HFS+, is
@@ -4305,15 +4417,18 @@ changing anything. The preview dialog shows:
   merge, the events and solves it adds.
 - **Files**: those to be added, replaced and (merge) added under another name or kept as they are
   here (a different or older version), by folder.
+- **Endgame attempts**: attempts in the file and on this computer; for a merge, the attempts it
+  adds.
 - **Restore and undo**: "This computer has *n* events that are not in the file" — the events in
-  this computer's database, of any origin, whose `(origin, origin_seq)` the file lacks, per set — which the restore removes (they
-  stay in the automatic backup).
+  this computer's database, of any origin, whose `(origin, origin_seq)` the file lacks, per set,
+  and likewise its endgame attempts — which the restore removes (they stay in the automatic
+  backup).
 - **Merge**: each tombstone it would apply ("Erase data on *date*", "A training cycle of *set*
   deleted on *date*", the date from its `ord` in this computer's local time) with the number of
-  this computer's events it deletes, marked as a warning when that is not zero; the endgame
-  types and tasks it updates; whether the opening folders and pins are replaced; events it
-  leaves out (§16.12); the file's events it does not bring back because a stored tombstone
-  covers them (§16.3); and a check box "Also use this file's settings" (unchecked).
+  this computer's events and endgame attempts it deletes, marked as a warning when that is not
+  zero; whether the opening folders and pins are replaced; events it
+  leaves out (§16.12); the file's events and endgame attempts it does not bring back because a
+  stored tombstone covers them (§16.3); and a check box "Also use this file's settings" (unchecked).
 
 A refusal (§16.11, §16.12) is shown instead, with only Close. A merge that would change nothing
 says "Nothing new in this file." with only Close (the source, events left out and notes still
@@ -4333,8 +4448,9 @@ with a save file's: the way to move to a new computer, or back to a backup.
 - *Newer bundled set*: the file's known sets record a bundled set or opening (§4.2, §14.2) of
   this app in a version this app's copy does not keep (§3.7: other lines, or fewer): the same
   message.
-- *Copied data*: the file has an event or tombstone of this device's origin with `origin_seq ≥
-  next_seq`, or one with the identity `(origin, origin_seq)` of a local event or tombstone but
+- *Copied data*: the file has an event, endgame attempt or tombstone of this device's origin with
+  `origin_seq ≥ next_seq`, or one with the identity `(origin, origin_seq)` of a local event,
+  endgame attempt or tombstone but
   other content (any other column, `sh` compared by identity), so another installation uses
   this device's identity: "This file comes from a
   computer whose data was copied from this one, so their progress cannot be told apart. On that
@@ -4355,8 +4471,9 @@ with a save file's: the way to move to a new computer, or back to a backup.
 4. **Database**, one transaction that lifts and restores the delete trigger (§5.1): every event
    is deleted and the `events` sequence reset; the file's events are inserted in log order (new
    ids from 1, each `sh` mapped to the presentation's new id), leaving out any covered by the
-   file's tombstones (§16.3; a valid file has none); `known_sets`, `sync_tombstones` and
-   `endgame_stats` are replaced by the file's. `sync_meta` keeps the device's `device_id`, name
+   file's tombstones (§16.3; a valid file has none); every endgame attempt is deleted and the
+   file's are inserted in log order (none from a format-1 file); `known_sets` and
+   `sync_tombstones` are replaced by the file's. `sync_meta` keeps the device's `device_id`, name
    and `merged:` keys; `next_seq` is raised above every `origin_seq` of this device's origin
    stored (after the *copied data* check there is nothing to raise), never lowered. The file is
    vacuumed.
@@ -4411,9 +4528,9 @@ preview is confirmed: the solving view is stopped, the automatic backup
     newer version of the set on the other device; merging again once this computer has it brings
     them); every other event is inserted with a new local id, its `sh` mapped to the local id of
     `(origin, sh)`.
-  - *Endgame rows* of other origins (never this device's own): a row covered by a stored
-    `erase_all` is skipped; otherwise it replaces the local row of the same (origin, type, role)
-    when there is none or the file's `last_practiced_ms` is greater.
+  - *Endgame attempts*, in log order: one whose identity is here already changes nothing; one
+    covered by a stored tombstone is skipped; every other is inserted with a new local id. (A
+    format-1 file brings none: its endgame rows are ignored.)
   - `merged:<device id>` becomes the file's `created_ms` if greater.
   - The file is vacuumed if anything was deleted.
 - **Settings** only when "Also use this file's settings" is ticked, as §16.11 step 5.
@@ -4426,7 +4543,7 @@ does propagate: the other device's History shows the run as "Set removed" though
 still there.
 
 Merging the same file again changes nothing ("Nothing new in this file."). Merging files in any
-order gives the same events, tombstones and endgame rows (DESIGN §5).
+order gives the same events, endgame attempts and tombstones (DESIGN §5).
 
 ### 16.13 Undo
 
@@ -4452,8 +4569,8 @@ the others' for merging.
   After a rename the old file stays; it is recognised as this device's by its manifest and skipped.
 - **Offers**, on startup and by "Sync now": every other `*.wpsave` in the folder (extension any
   case, not dot files) whose manifest names another device and has *something new* — an origin
-  whose `max_seq` exceeds the largest `origin_seq` this device holds of it (events and
-  tombstones), or a `created_ms` above `merged:<its device id>` (absent: any) — is read in a worker
+  whose `max_seq` exceeds the largest `origin_seq` this device holds of it (events, endgame
+  attempts and tombstones), or a `created_ms` above `merged:<its device id>` (absent: any) — is read in a worker
   thread and planned (§16.10). A file whose plan changes nothing is remembered as merged
   (`merged:<device id>` = its `created_ms`) and not offered; one whose merge is refused (§16.11:
   a newer bundled set, copied data) is skipped like an unreadable file (below); the others are
@@ -4500,13 +4617,19 @@ exception reaching it; each is logged:
 ### 16.16 Versioning and automatic sync
 
 - `format` versions the container, the member list and the record layouts: any change to them
-  bumps it, and readers refuse a file of a higher format. Within format 1, records and the
-  manifest may gain keys that older readers can safely ignore.
+  bumps it, and readers refuse a file of a higher format. Within a format, records and the
+  manifest may gain keys that older readers can safely ignore. **Format 2** (rated endgames)
+  replaced member 5, `endgames.jsonl.zst` (the themed trainer's statistics), by
+  `endgame_attempts.jsonl.zst`, and `counts.endgame_rows` by `counts.endgame_attempts`. Readers
+  read format 1 as written then, ignoring its member 5 (§16.5): restoring or merging such a file
+  brings no endgame data, as migration 7 keeps none locally. Apps before format 2 refuse format-2
+  files as *newer format*.
 - `schema_version` versions what the event log may hold. A migration after which the log may hold
   something a schema-6 reader rejects (an event type, a strategy kind, a meaning of `data`) makes
-  writers record its version, so older apps refuse those files (*newer schema*). Readers accept
-  every version from 6 up to their own; how a file of an older version is read is specified with
-  each later migration.
+  writers record its version, so older apps refuse those files (*newer schema*). Migration 7
+  (schema 7) let the log hold endgame attempts; its files are format 2. Readers accept schema 6
+  (format 1) and every version from 7 up to their own (format 2); how a file of an older version
+  is read is specified with each later migration.
 - **M4** (direction only, DESIGN §13): automatic background sync over the same files — each device
   keeps its own save file in the shared folder and merges the others' without asking, which the
   union merge (idempotent, any order) and tombstones already allow. Until then nothing merges

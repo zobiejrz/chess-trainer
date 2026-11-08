@@ -13,6 +13,10 @@ CORE_PACKAGES = [
     "chess_trainer.audio",
     "chess_trainer.clock",
     "chess_trainer.endgames",
+    "chess_trainer.engines",
+    "chess_trainer.engines.maia",
+    "chess_trainer.engines.status",
+    "chess_trainer.engines.stockfish",
     "chess_trainer.openings",
     "chess_trainer.i18n",
     "chess_trainer.savefile",
@@ -119,7 +123,7 @@ def test_the_ui_reaches_the_network_only_through_the_store() -> None:
         for p in root.rglob("*.py")
         if "tablebase.store" in p.read_text(encoding="utf-8") and "tablebase/" not in p.as_posix()
     ]
-    assert users == ["ui/endgame_view.py"]
+    assert sorted(users) == ["ui/settings_engines.py"]  # only the Engines tab downloads
 
 
 BUILD_TIME_MODULES = (

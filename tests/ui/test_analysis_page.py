@@ -134,7 +134,7 @@ def make_page(
     settings = SettingsStore(None)
     settings.update(
         animation_ms=0,
-        engine_path=str(engine) if engine else str(folder / "no-engine"),
+        stockfish_path=str(engine) if engine else str(folder / "no-engine"),
         engine_threads=2,
     )
     dialogs = dialogs or FakeDialogs()

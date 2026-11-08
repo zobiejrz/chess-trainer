@@ -23,7 +23,13 @@ from chess_trainer.analysis.files import (
     save_pgn,
     write_autosave,
 )
-from chess_trainer.analysis.sources import Opened, from_eval_game, from_line, line_game
+from chess_trainer.analysis.sources import (
+    Opened,
+    from_endgame,
+    from_eval_game,
+    from_line,
+    line_game,
+)
 from chess_trainer.analysis.tree import (
     INFO_HEADERS,
     MOVE_NAGS,
@@ -54,6 +60,7 @@ __all__ = [
     "fen_game",
     "file_name",
     "file_stem",
+    "from_endgame",
     "from_eval_game",
     "from_line",
     "header_value",

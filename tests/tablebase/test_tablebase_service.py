@@ -3,7 +3,6 @@
 Skipped, with the reason, when `scripts/fetch_tablebases.py` has not been run.
 """
 
-import random
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -125,8 +124,6 @@ def test_checkmate_stalemate_and_dead_positions(tb: TablebaseService, load: Load
     dead = load("8/8/8/8/8/2k5/8/K1B5 w - - 0 1")
     assert result_of(tb, dead) is Result.DRAW
     assert tb.result_preserving_moves(mated) == []
-    assert tb.best_defense(mated, random.Random(0)) is None
-    assert tb.trickiest_try(mated, random.Random(0)) is None
 
 
 def test_mate_in_one_is_a_win_with_dtz_one(tb: TablebaseService, load: Loader) -> None:
@@ -230,109 +227,6 @@ def test_result_preserving_moves_keep_the_result(tb: TablebaseService, load: Loa
     assert len(keep) < board.legal_moves.count()  # some moves throw the win away
 
 
-def test_best_defense_picks_the_longest_resistance(tb: TablebaseService, load: Loader) -> None:
-    board = load(KBN_LONGEST)
-    moves = evals(tb, board)
-    assert {e.result for e in moves} == {Result.LOSS}
-    longest = min(e.dtz for e in moves)
-    assert longest == -63
-    assert len({e.dtz for e in moves}) > 1
-    for seed in range(10):
-        pick = tb.best_defense(board, random.Random(seed))
-        assert isinstance(pick, MoveEval)
-        assert pick.dtz == longest
-
-
-def test_best_defense_prefers_a_better_result_over_a_longer_loss(
-    tb: TablebaseService, load: Loader
-) -> None:
-    board = load("8/8/8/8/8/k7/1R6/3K4 b - - 0 1")  # the rook hangs: Kxb2 draws, the rest lose
-    moves = evals(tb, board)
-    assert {e.result for e in moves} == {Result.DRAW, Result.LOSS}
-    for seed in range(5):
-        pick = tb.best_defense(board, random.Random(seed))
-        assert isinstance(pick, MoveEval)
-        assert (pick.move, pick.result) == (M("a3b2"), Result.DRAW)
-
-
-def test_best_defense_is_seedable_and_random_among_ties(tb: TablebaseService, load: Loader) -> None:
-    board = load("8/4k3/8/4P3/4K3/8/8/8 w - - 0 1")  # drawn: many equal moves
-    same = {tb.best_defense(board, random.Random(5)) for _ in range(5)}
-    assert len(same) == 1
-    varied = {tb.best_defense(board, random.Random(seed)) for seed in range(40)}
-    assert len(varied) > 1
-
-
-def worsening_replies(tb: TablebaseService, board: chess.Board, move: chess.Move) -> int:
-    """Independent count from raw WDL (clock 0 throughout): replies worse than the best one."""
-
-    def value(position: chess.Board) -> int:
-        wdl = tb.probe_wdl(position)
-        assert isinstance(wdl, int)
-        return (wdl > 0) - (wdl < 0) if abs(wdl) == 2 else 0
-
-    child = board.copy()
-    child.push(move)
-    scores = []
-    for reply in child.legal_moves:
-        grandchild = child.copy()
-        grandchild.push(reply)
-        if grandchild.is_checkmate():
-            scores.append(1)
-        elif grandchild.is_stalemate():
-            scores.append(0)
-        else:
-            scores.append(-value(grandchild))
-    return sum(1 for s in scores if s < max(scores))
-
-
-@pytest.mark.parametrize(
-    ("fen", "best_moves", "worsening"),
-    [
-        # Black's king can walk into lost positions after the king moves to d5/f5.
-        ("8/4k3/8/4P3/4K3/8/8/8 w - - 0 1", {"e4d5", "e4f5"}, 4),
-        ("8/8/8/4k3/8/4K3/4P3/8 w - - 0 1", {"e3d3", "e3f3"}, 5),
-    ],
-)
-def test_trickiest_try_counts_worsening_replies(
-    tb: TablebaseService, fen: str, best_moves: set[str], worsening: int, load: Loader
-) -> None:
-    board = load(fen)
-    keep = tb.result_preserving_moves(board)
-    assert isinstance(keep, list)
-    counts = {m.uci(): worsening_replies(tb, board, m) for m in keep}
-    assert {uci for uci, n in counts.items() if n == worsening} == best_moves
-    assert max(counts.values()) == worsening
-    picks = set()
-    for seed in range(30):
-        pick = tb.trickiest_try(board, random.Random(seed))
-        assert isinstance(pick, MoveEval)
-        picks.add(pick.move.uci())
-    assert picks == best_moves  # both tied moves occur, nothing else
-
-
-def test_trickiest_try_only_considers_result_preserving_moves(
-    tb: TablebaseService, load: Loader
-) -> None:
-    board = load("8/4k3/8/4P3/4K3/8/8/8 w - - 0 1")
-    keep = tb.result_preserving_moves(board)
-    assert isinstance(keep, list)
-    for seed in range(10):
-        pick = tb.trickiest_try(board, random.Random(seed))
-        assert isinstance(pick, MoveEval)
-        assert pick.move in keep
-
-
-def test_trickiest_try_breaks_ties_by_dtz(tb: TablebaseService, load: Loader) -> None:
-    # Mate in one is available among several winning moves with no tricks to play: the
-    # smallest signed DTZ is the quickest win.
-    board = load("k7/8/1K6/8/8/8/7Q/8 w - - 0 1")
-    pick = tb.trickiest_try(board, random.Random(0))
-    assert isinstance(pick, MoveEval)
-    assert pick.result is Result.WIN
-    assert pick.dtz == min(e.dtz for e in evals(tb, board) if e.result is Result.WIN)
-
-
 # --- threads --------------------------------------------------------------------------------
 
 
@@ -349,7 +243,7 @@ def test_concurrent_use_matches_sequential_use(tb: TablebaseService, load: Loade
 
     def work(index: int) -> object:
         board = boards[index % len(boards)]
-        tb.trickiest_try(board, random.Random(index))
+        tb.result_preserving_moves(board)
         return tb.classify_moves(board)
 
     with ThreadPoolExecutor(max_workers=8) as pool:

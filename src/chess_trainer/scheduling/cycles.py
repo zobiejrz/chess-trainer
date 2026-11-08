@@ -191,20 +191,19 @@ class CycleManager:
 
     def _completed(self, state: CycleState) -> bool:
         """Whether `state`'s run has completed its plan: a cycle at or past its last planned
-        one is complete (cycles past the plan were possible before plans ended, §6.3)."""
+        one is complete (§5.4). That may be an earlier cycle than the current one: cycles past
+        the plan were possible before plans ended (§6.3), and in a merged log a run's program
+        cycles can fall: two devices' runs interleave in log order, or one device's run start
+        is dropped and its cycles join the other's run (§5.4 *Merged logs*)."""
         planned = state.strategy.planned_cycles
-        if state.program_cycle < planned:
-            return False  # program cycles only grow within a run
-        if state.complete:
+        if state.program_cycle >= planned and state.complete:
             return True
-        run = queries.runs(self._store, state.set_id)[-1].cycles
+        run = set(queries.runs(self._store, state.set_id)[-1].cycles)
         count = state.puzzle_count
         return any(
-            info.cycle in run
-            and info.program_cycle >= planned
-            and len(self._store.first_solves(state.set_id, info.cycle)) >= count
+            len(self._store.first_solves(state.set_id, info.cycle)) >= count
             for info in queries.cycles(self._store, state.set_id)
-            if info.cycle != state.cycle
+            if info.cycle in run and info.cycle != state.cycle and info.program_cycle >= planned
         )
 
     def _current(self, set_id: uuid.UUID) -> tuple[CycleState, Mapping[int, Instant]] | None:

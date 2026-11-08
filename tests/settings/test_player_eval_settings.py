@@ -21,7 +21,7 @@ from chess_trainer.settings import (
 def test_defaults() -> None:
     settings = Settings()
     assert settings.player_eval_download is DownloadPolicy.ASK
-    assert (settings.engine_path, settings.engine_count, settings.engine_threads) == (None, 0, 0)
+    assert (settings.stockfish_path, settings.engine_count, settings.engine_threads) == (None, 0, 0)
     assert (settings.engine_depth, settings.engine_multipv) == (14, 3)
 
 
@@ -34,12 +34,12 @@ def test_nested_round_trip_keeps_players_and_unknown_keys(tmp_path: Path) -> Non
                 "player_eval": {
                     "players": players,
                     "download": "never",
-                    "engine_path": "/opt/stockfish",
                     "engine_count": 3,
                     "engine_threads": 2,
                     "engine_depth": 20,
                     "future_key": [1, 2],
                 },
+                "engines": {"stockfish_path": "/opt/stockfish"},
                 "piece_set": "cburnett",
             }
         ),
@@ -48,7 +48,7 @@ def test_nested_round_trip_keeps_players_and_unknown_keys(tmp_path: Path) -> Non
     settings = load_settings(path)
     assert settings.player_eval_download is DownloadPolicy.NEVER
     assert (
-        settings.engine_path,
+        settings.stockfish_path,
         settings.engine_count,
         settings.engine_threads,
         settings.engine_depth,
@@ -60,7 +60,6 @@ def test_nested_round_trip_keeps_players_and_unknown_keys(tmp_path: Path) -> Non
         "players": players,
         "future_key": [1, 2],
         "download": "always",
-        "engine_path": "/opt/stockfish",
         "engine_count": 3,
         "engine_threads": 2,
         "engine_depth": 20,
@@ -74,8 +73,6 @@ def test_nested_round_trip_keeps_players_and_unknown_keys(tmp_path: Path) -> Non
     [
         ("download", "sometimes"),
         ("download", 1),
-        ("engine_path", ""),
-        ("engine_path", 7),
         ("engine_count", -1),
         ("engine_count", 65),
         ("engine_threads", -1),
@@ -99,7 +96,6 @@ def test_a_non_object_player_eval_is_replaced_on_save() -> None:
     settings = settings_from_json({"player_eval": "nonsense"})
     assert settings_to_json(settings)["player_eval"] == {
         "download": "ask",
-        "engine_path": None,
         "engine_count": 0,
         "engine_threads": 0,
         "engine_depth": 14,
@@ -110,7 +106,6 @@ def test_a_non_object_player_eval_is_replaced_on_save() -> None:
 def test_dialog_fields_go_through_the_draft() -> None:
     for name in (
         "player_eval_download",
-        "engine_path",
         "engine_count",
         "engine_threads",
         "engine_depth",

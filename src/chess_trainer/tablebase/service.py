@@ -14,7 +14,6 @@ from __future__ import annotations
 import enum
 import functools
 import os
-import random
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -87,17 +86,6 @@ def _judge(dtz: int, halfmove_clock: int) -> Result:
 
 def _has_legal_move(board: chess.Board) -> bool:
     return any(True for _ in board.generate_legal_moves())
-
-
-def _fastest_or_longest(evaluations: list[MoveEval]) -> list[MoveEval]:
-    """Of equal-result moves, those with the smallest signed DTZ (§12.7).
-
-    That is the fastest win or the longest resistance; a draw has nothing to rank.
-    """
-    if evaluations[0].result is Result.DRAW:
-        return evaluations
-    smallest = min(e.dtz for e in evaluations)
-    return [e for e in evaluations if e.dtz == smallest]
 
 
 class TablebaseService:
@@ -214,48 +202,6 @@ class TablebaseService:
             return evaluations
         best = max((e.result for e in evaluations), default=Result.DRAW)
         return [e.move for e in evaluations if e.result is best]
-
-    def best_defense(self, board: chess.Board, rng: random.Random) -> MoveEval | Unsupported | None:
-        """The longest resistance: best result, then smallest signed DTZ, random tie-break.
-
-        With a losing side to move that is the move holding out longest. None: no legal move.
-        """
-        evaluations = self.classify_moves(board)
-        if isinstance(evaluations, Unsupported):
-            return evaluations
-        if not evaluations:
-            return None
-        best = max(e.result for e in evaluations)
-        candidates = [e for e in evaluations if e.result is best]
-        return rng.choice(_fastest_or_longest(candidates))
-
-    def trickiest_try(
-        self, board: chess.Board, rng: random.Random
-    ) -> MoveEval | Unsupported | None:
-        """The result-preserving move leaving the opponent the most worsening replies (§12.7).
-
-        A reply worsens the opponent's result when it is worse than the best reply they have.
-        Ties go to the smaller signed DTZ, then to `rng`. None: no legal move.
-        """
-        evaluations = self.classify_moves(board)
-        if isinstance(evaluations, Unsupported):
-            return evaluations
-        if not evaluations:
-            return None
-        best = max(e.result for e in evaluations)
-        preserving = [e for e in evaluations if e.result is best]
-        scored: list[tuple[int, MoveEval]] = []
-        for evaluation in preserving:
-            after = board.copy(stack=False)
-            after.push(evaluation.move)
-            replies = self.classify_moves(after)
-            if isinstance(replies, Unsupported):
-                return replies
-            top = max((r.result for r in replies), default=Result.DRAW)
-            scored.append((sum(1 for r in replies if r.result < top), evaluation))
-        most = max(score for score, _ in scored)
-        tied = [e for score, e in scored if score == most]
-        return rng.choice(_fastest_or_longest(tied))
 
     # --- internals ------------------------------------------------------------------------
 

@@ -24,8 +24,6 @@ import chess
 import pytest
 
 from chess_trainer.clock import ManualClock
-from chess_trainer.endgames.codec import Role
-from chess_trainer.endgames.scoring import Attempt
 from chess_trainer.openings.folders import OpeningFolder, Pin, openings_to_json
 from chess_trainer.openings.training import read_progress
 from chess_trainer.savefile import (
@@ -51,7 +49,15 @@ from chess_trainer.scheduling.strategies import HalvingStrategy
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, content_digest, write_set
 from chess_trainer.settings import AppPaths, SettingsStore
 from chess_trainer.stats import build_history, build_report
-from chess_trainer.storage import EventStore, queries
+from chess_trainer.storage import (
+    AttemptResult,
+    EventStore,
+    Mode,
+    Outcome,
+    Reason,
+    Target,
+    queries,
+)
 
 LOCAL = timezone(timedelta(hours=-5))
 TACTICS = uuid.UUID("5e7c0de5-0000-4000-8000-0000000000a1")
@@ -128,8 +134,23 @@ class Device:
         self.store.record_move(shown.id, 0, "d7d5", True, solves=True)
         self.clock.advance(seconds=20)
 
-    def endgame(self, type_id: str, role: Role, *, completed: bool = True) -> None:
-        self.store.record_endgame_attempt(type_id, role, Attempt(completed, 4, 5, 1, 0, 30_000))
+    def endgame(self, *, completed: bool = True) -> None:
+        self.store.record_endgame_attempt(
+            AttemptResult(
+                position_id=bytes(range(16)),
+                target=Target.WIN,
+                orientation=0,
+                seed=5,
+                mode=Mode.NORMAL,
+                outcome=Outcome.SUCCESS if completed else Outcome.FAILURE,
+                reason=Reason.CHANCE if completed else Reason.MISTAKE,
+                position_rating=1300,
+                user_rating=1000,
+                user_moves=5,
+                duration_ms=30_000,
+                threshold=85,
+            )
+        )
         self.clock.advance(seconds=40)
 
 
@@ -140,10 +161,10 @@ def clock() -> ManualClock:
 
 def history_of(store: EventStore) -> object:
     """The database without local ids: the events in log order with their content, the known
-    sets, tombstones and every origin's endgame rows."""
+    sets, tombstones and every origin's endgame attempts."""
     history = store.snapshot().history
     events = [(replace(e.event, id=0, shown_id=None), e.shown_seq) for e in history.events]
-    return events, history.known_sets, history.tombstones, history.endgames
+    return events, history.known_sets, history.tombstones, history.endgame_attempts
 
 
 def figures(store: EventStore) -> dict[str, object]:
@@ -151,7 +172,7 @@ def figures(store: EventStore) -> dict[str, object]:
     manager = CycleManager(store)
     sets = [TACTICS, TRAVEL]
     out: dict[str, object] = {
-        "endgames": store.endgame_stats(),
+        "endgames": store.endgame_attempts(),
         "history": build_history(store, manager, loaded=sets, openings=[OPENING]),
         "opening": read_progress(store, OPENING, 2),
     }
@@ -206,8 +227,8 @@ def desktop_before_the_trip(desk: Device) -> None:
     desk.solve(TACTICS, 1, wrong=True)
     desk.manager.start_cycle(OPENING)
     desk.learn(0)
-    desk.endgame("KQK", Role.ATTACK)
-    desk.endgame("KRK", Role.DEFEND, completed=False)
+    desk.endgame()
+    desk.endgame(completed=False)
     (desk.paths.analysis_dir / "Club game.pgn").write_text("1. e4 e5 *\n", encoding="utf-8")
     reports = desk.paths.player_eval_reports_dir
     reports.mkdir(parents=True, exist_ok=True)
@@ -226,7 +247,7 @@ def laptop_on_the_trip(laptop: Device) -> None:
     laptop.clock.advance(hours=10)
     laptop.manager.start_cycle(TACTICS)  # cycle 1 complete: cycle 2
     laptop.solve(TACTICS, 0, hint=True)
-    laptop.endgame("KQK", Role.ATTACK)
+    laptop.endgame()
     laptop.add(a_set(TRAVEL, "Travel"), laptop.paths.sets_dir)
     laptop.manager.start_run(TRAVEL, Plan(HalvingStrategy(), laptop.manager.today()))
     laptop.solve(TRAVEL, 0)
@@ -302,7 +323,7 @@ def test_the_trip_restore_train_quit_offer_merge_undo_and_merge_again(
     assert files["Travel.wpset"] is MergeAction.ADD
     assert files["Hotel blitz.pgn"] is MergeAction.ADD
     assert files["Tactics.wpset"] is MergeAction.SAME
-    assert offer.endgames == (("KQK", Role.ATTACK),)
+    assert offer.stats.attempts_added == 1  # the laptop's endgame attempt
     assert not offer.tombstones and not offer.left_out and not offer.notes
     merged = merge_from(offer.path, desk.store, desk.paths)
     assert merged.merged and not merged.problems
@@ -329,7 +350,7 @@ def test_the_trip_restore_train_quit_offer_merge_undo_and_merge_again(
     assert tactics[2].wrong_attempts == 2  # the laptop's wrong move and hint on puzzle 2
     assert not tactics[2].first_try  # though the desktop solved it first try
     assert desk.store.active_cycle(TACTICS) == 2
-    assert desk.store.endgame_stats()[0].attempts == 2  # KQK: one on each computer
+    assert len(desk.store.endgame_attempts()) == 3  # two on the desktop, one on the laptop
     assert merge_from(back.path, laptop.store, laptop.paths).preview.nothing_new
 
     # Undo on the desktop: back to before the merge; then it is offered and merged again.

@@ -162,7 +162,7 @@ class Env:
             extra=settings_with_players(self.settings.current, [ME]).extra,
             user_agent_username=ua_username,
             user_agent_email="tests@example.invalid",
-            engine_path=sys.executable,
+            stockfish_path=sys.executable,
             engine_count=1,
             engine_depth=4,
             engine_multipv=2,
