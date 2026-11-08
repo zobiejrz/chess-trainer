@@ -1153,7 +1153,7 @@ class EventStore:
                 raise EventRejectedError(
                     f"puzzle index {puzzle_index!r} out of range 0..{known.puzzle_count - 1}"
                 )
-            extra = {} if data is None else {"data": _json(data)}
+            extra: dict[str, Any] = {} if data is None else {"data": _json(data)}
             return self._insert(
                 EventType.PUZZLE_SHOWN, set_id, cycle, puzzle_index=puzzle_index, **extra
             )
@@ -1167,6 +1167,7 @@ class EventStore:
         *,
         solves: bool = False,
         hint: int | None = None,
+        shift_ms: int = 0,
     ) -> tuple[Event, ...]:
         """Record a legal move in presentation `shown_id`; returns the appended events.
 
@@ -1174,8 +1175,12 @@ class EventStore:
         transaction. `hint` records a hint of that level instead of a move: a wrong attempt
         whose move is the one hinted, with `data = {"hint": level}` (§5.4, §7 rule 9). The
         presentation must belong to the set's current cycle and must not be solved already.
+        `shift_ms` (≥ 0) stamps the events that much before the clock's time: the time the
+        presentation was paused (§7.4).
         """
         uci = _uci(move)
+        if isinstance(shift_ms, bool) or shift_ms < 0:
+            raise EventRejectedError(f"a shift is ≥ 0 ms: {shift_ms!r}")
         if isinstance(ply, bool) or ply < 0 or ply % 2:
             raise EventRejectedError(f"user moves are at even plies ≥ 0: {ply!r}")
         if solves and not correct:
@@ -1213,13 +1218,20 @@ class EventStore:
                     ply=ply,
                     move_uci=uci,
                     correct=int(correct),
+                    shift_ms=shift_ms,
                     **common,
                     **extra,
                 )
             ]
             if solves:
                 events.append(
-                    self._insert(EventType.PUZZLE_SOLVED, shown.set_id, shown.cycle, **common)
+                    self._insert(
+                        EventType.PUZZLE_SOLVED,
+                        shown.set_id,
+                        shown.cycle,
+                        shift_ms=shift_ms,
+                        **common,
+                    )
                 )
             return tuple(events)
 
@@ -1244,11 +1256,15 @@ class EventStore:
         self._generation += 1
         self._events_cache.clear()
 
-    def _insert(self, type_: EventType, set_id: uuid.UUID, cycle: int, **columns: Any) -> Event:
-        """Append one event; call inside the append's transaction, which also takes its
-        `origin_seq` and so keeps the counter and the log in step (§16.1)."""
+    def _insert(
+        self, type_: EventType, set_id: uuid.UUID, cycle: int, shift_ms: int = 0, **columns: Any
+    ) -> Event:
+        """Append one event, stamped `shift_ms` before the clock's time (§7.4); call inside the
+        append's transaction, which also takes its `origin_seq` and so keeps the counter and the
+        log in step (§16.1)."""
         self._log_changed()
         now = self.clock.now()
+        now = Instant(now.ts_ms - shift_ms, now.utc_offset_s)
         values = {
             "origin": self._device_id.bytes,
             "origin_seq": sync_meta.take_seq(self._conn),

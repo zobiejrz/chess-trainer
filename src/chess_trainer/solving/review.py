@@ -13,7 +13,7 @@ import uuid
 
 import chess
 
-from chess_trainer.clock import Clock
+from chess_trainer.clock import Clock, Instant
 from chess_trainer.setfile import Puzzle, PuzzleSet
 from chess_trainer.solving.solver import PuzzleSolver
 from chess_trainer.solving.trainer import PuzzleLocation, locate
@@ -53,9 +53,11 @@ class NullRecorder:
         *,
         solves: bool = False,
         hint: int | None = None,
+        shift_ms: int = 0,
     ) -> tuple[Event, ...]:
         shown = self._shown[shown_id]
-        at = self.clock.now()
+        now = self.clock.now()
+        at = Instant(now.ts_ms - shift_ms, now.utc_offset_s)
         uci = move if isinstance(move, str) else move.uci()
         events = [
             Event(

@@ -46,6 +46,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QFont,
+    QImage,
     QKeyEvent,
     QMouseEvent,
     QPainter,
@@ -67,6 +68,12 @@ PROMOTION_PIECES = (chess.QUEEN, chess.KNIGHT, chess.ROOK, chess.BISHOP)
 """Promotion picker order, starting on the promotion square."""
 CORNER_RADIUS = 0.05
 """Board corner radius, as a fraction of the square size."""
+PAUSE_BLUR_PIXELS = 12
+"""The paused board's blur: the empty board is shrunk to this many pixels a side, then
+stretched back smoothly."""
+PAUSE_TINT = QColor(255, 255, 255, 70)
+PAUSE_DISC = QColor(0, 0, 0, 80)
+PAUSE_BARS = QColor(255, 255, 255, 235)
 
 
 ANNOTATION_COLOURS = {
@@ -228,6 +235,7 @@ class ChessBoardWidget(QWidget):
         self._base_last_move: chess.Move | None = None
         self._orientation = chess.WHITE
         self._interactive = True
+        self._paused = False
         self._show_coordinates = True
         self._show_legal_moves = True
         self._highlight_last_move = True
@@ -331,6 +339,21 @@ class ChessBoardWidget(QWidget):
         self._interactive = interactive
         self._refresh_selection()
         if not interactive:
+            self.unsetCursor()
+        self.update()
+
+    def is_paused(self) -> bool:
+        return self._paused
+
+    def set_paused(self, paused: bool) -> None:
+        """Hide the position behind a blurred empty board with a pause symbol (SPEC §7.4); no
+        input meanwhile, and a selection or premove is dropped. Finish animations first."""
+        if paused == self._paused:
+            return
+        self._paused = paused
+        if paused:
+            self._cancel_input()
+            self._premove = None
             self.unsetCursor()
         self.update()
 
@@ -637,6 +660,8 @@ class ChessBoardWidget(QWidget):
     # -- Input -----------------------------------------------------------------------------
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
+        if self._paused:
+            return
         pos = event.position()
         if event.button() == Qt.MouseButton.RightButton:
             self._cancel_input()
@@ -676,6 +701,8 @@ class ChessBoardWidget(QWidget):
         self.update()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._paused:
+            return
         pos = event.position()
         drawing = self._drawing
         if drawing is not None:
@@ -694,6 +721,8 @@ class ChessBoardWidget(QWidget):
         self._update_cursor(pos)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self._paused:
+            return
         if event.button() == Qt.MouseButton.RightButton:
             self._finish_drawing(self.square_at(event.position()))
             return
@@ -876,6 +905,10 @@ class ChessBoardWidget(QWidget):
         radius = max(2.0, self.square_size() * CORNER_RADIUS)
         corners.addRoundedRect(QRectF(self.board_rect()), radius, radius)
         painter.setClipPath(corners)
+        if self._paused:
+            self._paint_paused(painter)
+            painter.end()
+            return
         self._paint_squares(painter, state)
         if self._show_coordinates:
             self._paint_coordinates(painter)
@@ -929,6 +962,39 @@ class ChessBoardWidget(QWidget):
             gradient.setColorAt(0.25, palette.check)
             gradient.setColorAt(0.9, edge)
             painter.fillRect(rect, gradient)
+
+    def _paint_paused(self, painter: QPainter) -> None:
+        """The empty board blurred, frosted, with a pause symbol in the middle (SPEC §7.4)."""
+        palette = self._palette
+        cell = 4
+        image = QImage(8 * cell, 8 * cell, QImage.Format.Format_ARGB32_Premultiplied)
+        squares = QPainter(image)
+        for column in range(8):
+            for row in range(8):
+                colour = palette.light if (column + row) % 2 == 0 else palette.dark
+                squares.fillRect(column * cell, row * cell, cell, cell, colour)
+        squares.end()
+        blurred = image.scaled(
+            PAUSE_BLUR_PIXELS,
+            PAUSE_BLUR_PIXELS,
+            Qt.AspectRatioMode.IgnoreAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        rect = QRectF(self.board_rect())
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.drawImage(rect, blurred)
+        painter.fillRect(rect, PAUSE_TINT)
+        side = rect.width()
+        centre = rect.center()
+        radius = side * 0.17
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(PAUSE_DISC)
+        painter.drawEllipse(centre, radius, radius)
+        width, height, gap = side * 0.045, side * 0.15, side * 0.04
+        painter.setBrush(PAUSE_BARS)
+        for left in (centre.x() - gap / 2 - width, centre.x() + gap / 2):
+            bar = QRectF(left, centre.y() - height / 2, width, height)
+            painter.drawRoundedRect(bar, width / 3, width / 3)
 
     def _paint_coordinates(self, painter: QPainter) -> None:
         """Rank numbers down the left edge, file letters along the bottom (lichess style)."""

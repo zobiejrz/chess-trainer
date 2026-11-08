@@ -175,3 +175,33 @@ def test_elapsed_time_runs_from_shown_and_freezes_on_solve(
     solver.try_move(M("d8d5"))
     clock.advance(minutes=5)
     assert solver.elapsed_ms(clock.now()) == 15_000
+
+
+def test_a_pause_is_left_out_of_the_time_and_not_recorded(
+    solver: PuzzleSolver, store: EventStore, puzzle_set: PuzzleSet, clock: ManualClock
+) -> None:
+    solver.pause(clock.now())  # before puzzle_shown: nothing to stop
+    clock.advance(seconds=30)
+    solver.resume(clock.now())
+    assert not solver.paused
+    solver.mark_shown()
+    shown_ms = clock.now().ts_ms
+    clock.advance(seconds=2)
+    solver.pause(clock.now())
+    assert solver.paused
+    clock.advance(minutes=10)
+    assert solver.elapsed_ms(clock.now()) == 2_000
+    solver.resume(clock.now())
+    clock.advance(seconds=3)
+    assert solver.elapsed_ms(clock.now()) == 5_000
+    solver.try_move(M("d7d5"))
+    solver.play_opponent_reply()
+    clock.advance(seconds=1)
+    assert solver.try_move(M("d8d5")) is Verdict.SOLVED
+    events = store.events(puzzle_set.set_id, types=PUZZLE_EVENT_TYPES)
+    assert [e.at.ts_ms - shown_ms for e in events] == [0, 5_000, 6_000, 6_000]
+    assert all(e.data is None for e in events[1:])
+    assert solver.elapsed_ms(clock.now()) == 6_000
+    assert queries.solve_times(store, puzzle_set.set_id) == {0: 6_000}
+    solver.pause(clock.now())  # solved: nothing to stop
+    assert not solver.paused

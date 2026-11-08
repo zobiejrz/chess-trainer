@@ -56,6 +56,7 @@ import chess
 from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QCloseEvent,
+    QGuiApplication,
     QKeyEvent,
     QKeySequence,
     QMouseEvent,
@@ -74,6 +75,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer.clock import Clock
 from chess_trainer.i18n import format_day_month, tr, tr_key
 from chess_trainer.openings import (
     MOVE_NUMBER,
@@ -107,7 +109,7 @@ from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.formatting import cycle_name, format_elapsed, format_score
 from chess_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_trainer.ui.i18n import Texts, on_language_changed
-from chess_trainer.ui.icons import AnalysisButton, NavButton, NavIcon
+from chess_trainer.ui.icons import AnalysisButton, NavButton, NavIcon, PauseButton
 from chess_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_trainer.ui.theme import board_theme
 from chess_trainer.ui.widgets import GroupedComboBox
@@ -227,6 +229,13 @@ class SolvingView(QWidget):
         self._navigated_solved = False
         """The user stepped through the solved puzzle: no auto-advance from it (§7.2)."""
         self._after_animation: Callable[[], None] | None = None
+        self._paused = False
+        """The board is hidden and the time stopped (§7.4)."""
+        self._resume_step: tuple[int, Callable[[], None]] | None = None
+        """The step pending when paused: its remaining delay and action."""
+        self._resume_ticker = False
+        self._pause_disabled: list[QWidget] = []
+        """The controls the pause disabled, enabled again on resume."""
         self._texts = Texts()
         self._stale = False
         """The language changed while the view was hidden."""
@@ -253,6 +262,9 @@ class SolvingView(QWidget):
         self._goal_timer.setSingleShot(True)
         self._goal_timer.setInterval(0)
         self._goal_timer.timeout.connect(self._celebrate)
+        app = QGuiApplication.instance()
+        if isinstance(app, QGuiApplication):
+            app.applicationStateChanged.connect(self._on_application_state)
 
         self._build_panel()
         self.board.setParent(self)
@@ -331,6 +343,8 @@ class SolvingView(QWidget):
         self.status_label = _label(name="status")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.timer_label = _label(format_elapsed(0), "timer")
+        self.pause_button = PauseButton()
+        self.pause_button.clicked.connect(self.toggle_pause)
         self.next_button = QPushButton()
         self._texts.bind(self.next_button.setText, "solving.next")
         self.next_button.setObjectName("primaryButton")
@@ -423,7 +437,13 @@ class SolvingView(QWidget):
         layout.addSpacing(16)
         layout.addWidget(self.status_label)
         layout.addSpacing(8)
-        layout.addWidget(self.timer_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        timer_row = QHBoxLayout()
+        timer_row.setSpacing(12)
+        timer_row.addStretch(1)
+        timer_row.addWidget(self.timer_label)
+        timer_row.addWidget(self.pause_button)
+        timer_row.addStretch(1)
+        layout.addLayout(timer_row)
         layout.addStretch(1)
         layout.addLayout(navigation)
         layout.addWidget(self.hint_button)
@@ -433,6 +453,7 @@ class SolvingView(QWidget):
         layout.addWidget(self.reset_button)
         layout.addWidget(self.stats_button)
         self._today = today
+        self._update_pause()
         self._apply_mode()
         self._update_nav()
 
@@ -709,6 +730,7 @@ class SolvingView(QWidget):
         log are re-read now if the view is showing, else when it is next shown."""
         self._texts.apply()
         self._mode_texts()
+        self._update_pause()
         self._stale = not self.isVisible()
         if self._stale:
             return
@@ -745,6 +767,7 @@ class SolvingView(QWidget):
         """Show `solver`'s puzzle from the pre-setup position and schedule its setup move."""
         self._cancel_pending()
         self._solver = solver
+        self._update_pause()
         self._set_history(None if solver is None else MoveHistory(solver.board()))
         self._halted = False
         self._revealing = False
@@ -943,6 +966,7 @@ class SolvingView(QWidget):
         self._ticker.stop()
         self._update_timer()
         self._update_premoves()
+        self._update_pause()
         if self._unrecorded():
             revealed, self._revealing = self._revealing, False
             if not revealed:
@@ -1029,6 +1053,7 @@ class SolvingView(QWidget):
         """An event could not be recorded: stop the puzzle and say why."""
         self._cancel_pending()
         self._halted = True
+        self._update_pause()
         self._update_premoves()
         self._set_interactive(False)
         self._set_status(tr_key("solving.record_failed"), Tone.BAD, error=exc)
@@ -1314,21 +1339,118 @@ class SolvingView(QWidget):
         self._ticker.stop()
         self._goal_timer.stop()
         self._pending_goal = None
+        self._resume_step = None
+        self._resume_ticker = False
+        if self._paused:  # a new puzzle, a failure or leaving the page: no longer paused
+            self._paused = False
+            self.board.set_paused(False)
+            self._enable_after_pause()
+        self._update_pause()
+
+    def _clock(self) -> Clock:
+        if self._review is not None:
+            return self._review.clock
+        if self._free_play is not None:
+            return self._free_play.clock
+        if self._practice is not None:
+            return self._practice.clock
+        if self._opening is not None:
+            return self._opening.clock
+        return self._trainer.clock
 
     def _update_timer(self) -> None:
         if self._solver is not None:
-            if self._review is not None:
-                clock = self._review.clock
-            elif self._free_play is not None:
-                clock = self._free_play.clock
-            elif self._practice is not None:
-                clock = self._practice.clock
-            elif self._opening is not None:
-                clock = self._opening.clock
-            else:
-                clock = self._trainer.clock
-            elapsed = self._solver.elapsed_ms(clock.now())
+            elapsed = self._solver.elapsed_ms(self._clock().now())
             self.timer_label.setText(format_elapsed(elapsed))
+
+    # -- pause (§7.4) -----------------------------------------------------------------------
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
+    def _can_pause(self) -> bool:
+        """A puzzle on the board and not solved; also before its setup move."""
+        solver = self._solver
+        return solver is not None and solver.phase is not SolvePhase.SOLVED and not self._halted
+
+    def toggle_pause(self) -> None:
+        if self._paused:
+            self.resume()
+        else:
+            self.pause()
+
+    def pause(self) -> None:
+        """Hide the board and stop the time and the pending step (§7.4)."""
+        if self._paused or not self._can_pause():
+            return
+        self.board.cancel_premove()
+        self.board.finish_animations()  # may land the setup move or a reply and schedule a step
+        solver = self._solver
+        if solver is None or not self._can_pause():
+            return
+        self._paused = True
+        if self._step_action is not None and self._step.isActive():
+            self._resume_step = (max(0, self._step.remainingTime()), self._step_action)
+        self._step.stop()
+        self._step_action = None
+        self._resume_ticker = self._ticker.isActive()
+        self._ticker.stop()
+        solver.pause(self._clock().now())
+        self._update_timer()
+        self.board.set_paused(True)
+        controls: list[QWidget] = [
+            self.hint_button,
+            self.next_button,
+            self.show_solution_button,
+            self.reset_button,
+            self.line_combo,
+            self.analysis_button,
+            *self._nav_buttons(),
+            *self.mode_buttons.values(),
+        ]
+        self._pause_disabled = [control for control in controls if control.isEnabled()]
+        for control in self._pause_disabled:
+            control.setEnabled(False)
+        self._update_pause()
+
+    def resume(self) -> None:
+        """Show the board again and go on where the pause stopped (§7.4)."""
+        if not self._paused:
+            return
+        self._paused = False
+        if self._solver is not None:
+            self._solver.resume(self._clock().now())
+        self.board.set_paused(False)
+        self._enable_after_pause()
+        self._update_pause()
+        if self._resume_ticker:
+            self._ticker.start()
+        self._resume_ticker = False
+        step, self._resume_step = self._resume_step, None
+        if step is not None:
+            self._schedule(*step)
+
+    def _enable_after_pause(self) -> None:
+        for control in self._pause_disabled:
+            control.setEnabled(True)
+        self._pause_disabled = []
+
+    def _update_pause(self) -> None:
+        paused = self._paused
+        self.pause_button.set_paused(paused)
+        self.pause_button.setEnabled(paused or self._can_pause())
+        if paused:
+            self.pause_button.setToolTip(tr("solving.resume_tip"))
+            self.pause_button.setAccessibleName(tr("solving.resume"))
+        else:
+            self.pause_button.setToolTip(tr("solving.pause_tip"))
+            self.pause_button.setAccessibleName(tr("solving.pause"))
+
+    def _on_application_state(self, state: Qt.ApplicationState) -> None:
+        """Minimised or another application active: pause (§7.4)."""
+        if state != Qt.ApplicationState.ApplicationActive and self.isVisible():
+            self.pause()
 
     def _show_location(self) -> None:
         """Where the puzzle on the board is in its set; nothing for repertoire practice."""

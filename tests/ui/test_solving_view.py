@@ -1235,3 +1235,52 @@ def test_nav_buttons_have_keyboard_shortcuts(view: SolvingView) -> None:
     }
     for button, key in keys.items():
         assert button.shortcut() == QKeySequence(key)
+
+
+def test_pause_hides_the_board_and_leaves_the_pause_out_of_the_time(
+    view: SolvingView, store: EventStore, puzzle_set: PuzzleSet, clock: ManualClock
+) -> None:
+    start(view)
+    clock.advance(seconds=4)
+    view.pause_button.click()
+    assert view.paused and view.board.is_paused()
+    assert not view.hint_button.isEnabled() and view.pause_button.isEnabled()
+    play(view, "d7d5")  # the hidden board takes no moves
+    assert attempts(store, puzzle_set) == []
+    clock.advance(minutes=3)
+    view._update_timer()
+    assert view.timer_label.text() == format_elapsed(4_000)
+    view.pause_button.click()
+    assert not view.paused and not view.board.is_paused()
+    assert view.hint_button.isEnabled()
+    clock.advance(seconds=1)
+    play(view, "d7d5")
+    play(view, "d8d5")
+    assert queries.solve_times(store, puzzle_set.set_id) == {0: 5_000}
+    assert not view.pause_button.isEnabled()  # solved: nothing to pause
+
+
+def test_a_pause_before_the_setup_move_holds_it(
+    view: SolvingView, settings: SettingsStore, qtbot: QtBot
+) -> None:
+    settings.update(setup_move_delay_ms=50)
+    start(view)
+    view.pause()
+    assert view.paused
+    qtbot.wait(120)
+    solver = view.solver
+    assert solver is not None and solver.phase is SolvePhase.AWAITING_SETUP
+    view.resume()
+    qtbot.waitUntil(lambda: solver.phase is SolvePhase.USER_TO_MOVE)
+
+
+def test_leaving_the_application_pauses(view: SolvingView) -> None:
+    start(view)
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    app.applicationStateChanged.emit(Qt.ApplicationState.ApplicationInactive)
+    assert view.paused
+    app.applicationStateChanged.emit(Qt.ApplicationState.ApplicationActive)
+    assert view.paused  # only the button resumes
+    view.load_next()
+    assert not view.paused and not view.board.is_paused()

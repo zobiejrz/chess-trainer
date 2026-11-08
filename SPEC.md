@@ -587,7 +587,7 @@ CREATE TABLE events (
                       'cycle_started', 'schedule_changed',
                       'puzzle_shown', 'move_attempted', 'puzzle_solved',
                       'goal_reached', 'run_archived')),
-    ts_ms         INTEGER NOT NULL,
+    ts_ms         INTEGER NOT NULL,                -- after a pause, moved back by it (§7.4)
     utc_offset_s  INTEGER NOT NULL,
     set_id        BLOB    NOT NULL CHECK (length(set_id) = 16),
     cycle         INTEGER NOT NULL CHECK (cycle >= 1),
@@ -1009,6 +1009,29 @@ run. It does not change `active_set_id` (§9.1).
    "Next"). **Show solution** (while unsolved) plays the rest of the line as in
    review (§7.1 rule 3); the puzzle then stays until "Next".
 4. Leaving free play (back, the sidebar) simply ends it.
+
+### 7.4 Pause
+
+In training, review, free play and the opening modes (§14.5, §14.8) a round **pause** button
+right of the timer pauses the puzzle on the board while it is unsolved, before its setup move
+included; it is disabled otherwise. Rated endgames have no pause.
+
+1. Pausing completes a running animation, drops a queued premove and a selection, stops the
+   timer and the pending step (setup move, opponent reply, revealed move), and hides the
+   position: the board shows its empty squares blurred and frosted, with a large pause symbol in
+   the middle. The board takes no input; Hint, Next, Show solution, Reset, move navigation, the
+   opening mode and line controls and *Open in analysis board* are disabled. The button shows a
+   play triangle.
+2. Only the button resumes (no shortcut, no click on the board): the board shows the position as
+   it was, the timer goes on and the pending step runs after the delay it had left.
+3. The application pauses by itself when its window is minimised or another application becomes
+   active, and stays paused on return. Leaving the page (back, the sidebar) leaves the puzzle as
+   in §7 rule 8; nothing stays paused.
+4. Nothing records a pause. Instead the events a presentation records after a pause have their
+   `ts_ms` moved back by the time it has been paused so far (from `puzzle_shown` on; a pause
+   before it moves nothing), so every duration derived from the log leaves the pauses out (§5.5,
+   §14.6). Log order is unaffected (§16.1). A pause across the rollover hour may put the
+   events on the previous local day (§6.1).
 
 ---
 

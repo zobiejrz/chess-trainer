@@ -314,7 +314,9 @@ class PlayButton(QToolButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         fill = QColor(GREEN)
-        if self.isDown():
+        if not self.isEnabled():
+            fill.setAlphaF(0.35)
+        elif self.isDown():
             fill = fill.darker(115)
         elif self.underMouse():
             fill = fill.lighter(112)
@@ -327,11 +329,36 @@ class PlayButton(QToolButton):
         painter.drawEllipse(circle)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor("#ffffff"))
+        self._paint_glyph(painter, circle)
+        painter.end()
+
+    def _paint_glyph(self, painter: QPainter, circle: QRectF) -> None:
         side = float(self.ICON_SIZE)
         centre = circle.center()
         rect = QRectF(centre.x() - side / 2 + 1, centre.y() - side / 2, side, side)
         painter.drawPath(play_path(rect))
-        painter.end()
+
+
+class PauseButton(PlayButton):
+    """The solving page's pause / resume toggle (§7.4): a pause symbol while the puzzle runs, a
+    play triangle while it is paused. The page sets the tooltip and accessible name."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._paused = False
+
+    def set_paused(self, paused: bool) -> None:
+        self._paused = paused
+        self.update()
+
+    def _paint_glyph(self, painter: QPainter, circle: QRectF) -> None:
+        if self._paused:
+            super()._paint_glyph(painter, circle)
+            return
+        centre = circle.center()
+        width, height, gap = 3.0, float(self.ICON_SIZE), 3.0
+        for left in (centre.x() - gap / 2 - width, centre.x() + gap / 2):
+            painter.drawRoundedRect(QRectF(left, centre.y() - height / 2, width, height), 1, 1)
 
 
 def draw_eyedropper(painter: QPainter, rect: QRectF) -> None:

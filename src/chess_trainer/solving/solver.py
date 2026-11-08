@@ -26,6 +26,38 @@ from chess_trainer.setfile import Puzzle
 from chess_trainer.storage import Event
 
 
+class Pauses:
+    """The time a presentation has been paused (§7.4); its later events are stamped that much
+    before the clock's time, so durations leave the pauses out."""
+
+    def __init__(self) -> None:
+        self._total_ms = 0
+        self._since: Instant | None = None
+
+    @property
+    def paused(self) -> bool:
+        return self._since is not None
+
+    @property
+    def total_ms(self) -> int:
+        """The time paused before the current pause, if any."""
+        return self._total_ms
+
+    def pause(self, now: Instant) -> None:
+        if self._since is None:
+            self._since = now
+
+    def resume(self, now: Instant) -> None:
+        if self._since is not None:
+            self._total_ms += max(0, now.ts_ms - self._since.ts_ms)
+            self._since = None
+
+    def active(self, now: Instant) -> Instant:
+        """`now` with the pauses taken out; while paused, the moment the pause began."""
+        moment = self._since or now
+        return Instant(moment.ts_ms - self._total_ms, moment.utc_offset_s)
+
+
 class SolveRecorder(Protocol):
     """Where a solver writes its events; `EventStore` is one."""
 
@@ -40,6 +72,7 @@ class SolveRecorder(Protocol):
         *,
         solves: bool = False,
         hint: int | None = None,
+        shift_ms: int = 0,
     ) -> Sequence[Event]: ...
 
 
@@ -105,6 +138,7 @@ class PuzzleSolver:
         self._hints = 0
         self._hint_level = 0
         """The hint level already revealed for the move due (0: none)."""
+        self._pauses = Pauses()
 
     # -- state ------------------------------------------------------------------------------
 
@@ -155,8 +189,20 @@ class PuzzleSolver:
         """Time spent so far: 0 before shown, frozen at the solving move once solved."""
         if self._shown_at is None:
             return 0
-        end = self._solved_at or now
+        end = self._solved_at or self._pauses.active(now)
         return max(0, end.ts_ms - self._shown_at.ts_ms)
+
+    @property
+    def paused(self) -> bool:
+        return self._pauses.paused
+
+    def pause(self, now: Instant) -> None:
+        """Stop the time (§7.4); only between `puzzle_shown` and the solve, else nothing."""
+        if self._shown_at is not None and self._phase is not SolvePhase.SOLVED:
+            self._pauses.pause(now)
+
+    def resume(self, now: Instant) -> None:
+        self._pauses.resume(now)
 
     # -- transitions ------------------------------------------------------------------------
 
@@ -182,7 +228,14 @@ class PuzzleSolver:
         expected = self.puzzle.solution[self._ply]
         correct = move == expected
         final = correct and self._ply == len(self.puzzle.solution) - 1
-        events = self._store.record_move(self._shown_id, self._ply, move, correct, solves=final)
+        events = self._store.record_move(
+            self._shown_id,
+            self._ply,
+            move,
+            correct,
+            solves=final,
+            shift_ms=self._pauses.total_ms,
+        )
         if not correct:
             self._wrong_attempts += 1
             return Verdict.WRONG
@@ -205,7 +258,9 @@ class PuzzleSolver:
         move = self.puzzle.solution[self._ply]
         level = min(self._hint_level + 1, MAX_HINT_LEVEL)
         if level > self._hint_level:
-            self._store.record_move(self._shown_id, self._ply, move, False, hint=level)
+            self._store.record_move(
+                self._shown_id, self._ply, move, False, hint=level, shift_ms=self._pauses.total_ms
+            )
             self._hint_level = level
             self._hints += 1
         return Hint(level, move)

@@ -279,8 +279,11 @@ class _ModeRecorder:
         *,
         solves: bool = False,
         hint: int | None = None,
+        shift_ms: int = 0,
     ) -> Sequence[Event]:
-        return self._store.record_move(shown_id, ply, move, correct, solves=solves, hint=hint)
+        return self._store.record_move(
+            shown_id, ply, move, correct, solves=solves, hint=hint, shift_ms=shift_ms
+        )
 
     def record_puzzle_shown(self, set_id: uuid.UUID, puzzle_index: int) -> Event:
         return self._store.record_puzzle_shown(

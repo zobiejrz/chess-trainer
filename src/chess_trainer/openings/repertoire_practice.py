@@ -20,7 +20,7 @@ from chess_trainer.clock import Clock, Instant
 from chess_trainer.openings.training import line_start
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.solving import Hint, IllegalMoveError, SolvePhase, SolverStateError, Verdict
-from chess_trainer.solving.solver import MAX_HINT_LEVEL
+from chess_trainer.solving.solver import MAX_HINT_LEVEL, Pauses
 
 
 class _Pool:
@@ -61,6 +61,7 @@ class RepertoireSolver:
         self._reply: chess.Move | None = None
         self._shown_at: Instant | None = None
         self._solved_at: Instant | None = None
+        self._pauses = Pauses()
         self._wrong_attempts = 0
         self._hints = 0
         self._hint_level = 0
@@ -104,8 +105,20 @@ class RepertoireSolver:
         """Time spent so far: 0 before shown, frozen at the last move once the game ended."""
         if self._shown_at is None:
             return 0
-        end = self._solved_at or now
+        end = self._solved_at or self._pauses.active(now)
         return max(0, end.ts_ms - self._shown_at.ts_ms)
+
+    @property
+    def paused(self) -> bool:
+        return self._pauses.paused
+
+    def pause(self, now: Instant) -> None:
+        """Stop the time (§7.4); only once shown and until the game ends, else nothing."""
+        if self._shown_at is not None and self._phase is not SolvePhase.SOLVED:
+            self._pauses.pause(now)
+
+    def resume(self, now: Instant) -> None:
+        self._pauses.resume(now)
 
     def mark_shown(self) -> None:
         self._require(SolvePhase.AWAITING_SETUP)
@@ -127,7 +140,7 @@ class RepertoireSolver:
         self._hint_level = 0
         self._reply = self._opponent_move(ending=True)
         if self._reply is None:
-            self._solved_at = self._clock.now()
+            self._solved_at = self._pauses.active(self._clock.now())
             self._phase = SolvePhase.SOLVED
             return Verdict.SOLVED
         self._phase = SolvePhase.OPPONENT_TO_MOVE
