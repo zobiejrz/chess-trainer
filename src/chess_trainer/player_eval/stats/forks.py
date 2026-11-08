@@ -1,7 +1,6 @@
 """Forks: a move after which the moved piece attacks two or more enemy pieces. SPEC.md §13.10.
 
-Ported from the report notebook's `chess_report/forks.py`. Purely geometric: whether the fork
-is worth playing is left to the engine (`tactics.tally_tactic`).
+Purely geometric: whether the fork is worth playing is left to the engine (`tactics.tally_tactic`).
 """
 
 from __future__ import annotations

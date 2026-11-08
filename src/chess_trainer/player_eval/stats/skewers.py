@@ -1,10 +1,9 @@
 """Skewers: a sliding piece attacks an enemy piece with a no-more-valuable enemy piece behind
 it on the same line. See SPEC.md §13.10.
 
-Ported from the report notebook's `chess_report/skewers.py`. The pin's shape with the roles
-flipped: the front piece is attacked and worth at least as much as the one behind, so it must
-move and expose it. The front piece may be the king (a skewering check); the back piece may
-not (that is a pin).
+The pin's shape with the roles flipped: the front piece is attacked and worth at least as much as
+the one behind, so it must move and expose it. The front piece may be the king (a skewering check);
+the back piece may not (that is a pin).
 """
 
 from __future__ import annotations

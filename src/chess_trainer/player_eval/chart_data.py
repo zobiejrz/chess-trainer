@@ -40,7 +40,7 @@ class ChartStyle:
 
 
 PAPER = ChartStyle(background="#ffffff", text="#000000", muted=MUTED)
-"""The PDF's white page: charts exactly as the notebook draws them."""
+"""The PDF's white page: charts in black on white."""
 
 
 def peak_rating(section: Section) -> int:

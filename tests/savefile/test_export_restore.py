@@ -459,6 +459,23 @@ def test_a_failed_export_leaves_the_destination(
     assert [p.kind for p in missing.problems] == [ProblemKind.CANNOT_ACCESS]
 
 
+def test_settings_with_a_byte_order_mark_are_kept(
+    desk: DeviceRoot, laptop: DeviceRoot, tmp_path: Path
+) -> None:
+    """A BOM (some editors write one) neither drops the settings from an export nor the device's
+    own settings in a restore (§9.1)."""
+    for root, document in ((desk, DESK_SETTINGS), (laptop, LAPTOP_SETTINGS)):
+        root.paths.settings_file.write_bytes(b"\xef\xbb\xbf" + json.dumps(document).encode())
+    exported = export_to(tmp_path / "bom.wpsave", desk.store, desk.paths)
+    assert exported.ok and exported.path is not None
+    assert read(exported.path).settings.values == synced_settings(DESK_SETTINGS)
+
+    assert restore_from(exported.path, laptop.store, laptop.paths).restored
+    settings = settings_of(laptop.paths)
+    for key in DEVICE_LOCAL_SETTINGS:
+        assert settings.get(key) == LAPTOP_SETTINGS.get(key)
+
+
 # --- restore --------------------------------------------------------------------------------
 
 

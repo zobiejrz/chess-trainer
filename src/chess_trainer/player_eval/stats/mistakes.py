@@ -1,12 +1,11 @@
 """Inaccuracies, mistakes and blunders per game, by phase, the player against the opponents.
 See SPEC.md §13.10.
 
-Ported from the report notebook's `chess_report/mistakes.py`. Built from the opening-quality
-judgments (opening window, book moves included and never mistakes) and the tactics view
-(after it), split into middlegame and endgame at `capitalization_window_end_ply`, as the
-advantage statistic does. Intervals: a Wilson interval on "this move was a <class>" over the
-moves analysed, scaled to per game by the average moves per game; moves of a game are not
-independent, so they are approximate.
+Built from the opening-quality judgments (opening window, book moves included and never mistakes)
+and the tactics view (after it), split into middlegame and endgame at
+`capitalization_window_end_ply`, as the advantage statistic does. Intervals: a Wilson interval on
+"this move was a <class>" over the moves analysed, scaled to per game by the average moves per game;
+moves of a game are not independent, so they are approximate.
 """
 
 from __future__ import annotations

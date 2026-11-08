@@ -1,11 +1,10 @@
 """Per-player records from normalized games: by colour, opening family, termination, opponent
 rating, and the rating history. See SPEC.md §13.9.
 
-Ported from the report notebook's `chess_report/stats.py`. Everything reads only `Game`; the
-platform specifics the notebook parsed here (result codes, the opening URL, the PGN's ECO tag)
-are mapped by the adapters (§13.8). Keys are data, not display text: colours `"white"` /
-`"black"`, `Outcome` values, termination categories (`TERMINATION_CATEGORIES`); an empty
-opening name means "unknown" (the UI names it).
+Everything reads only `Game`; the platform specifics (result codes, the opening URL, the PGN's ECO
+tag) are mapped by the adapters (§13.8). Keys are data, not display text: colours `"white"` /
+`"black"`, `Outcome` values, termination categories (`TERMINATION_CATEGORIES`); an empty opening
+name means "unknown" (the UI names it).
 """
 
 from __future__ import annotations
@@ -55,8 +54,8 @@ MIN_OPENING_PLIES = 10
 POST_BOOK_BUFFER_PLIES = 6
 MAX_OPENING_PLIES = 30
 MIDDLEGAME_WINDOW_PLIES = 40
-"""Plies after the opening phase covered by the "middlegame" window (from the notebook's
-`advantage.py`); the endgame starts after it."""
+"""Plies after the opening phase covered by the "middlegame" window; the
+endgame starts after it."""
 
 
 def opening_phase_end_ply(game: Game) -> int:

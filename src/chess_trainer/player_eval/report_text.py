@@ -229,7 +229,7 @@ METHOD_KEYS = {
     "advantage": tr_key("player_eval.method.advantage"),
     "mistakes_by_phase": tr_key("player_eval.method.mistakes"),
 }
-"""The report notebook's method notes (for the statistics that need explaining)."""
+"""The method notes (for the statistics that need explaining)."""
 CLASS_ORDER = ("book", "best", "excellent", "good", "inaccuracy", "mistake", "blunder")
 CLASS_KEYS = {
     "book": tr_key("player_eval.view.class_book"),
@@ -267,7 +267,7 @@ WARNING_KEYS = {
 
 
 def rating_caption(section: Mapping[str, Any], time_class: str) -> str:
-    """The notebook's rating-trend caption."""
+    """The rating-trend caption."""
     trend = section["trend"]
     ci = trend.get("slope_per_week_ci")
     ci_text = (

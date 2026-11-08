@@ -128,7 +128,7 @@ class LichessAdapter:
             raise AccountError(AccountProblem.CLOSED, username)
         try:
             return Account(Platform.LICHESS, text(user["username"]), text(user["id"]))
-        except (Malformed, KeyError, ValueError):
+        except Malformed, KeyError, ValueError:
             raise bad_response(self._url("api", "user", username)) from None
 
     def get_profile_stats(self, account: Account, ctx: FetchContext) -> ProfileStats:
@@ -173,7 +173,7 @@ class LichessAdapter:
                 draws=opt_int(count.get("draw")),
                 losses=opt_int(count.get("loss")),
             )
-        except (Malformed, KeyError):
+        except Malformed, KeyError:
             raise bad_response(url) from None
 
     def probe_game_count(self, account: Account, ctx: FetchContext) -> int | None:
@@ -231,7 +231,7 @@ def parse_game(raw: Any, account: Account) -> Game | Excluded:
         return _parse(obj(raw), account, game_id)
     except _Exclude as exc:
         return Excluded(exc.reason, game_id)
-    except (Malformed, KeyError, TypeError, ValueError):
+    except Malformed, KeyError, TypeError, ValueError:
         return Excluded(ExclusionReason.MALFORMED, game_id)
 
 

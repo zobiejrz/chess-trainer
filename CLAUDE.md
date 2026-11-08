@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Desktop chess trainer (Woodpecker-method puzzles, rated endgames, openings, player
-evaluation): Python 3.12, PySide6 (Qt Widgets), python-chess. Runs on macOS, Windows and Linux. UI should feel like
+evaluation): Python 3.14, PySide6 (Qt Widgets), python-chess. Runs on macOS, Windows and Linux. UI should feel like
 chess.com / lichess (board left, panel right, smooth animation).
 
 **[SPEC.md](SPEC.md) is the source of truth** for the `.wpset`, `.wpend` and `.wpsave`
@@ -13,7 +13,7 @@ let code and spec drift.
 ## Commands
 
 ```bash
-python3.12 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
+python3.14 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
 .venv/bin/python -m chess_trainer                         # run the app
 CHESS_TRAINER_DATA_ROOT=/tmp/device-b .venv/bin/python -m chess_trainer  # dev-only second "device" (SPEC §4.1)
 .venv/bin/pytest                                                 # tests (Qt runs offscreen)
@@ -117,7 +117,7 @@ player_eval/            core, Qt-free
   http.py               the ONLY network code: User-Agent, lock, retry  §13.7
   adapters/             chess.com + lichess → Game / profile            §13.8
   cache/                .wpgames month files + coverage, analysis DB    §13.4–13.6
-  stats/                notebook stats ported (no numpy/scipy) + section builders §13.9–13.10
+  stats/                report statistics (no numpy/scipy) + section builders §13.9–13.10
   engine_pass.py        Stockfish pool over games, results cached       §13.10
   live_eval.py          analysis board's evaluation: warm engines, position cache  §13.12
   move_review.py        analysis board's move classes (brilliant … blunder, miss)  §13.12
@@ -141,9 +141,8 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   never the network.
 - Worker results reach widgets only through slots of QObjects (bound methods): a lambda
   connected to a worker signal runs in the worker thread.
-- Tests: `.venv/bin/pytest tests/player_eval tests/ui/test_player_eval_*.py`. Golden tests
-  against the report notebook run when `../chess-report-generator` (or `$CHESS_REPORT_NB`)
-  and its `.venv` exist, and skip otherwise. The report view's golden structure is in
+- Tests: `.venv/bin/pytest tests/player_eval tests/ui/test_player_eval_*.py`. The report
+  view's golden structure is in
   `tests/ui/golden/`; rewrite it after an intended change with
   `UPDATE_GOLDEN=1 .venv/bin/pytest tests/ui/test_player_eval_report_view_golden.py`.
 

@@ -12,6 +12,7 @@ show up at once. Cycle and quota figures come from the Qt-free `Trainer`; files 
 
 from __future__ import annotations
 
+import sqlite3
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -485,7 +486,7 @@ class HomeView(QWidget):
             return
         try:
             entry = self._library.add(path)
-        except (SetFileError, SetLibraryError, StorageError, OSError) as exc:
+        except (sqlite3.Error, SetFileError, SetLibraryError, StorageError, OSError) as exc:
             self._dialogs.error(
                 tr("home.import_failed_title"),
                 tr("home.import_failed", file=path.name, error=exc),
@@ -532,7 +533,7 @@ class HomeView(QWidget):
             return False
         try:
             trainer.start_run(plan)
-        except (StorageError, RunInProgressError, PlanError) as exc:
+        except (sqlite3.Error, StorageError, RunInProgressError, PlanError) as exc:
             self._dialogs.error(tr("home.plan_failed_title"), str(exc))
             self.refresh()
             return False
@@ -551,7 +552,7 @@ class HomeView(QWidget):
             return False
         try:
             self._trainer_for(entry.puzzle_set).archive_run(ArchiveReason.DELETED)
-        except StorageError as exc:
+        except (sqlite3.Error, StorageError) as exc:
             self._dialogs.error(tr("home.delete_cycle_failed_title"), str(exc))
             self.refresh()
             return False
@@ -579,7 +580,7 @@ class HomeView(QWidget):
             return False
         try:
             trainer.change_plan(plan.strategy)
-        except StorageError as exc:
+        except (sqlite3.Error, StorageError) as exc:
             self._dialogs.error(tr("home.plan_failed_title"), str(exc))
             return False
         self.refresh()
@@ -590,7 +591,7 @@ class HomeView(QWidget):
         """Start the run's next cycle and open the set."""
         try:
             self._trainer_for(entry.puzzle_set).start_cycle()
-        except (StorageError, CycleInProgressError) as exc:
+        except (sqlite3.Error, StorageError, CycleInProgressError) as exc:
             self._dialogs.error(tr("home.start_failed_title"), str(exc))
             self.refresh()
             return
@@ -625,7 +626,7 @@ class HomeView(QWidget):
             if trainer is not None:
                 try:
                     trainer.archive_run(ArchiveReason.SET_REMOVED)
-                except StorageError as exc:
+                except (sqlite3.Error, StorageError) as exc:
                     self._dialogs.error(tr("home.delete_cycle_failed_title"), str(exc))
         self.refresh()
 

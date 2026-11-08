@@ -100,7 +100,7 @@ def _header_drop(headers: dict[str, str]) -> str | None:
         return "bullet"
     try:
         elos = int(headers["WhiteElo"]), int(headers["BlackElo"])
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         return "elo"
     if not all(ELO_LIMITS[0] <= elo <= ELO_LIMITS[1] for elo in elos):
         return "elo"

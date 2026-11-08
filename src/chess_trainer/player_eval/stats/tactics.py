@@ -1,10 +1,9 @@
 """Shared plumbing of the tactic statistics (forks, skewers): per-ply views of the cached
 engine analysis, and found-vs-missed tallies. See SPEC.md §13.10.
 
-Ported from the report notebook's `chess_report/tactics.py`. The engine pass
-(`engine_pass.py`) is the expensive part and runs once per game; spotting a tactic pattern at
-an analysed position is cheap and purely geometric, so every detector reads the same cached
-analysis.
+The engine pass (`engine_pass.py`) is the expensive part and runs once per game; spotting a tactic
+pattern at an analysed position is cheap and purely geometric, so every detector reads the same
+cached analysis.
 """
 
 from __future__ import annotations
@@ -61,7 +60,7 @@ def ply_results(game: Game, analysis: GameAnalysis) -> list[PlyResult]:
 
 @dataclass(frozen=True, slots=True)
 class GameTactics:
-    """One analysed game as the notebook's tactics pass returned it."""
+    """One analysed game, as the tactics pass sees it."""
 
     game: Game
     color: Color

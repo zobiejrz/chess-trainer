@@ -1,8 +1,7 @@
 """Confidence intervals for the report's rates, means and trends. See SPEC.md §13.9.
 
-Ported from the report notebook's `chess_report/confidence.py`, without numpy or scipy.
-Headline numbers come from small samples (a few dozen games, often a handful once split by
-opening, colour or time bucket), so every one is reported with an interval:
+Headline numbers come from small samples (a few dozen games, often a handful once split by opening,
+colour or time bucket), so every one is reported with an interval (all without numpy or scipy):
 
 - proportions (win rates): the Wilson score interval, which stays inside [0, 1] and behaves
   at small n or near 0% / 100%, unlike the normal ("Wald") approximation;

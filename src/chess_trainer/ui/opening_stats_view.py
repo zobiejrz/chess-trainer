@@ -239,7 +239,7 @@ class OpeningStatsView(_Page):
         try:
             openings = sorted(self._openings(), key=lambda o: (not o.side, sort_key(o)))
             self._rows = [(o, self._progress(o)) for o in openings]
-        except (sqlite3.Error, StorageError):
+        except sqlite3.Error, StorageError:
             _log.exception("reading the opening statistics failed")
             self._rows = []
         rows = []
@@ -320,7 +320,7 @@ class OpeningLineStatsView(_Page):
         self.title_label.setText(tr("openings.lines.title", name=opening.name))
         try:
             progress = self._progress(opening)
-        except (sqlite3.Error, StorageError):
+        except sqlite3.Error, StorageError:
             _log.exception("reading the line statistics of %s failed", opening.name)
             self._set_rows([], LINE_HEADERS)
             return

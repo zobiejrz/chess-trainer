@@ -1,5 +1,5 @@
-"""Report statistics from normalized games (SPEC.md §13.9, §13.10), ported from the report
-notebook's `chess_report` modules without numpy or scipy."""
+"""Report statistics from normalized games (SPEC.md §13.9, §13.10), without numpy or
+scipy."""
 
 from chess_trainer.player_eval.stats.engine_sections import build_engine_sections
 from chess_trainer.player_eval.stats.sections import (

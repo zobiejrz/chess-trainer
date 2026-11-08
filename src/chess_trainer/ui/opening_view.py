@@ -824,7 +824,7 @@ class OpeningPage(QWidget):
                 continue
             try:
                 found[opening.set_id] = self._progress(opening)
-            except (sqlite3.Error, StorageError):
+            except sqlite3.Error, StorageError:
                 _log.exception("reading the progress of opening %s failed", opening.name)
         return found
 

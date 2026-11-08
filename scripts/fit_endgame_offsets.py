@@ -155,7 +155,7 @@ def _done_cells(path: Path) -> dict[str, list[float]]:
         try:
             record = json.loads(line)
             done[canonical_json(record["cell"])] = [float(r) for r in record["rates"]]
-        except (ValueError, KeyError, TypeError):
+        except ValueError, KeyError, TypeError:
             continue  # a line cut by a stop mid-write
     return done
 

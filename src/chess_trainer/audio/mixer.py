@@ -84,7 +84,7 @@ class Mixer:
         parts.sort(key=len, reverse=True)
         total = list(parts[0])
         for part in parts[1:]:
-            total[: len(part)] = map(operator.add, total[: len(part)], part)
+            total[: len(part)] = map(operator.add, total[: len(part)], part, strict=True)
         if max(total) > SAMPLE_MAX or min(total) < SAMPLE_MIN:
             total = [min(SAMPLE_MAX, max(SAMPLE_MIN, s)) for s in total]
         return array("h", total)

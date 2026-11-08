@@ -4,7 +4,7 @@ Endpoints (https://www.chess.com/news/view/published-data-api): `/pub/player/{u}
 `/pub/player/{u}/stats`, `/pub/player/{u}/games/archives` and the monthly archives
 `/pub/player/{u}/games/{YYYY}/{MM}`, which carry `ETag` / `Last-Modified` for conditional
 refetching. Serial requests are never rate limited. The result-code table and the opening
-parsing (name and book depth from the `eco` URL) are ported from the report notebook.
+parsing (name and book depth from the `eco` URL) are here too.
 """
 
 from __future__ import annotations
@@ -134,7 +134,7 @@ class ChessComAdapter:
             shown = text(data.get("url", "")).rstrip("/").rsplit("/", 1)[-1]
             name = shown if shown.lower() == text(data["username"]).lower() else username
             return Account(Platform.CHESS_COM, name, str(player_id))
-        except (Malformed, KeyError, ValueError):
+        except Malformed, KeyError, ValueError:
             raise bad_response(url) from None
 
     def get_profile_stats(self, account: Account, ctx: FetchContext) -> ProfileStats:
@@ -183,7 +183,7 @@ class ChessComAdapter:
             archives = obj(self._get(url, ctx))["archives"]
             if not isinstance(archives, list):
                 raise Malformed
-        except (Malformed, KeyError):
+        except Malformed, KeyError:
             raise bad_response(url) from None
         first, last = Month.of(max(0, since_ms)), Month.of(max(0, until_ms))
         months = sorted({m for m in map(_archive_month, archives) if m and first <= m <= last})
@@ -215,7 +215,7 @@ class ChessComAdapter:
             games = obj(result.data)["games"]
             if not isinstance(games, list):
                 raise Malformed
-        except (Malformed, KeyError):
+        except Malformed, KeyError:
             raise bad_response(url) from None
         parsed = [parse_game(raw, account) for raw in games]
         in_range = [
@@ -266,7 +266,7 @@ def parse_game(raw: Any, account: Account) -> Game | Excluded:
         return _parse(obj(raw), account, game_id)
     except _Exclude as exc:
         return Excluded(exc.reason, game_id)
-    except (Malformed, KeyError, TypeError, ValueError):
+    except Malformed, KeyError, TypeError, ValueError:
         return Excluded(ExclusionReason.MALFORMED, game_id)
 
 
@@ -348,7 +348,7 @@ def _outcome(white_result: str, black_result: str) -> Outcome:
     raise _Exclude(ExclusionReason.UNKNOWN_RESULT)
 
 
-# --- openings from the `eco` URL (ported from the notebook's stats.py) ------------------------
+# --- openings from the `eco` URL --------------------------------------------------------------
 
 
 def _opening_slug(eco_url: object) -> str | None:

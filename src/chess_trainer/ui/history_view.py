@@ -9,6 +9,7 @@ through the injected `delete`. The rows come from the injected `rows` (the Qt-fr
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt, Signal
@@ -193,7 +194,7 @@ class HistoryView(QWidget):
             return False
         try:
             self._delete(row)
-        except (StorageError, ValueError) as exc:
+        except (sqlite3.Error, StorageError, ValueError) as exc:
             self._dialogs.error(tr("history.delete_failed_title"), str(exc))
             self.refresh()
             return False

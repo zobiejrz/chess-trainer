@@ -1,5 +1,6 @@
 import random
 import shutil
+import sqlite3
 from pathlib import Path
 
 import chess
@@ -349,6 +350,20 @@ def test_storage_error_stops_the_puzzle(
 ) -> None:
     start(view)
     CycleManager(store).start_cycle(puzzle_set.set_id, abandon=True)  # e.g. another window
+    play(view, "d7d5")
+    assert view.status_text().startswith("Could not record:")
+    assert not view.board.is_interactive()
+
+
+def test_database_error_stops_the_puzzle(
+    view: SolvingView, store: EventStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    start(view)
+
+    def full(*_args: object, **_kwargs: object) -> None:
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(store, "record_move", full)
     play(view, "d7d5")
     assert view.status_text().startswith("Could not record:")
     assert not view.board.is_interactive()

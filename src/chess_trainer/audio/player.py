@@ -30,7 +30,7 @@ IDLE_SECONDS = 3.0
 
 _log = logging.getLogger(__name__)
 
-Stream = Generator[array[int], int, None]
+Stream = Generator[array[int], int]
 """Receives the number of frames wanted, yields up to that many frames of samples."""
 
 

@@ -357,7 +357,7 @@ class EndgameStatsView(QWidget):
             pool = found if isinstance(found, Pool) else None
         try:
             rows = self._store.endgame_attempts()
-        except (sqlite3.Error, StorageError):
+        except sqlite3.Error, StorageError:
             _log.exception("reading the endgame attempts failed")
             rows = []
         self.stats = endgame_stats(

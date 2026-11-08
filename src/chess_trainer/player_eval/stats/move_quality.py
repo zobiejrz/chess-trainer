@@ -1,9 +1,8 @@
 """Win probability, move accuracy and move classes from engine evaluations. SPEC.md §13.10.
 
-Ported from the report notebook's `chess_report/engine.py`. The formulas are lichess's
-published ones (centipawns → win%, win% lost → accuracy), the closest public stand-in for
-chess.com's undisclosed move review; the class thresholds are a good-faith approximation of
-chess.com's categories. Class names are lower-case keys (the UI names them).
+The formulas are lichess's published ones (centipawns → win%, win% lost → accuracy), the closest
+public stand-in for chess.com's undisclosed move review; the class thresholds are a good-faith
+approximation of chess.com's categories. Class names are lower-case keys (the UI names them).
 """
 
 from __future__ import annotations

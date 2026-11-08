@@ -1,10 +1,9 @@
 """Opening quality per opening family: how the player's opening moves held up against the
 engine. See SPEC.md §13.10.
 
-Ported from the report notebook's `chess_report/opening_quality.py`. Book moves (up to the
-game's book depth) count as "book" with accuracy 100: matching known theory is not something
-the engine judges. Later opening moves keep their class from the engine pass. Colour and
-family are tracked together, since a family can be reached with either colour.
+Book moves (up to the game's book depth) count as "book" with accuracy 100: matching known theory is
+not something the engine judges. Later opening moves keep their class from the engine pass. Colour
+and family are tracked together, since a family can be reached with either colour.
 """
 
 from __future__ import annotations
@@ -136,7 +135,7 @@ def classification_breakdown(moves: Sequence[MoveQuality]) -> list[tuple[str, in
 
 def main_issue(moves: Sequence[MoveQuality]) -> str | None:
     """The most severe problem class present (blunder, mistake, inaccuracy), or `None`:
-    the notebook's rule-based verdict, as a key the UI words."""
+    a rule-based verdict, as a key the UI words."""
     counts = Counter(move.classification for move in moves)
     for label in (BLUNDER, MISTAKE, INACCURACY):
         if counts[label]:

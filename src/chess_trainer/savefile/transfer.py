@@ -219,6 +219,6 @@ def last_written(folder: Path, device: Device) -> int | None:
     device's clock when that export began); `None` when it has none there that can be read."""
     try:
         manifest = fmt.read_manifest(folder / own_file_name(device))
-    except (fmt.SaveFileError, OSError):
+    except fmt.SaveFileError, OSError:
         return None
     return manifest.created_ms if manifest.device.id == device.id else None

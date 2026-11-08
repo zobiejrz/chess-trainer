@@ -2,7 +2,7 @@
 
 Lays out `report_text.report_document(report)`: the header, banners ("N of M requested
 games", warnings, another statistics version) and one block per statistic — its title,
-notes (small sample, the notebook's method note), tables, and its chart, drawn by
+notes (small sample, the method note), tables, and its chart, drawn by
 `player_eval.charts` in a worker thread, centred and on the app's own background colours
 (drawn again when the palette changes). Each chart is shown as soon as it is drawn; the
 charts of the last few reports are kept per colours and language, so a report opened again

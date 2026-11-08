@@ -1,12 +1,10 @@
 """A report as a PDF, from the report JSON and its charts alone. See SPEC.md §13.15.
 
-Ported from the report notebook's `chess_report/pdf_report.py` (fpdf2): the same A4 layout —
-section titles kept with their content, grey-headed tables, opening variations indented under
-their family with rare openings folded into "Other", the best-played and to-study opening
-families per colour, charts at full width with the notebook's captions, page numbers. The
-notebook's profile, rating-table and key-insight pages read the player's chess.com profile,
-which a report does not hold, so they are left out; everything else follows
-`report_text.report_document`, so the PDF and the report view say the same thing.
+Drawn with fpdf2 on A4: section titles kept with their content, grey-headed tables, opening
+variations indented under their family with rare openings folded into "Other", the
+best-played and to-study opening families per colour, charts at full width with captions,
+page numbers. Everything follows `report_text.report_document`, so the PDF and the report
+view say the same thing.
 
 Text is set in DejaVu Sans, which ships with matplotlib (fpdf2's built-in fonts are Latin-1
 only); the charts are drawn by `charts.render_charts` unless the caller has them already.
@@ -65,7 +63,7 @@ CHART_CAPTIONS = {
     "time_by_phase": tr_key("player_eval.pdf.caption_time"),
     "schedule": tr_key("player_eval.pdf.caption_schedule"),
 }
-"""The notebook PDF's chart captions."""
+"""The PDF's chart captions."""
 TABLE_FOOTNOTES = {
     "results_by_color": tr_key("player_eval.pdf.footnote_win_rate"),
     "time_advantage": tr_key("player_eval.pdf.footnote_win_rate"),
@@ -200,7 +198,7 @@ def _chart(pdf: ReportPDF, png: bytes, caption: str | None) -> None:
     pdf.ln(4)
 
 
-# --- the openings, as the notebook laid them out --------------------------------------------
+# --- the openings --------------------------------------------------------------------------
 
 
 def collapse_rare_openings(
@@ -255,7 +253,7 @@ def _openings_table(report: ReportJson) -> tuple[Table, bool]:
 
 
 def _opening_quality_tables(report: ReportJson) -> list[Table]:
-    """Per colour: the best-played and the to-study families (the notebook's selection)."""
+    """Per colour: the best-played and the to-study families."""
     tables = []
     colors = report["sections"]["opening_quality"]["colors"]
     for color, color_key in (

@@ -85,6 +85,21 @@ def test_unreadable_file_means_defaults(tmp_path: Path, text: str) -> None:
     assert load_settings(path) == Settings()
 
 
+def test_byte_order_mark_keeps_the_settings(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"\xef\xbb\xbf" + b'{"rollover_hour": 7, "animation_ms": 0}')
+    settings = load_settings(path)
+    assert (settings.rollover_hour, settings.animation_ms) == (7, 0)
+    save_settings(path, settings)
+    assert not path.read_bytes().startswith(b"\xef\xbb\xbf")  # written without one
+
+
+def test_file_that_is_not_utf8_means_defaults(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"\xff\xfe{}")
+    assert load_settings(path) == Settings()
+
+
 def test_constructor_rejects_invalid_values() -> None:
     with pytest.raises(ValueError, match="animation_ms"):
         Settings(animation_ms=-5)

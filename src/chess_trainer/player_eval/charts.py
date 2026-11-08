@@ -1,12 +1,11 @@
 """Report charts, drawn from the report JSON's sections alone. See SPEC.md §13.14.
 
-Ported from the report notebook's `chess_report/charts.py`: same chart types, colours,
-hatches and confidence whiskers, but each function takes a report section (§13.9, §13.10)
-and returns PNG bytes. Drawn with matplotlib's object API and the Agg canvas (no `pyplot`,
-no global state, no Qt), so charts can be drawn in a worker thread. Every label goes through
-`tr()`, so a report renders in the current language. A `ChartStyle` recolours a chart's
-background and neutral inks so it sits on the app's own background (light or dark); the
-default, `PAPER`, is the white page of the PDF.
+Bar, line and stacked charts with hatches and confidence whiskers; each function takes a report
+section (§13.9, §13.10) and returns PNG bytes. Drawn with matplotlib's object API and the Agg canvas
+(no `pyplot`, no global state, no Qt), so charts can be drawn in a worker thread. Every label goes
+through `tr()`, so a report renders in the current language. A `ChartStyle` recolours a chart's
+background and neutral inks so it sits on the app's own background (light or dark); the default,
+`PAPER`, is the white page of the PDF.
 """
 
 from __future__ import annotations

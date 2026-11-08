@@ -1,8 +1,7 @@
 # Player Evaluation — design
 
 A sidebar page that builds statistical reports for the user's **own** chess.com / lichess
-accounts. Ported from the `chess-report-generator` notebook (`chess_report/*.py`). Standard
-chess only. This file records architecture; the behaviour it fixes moves into a new
+accounts. Standard chess only. This file records architecture; the behaviour it fixes moves into a new
 **SPEC §13** (game file, locations, settings keys, report schema) as each part lands
 (CLAUDE.md: spec and code never drift). Cite as "DESIGN §n".
 
@@ -64,7 +63,7 @@ games to download, games/plies to analyse and a rough time; the UI shows it.
 `cache_dir/analysis.sqlite3` (WAL), rebuildable, separate from reports. Key `(platform,
 game_id, engine_id, depth, multipv)`; `engine_id` = UCI `id name` (Stockfish version changes
 invalidate). Value: zstd JSON `{evals[], plies: [{class, win_loss, top_uci[]}]}` with evals as
-cp ints (mate as ±100000, notebook's `MATE_SCORE_CP`). Lookup before analysing; overlapping
+cp ints (mate as ±100000, `MATE_SCORE_CP`). Lookup before analysing; overlapping
 reports reuse rows. A second table, `positions`, keeps every searched position (EPD, engine,
 depth → eval, best move) for the pass and the analysis board alike, so positions shared by
 games are searched once (SPEC §13.6). A `clear` action empties both.
@@ -121,16 +120,16 @@ Core jobs (`jobs.py`) are plain functions taking `cancel: threading.Event` and a
 callback (pattern of `tablebase/store.py`). The UI runs them on a `QThread` with a
 `moveToThread` worker and `progress/succeeded/cancelled/failed` signals connected to
 `thread.quit` directly (pattern of `ui/endgame_view.py`). `engine_pass` owns N single-thread
-`chess.engine.SimpleEngine` processes (notebook's `StockfishPool`), checks `cancel` between
+`chess.engine.SimpleEngine` processes, checks `cancel` between
 games and between plies, and on cancel/close kills the processes. Stockfish is **not**
 bundled: `player_eval.engine_path` setting, default = `shutil.which("stockfish")`; engine
 features are disabled with a message when none is found.
 
 ## 12. Charts and PDF
 
-`charts.py`: the notebook's matplotlib charts refactored to take report-JSON section dicts,
+`charts.py`: matplotlib charts that take report-JSON section dicts,
 using the `Agg` backend only, returning PNG bytes (shown in a `QLabel`/`QPixmap` in-app).
-`pdf.py`: the notebook's fpdf2 `ChessReportPDF` driven by the JSON. All labels via `tr()`;
+`pdf.py`: an fpdf2 document driven by the JSON. All labels via `tr()`;
 dates via `i18n.format_day_month*`. New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy
 come with matplotlib). scipy is **not** added: `stats/tdist.py` implements the Student-t
 quantile (inverse regularized incomplete beta, tested against tabulated values); OLS in pure

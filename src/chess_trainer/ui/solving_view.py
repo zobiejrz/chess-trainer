@@ -48,6 +48,7 @@ returns the board to the live position.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Callable
 from enum import StrEnum
 
@@ -663,7 +664,7 @@ class SolvingView(QWidget):
             return
         try:
             hint = solver.hint()
-        except StorageError as exc:
+        except (sqlite3.Error, StorageError) as exc:
             self._storage_failed(exc)
             return
         annotations = self.board.annotations()
@@ -851,7 +852,7 @@ class SolvingView(QWidget):
         assert solver is not None
         try:
             solver.mark_shown()
-        except StorageError as exc:
+        except (sqlite3.Error, StorageError) as exc:
             self._storage_failed(exc)
             return
         self._ticker.start()
@@ -869,7 +870,7 @@ class SolvingView(QWidget):
         before = solver.board()
         try:
             verdict = solver.try_move(move)
-        except StorageError as exc:
+        except (sqlite3.Error, StorageError) as exc:
             self._storage_failed(exc)
             return
         settings = self._settings.current
@@ -972,7 +973,7 @@ class SolvingView(QWidget):
             self._set_idle_status(status)
         try:
             goal = self._trainer.check_daily_goal()
-        except StorageError:
+        except sqlite3.Error, StorageError:
             _log.exception("cannot record the daily goal")  # no popup; solving goes on
             goal = None
         if goal is not None:
@@ -1005,7 +1006,7 @@ class SolvingView(QWidget):
     def _start_cycle(self) -> None:
         try:
             self._trainer.start_cycle()
-        except (StorageError, CycleInProgressError) as exc:
+        except (sqlite3.Error, StorageError, CycleInProgressError) as exc:
             self._storage_failed(exc)
             return
         self.load_next()

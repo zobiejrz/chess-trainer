@@ -1,9 +1,8 @@
 """Grouping keys for win/draw/loss by day of week and time of day. See SPEC.md §13.9.
 
-Ported from the report notebook's `chess_report/schedule.py`. Keys are numbers, not labels
-(the UI names them per language): weekday 0 = Monday … 6 = Sunday, and four 6-hour buckets
-of the day. Both come from the game's end time shifted by `utc_offset_s`; the notebook used
-UTC, which is `utc_offset_s=0`. Use with `stats.summarize_record`.
+Keys are numbers, not labels (the UI names them per language): weekday 0 = Monday … 6 = Sunday, and
+four 6-hour buckets of the day. Both come from the game's end time shifted by `utc_offset_s` (0 for
+UTC). Use with `stats.summarize_record`.
 """
 
 from __future__ import annotations

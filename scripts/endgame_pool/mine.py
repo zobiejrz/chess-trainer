@@ -46,7 +46,7 @@ def read_done(work_dir: Path, month: MonthInput) -> MinedMonth | None:
     path = mined_dir(work_dir, month) / DONE_FILE
     try:
         done = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     if done.get("input") != month.describe():
         return None

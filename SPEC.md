@@ -15,7 +15,7 @@ method**: solve the same fixed, ordered set of tactics puzzles repeatedly in
 *cycles*, each cycle in less time than the last. A set can also be played
 freely, in random order and without recording anything (§7.3).
 
-- Python 3.12, PySide6 (Qt Widgets), python-chess.
+- Python 3.14, PySide6 (Qt Widgets), python-chess.
 - UI modelled on chess.com / lichess: board on the left, info panel on the
   right, smooth piece animation.
 - Every asset shipped (puzzles, pieces, sounds, fonts) MUST be under an open
@@ -1538,7 +1538,9 @@ run. It does not change `active_set_id` (§9.1).
 ### 9.1 Settings file
 
 `user_config_dir/settings.json`, UTF-8, written atomically (temp file in the
-same directory + `os.replace`). Unknown keys are preserved; invalid or missing
+same directory + `os.replace`) and without a byte-order mark; one at the start of the file
+(some editors write it) is ignored when it is read, here and by export and restore (§16.9,
+§16.11). A file that is not UTF-8 means all defaults. Unknown keys are preserved; invalid or missing
 values fall back to defaults with a logged warning. A missing file means all
 defaults. A file that cannot be written (read-only folder, full disk) is a logged
 warning too: the change still applies until the app quits.
@@ -2731,11 +2733,9 @@ not a player of the game).
 
 ### 13.9 Basic statistics and their sections
 
-`player_eval/stats/` holds the statistics that need no engine, ported from the report notebook
-(`chess_report/stats.py`, `confidence.py`, `rating_trend.py`, `schedule.py`,
-`time_management.py`) without numpy or scipy; they read only `Game` (clocks from
-`Game.clocks`). A golden test runs the notebook's own functions on its cached games and checks
-equal results (floats to 1e-9).
+`player_eval/stats/` holds the statistics that need no engine (`stats.py`, `confidence.py`,
+`rating_trend.py`, `schedule.py`, `time_management.py`), without numpy or scipy; they read only
+`Game` (clocks from `Game.clocks`).
 
 - **Intervals** (95% everywhere): Wilson for win rates; t interval for means (Student-t
   quantile by bisection on the incomplete beta function, `stats/tdist.py`); OLS trend with a
@@ -2793,7 +2793,7 @@ threads over 5 engines: 3, 3, 2, 2, 2) and set as each engine's `Threads` option
 than the engine count (fewer games or positions left than engines) take the whole budget between
 them.
 
-**The pass** (`engine_pass.py`, ported from the notebook's `engine.py`). Up to the engine count
+**The pass** (`engine_pass.py`). Up to the engine count
 of engines each take one game at a time, sharing the threads as above; when the games run out,
 an engine that stops leaves its threads to those still at work, which take them before their
 next search (a change of `Threads` clears Stockfish's hash table, so it is only made when an
@@ -2816,14 +2816,6 @@ one entry per ply) is not searched again; new analyses are stored as each game f
 Progress is reported per ply (sized by the games' total plies, cached ones counted as done);
 cancellation is checked between plies and games, and every engine is closed on every exit. No
 engine, one that cannot start, or one that fails raises `EngineError`.
-
-The notebook ran two passes (opening at multipv 1, the rest at multipv N at the full depth);
-with a real engine the single pass can differ from it where the search's result depends on its
-multipv, depth (a weak move's candidates) or hash history, or on the moves that led to a
-cached position. A golden test runs both on the notebook's cached games with the same
-deterministic stub engine (its result a function of the position alone) and requires equal
-results: equal top moves wherever the statistics read them (a move worse than `good`), the
-best move elsewhere.
 
 **Statistics** (only games with an analysis count; `n` = analysed games; minimum 1):
 - *Opening quality* per (colour, family): the player's and the opponent's moves of the
@@ -3146,7 +3138,7 @@ requested games." when short, `download_incomplete` and `engine_unavailable` war
 note when it was made by another statistics version. Then one block per statistic, in this
 order: results by colour (table with the Wilson interval on the win rate), how games ended
 (chart), results by opening (families with their names folded under them), opponent rating
-by result (table with the t interval), rating trend (chart and the notebook's caption: the
+by result (table with the t interval), rating trend (chart and a caption: the
 direction, the slope per week with its interval and the peak: the all-time peak when the
 report records `all_time_best` — the larger of it and the sample's peak — else the peak of
 the sample; the chart draws the peak as a dotted line, but an all-time peak more than a
@@ -3157,14 +3149,13 @@ excluded), results by day of week and time of day (chart in the report's UTC off
 quality (a table per colour: accuracy with its interval, games, moves, moves by class, main
 issue, record), forks and skewers (charts), advantage capitalization and resourcefulness
 (chart), inaccuracies/mistakes/blunders by phase (chart). Each block has its title, "Small
-sample (n games): read this with care." when the report warns about it, the report
-notebook's method note where it has one, and its content; a section without enough games
+sample (n games): read this with care." when the report warns about it, the method note
+where it has one, and its content; a section without enough games
 says "Not enough data: n games here, at least m needed." instead. A report without engine
 sections shows one "Engine analysis" block saying it has none.
 
-**Charts** (`player_eval/charts.py`, ported from the notebook's `charts.py`): the same chart
-types, colours (wins green, losses red with hatching, draws grey dotted), whiskers and log
-scale, drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG,
+**Charts** (`player_eval/charts.py`): bar, line and stacked charts, colours (wins green,
+losses red with hatching, draws grey dotted), whiskers and log scale, drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG,
 in a worker thread while the view shows "Drawing the chart…", each chart shown as soon as it
 is drawn (leaving the report stops the drawing before the next chart). The charts of the last
 8 reports are kept in memory per content, colours and language, so a report opened again
@@ -3173,7 +3164,7 @@ shows them at once. Charts are scaled to at most 860 px wide
 sideways: tables shrink their columns and wrap their text and headers, and the PDF save
 status wraps on its own line. In the view a chart is drawn on the app's window colour, with its text colours
 for titles, labels, axes and whiskers (labels on coloured marks stay black), and drawn again
-when the palette changes (light/dark); the PDF's charts are drawn on white as in the notebook.
+when the palette changes (light/dark); the PDF's charts are drawn on white.
 Every label goes through `tr()`. Matplotlib (with NumPy, Pillow and its other dependencies)
 is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec).
 
@@ -3189,18 +3180,16 @@ drawn — with `tests/ui/golden/`; pixels are not compared.
 ISO; ".pdf" is added when missing), then writes the PDF in a worker thread (atomically), and
 says "Saved to …" or why it failed.
 
-The PDF (`player_eval/pdf.py`, fpdf2, ported from the notebook's `pdf_report.py`) is made
+The PDF (`player_eval/pdf.py`, fpdf2) is made
 from the report JSON and its charts only (drawn again on white, not the view's): the same
 document as the view (`player_eval/report_text.py`: title, meta lines, banners, blocks with
 their notes, insufficient states and method notes), on A4 portrait in DejaVu Sans (from
-Matplotlib; fpdf2's built-in fonts are Latin-1 only), with the notebook's layout: a section
+Matplotlib; fpdf2's built-in fonts are Latin-1 only), laid out so: a section
 title is never left at the bottom of a page without its notes and content (a chart with its
 caption), grey-headed tables, an opening's variations indented under its family, opening
 families with at most 2 games folded into one "Other" row, per colour the 3 best-played and
-the 3 to-study opening families, the notebook's table footnotes (Wilson and t intervals) and
-chart captions (advantage, mistakes, time, schedule), and "Page n" at the foot. The notebook's
-profile, rating-table and key-insight pages are not reproduced: they read the chess.com
-profile, which a report does not hold. fpdf2 (with defusedxml) is a runtime dependency;
+the 3 to-study opening families, table footnotes (Wilson and t intervals) and chart captions
+(advantage, mistakes, time, schedule), and "Page n" at the foot. fpdf2 (with defusedxml) is a runtime dependency;
 `pypdf` reads the PDFs back in the tests.
 
 ### 13.16 Puzzle set from a report

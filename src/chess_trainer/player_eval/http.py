@@ -321,7 +321,7 @@ class HttpClient:
                     return JsonResult(None, True, etag, last_modified)
                 encoding = _encoding(response, url)
                 raw = response.body.read(MAX_JSON_BYTES + 1)
-            except (OSError, http.client.HTTPException):
+            except OSError, http.client.HTTPException:
                 raise NetworkError(ErrorKind.CONNECTION, url) from None
             finally:
                 response.close()
@@ -331,7 +331,7 @@ class HttpClient:
             raise NetworkError(ErrorKind.BAD_RESPONSE, url, response.status)
         try:
             data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, ValueError):
+        except UnicodeDecodeError, ValueError:
             raise NetworkError(ErrorKind.BAD_RESPONSE, url, response.status) from None
         return JsonResult(
             data, False, response.headers.get("etag"), response.headers.get("last-modified")
@@ -359,9 +359,9 @@ class HttpClient:
                     ctx.check_cancel()
                     try:
                         line = body.readline(MAX_LINE_BYTES + 1)
-                    except (EOFError, zlib.error, gzip.BadGzipFile):
+                    except EOFError, zlib.error, gzip.BadGzipFile:
                         raise NetworkError(ErrorKind.BAD_RESPONSE, url, response.status) from None
-                    except (OSError, http.client.HTTPException):
+                    except OSError, http.client.HTTPException:
                         raise NetworkError(ErrorKind.CONNECTION, url) from None
                     if not line:
                         return
@@ -371,7 +371,7 @@ class HttpClient:
                         continue
                     try:
                         item = json.loads(line.decode("utf-8"))
-                    except (UnicodeDecodeError, ValueError):
+                    except UnicodeDecodeError, ValueError:
                         raise NetworkError(ErrorKind.BAD_RESPONSE, url, response.status) from None
                     yield item
             finally:
@@ -430,7 +430,7 @@ class HttpClient:
             return float(value)
         try:
             moment = email.utils.parsedate_to_datetime(value)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return default_s
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=UTC)

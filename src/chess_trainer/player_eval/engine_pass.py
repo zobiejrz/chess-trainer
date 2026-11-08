@@ -1,15 +1,12 @@
 """The engine pass: Stockfish over each game once, results in the analysis cache. SPEC.md §13.10.
 
-Ported from the report notebook's `chess_report/engine.py` (`StockfishAnalyzer`,
-`StockfishPool`). The notebook ran two passes per game (the opening at multipv 1, the rest at
-multipv N); here one pass searches every position once to the full depth at multipv 1, and
-stores per position the White-relative eval and per ply the class, win% lost and the
-engine's top moves as UCI strings (§13.6). Only a move worse than good after the opening phase
-needs the engine's other candidates (the tactics' "missed"): its position is searched again
-at multipv N, but no deeper than `TOP_MOVES_DEPTH` (multipv N costs several times multipv 1).
-Games already in the cache for the same engine, depth and multipv are not analysed again, and
-positions already searched to that depth (in any game, by the pass or the analysis board) are
-taken from the position cache (`positions`).
+One pass searches every position once to the full depth at multipv 1, and stores per position the
+White-relative eval and per ply the class, win% lost and the engine's top moves as UCI strings
+(§13.6). Only a move worse than good after the opening phase needs the engine's other candidates
+(the tactics' "missed"): its position is searched again at multipv N, but no deeper than
+`TOP_MOVES_DEPTH` (multipv N costs several times multipv 1). Games already in the cache for the same
+engine, depth and multipv are not analysed again, and positions already searched to that depth (in
+any game, by the pass or the analysis board) are taken from the position cache (`positions`).
 
 Stockfish is not bundled: the path comes from the settings, else `stockfish` on `PATH`.
 By default one engine runs per CPU thread, one game each, each on one thread: Stockfish's
@@ -214,8 +211,7 @@ def search_eval(engine: Engine, board: chess.Board, depth: int) -> PositionEval:
 
 
 def scored_from_ply(game: Game) -> int:
-    """The first ply whose move is scored for tactics: the one after the opening phase (as the
-    notebook's tactics pass)."""
+    """The first ply whose move is scored for tactics: the one after the opening phase."""
     return opening_phase_end_ply(game) + 1
 
 
@@ -237,7 +233,7 @@ def analyze_game(
     on_ply: Callable[[], None] | None = None,
     memo: PositionMemo | None = None,
 ) -> GameAnalysis:
-    """Evaluate every position of `game` once (the notebook's `analyze_game_multipv`).
+    """Evaluate every position of `game` once.
 
     `evals` are White-relative centipawns of the start and of every position after a ply;
     ply `i` gets the class of the move played, its win% lost (as a fraction), and the

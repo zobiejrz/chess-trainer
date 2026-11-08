@@ -1,10 +1,9 @@
 """Advantage capitalization and resourcefulness. See SPEC.md §13.10.
 
-Ported from the report notebook's `chess_report/advantage.py`: how well the player converts an
-early lead into a win, and fights back from a deficit, from the peak swing of their own-side
-evaluation in the opening and middlegame (`capitalization_window_end_ply`). Later evals drift
-to extremes as a decided game is converted, which would make almost every clean win look like
-a big early lead.
+How well the player converts an early lead into a win, and fights back from a deficit, from the peak
+swing of their own-side evaluation in the opening and middlegame (`capitalization_window_end_ply`).
+Later evals drift to extremes as a decided game is converted, which would make almost every clean
+win look like a big early lead.
 
 Thresholds are cumulative pools, not a partition: a game peaking at +4.5 counts toward every
 advantage threshold, so the game counts across thresholds do not add up to the game count.

@@ -42,7 +42,7 @@ from chess_trainer.savefile.format import (
     TombstoneRecord,
 )
 from chess_trainer.savefile.problems import Problem, ProblemKind, problem
-from chess_trainer.settings import AppPaths, synced_settings
+from chess_trainer.settings import SETTINGS_ENCODING, AppPaths, synced_settings
 from chess_trainer.storage import EventStore, EventType, Snapshot
 from chess_trainer.storage.db import SCHEMA_VERSION
 
@@ -167,7 +167,7 @@ def _settings(paths: AppPaths, problems: list[Problem]) -> SettingsDoc:
     """The synced settings (§16.5): `{}` for a missing file or one that is not an object."""
     path = paths.settings_file
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = json.loads(path.read_text(encoding=SETTINGS_ENCODING))
     except FileNotFoundError:
         return SettingsDoc()
     except ValueError:  # not JSON (UnicodeDecodeError is a ValueError too): the defaults

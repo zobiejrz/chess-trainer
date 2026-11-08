@@ -137,7 +137,7 @@ def make_page(
     check: object = None,
     *,
     show: bool = True,
-    engine: type["StubEngine"] | None = None,
+    engine: type[StubEngine] | None = None,
     openings: Sequence[RepertoireOpening] = (),
 ) -> tuple[PlayerEvalPage, Fetcher, ProfileCache]:
     """The analysis board evaluates with `engine` (default `StubEngine`), never Stockfish, and

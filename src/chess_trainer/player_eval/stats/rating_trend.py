@@ -1,7 +1,4 @@
-"""Line of best fit through a player's rating history: up, down or flat. See SPEC.md §13.9.
-
-Ported from the report notebook's `chess_report/rating_trend.py`.
-"""
+"""Line of best fit through a player's rating history: up, down or flat. See SPEC.md §13.9."""
 
 from __future__ import annotations
 

@@ -154,7 +154,7 @@ class FakeAnalysis:
         self.board, self.multipv, self.depths = board, multipv, depths
         self.stopped = threading.Event()
 
-    def __enter__(self) -> "FakeAnalysis":
+    def __enter__(self) -> FakeAnalysis:
         return self
 
     def __exit__(self, *_exc: object) -> None:

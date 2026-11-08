@@ -24,6 +24,9 @@ from chess_trainer.i18n import DEFAULT_LANGUAGE, is_valid_code
 from chess_trainer.pieceset import DEFAULT_PIECE_SET, is_valid_id
 
 SCHEMA_VERSION = 1
+SETTINGS_ENCODING = "utf-8-sig"
+"""How `settings.json` is read: UTF-8, a leading byte-order mark (some editors write one) dropped,
+so a hand-edited file keeps its settings (§9.1). It is always written without one."""
 MAX_DELAY_MS = 60_000
 """Upper bound for every `*_ms` setting."""
 MAX_ENGINE_COUNT = 64
@@ -403,10 +406,10 @@ def settings_to_json(settings: Settings) -> dict[str, object]:
 def load_settings(path: Path) -> Settings:
     """Read `path`; a missing or unreadable file means all defaults."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding=SETTINGS_ENCODING)
     except FileNotFoundError:
         return Settings()
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         _log.warning("cannot read %s (%s); using defaults", path, exc)
         return Settings()
     try:

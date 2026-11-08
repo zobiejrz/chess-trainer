@@ -1,29 +1,17 @@
 """Engine pass, engine statistics and their sections.
 
-Golden tests run the report notebook's own engine code (`chess-report-generator`, next to this
-repository or at `$CHESS_REPORT_NB`, in its virtualenv) and this port on the same cached games
-with the same deterministic stub engine (`HashEngine`: evals and top moves are a hash of the
-position), and require equal results. A real Stockfish cannot be compared exactly (its result
-depends on the hash table's history and the thread schedule), so against the notebook's cached
-real-engine opening analysis only the engine-independent parts are compared. Other tests use
-the stub, and one runs a real Stockfish briefly when one is installed.
+The tests use a deterministic stub engine (`HashEngine`: evals and top moves are a hash of the
+position); one runs a real Stockfish briefly when one is installed.
 """
 
-import inspect
 import json
-import math
 import os
-import pickle
-import re
 import shutil
-import subprocess
 import sys
 import threading
 import time
 import zlib
-from collections import Counter
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 import chess
@@ -31,7 +19,6 @@ import chess.engine
 import pytest
 
 from chess_trainer.player_eval import engine_pass
-from chess_trainer.player_eval.adapters.chesscom import parse_game
 from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
     EngineSetting,
@@ -48,7 +35,6 @@ from chess_trainer.player_eval.engine_pass import (
     available_cpus,
     default_threads,
     engine_config_from_settings,
-    estimate_total_plies,
     settings_with_engine_config,
     split_threads,
     top_moves,
@@ -68,21 +54,9 @@ from chess_trainer.player_eval.models import (
 )
 from chess_trainer.player_eval.report_schema import validate_report
 from chess_trainer.player_eval.stats import build_engine_sections
-from chess_trainer.player_eval.stats.advantage import (
-    analyze_advantage_and_resourcefulness,
-)
-from chess_trainer.player_eval.stats.forks import analyze_forks
-from chess_trainer.player_eval.stats.mistakes import analyze_mistakes_by_phase
-from chess_trainer.player_eval.stats.opening_quality import (
-    analyze_opening_quality_by_family,
-    rank_opening_families,
-    split_by_color,
-)
-from chess_trainer.player_eval.stats.skewers import analyze_skewers
-from chess_trainer.player_eval.stats.tactics import games_tactics_analysis
 from chess_trainer.settings import Settings, settings_from_json, settings_to_json
 
-# --- the stub engine (also sent to the notebook's interpreter as source) ----------------------
+# --- the stub engine ---------------------------------------------------------------------------
 
 
 def hash_lines(board: chess.Board, n: int) -> list[dict[str, Any]]:
@@ -123,323 +97,12 @@ class HashEngine:
         self.closed = True
 
 
-STUB_SOURCE = "\n\n".join(inspect.getsource(o) for o in (hash_lines, HashEngine))
-
-
-# --- notebook golden ---------------------------------------------------------------------------
-
-NB = Path(
-    os.environ.get(
-        "CHESS_REPORT_NB", Path(__file__).resolve().parents[3] / "chess-report-generator"
-    )
-)
-NB_PYTHON = next(
-    (p for p in (NB / ".venv/bin/python", NB / ".venv/Scripts/python.exe") if p.is_file()), None
-)
-PICKLES: list[Path | None] = (
-    [*sorted((NB / ".cache").glob("games_*_40_rated.pkl"))] if NB_PYTHON else []
-)
-_NAME = re.compile(r"games_(.+)_(bullet|blitz|rapid|daily)_\d+_rated")
-needs_notebook = pytest.mark.skipif(
-    not PICKLES, reason=f"report notebook, its .venv or cached games not found at {NB}"
-)
-
-NOTEBOOK = r"""
-import json, pickle, sys, zlib
-from typing import Any, Mapping
-import chess, chess.engine
-sys.path.insert(0, sys.argv[1])
-exec(sys.argv[4])
-chess.engine.SimpleEngine.popen_uci = lambda path: HashEngine()
-from chess_report import advantage, forks, mistakes, opening_quality, skewers, tactics
-from chess_report.engine import StockfishPool
-
-with open(sys.argv[2], "rb") as f:
-    games = pickle.load(f)
-user = sys.argv[3]
-out = {"plies": tactics.estimate_total_plies_to_analyze(games)}
-with StockfishPool("stub", depth=14, workers=3) as pool:
-    quality = opening_quality.analyze_opening_quality_by_family(games, user, pool)
-    analysis = tactics.analyze_games_for_tactics(games, user, pool, multipv=3)
-
-def moves(ms):
-    return [[m["classification"], m["accuracy"]] for m in ms]
-
-out["quality"] = {
-    json.dumps(list(key)): {
-        "moves": moves(v["moves"]),
-        "opponent_moves": moves(v["opponent_moves"]),
-        "outcomes": dict(v["outcomes"]),
-        "game_count": v["game_count"],
-    }
-    for key, v in quality.items()
-}
-out["ranked"] = {
-    color: [[family, avg, stats["avg_accuracy_ci"]] for family, avg, stats in
-            opening_quality.rank_opening_families(families)]
-    for color, families in opening_quality.split_by_color(quality).items()
-}
-out["tactics"] = [
-    {
-        "color": g["color"],
-        "evaluations": g["evaluations"],
-        "plies": [
-            [p["ply"], p["color"], p["move"].uci(), p["classification"], p["win_percent_loss"],
-             p["accuracy"], [m.uci() for m in p["top_moves"]]]
-            for p in g["ply_analysis"]
-        ],
-    }
-    for g in analysis
-]
-out["forks"] = [dict(c) for c in forks.analyze_forks(analysis)]
-out["skewers"] = [dict(c) for c in skewers.analyze_skewers(analysis)]
-out["advantage"] = advantage.analyze_advantage_and_resourcefulness(games, user, analysis)
-out["mistakes"] = mistakes.analyze_mistakes_by_phase(games, quality, analysis)
-json.dump(out, sys.stdout)
-"""
-
-UNKNOWN_OPENING = "Unknown Opening"
-
-
-def assert_close(actual: Any, expected: Any, path: str = "") -> None:
-    """Equal, with floats to 1e-9 (relative) and lists/tuples interchangeable."""
-    if isinstance(expected, float) or isinstance(actual, float):
-        assert isinstance(actual, int | float) and isinstance(expected, int | float), path
-        assert math.isclose(actual, expected, rel_tol=1e-9, abs_tol=1e-9), (
-            f"{path}: {actual} != {expected}"
-        )
-    elif isinstance(expected, list | tuple):
-        assert isinstance(actual, list | tuple) and len(actual) == len(expected), (
-            f"{path}: {actual} != {expected}"
-        )
-        for i, (a, e) in enumerate(zip(actual, expected, strict=True)):
-            assert_close(a, e, f"{path}[{i}]")
-    elif isinstance(expected, dict):
-        assert isinstance(actual, dict) and set(actual) == set(expected), (
-            f"{path}: keys {sorted(map(str, actual))} != {sorted(map(str, expected))}"
-        )
-        for key in expected:
-            assert_close(actual[key], expected[key], f"{path}.{key}")
-    else:
-        assert actual == expected, f"{path}: {actual!r} != {expected!r}"
-
-
-def load_games(path: Path) -> tuple[Account, list[Game]]:
-    match = _NAME.fullmatch(path.stem)
-    assert match, path.name
-    player = Account(Platform.CHESS_COM, match[1], "0")
-    with path.open("rb") as f:
-        raw = pickle.load(f)  # the notebook's own dev cache: plain dicts and lists
-    games = [parse_game(g, player) for g in raw]
-    assert all(isinstance(g, Game) for g in games)
-    return player, games  # type: ignore[return-value]
-
-
 def stub_config(
     engines: int = 3, threads: int = 12, depth: int = 14, multipv: int = 3
 ) -> EngineConfig:
     return EngineConfig(
         path=sys.executable, engines=engines, threads=threads, depth=depth, multipv=multipv
     )
-
-
-def family(name: str) -> str:
-    return name or UNKNOWN_OPENING
-
-
-@pytest.fixture(scope="module", params=PICKLES or [None], ids=lambda p: p.stem if p else "none")
-def golden(request: pytest.FixtureRequest) -> dict[str, Any]:
-    path: Path | None = request.param
-    if path is None:
-        pytest.skip(f"report notebook, its .venv or cached games not found at {NB}")
-    player, games = load_games(path)
-    assert NB_PYTHON is not None
-    result = subprocess.run(
-        [str(NB_PYTHON), "-c", NOTEBOOK, str(NB), str(path), player.username, STUB_SOURCE],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=600,
-    )
-    assert result.returncode == 0, result.stderr
-
-    progress: list[EngineProgress] = []
-    run = analyze_games(
-        games,
-        AnalysisStore(None),
-        stub_config(),
-        progress=progress.append,
-        engine_factory=lambda path: HashEngine(),
-    )
-    return {
-        "expected": json.loads(result.stdout),
-        "player": player,
-        "games": games,
-        "analyses": run.analyses,
-        "progress": progress,
-    }
-
-
-@needs_notebook
-def test_golden_tactics_pass(golden: dict[str, Any]) -> None:
-    expected, games = golden["expected"], golden["games"]
-    tactics = games_tactics_analysis(games, golden["analyses"], golden["player"])
-    actual = [
-        {
-            "color": g.color,
-            "evaluations": g.evaluations,
-            "plies": [
-                [
-                    p.ply,
-                    p.color,
-                    p.move.uci(),
-                    p.classification.capitalize(),
-                    p.win_percent_loss,
-                    p.accuracy,
-                    [m.uci() for m in p.top_moves],
-                ]
-                for p in g.ply_analysis
-            ],
-        }
-        for g in tactics
-    ]
-    # the notebook kept every scored ply's top moves; the port keeps only a weak move's
-    # candidates (the only ones the statistics read) and the best move otherwise (§13.10)
-    for game in expected["tactics"]:
-        for ply in game["plies"]:
-            if ply[3] in {"Best", "Excellent", "Good"}:
-                ply[6] = ply[6][:1]
-    assert_close(actual, expected["tactics"], "tactics")
-    progress: list[EngineProgress] = golden["progress"]
-    assert progress[-1].plies_done == progress[-1].plies_total == expected["plies"]
-    assert estimate_total_plies(games) == expected["plies"]
-    assert [p.plies_done for p in progress] == sorted(p.plies_done for p in progress)
-
-
-@needs_notebook
-def test_golden_opening_quality(golden: dict[str, Any]) -> None:
-    expected, games, player = golden["expected"], golden["games"], golden["player"]
-    quality = analyze_opening_quality_by_family(games, golden["analyses"], player)
-    actual = {
-        json.dumps([color, family(name)]): {
-            "moves": [[m.classification.capitalize(), m.accuracy] for m in v.moves],
-            "opponent_moves": [
-                [m.classification.capitalize(), m.accuracy] for m in v.opponent_moves
-            ],
-            "outcomes": {o.value: n for o, n in v.outcomes.items()},
-            "game_count": v.game_count,
-        }
-        for (color, name), v in quality.items()
-    }
-    assert_close(actual, expected["quality"], "quality")
-    ranked = {
-        color: [
-            [family(r.family), r.avg_accuracy, r.avg_accuracy_ci]
-            for r in rank_opening_families(fams)
-        ]
-        for color, fams in split_by_color(quality).items()
-    }
-    assert_close(ranked, expected["ranked"], "ranked")
-
-
-@needs_notebook
-def test_golden_tactics_advantage_mistakes(golden: dict[str, Any]) -> None:
-    expected, games, player = golden["expected"], golden["games"], golden["player"]
-    analyses = golden["analyses"]
-    tactics = games_tactics_analysis(games, analyses, player)
-    labels = {p: p.capitalize() for p in ("pawn", "knight", "bishop", "rook", "queen", "king")}
-
-    def pieces(counter: Counter[str]) -> dict[str, int]:
-        return {labels[k]: v for k, v in counter.items()}
-
-    assert_close([pieces(c) for c in analyze_forks(tactics)], expected["forks"], "forks")
-    assert_close([pieces(c) for c in analyze_skewers(tactics)], expected["skewers"], "skewers")
-    assert sum(expected["forks"][0].values()) + sum(expected["forks"][1].values()) > 0
-
-    capitalization, resourcefulness = analyze_advantage_and_resourcefulness(tactics, player)
-
-    def thresholds(records: Any, fmt: str) -> dict[str, Any]:
-        return {
-            fmt.format(r.threshold).replace(".0", ""): {
-                "games": r.games,
-                "converted": r.converted,
-                "rate_ci": r.rate_ci,
-            }
-            for r in records
-        }
-
-    assert_close(
-        [thresholds(capitalization, "{}+"), thresholds(resourcefulness, "{}")],
-        expected["advantage"],
-        "advantage",
-    )
-
-    quality = analyze_opening_quality_by_family(games, analyses, player)
-    mistakes = analyze_mistakes_by_phase(len(games), quality, tactics)
-    actual = {
-        phase: {
-            "user": {k.capitalize(): v for k, v in m.user.items()},
-            "opponent": {k.capitalize(): v for k, v in m.opponent.items()},
-            "user_ci": {k.capitalize(): v for k, v in m.user_ci.items()},
-            "opponent_ci": {k.capitalize(): v for k, v in m.opponent_ci.items()},
-            "user_total_ci": m.user_total_ci,
-            "opponent_total_ci": m.opponent_total_ci,
-        }
-        for phase, m in mistakes.items()
-    }
-    assert_close(actual, expected["mistakes"], "mistakes")
-
-
-@needs_notebook
-def test_golden_engine_sections_build_a_valid_report(golden: dict[str, Any]) -> None:
-    games, player = golden["games"], golden["player"]
-    criteria = ReportCriteria(player, TimeClass.RAPID, LastGames(40))
-    sections = build_engine_sections(games, criteria, golden["analyses"])
-    assert all(s["status"] == "ok" and s["n"] == len(games) for s in sections.values())
-    _check_report(player, games, sections)
-
-
-REAL_OPENING_CACHE = "opening_quality_10_on_mohs_scale_rapid_100_rated_14.pkl"
-
-
-@pytest.mark.skipif(
-    not (NB / ".cache" / REAL_OPENING_CACHE).is_file()
-    or not (NB / ".cache" / "games_10_on_mohs_scale_rapid_100_rated.pkl").is_file(),
-    reason="the notebook's cached Stockfish opening analysis is not present",
-)
-def test_real_engine_cache_engine_independent_parts() -> None:
-    """The notebook's cached real-Stockfish opening analysis: families, game counts, outcomes,
-    move counts and book moves do not depend on the engine and must match exactly."""
-    with (NB / ".cache" / REAL_OPENING_CACHE).open("rb") as f:
-        cached = pickle.load(f)
-    player, games = load_games(NB / ".cache" / "games_10_on_mohs_scale_rapid_100_rated.pkl")
-    run = analyze_games(
-        games, AnalysisStore(None), stub_config(), engine_factory=lambda path: HashEngine()
-    )
-    quality = analyze_opening_quality_by_family(games, run.analyses, player)
-
-    def shape(moves: list[Any], get: Any) -> tuple[int, int]:
-        return len(moves), sum(1 for m in moves if get(m) == "Book")
-
-    actual = {
-        (color, family(name)): (
-            v.game_count,
-            {o.value: n for o, n in v.outcomes.items()},
-            shape(v.moves, lambda m: m.classification.capitalize()),
-            shape(v.opponent_moves, lambda m: m.classification.capitalize()),
-        )
-        for (color, name), v in quality.items()
-    }
-    expected = {
-        key: (
-            v["game_count"],
-            dict(v["outcomes"]),
-            shape(v["moves"], lambda m: m["classification"]),
-            shape(v["opponent_moves"], lambda m: m["classification"]),
-        )
-        for key, v in cached.items()
-    }
-    assert actual == expected
 
 
 # --- engine pass ---------------------------------------------------------------------------

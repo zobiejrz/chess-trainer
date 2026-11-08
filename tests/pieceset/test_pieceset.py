@@ -252,12 +252,12 @@ def test_unenterable_set_folder_is_reported(
     make_set(tmp_path, "imagelocked")
     real_is_file = Path.is_file
 
-    def is_file(self: Path, *args: object, **kwargs: object) -> bool:
+    def is_file(self: Path, *, follow_symlinks: bool = True) -> bool:
         if self.parent.name == "locked" or (
             self.parent.name == "imagelocked" and self.name == "bK.svg"
         ):
             raise PermissionError("denied")
-        return real_is_file(self, *args, **kwargs)
+        return real_is_file(self, follow_symlinks=follow_symlinks)
 
     monkeypatch.setattr(Path, "is_file", is_file)
     scan = scan_piece_sets(tmp_path)

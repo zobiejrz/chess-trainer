@@ -215,5 +215,5 @@ def _account(entry: object) -> Account | None:
         return None
     try:
         return Account(Platform(entry["platform"]), entry["username"], entry["platform_id"])
-    except (KeyError, ValueError, TypeError):
+    except KeyError, ValueError, TypeError:
         return None

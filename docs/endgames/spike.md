@@ -5,7 +5,7 @@ Lichess) depends on, before DESIGN.md and the SPEC §12 rewrite. Nothing in `src
 
 Machine: AMD Ryzen 5 5600 (6 cores / 12 threads), 30 GB RAM, Linux, no GPU. Stockfish 17.1 from the distro
 (`/usr/games/stockfish`, **SSE2-only build**, 634 knps single-thread bench), Syzygy 3-4-5 from `data/syzygy`.
-Scripts: `scripts/spikes/endgames/` (untracked). Data and the Maia install: `~/.local/share/maia3-spike/`.
+Scripts: `scripts/spikes/endgames/` (kept for reference; excluded from ruff and mypy). Data and the Maia install: `~/.local/share/maia3-spike/`.
 
 ## Summary
 

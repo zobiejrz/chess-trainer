@@ -1,9 +1,8 @@
 """Time management: seconds per move by phase, and results by who had more time at the start
 of the endgame. See SPEC.md §13.9.
 
-Ported from the report notebook's `chess_report/time_management.py`; the clocks come from
-`Game.clocks` (remaining centiseconds after each ply) instead of PGN `[%clk]` comments. The
-phase boundaries are the same as every other phase-based stat: the opening ends at
+The clocks come from `Game.clocks` (remaining centiseconds after each ply) instead of PGN `[%clk]`
+comments. The phase boundaries are the same as every other phase-based stat: the opening ends at
 `opening_phase_end_ply`, the endgame starts after `capitalization_window_end_ply`.
 """
 

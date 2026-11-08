@@ -64,7 +64,7 @@ def build_basic_sections(
 ) -> dict[str, SectionJson]:
     """Every non-engine section for `games`, the report's selection (already filtered by the
     criteria's time class, rated flag and range) of `criteria.player`'s games, oldest first.
-    `utc_offset_s` places the day-of-week and time-of-day buckets (0 = UTC, as the notebook)."""
+    `utc_offset_s` places the day-of-week and time-of-day buckets (0 = UTC)."""
     player = criteria.player
     n = len(games)
     sections: dict[str, SectionJson] = {}

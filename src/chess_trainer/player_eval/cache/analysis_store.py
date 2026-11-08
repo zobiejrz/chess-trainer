@@ -24,7 +24,7 @@ from chess_trainer.settings import AppPaths
 _log = logging.getLogger(__name__)
 
 MATE_SCORE_CP = 100_000
-"""A mate is stored as ±this many centipawns (the notebook's `MATE_SCORE_CP`)."""
+"""A mate is stored as ±this many centipawns."""
 DB_FILE = "analysis.sqlite3"
 SCHEMA_VERSION = 2
 """2 added the `positions` table; a version-1 cache keeps its analyses."""

@@ -7,7 +7,7 @@ It also trains openings, serves rated endgames (real positions from Lichess
 games, played against the Maia-3 engine and judged by Stockfish, both of which
 you install yourself), and builds reports on your own chess.com / lichess
 games. It runs on
-macOS, Windows and Linux (Python 3.12, PySide6, python-chess) and ships with
+macOS, Windows and Linux (Python 3.14, PySide6, python-chess) and ships with
 1,128 puzzles from the Lichess puzzle database.
 
 - [SPEC.md](SPEC.md) is the design and file-format specification.
@@ -19,12 +19,12 @@ macOS, Windows and Linux (Python 3.12, PySide6, python-chess) and ships with
 ## Running from source
 
 ```bash
-python3.12 -m venv .venv
+python3.14 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m chess_trainer
 ```
 
-On Windows, use `py -3.12 -m venv .venv`, then `.venv\Scripts\pip` and
+On Windows, use `py -3.14 -m venv .venv`, then `.venv\Scripts\pip` and
 `.venv\Scripts\python` instead.
 
 ## Using the board
@@ -214,7 +214,7 @@ The specs are in [`packaging/`](packaging):
 - `chess-trainer.spec` builds the app.
 - `wpset.spec` builds the `wpset` command-line tool as one executable.
 
-Use a 64-bit Python 3.12 from <https://www.python.org/downloads/>, or your
+Use a 64-bit Python 3.14 from <https://www.python.org/downloads/>, or your
 Linux distribution's package. Build from a clean virtual environment with
 the `build` extra, which installs PyInstaller and Pillow. Pillow converts the
 PNG icon to `.icns` and `.ico`.
@@ -222,7 +222,7 @@ PNG icon to `.icns` and `.ico`.
 ### macOS
 
 ```bash
-python3.12 -m venv .venv
+python3.14 -m venv .venv
 .venv/bin/pip install -e ".[build]"
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
@@ -243,7 +243,7 @@ This produces `dist/Chess Trainer.app` and `dist/wpset`.
 Run these in PowerShell or `cmd`:
 
 ```bat
-py -3.12 -m venv .venv
+py -3.14 -m venv .venv
 .venv\Scripts\pip install -e ".[build]"
 .venv\Scripts\pyinstaller --noconfirm --clean packaging\chess-trainer.spec
 .venv\Scripts\pyinstaller --noconfirm --clean packaging\wpset.spec
@@ -260,7 +260,7 @@ This produces `dist\chess-trainer\chess-trainer.exe` and
 ### Linux
 
 ```bash
-python3.12 -m venv .venv
+python3.14 -m venv .venv
 .venv/bin/pip install -e ".[build]"
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec

@@ -42,7 +42,7 @@ from chess_trainer.savefile.format import (
 )
 from chess_trainer.savefile.problems import Problem, ProblemKind, problem, read_problem
 from chess_trainer.setfile import Puzzle, content_digest, decode_payload, decompress, lines_digest
-from chess_trainer.settings import AppPaths, with_device_local
+from chess_trainer.settings import SETTINGS_ENCODING, AppPaths, with_device_local
 from chess_trainer.storage import (
     EndgameAttempt,
     Event,
@@ -552,7 +552,7 @@ def _write_settings(paths: AppPaths, synced: Mapping[str, object]) -> None:
     (§16.11 step 5). Raises `OSError`, or `ValueError` for a local file it cannot keep."""
     path = paths.settings_file
     try:
-        local: object = json.loads(path.read_text(encoding="utf-8"))
+        local: object = json.loads(path.read_text(encoding=SETTINGS_ENCODING))
     except FileNotFoundError:
         local = {}
     except ValueError:  # not JSON: it has no device-local settings to keep

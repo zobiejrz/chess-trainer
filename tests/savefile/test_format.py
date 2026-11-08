@@ -389,7 +389,7 @@ def refreshed(manifest: dict[str, Any], contents: Mapping[str, bytes]) -> dict[s
             entry["events"] += 1
             entry["solved"] += record["t"] == "puzzle_solved"
         manifest["max_seq"], manifest["sets"] = max_seq, sets
-    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+    except AttributeError, KeyError, TypeError, ValueError, RecursionError:
         pass  # broken on purpose: the test checks what the reader says
     return manifest
 
