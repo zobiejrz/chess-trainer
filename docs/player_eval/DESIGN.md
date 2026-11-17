@@ -133,7 +133,8 @@ using the `Agg` backend only, returning PNG bytes (shown in a `QLabel`/`QPixmap`
 dates via `i18n.format_day_month*`. New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy
 come with matplotlib). scipy is **not** added: `stats/tdist.py` implements the Student-t
 quantile (inverse regularized incomplete beta, tested against tabulated values); OLS in pure
-Python. Each dep gets `about.LIBRARIES`, `THIRD_PARTY_NOTICES.md` and `copy_metadata` rows.
+Python. Each dep gets `about.LIBRARIES` and `THIRD_PARTY_NOTICES.md` rows and a pin in
+`packaging/requirements-build.txt` (SPEC §11).
 PDF needs a bundled Unicode TTF (fpdf2 core fonts are Latin-1 only), recorded per
 CLAUDE.md "Assets and licensing".
 

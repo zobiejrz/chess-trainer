@@ -1909,8 +1909,9 @@ cross-compile, so each OS builds its own.
 - `chess-trainer.spec`: the windowed app as one folder (not one file:
   it starts faster and keeps Qt's LGPL libraries replaceable), plus a `.app`
   bundle on macOS. It collects every file under `resources/` (read with
-  `importlib.resources`, §4.1) and the runtime libraries' distribution
-  metadata (for the About dialog's versions). The executable icon comes from
+  `importlib.resources`, §4.1) and the distribution metadata of every library
+  the About dialog lists (`about.LIBRARIES`, for their versions; a missing one fails the
+  build). The executable icon comes from
   `resources/icons/app.png`, converted to `.ico` / `.icns` by PyInstaller
   with Pillow. Unused weight is left out: zstandard's cffi backend, Qt's QML
   modules and Qt's translations (the app's own texts are in its language
@@ -1937,6 +1938,15 @@ cross-compile, so each OS builds its own.
 - `wpset.spec`: the `wpset` CLI (§10) as a single console executable, without
   Qt.
 - Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`).
+- Builds install pinned versions: `pyproject.toml` keeps ranges (what the app supports, used
+  by development installs), and `packaging/requirements-build.txt` pins every package of the
+  runtime and the `build` extra, transitive ones included, with platform markers, so one file
+  serves all three OSes and every build of a commit ships the same libraries. It is generated
+  by `uv pip compile --universal` (the command is in its header) and installed with
+  `pip install -e ".[build]" -c packaging/requirements-build.txt`. Dependencies change only by
+  regenerating it. A test checks that `about.LIBRARIES` names exactly the pinned runtime
+  packages the build bundles (the rest, such as PyInstaller's own dependencies, are listed
+  in the test with the reason), and that `THIRD_PARTY_NOTICES.md` lists the same libraries.
 
 ---
 
@@ -3227,7 +3237,7 @@ title is never left at the bottom of a page without its notes and content (a cha
 caption), grey-headed tables, an opening's variations indented under its family, opening
 families with at most 2 games folded into one "Other" row, per colour the 3 best-played and
 the 3 to-study opening families, table footnotes (Wilson and t intervals) and chart captions
-(advantage, mistakes, time, schedule), and "Page n" at the foot. fpdf2 (with defusedxml) is a runtime dependency;
+(advantage, mistakes, time, schedule), and "Page n" at the foot. fpdf2 is a runtime dependency;
 `pypdf` reads the PDFs back in the tests.
 
 ### 13.16 Puzzle set from a report

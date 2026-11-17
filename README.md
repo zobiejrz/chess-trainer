@@ -219,11 +219,18 @@ Linux distribution's package. Build from a clean virtual environment with
 the `build` extra, which installs PyInstaller and Pillow. Pillow converts the
 PNG icon to `.icns` and `.ico`.
 
+The `-c packaging/requirements-build.txt` in the install step pins every
+package, including the ones other packages pull in, to the versions the
+build was tested with. Every build of the same commit then ships the same
+libraries on every OS. Leave it out and pip installs the newest releases,
+which may not build. To update the pinned versions, see
+[Updating the pinned versions](#updating-the-pinned-versions).
+
 ### macOS
 
 ```bash
 python3.14 -m venv .venv
-.venv/bin/pip install -e ".[build]"
+.venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
 ```
@@ -244,7 +251,7 @@ Run these in PowerShell or `cmd`:
 
 ```bat
 py -3.14 -m venv .venv
-.venv\Scripts\pip install -e ".[build]"
+.venv\Scripts\pip install -e ".[build]" -c packaging\requirements-build.txt
 .venv\Scripts\pyinstaller --noconfirm --clean packaging\chess-trainer.spec
 .venv\Scripts\pyinstaller --noconfirm --clean packaging\wpset.spec
 ```
@@ -261,7 +268,7 @@ This produces `dist\chess-trainer\chess-trainer.exe` and
 
 ```bash
 python3.14 -m venv .venv
-.venv/bin/pip install -e ".[build]"
+.venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
 ```
@@ -317,6 +324,24 @@ install them. On Debian/Ubuntu:
 ```bash
 sudo apt install libxcb-cursor0 libxkbcommon-x11-0
 ```
+
+### Updating the pinned versions
+
+`pyproject.toml` says which versions of each dependency the app supports;
+`packaging/requirements-build.txt` pins the exact versions builds use. Change
+the pins on purpose, in their own commit:
+
+```bash
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/uv pip compile pyproject.toml --extra build --universal --python-version 3.14 -o packaging/requirements-build.txt
+.venv/bin/pytest tests/test_about.py
+```
+
+If a package was added or dropped, the test names it. Add it to (or remove it
+from) `LIBRARIES` in `src/chess_trainer/about.py` and the library table in
+`THIRD_PARTY_NOTICES.md`, or, if builds don't bundle it, to the test's list of
+packages left out. Then build in a fresh virtual environment and check the
+About dialog.
 
 ### Changing the icon
 

@@ -25,6 +25,7 @@ dev = [
     "pypdf>=4",          # reads the generated report PDFs back in tests
     "pytest-qt>=4.4",
     "ruff>=0.6",
+    "uv>=0.9",           # regenerates packaging/requirements-build.txt (SPEC §11)
 ]
 build = [
     "pillow>=10",        # PyInstaller converts the PNG app icon to .ico / .icns with it

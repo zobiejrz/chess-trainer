@@ -129,9 +129,7 @@ About dialog lists them with their versions.
 | packaging (with Matplotlib) | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging |
 | pyparsing (with Matplotlib) | MIT | https://github.com/pyparsing/pyparsing |
 | python-dateutil (with Matplotlib) | Apache-2.0 AND BSD-3-Clause | https://github.com/dateutil/dateutil |
-| six (with python-dateutil) | MIT | https://github.com/benjaminp/six |
 | fpdf2 (report PDFs) | LGPL-3.0-only | https://github.com/py-pdf/fpdf2 |
-| defusedxml (with fpdf2) | PSF-2.0 | https://github.com/tiran/defusedxml |
 
 Report PDFs embed the DejaVu Sans fonts that ship with Matplotlib (Bitstream Vera / DejaVu
 licence, free to embed and redistribute); no other font is bundled.

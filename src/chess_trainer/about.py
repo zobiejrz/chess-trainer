@@ -104,10 +104,11 @@ LIBRARIES: tuple[_Library, ...] = (
         "Apache-2.0 AND BSD-3-Clause",
         "https://github.com/dateutil/dateutil",
     ),
-    _Library("six", "six", "MIT", "https://github.com/benjaminp/six"),
     _Library("fpdf2", "fpdf2", "LGPL-3.0-only", "https://github.com/py-pdf/fpdf2"),
-    _Library("defusedxml", "defusedxml", "PSF-2.0", "https://github.com/tiran/defusedxml"),
 )
+"""Every library a build bundles (§11), the one list of them: `packaging/chess-trainer.spec`
+copies their distribution metadata, and a test checks it against the runtime packages pinned
+in `packaging/requirements-build.txt` and the table in `THIRD_PARTY_NOTICES.md`."""
 
 
 @functools.cache

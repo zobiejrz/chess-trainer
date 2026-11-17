@@ -32,7 +32,8 @@ CHESS_TRAINER_DATA_ROOT=/tmp/device-b .venv/bin/python -m chess_trainer  # dev-o
 .venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.svg
 .venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
 .venv/bin/python scripts/build_eco.py                            # rebuild opening-name table (SPEC §15.5)
-.venv/bin/pip install -e ".[build]"                              # PyInstaller + Pillow
+.venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt  # PyInstaller + Pillow, pinned
+.venv/bin/uv pip compile pyproject.toml --extra build --universal --python-version 3.14 -o packaging/requirements-build.txt  # re-pin build deps (SPEC §11)
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec  # app (SPEC §11)
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec  # wpset CLI executable
 ```
@@ -218,8 +219,9 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   in alongside them; don't hand-edit or commit unexplained binaries.
 - A new bundled asset also gets a credit in the About dialog (`about.py`,
   from its metadata where it has some). A new runtime dependency gets a row
-  in `about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, and a `copy_metadata` line
-  in `packaging/chess-trainer.spec`.
+  in `about.LIBRARIES` (the build copies its metadata from there) and
+  `THIRD_PARTY_NOTICES.md`, and a regenerated `packaging/requirements-build.txt`;
+  `tests/test_about.py` checks all three agree (SPEC §11).
 - User-supplied files (sets, piece sets, save files) are untrusted: any failure to read
   or decode one must become a reported problem, never an exception that
   reaches the UI (SPEC §4.2, §9.2, §16.6).

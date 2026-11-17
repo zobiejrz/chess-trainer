@@ -1,4 +1,5 @@
 import platform
+import re
 import uuid
 from pathlib import Path
 
@@ -111,3 +112,58 @@ def test_library_credits_have_versions_and_licences() -> None:
     assert chess_credit.detail == chess.__version__
     assert chess_credit.license == "GPL-3.0-or-later"
     assert all(c.license and c.sources for c in rest)
+
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILD_PINS = ROOT / "packaging" / "requirements-build.txt"
+NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
+
+LEFT_OUT = {
+    # PyInstaller and its dependencies: build tools, not part of the app
+    "altgraph",
+    "macholib",
+    "pefile",
+    "pyinstaller",
+    "pyinstaller-hooks-contrib",
+    "pywin32-ctypes",
+    "setuptools",
+    # bundled as part of Qt for Python, credited in its row
+    "shiboken6",
+    # cffi needs it only to compile modules; miniaudio's is compiled, and builds leave it out
+    "pycparser",
+    # python-dateutil loads it by name through importlib.resources, which PyInstaller does not
+    # follow, so builds leave it out; the app never asks dateutil for a named time zone
+    "tzdata",
+}
+"""Packages pinned for the build (SPEC §11) that the About dialog does not list, with why."""
+
+
+def _normalized(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _pinned() -> set[str]:
+    lines = BUILD_PINS.read_text(encoding="utf-8").splitlines()
+    return {_normalized(line.split("==")[0]) for line in lines if line[:1].isalnum()}
+
+
+def test_libraries_are_the_pinned_runtime_packages() -> None:
+    """A regenerated pin file that adds or drops a package fails here until `LIBRARIES` (and
+    with it the build's metadata and the notices) or `LEFT_OUT` says what happens to it."""
+    pinned = _pinned()
+    listed = {_normalized(lib.distribution) for lib in LIBRARIES if lib.distribution is not None}
+    assert sorted(listed - pinned) == [], "listed in LIBRARIES but no longer pinned"
+    assert sorted(pinned - listed - LEFT_OUT) == [], "pinned but neither listed nor LEFT_OUT"
+    assert sorted(LEFT_OUT - pinned) == [], "LEFT_OUT but no longer pinned"
+    assert not listed & LEFT_OUT
+
+
+def test_notices_list_the_same_libraries() -> None:
+    """The library table of THIRD_PARTY_NOTICES.md has one row per entry of `LIBRARIES`,
+    found by its source URL, with the same licence."""
+    text = NOTICES.read_text(encoding="utf-8")
+    table = text[text.index("| Library | Licence | Source |") :].split("\n\n")[0]
+    rows = {row.split("|")[3].strip(): row for row in table.splitlines()[2:]}
+    assert sorted(rows) == sorted(lib.source for lib in LIBRARIES)
+    for lib in LIBRARIES:
+        assert lib.license in rows[lib.source], lib.name

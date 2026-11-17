@@ -29,36 +29,20 @@ VERSION = re.search(
     r'__version__ = "([^"]+)"', (PACKAGE / "__init__.py").read_text(encoding="utf-8")
 ).group(1)
 
+sys.path.insert(0, str(SRC))
+from chess_trainer.about import LIBRARIES  # noqa: E402  (the package's own list, from src)
+
 # Bundled sets, openings, the endgame pool (resources/endgames/pool.wpend, SPEC §12.6), the
 # tablebase manifest (SPEC §12.13), piece sets, sounds, language files and the icon: every data
 # file of the package, read at run time with importlib.resources (SPEC §4.1). Stockfish, Maia-3
-# and the Syzygy tables are never bundled (SPEC §12.5). Distribution metadata so the About
-# dialog can show library versions.
+# and the Syzygy tables are never bundled (SPEC §12.5).
 datas = collect_data_files("chess_trainer", excludes=["**/__pycache__"])
-for distribution in (
-    "chess",
-    "miniaudio",
-    "cffi",
-    "platformdirs",
-    "zstandard",
-    # charts of the player-evaluation reports (SPEC §13.14) and their dependencies
-    "matplotlib",
-    "numpy",
-    "pillow",
-    "contourpy",
-    "cycler",
-    "fonttools",
-    "kiwisolver",
-    "packaging",
-    "pyparsing",
-    "python-dateutil",
-    "six",
-    # report PDFs (SPEC §13.15)
-    "fpdf2",
-    "defusedxml",
-):
-    datas += copy_metadata(distribution)
-datas += copy_metadata("PySide6-Essentials")
+# Distribution metadata of every library the About dialog lists, so it can show their versions.
+# The build installs the versions pinned in packaging/requirements-build.txt, which a test checks
+# against about.LIBRARIES (SPEC §11), so every one of them is installed: a missing one fails here.
+for library in LIBRARIES:
+    if library.distribution is not None:
+        datas += copy_metadata(library.distribution)
 
 a = Analysis(
     [str(PACKAGE / "__main__.py")],
