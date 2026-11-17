@@ -258,6 +258,11 @@ def test_the_page_shows_only_the_pins_in_their_order(
     assert (caro.progress_bar.learn, caro.progress_bar.practice) == (0.5, 0.5)
     assert caro.board_label.pixmap() is not None and not caro.board_label.pixmap().isNull()
     assert view.folder_cards[0].progress_label.text() == "50% / 50%"  # the folder's
+    assert caro.count_label.text() == "2 lines"
+    # Opening and folder cards are equally tall, their buttons at the bottom.
+    qtbot.waitUntil(lambda: len({c.height() for c in view.pinned_cards}) == 1)
+    weekend_card = view.folder_cards[0]
+    assert caro.train_button.y() == weekend_card.open_button.y()
     links = view.library_links  # stacked in one panel, at most LINKS_MAX_WIDTH, centred
     opening_link, folder_link = links.links
     assert opening_link.x() == folder_link.x() and opening_link.y() < folder_link.y()

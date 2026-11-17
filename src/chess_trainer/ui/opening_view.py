@@ -5,8 +5,9 @@ order of the pins, reordered by dragging a card (a marker shows where it drops).
 openings (n)" and "All folders (n)" open the libraries (`opening_library`); with nothing pinned a
 hint says how to pin. An opening card has a thumbnail of the representative position from the
 user's side, the name, the learn and practice progress as one two-layer bar with "learn% /
-practice%" under it and "Train" (a click on the card does the same); a folder card has its icon
-or a mosaic of its openings, their combined progress and "Open". Every card has a pin toggle
+practice%" under it, "n lines" and "Train" (a click on the card does the same); a folder card
+has its icon or a mosaic of its openings, their combined progress, "n openings" and "Open". The
+cards of a page are equally tall, their buttons at the bottom. Every card has a pin toggle
 and a right-click menu (`OpeningCommands`). Beside the title, "+" opens a menu with "New folder"
 (the dialog that makes an opening folder) and "Import Opening" (the openings folder in the file
 manager). A folder's page shows its openings' cards under "Playing as White"
@@ -317,8 +318,8 @@ class PinnableCard(BoardCard):
 
 
 class OpeningCard(PinnableCard):
-    """One opening: thumbnail, name, learn and practice progress ("learn% / practice%") and
-    "Train"."""
+    """One opening: thumbnail, name, learn and practice progress ("learn% / practice%"), how
+    many lines it has and "Train" (at the bottom, level with a taller card's button)."""
 
     train_requested = Signal(object)
     """The `Opening`."""
@@ -332,12 +333,16 @@ class OpeningCard(PinnableCard):
         self.progress_bar = DualProgressBar()
         self.progress_label = QLabel()
         self.progress_label.setObjectName("muted")
+        self.count_label = QLabel()
+        self.count_label.setObjectName("muted")
         self.train_button = QPushButton()
         self.train_button.setObjectName("primaryButton")
         self.train_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.train_button.clicked.connect(self._activate)
         self.body.addWidget(self.progress_bar)
         self.body.addWidget(self.progress_label)
+        self.body.addWidget(self.count_label)
+        self.body.addStretch(1)
         self.body.addWidget(self.train_button)
         self.retranslate()
 
@@ -347,6 +352,7 @@ class OpeningCard(PinnableCard):
 
     def retranslate(self) -> None:
         _show_progress(self.progress_bar, self.progress_label, self._progress)
+        self.count_label.setText(tr("openings.line_count", count=self.opening.line_count))
         self.train_button.setText(tr("openings.train"))
         self.train_button.setToolTip(tr("openings.train_tip", name=self.opening.name))
         self._pin_texts()
@@ -357,7 +363,8 @@ class OpeningCard(PinnableCard):
 
 class FolderCard(PinnableCard):
     """One opening folder: its icon or a mosaic of up to four of its openings' positions, the
-    name, the combined progress of its loaded openings, how many are loaded and "Open"."""
+    name, the combined progress of its loaded openings, how many are loaded and "Open" (at the
+    bottom)."""
 
     open_requested = Signal(object)
     """The `OpeningFolder`."""
@@ -386,6 +393,7 @@ class FolderCard(PinnableCard):
         self.body.addWidget(self.progress_bar)
         self.body.addWidget(self.progress_label)
         self.body.addWidget(self.count_label)
+        self.body.addStretch(1)
         self.body.addWidget(self.open_button)
         self.retranslate()
 
@@ -415,7 +423,7 @@ class PinBoard(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.cards: list[PinnableCard] = []
-        self.cards_layout = FlowLayout(self, spacing=CARD_SPACING)
+        self.cards_layout = FlowLayout(self, spacing=CARD_SPACING, uniform_height=True)
         self.marker = QFrame(self)
         self.marker.setObjectName("dropMarker")
         self.marker.hide()
@@ -596,7 +604,7 @@ class _CardSection(QWidget):
         super().__init__()
         self.name_label = QLabel(title)
         self.name_label.setObjectName("sideName")
-        self.cards_layout = FlowLayout(spacing=CARD_SPACING)
+        self.cards_layout = FlowLayout(spacing=CARD_SPACING, uniform_height=True)
         for card in cards:
             self.cards_layout.addWidget(card)
         layout = QVBoxLayout(self)

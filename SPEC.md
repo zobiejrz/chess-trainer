@@ -3457,13 +3457,16 @@ and how. An opening card shows:
 - the opening's name;
 - the two-layer progress bar (§14.3), with "*l*% / *p*%" under it: the learned lines' share and
   the practice score, explained by its tooltip ("Learned: *l*% · Practice: *p*%");
+- "*n* lines" (the opening's line count);
 - "Train", which opens the opening (clicking anywhere on the card does the same). Training
   rescans the folder first and trains the opening as its file is now; if the card's `set_id` is
   no longer loaded (its file was replaced by one with another id), the page is refreshed from
   that scan instead and nothing is trained, so no progress is recorded under a version that is
   gone. A library row (§14.9) trains the same way.
 
-A folder card is described in §14.7. Below the cards, "All openings (*n*)" and "All folders
+A folder card is described in §14.7. All the cards on a page are as tall as its tallest card,
+with their "Train" or "Open" buttons at the bottom, so opening and folder cards line up. Below
+the cards, "All openings (*n*)" and "All folders
 (*n*)" (every loaded opening, every folder) open the libraries (§14.9): two rows stacked in one
 panel with rounded corners, a shade darker than the page, with a horizontal line between them;
 each row's text is at its left and a chevron pointing right at its right. The panel is as wide

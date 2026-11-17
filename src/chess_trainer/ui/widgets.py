@@ -367,12 +367,16 @@ class Toggle(QCheckBox):
 
 class FlowLayout(QLayout):
     """Lays its items out left to right and wraps them onto further lines when the width runs
-    out, like words in a paragraph; its height follows its width."""
+    out, like words in a paragraph; its height follows its width. With `uniform_height` every
+    item is as tall as the tallest, so cards of different kinds line up."""
 
-    def __init__(self, parent: QWidget | None = None, spacing: int = 12) -> None:
+    def __init__(
+        self, parent: QWidget | None = None, spacing: int = 12, *, uniform_height: bool = False
+    ) -> None:
         super().__init__(parent)
         self._items: list[QLayoutItem] = []
         self._spacing = spacing
+        self._uniform_height = uniform_height
         self.setContentsMargins(0, 0, 0, 0)
 
     def addItem(self, item: QLayoutItem) -> None:
@@ -419,8 +423,11 @@ class FlowLayout(QLayout):
         margins = self.contentsMargins()
         area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
         x, y, line_height = area.x(), area.y(), 0
+        tallest = max((i.sizeHint().height() for i in self._items), default=0)
         for item in self._items:
             hint = item.sizeHint()
+            if self._uniform_height:
+                hint.setHeight(tallest)
             if x > area.x() and x + hint.width() > area.right() + 1:
                 x, y = area.x(), y + line_height + self._spacing
                 line_height = 0

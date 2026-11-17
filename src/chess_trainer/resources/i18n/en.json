@@ -121,6 +121,10 @@
         "one": "{count} opening",
         "other": "{count} openings"
       },
+      "line_count": {
+        "one": "{count} line",
+        "other": "{count} lines"
+      },
       "open_folder_card": "Open",
       "open_folder_card_tip": "Show the openings in {name}",
       "folder_save_failed_title": "Cannot create the folder",
