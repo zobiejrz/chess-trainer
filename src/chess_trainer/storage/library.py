@@ -83,6 +83,8 @@ class SetEntry:
     digest: bytes
     path: Path | None
     """File in the user sets folder; `None` for a bundled set."""
+    size: int | None = None
+    """A bundled set's file size in bytes (a user file's is read from disk, §14.10)."""
 
     @property
     def set_id(self) -> uuid.UUID:
@@ -342,6 +344,10 @@ class SetLibrary:
 
     # --- helpers -------------------------------------------------------------------------
 
+    def first_seen_ms(self, set_id: uuid.UUID) -> int | None:
+        """When the set was first loaded (epoch ms, `known_sets`); `None` if never (§14.10)."""
+        return self._store.first_seen_ms(set_id)
+
     def default_entry(self) -> SetEntry:
         """The bundled default set (registered); raises `SetFileError` for a broken install."""
         bundled = self.bundled_entries()
@@ -358,7 +364,7 @@ class SetLibrary:
                 pset, digest = _parse(data, self._decoded)
                 if self._accept is not None:
                     self._accept(pset)
-                entries.append(SetEntry(pset, digest, None))
+                entries.append(SetEntry(pset, digest, None, len(data)))
             self._bundled = tuple(entries)
         for entry in self._bundled:
             self._register(entry.puzzle_set, entry.digest)

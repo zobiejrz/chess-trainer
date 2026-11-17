@@ -4,7 +4,8 @@ See SPEC.md §4.2 and §8. "Training cycles" has a card for each set with an act
 training): its current cycle, the day of the cycle, today's quota and progress, a start/continue
 button, and a menu to edit the plan or delete the run; "History" beside its title opens the ended
 runs. "Puzzle sets" lists every loadable set as a row with a play button (free play, §7.3) and a
-menu to plan a training cycle or remove the set (which ends its run). Sets are imported and
+menu to plan a training cycle or remove the set (which ends its run). Both menus end with
+"About", the set's About dialog. Sets are imported and
 removed here; the sets folder is watched so files dropped in or deleted by hand
 show up at once. Cycle and quota figures come from the Qt-free `Trainer`; files go through
 `SetLibrary`.
@@ -48,11 +49,13 @@ from chess_trainer.storage import (
     SetProblem,
     StorageError,
 )
+from chess_trainer.storage.set_info import set_info
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_trainer.ui.formatting import cycle_name
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import PlayButton
 from chess_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
+from chess_trainer.ui.set_info_dialog import InfoViewer, qt_info_viewer
 
 CONTENT_WIDTH = 720
 RESCAN_DELAY_MS = 250
@@ -204,6 +207,8 @@ class SetCard(QFrame):
         self.menu = QMenu(self)
         self.edit_plan_action = self.menu.addAction(tr("home.edit_plan_action"))
         self.delete_action = self.menu.addAction(tr("home.delete_action"))
+        self.menu.addSeparator()
+        self.about_action = self.menu.addAction(tr("set_info.action"))
         self.menu_button = _menu_button(self.menu)
 
         details = QVBoxLayout()
@@ -232,7 +237,8 @@ class SetCard(QFrame):
 
 class SetRow(QFrame):
     """A set under "Puzzle sets": its name, a play button (free play, §7.3) and a menu to plan a
-    training cycle or remove the set (§8). `first` leaves out the line above the row."""
+    training cycle, remove the set or show its About (§8). `first` leaves out the line above the
+    row."""
 
     def __init__(self, entry: SetEntry, status: TrainingStatus, *, first: bool) -> None:
         super().__init__()
@@ -252,6 +258,8 @@ class SetRow(QFrame):
         self.remove_action.setEnabled(not entry.bundled)
         if entry.bundled:
             self.remove_action.setText(tr("home.remove_built_in"))
+        self.menu.addSeparator()
+        self.about_action = self.menu.addAction(tr("set_info.action"))
         self.menu_button = _menu_button(self.menu)
 
         layout = QHBoxLayout(self)
@@ -300,11 +308,14 @@ class HomeView(QWidget):
         dialogs: Dialogs | None = None,
         trash: Callable[[Path], bool] = move_to_trash,
         plan: PlanChooser | None = None,
+        show_info: InfoViewer | None = None,
         parent: QWidget | None = None,
     ) -> None:
-        """`plan` shows the plan dialog (default: the modal `PlanDialog`)."""
+        """`plan` shows the plan dialog (default: the modal `PlanDialog`), `show_info` a set's
+        About (default: the modal `SetInfoDialog`)."""
         super().__init__(parent)
         self._plan = plan or qt_plan_chooser(self)
+        self._show_info = show_info or qt_info_viewer(self)
         self._library = library
         self._trainer_for = trainer_for
         self._settings = settings
@@ -503,6 +514,7 @@ class HomeView(QWidget):
         card.stats_button.clicked.connect(lambda: self.stats_requested.emit(card.entry))
         card.edit_plan_action.triggered.connect(lambda: self.edit_plan(card.entry))
         card.delete_action.triggered.connect(lambda: self.delete_cycle(card.entry))
+        card.about_action.triggered.connect(lambda: self.show_about(card.entry))
         return card
 
     def _make_row(self, entry: SetEntry, status: TrainingStatus, *, first: bool) -> SetRow:
@@ -510,6 +522,7 @@ class HomeView(QWidget):
         row.play_button.clicked.connect(lambda: self.play_requested.emit(row.entry))
         row.train_action.triggered.connect(lambda: self.plan_run(row.entry))
         row.remove_action.triggered.connect(lambda: self._remove(row.entry))
+        row.about_action.triggered.connect(lambda: self.show_about(row.entry))
         return row
 
     def _make_problem_row(self, problem: SetProblem) -> ProblemRow:
@@ -522,6 +535,10 @@ class HomeView(QWidget):
             self._start_cycle(card.entry)
         else:
             self.open_requested.emit(card.entry)
+
+    def show_about(self, entry: SetEntry) -> None:
+        """Show the set's About (§8)."""
+        self._show_info(set_info(entry, self._library.first_seen_ms))
 
     def plan_run(self, entry: SetEntry) -> bool:
         """Plan a new run in the plan dialog and record it; the set is then ready on the home

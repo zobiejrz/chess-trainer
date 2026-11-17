@@ -77,6 +77,7 @@ from chess_trainer.storage import (
 from chess_trainer.storage.queries import CycleSummary
 from chess_trainer.ui import save_dialogs
 from chess_trainer.ui.dialogs import QtDialogs
+from chess_trainer.ui.formatting import format_size
 from chess_trainer.ui.goal_dialog import GoalChoice
 from chess_trainer.ui.pieces import scan_renderable
 from chess_trainer.ui.save_dialogs import (
@@ -89,7 +90,6 @@ from chess_trainer.ui.save_dialogs import (
     Round,
     SaveFiles,
     TransferSync,
-    format_size,
     problem_text,
     tombstone_text,
 )

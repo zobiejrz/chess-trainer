@@ -111,6 +111,7 @@ from chess_trainer.ui.opening_folder_dialog import (
     FolderRequest,
     qt_folder_chooser,
 )
+from chess_trainer.ui.set_info_dialog import InfoViewer
 from chess_trainer.ui.settings_dialog import open_in_file_manager
 from chess_trainer.ui.theme import board_theme
 from chess_trainer.ui.widgets import FlowLayout
@@ -664,6 +665,7 @@ class OpeningPage(QWidget):
         choose_icon: IconChooser | None = None,
         pick_folder: FolderPicker | None = None,
         open_folder: Callable[[Path], object] = open_in_file_manager,
+        show_info: InfoViewer | None = None,
         choose_folder: FolderChooser | None = None,
     ) -> None:
         """`folders` keeps the opening folders and pins (default: `openings.json` in the
@@ -688,6 +690,7 @@ class OpeningPage(QWidget):
             choose_icon=choose_icon,
             pick_folder=pick_folder,
             open_folder=open_folder,
+            show_info=show_info,
         )
         self.commands.train_requested.connect(self._train)
         self.commands.lines_requested.connect(self.lines_requested.emit)
@@ -944,6 +947,7 @@ class OpeningView(OpeningPage):
         parent: QWidget | None = None,
         *,
         open_folder: Callable[[Path], object] = open_in_file_manager,
+        show_info: InfoViewer | None = None,
         folders: FolderStore | None = None,
         choose_folder: FolderChooser | None = None,
         dialogs: Dialogs | None = None,
@@ -967,6 +971,7 @@ class OpeningView(OpeningPage):
             choose_icon=choose_icon,
             pick_folder=pick_folder,
             open_folder=open_folder,
+            show_info=show_info,
             choose_folder=choose_folder,
         )
         self.pinned_cards: list[PinnableCard] = []
@@ -1151,9 +1156,9 @@ class OpeningFolderView(OpeningPage):
 
     back_requested = Signal()
     """Back to the page it was opened from; also after the folder was deleted or found gone."""
-    practice_requested = Signal(str, bool, object)
-    """Practise the repertoire (§14.8): the folder's name, the side and its openings of that side
-    (a non-empty tuple of `Opening`s)."""
+    practice_requested = Signal(object, bool, object)
+    """Practise the repertoire (§14.8): the `OpeningFolder`, the side and its openings of that
+    side (a non-empty tuple of `Opening`s)."""
     folder_shown = Signal(object)
     """The page shows that `OpeningFolder` (as saved now: a new name shows in back buttons)."""
 
@@ -1172,6 +1177,7 @@ class OpeningFolderView(OpeningPage):
         pick_folder: FolderPicker | None = None,
         dialogs: Dialogs | None = None,
         open_folder: Callable[[Path], object] = open_in_file_manager,
+        show_info: InfoViewer | None = None,
     ) -> None:
         """`folders` keeps the opening folders (default: `openings.json` in the openings folder);
         `edit_folder` shows the "Edit folder" dialog (default: the modal `FolderDialog`),
@@ -1190,6 +1196,7 @@ class OpeningFolderView(OpeningPage):
             choose_icon=choose_icon,
             pick_folder=pick_folder,
             open_folder=open_folder,
+            show_info=show_info,
         )
         self._folder: OpeningFolder | None = None
         self.commands.folder_deleted.connect(self._deleted)
@@ -1300,7 +1307,7 @@ class OpeningFolderView(OpeningPage):
         self._show_scan(self._openings.scan())
         openings = tuple(sorted((o for o in self._shown if o.side == side), key=sort_key))
         if openings:
-            self.practice_requested.emit(self._folder.name, side, openings)
+            self.practice_requested.emit(self._folder, side, openings)
 
     def edit_folder(self) -> OpeningFolder | FolderAction | None:
         """Show the "Edit folder" dialog for the folder as it is saved now, then save the new

@@ -89,6 +89,7 @@ from chess_trainer.ui.opening_trail import Crumb, Place, Trail
 from chess_trainer.ui.pieces import scan_renderable
 from chess_trainer.ui.plan_dialog import PlanChooser
 from chess_trainer.ui.player_eval.players import PlayerRegistry
+from chess_trainer.ui.set_info_dialog import InfoViewer, qt_info_viewer
 from chess_trainer.ui.sidebar import Page, Sidebar
 from chess_trainer.ui.solving_view import SolvingView
 from chess_trainer.ui.sound import SoundBackend, SoundService
@@ -227,6 +228,9 @@ class MainWindow(QMainWindow):
         save_dialogs: SaveDialogs | None = None,
         opening_now: Callable[[uuid.UUID], PuzzleSet | None] | None = None,
         endgame_pool: Callable[[], PoolSource] | None = None,
+        openings: OpeningLibrary | None = None,
+        folders: FolderStore | None = None,
+        show_info: InfoViewer | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`pieces_dir` is the user piece-set folder (§9.2); `None` lists bundled sets only.
@@ -234,7 +238,9 @@ class MainWindow(QMainWindow):
         them it has only the danger zone; `save_dialogs` replaces its file dialogs and preview.
         `opening_now` rescans the openings for one (by set id) after a restore or merge.
         `endgame_pool` is the pages' pool source, for the About dialog's credit (§8).
-        `sounds` plays the settings dialog's volume preview.
+        `sounds` plays the settings dialog's volume preview. `openings` and `folders` are the
+        opening files and folders whose About the solving view's "i" shows (§14.10); `show_info`
+        shows an About (default: the modal dialog; the attribute of that name, for tests).
         `players` is the shared player list (§13.3): pages that show players connect to its
         `changed` signal. `piece_sets` is the scan the views were built with."""
         super().__init__(parent)
@@ -267,6 +273,11 @@ class MainWindow(QMainWindow):
         self._endgame_pool = endgame_pool
         self._paths = paths
         self._opening_now = opening_now
+        self._openings = openings
+        self._folders = folders
+        self.show_info: InfoViewer = show_info or qt_info_viewer(self)
+        self._practice_folder: OpeningFolder | None = None
+        """The folder being practised (§14.8), for the solving view's About."""
         self._save_files: SaveFiles | None = None
         self._save_dialogs = save_dialogs
         self._transfer: TransferSync | None = None
@@ -303,6 +314,7 @@ class MainWindow(QMainWindow):
         solving.home_requested.connect(self._solving_back)
         solving.stats_requested.connect(self.back_to_stats)
         solving.analysis_requested.connect(self.open_in_analysis)
+        solving.info_requested.connect(self.show_solving_info)
         self.settings_action = QAction(self)
         self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
         self.settings_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
@@ -938,20 +950,61 @@ class MainWindow(QMainWindow):
         self.solving.load_next()
 
     def open_repertoire_practice(
-        self, name: str, side: chess.Color, openings: Sequence[Opening]
+        self, folder: OpeningFolder, side: chess.Color, openings: Sequence[Opening]
     ) -> None:
-        """Practise the repertoire of folder `name`'s `openings` (all played by `side`) from the
+        """Practise the repertoire of `folder`'s `openings` (all played by `side`) from the
         first move (§14.8); the solving view's back returns to the folder's page."""
         from chess_trainer.openings import RepertoirePractice
 
         self._leave_solving()
         sets = [opening.puzzle_set for opening in openings]
+        name = folder.name
         practice = RepertoirePractice(name, side, sets, self._store.clock)
+        self._practice_folder = folder
         self._trail.go(Crumb(Place.TRAINING))
         self.solving.set_practice(practice, back=self._trail.back_label())
         self._show_view(self.solving)
         self._set_title(tr_key("app.title_set"), name)
         self.solving.load_next()
+
+    def show_solving_info(self) -> None:
+        """The solving view's "i" (it paused the puzzle): the About of the practised folder,
+        the opening being trained or the puzzle set (§8, §14.10). Nothing if it is no longer
+        loaded."""
+        from chess_trainer.openings.about import folder_info, opening_info
+        from chess_trainer.storage.set_info import set_info
+
+        solving = self.solving
+        review, openings, folders = solving.review, self._openings, self._folders
+        if review is None and solving.practice is not None:
+            folder = self._practice_folder
+            if folder is None or openings is None or folders is None:
+                return
+            current = folders.load().get(folder.id) or folder
+            self.show_info(folder_info(current, openings.scan().openings, folders))
+        elif review is None and solving.opening is not None:
+            set_id = solving.opening.puzzle_set.set_id
+            if openings is None or (found := self._loaded_opening(openings, set_id)) is None:
+                _log.info("opening %s is not loaded: no About", set_id)
+                return
+            self.show_info(opening_info(found, openings.first_seen_ms))
+        else:
+            if review is not None:
+                pset = review.puzzle_set
+            elif solving.free_play is not None:
+                pset = solving.free_play.puzzle_set
+            else:
+                pset = solving.trainer.puzzle_set
+            library = self.home.library
+            entry = library.scan().get(pset.set_id)
+            if entry is None:
+                _log.info("puzzle set %s is not loaded: no About", pset.set_id)
+                return
+            self.show_info(set_info(entry, library.first_seen_ms))
+
+    @staticmethod
+    def _loaded_opening(openings: OpeningLibrary, set_id: uuid.UUID) -> Opening | None:
+        return next((o for o in openings.scan().openings if o.set_id == set_id), None)
 
     def _remember_opening_mode(self) -> None:
         opening = self.solving.opening
@@ -1273,6 +1326,8 @@ def create_main_window(
             save_dialogs=save_dialogs,
             opening_now=opening_now,
             endgame_pool=endgame_pool,
+            openings=opening_library,
+            folders=folder_store,
         )
     except BaseException:
         store.close()

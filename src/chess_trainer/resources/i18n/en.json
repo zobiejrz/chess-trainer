@@ -1829,6 +1829,75 @@
         "white_decisive": "White is winning",
         "black_decisive": "Black is winning"
       }
+    },
+    "set_info": {
+      "title": "About {name}",
+      "close": "Close",
+      "action": "About",
+      "info_tip": "About this opening or puzzle set (pauses the puzzle)",
+      "info_name": "About",
+      "general": "General",
+      "name": "Name",
+      "side": "Side",
+      "white": "White",
+      "black": "Black",
+      "description": "Description",
+      "source": "Source",
+      "author": "Author",
+      "license": "Licence",
+      "created": "Created",
+      "fen": "Position (FEN)",
+      "sections": "Sections",
+      "section": "{label} · {tier} · {count}",
+      "line_count": {
+        "one": "{count:,} line",
+        "other": "{count:,} lines"
+      },
+      "puzzle_count": {
+        "one": "{count:,} puzzle",
+        "other": "{count:,} puzzles"
+      },
+      "eco": "ECO",
+      "trunk": "Trunk",
+      "reached": "Names reached",
+      "reached_name": {
+        "one": "{name} — {count:,} line",
+        "other": "{name} — {count:,} lines"
+      },
+      "technical": "Technical",
+      "set_id": "Set ID",
+      "version": "Format version",
+      "kind": "Stored",
+      "built_in": "Built into the app",
+      "user_file": "File",
+      "file_name": "File name",
+      "path": "Path",
+      "path_built_in": "Built in",
+      "show_in_file_manager": "Show in file manager",
+      "size": "Size",
+      "modified": "Modified",
+      "first_seen": "First seen",
+      "content_digest": "Content digest",
+      "lines_digest": "Lines digest",
+      "copy": "Copy",
+      "copy_tip": "Copy the whole value",
+      "totals": "Totals",
+      "openings": "Openings",
+      "openings_value": "{loaded} · {missing}",
+      "loaded": {
+        "one": "{count:,} loaded",
+        "other": "{count:,} loaded"
+      },
+      "missing": {
+        "one": "{count:,} not loaded",
+        "other": "{count:,} not loaded"
+      },
+      "white_lines": "White lines",
+      "black_lines": "Black lines",
+      "total_lines": "Total lines",
+      "folder_id": "Folder ID",
+      "icon": "Icon",
+      "openings_file": "openings.json"
     }
   }
 }

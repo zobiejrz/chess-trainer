@@ -278,6 +278,61 @@ class AnalysisButton(QToolButton):
         painter.end()
 
 
+def draw_info(painter: QPainter, rect: QRectF, colour: QColor) -> None:
+    """An "i" in a circle outline filling `rect`."""
+    side = min(rect.width(), rect.height())
+    centre = rect.center()
+    pen = QPen(colour, max(1.4, side * 0.09))
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    radius = side / 2 - pen.widthF() / 2
+    painter.drawEllipse(centre, radius, radius)
+    pen.setWidthF(max(1.6, side * 0.12))
+    painter.setPen(pen)
+    stem = QRectF(centre.x(), centre.y() - side * 0.04, 0, side * 0.3)
+    painter.drawLine(stem.topLeft(), stem.bottomLeft())
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(colour)
+    dot = side * 0.075
+    painter.drawEllipse(QRectF(centre.x() - dot, centre.y() - side * 0.26 - dot, 2 * dot, 2 * dot))
+
+
+class InfoButton(QToolButton):
+    """A flat "i" button, as `AnalysisButton`: the About of the opening, folder or set being
+    solved (§8, §14.10)."""
+
+    ICON_SIZE = AnalysisButton.ICON_SIZE
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("iconButton")
+        self._texts = Texts()
+        self._texts.bind(self.setToolTip, "set_info.info_tip")
+        self._texts.bind(self.setAccessibleName, "set_info.info_name")
+        on_language_changed(self, self._texts.apply)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAutoRaise(True)
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.ICON_SIZE + 12, self.ICON_SIZE + 12)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        option = QStyleOptionToolButton()
+        self.initStyleOption(option)
+        painter = QPainter(self)
+        self.style().drawPrimitive(
+            QStyle.PrimitiveElement.PE_PanelButtonTool, option, painter, self
+        )
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        side = float(self.ICON_SIZE)
+        centre = QRectF(self.rect()).center()
+        rect = QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side)
+        draw_info(painter, rect, self.palette().color(QPalette.ColorRole.ButtonText))
+        painter.end()
+
+
 def play_path(rect: QRectF) -> QPainterPath:
     """A play triangle pointing right, centred (by its area) in `rect`."""
     half = min(rect.width(), rect.height()) / 2

@@ -1260,6 +1260,44 @@ def test_pause_hides_the_board_and_leaves_the_pause_out_of_the_time(
     assert not view.pause_button.isEnabled()  # solved: nothing to pause
 
 
+def test_the_info_button_pauses_and_the_puzzle_stays_paused(
+    view: SolvingView, clock: ManualClock
+) -> None:
+    """§7.4, §8: "i" pauses as the pause button does, then asks for the About; the puzzle is
+    still paused when it is answered and after, until the pause button resumes it."""
+    start(view)
+    assert view.info_button.isVisible() and not view.analysis_button.isVisible()
+    paused_when_asked: list[bool] = []
+    view.info_requested.connect(lambda: paused_when_asked.append(view.paused))
+    clock.advance(seconds=2)
+    view.info_button.click()
+    assert paused_when_asked == [True]
+    assert view.paused and view.board.is_paused() and not view.hint_button.isEnabled()
+    assert view.info_button.isEnabled()  # a paused puzzle's About can be shown again
+    clock.advance(minutes=1)
+    view.info_button.click()
+    assert paused_when_asked == [True, True] and view.paused
+    view.pause_button.click()
+    assert not view.paused
+    view._update_timer()
+    assert view.timer_label.text() == format_elapsed(2_000)
+
+
+def test_the_info_button_without_a_puzzle_to_pause(
+    view: SolvingView, puzzle_set: PuzzleSet, clock: ManualClock
+) -> None:
+    """Solved (nothing to pause): "i" only asks for the About. In free play it is left of
+    *Open in analysis board*."""
+    free_play(view, puzzle_set, clock)
+    assert view.info_button.isVisible() and view.analysis_button.isVisible()
+    assert view.info_button.x() < view.analysis_button.x()
+    solve(view)
+    asked: list[bool] = []
+    view.info_requested.connect(lambda: asked.append(view.paused))
+    view.info_button.click()
+    assert asked == [False] and not view.paused
+
+
 def test_a_pause_before_the_setup_move_holds_it(
     view: SolvingView, settings: SettingsStore, qtbot: QtBot
 ) -> None:

@@ -22,6 +22,7 @@ from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_b
 from chess_trainer.settings import SettingsStore
 from chess_trainer.solving import Trainer, Verdict
 from chess_trainer.storage import EventStore, EventType, SetEntry, SetLibrary, queries
+from chess_trainer.storage.set_info import SetInfo
 from chess_trainer.ui.home_view import RESCAN_DELAY_MS, HomeView, SetCard, SetRow
 from chess_trainer.ui.plan_dialog import PlanRequest
 
@@ -311,6 +312,8 @@ def test_cycle_in_progress_shows_day_and_quota(
     assert [action.text() for action in current.menu.actions()] == [
         "Edit plan…",
         "Delete training cycle…",
+        "",  # a separator
+        "About",
     ]
     with qtbot.waitSignal(home.open_requested):
         current.primary_button.click()
@@ -583,3 +586,38 @@ def test_a_hidden_screen_reads_a_changed_folder_when_shown(
     assert not any(r.entry.name == "Dropped" for r in home.rows())  # nothing read while hidden
     home.show()
     assert any(r.entry.name == "Dropped" for r in home.rows())
+
+
+def test_about_in_the_card_and_row_menus(
+    qtbot: QtBot,
+    library: SetLibrary,
+    store: EventStore,
+    cycles: CycleManager,
+    settings: SettingsStore,
+    planner: Planner,
+) -> None:
+    """§8: both menus end with "About" (after a separator), showing the set's About."""
+    shown: list[object] = []
+    view = HomeView(
+        library,
+        lambda puzzle_set: Trainer(store, cycles, puzzle_set),
+        settings,
+        plan=planner,
+        show_info=shown.append,
+    )
+    qtbot.addWidget(view)
+    view.refresh()  # registers the set
+    cycles.start_cycle(DEFAULT_ID)
+    view.refresh()
+    menu = row(view, DEFAULT_ID).menu
+    assert [action.text() for action in menu.actions()][-2:] == ["", "About"]
+    assert menu.actions()[-2].isSeparator()
+    row(view, DEFAULT_ID).about_action.trigger()
+    card(view, DEFAULT_ID).about_action.trigger()
+    assert len(shown) == 2 and shown[0] == shown[1]
+    info = shown[0]
+    assert isinstance(info, SetInfo)
+    assert info.name == "Default" and info.technical.bundled
+    assert info.technical.size == len(wpset(DEFAULT_ID, "Default", 3))
+    assert info.technical.first_seen_ms == store.first_seen_ms(DEFAULT_ID)
+    view.close()

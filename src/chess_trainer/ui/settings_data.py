@@ -51,6 +51,7 @@ from chess_trainer.savefile import (
 from chess_trainer.settings import Settings
 from chess_trainer.storage import EventStore
 from chess_trainer.storage.sync_meta import DEVICE_NAME_MAX, DeviceNameError, check_device_name
+from chess_trainer.ui.formatting import format_size
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.save_dialogs import (
     Activity,
@@ -60,7 +61,6 @@ from chess_trainer.ui.save_dialogs import (
     SaveDialogs,
     SaveFiles,
     TransferSync,
-    format_size,
     local_moment,
     problem_text,
     transfer_problem_text,

@@ -39,6 +39,10 @@ nothing recorded.
 Hints (§7 rule 9): "Hint" highlights the piece to move, a second click adds an arrow for the
 move; each level is recorded as a mistake (in review nothing is recorded).
 
+About (§8, §14.10): the "i" button left of the analysis button, in every mode, pauses the
+puzzle when it can (§7.4) and emits `info_requested`; the window shows the About of the set,
+the opening or the practised folder. The puzzle stays paused after the dialog closes.
+
 Move navigation (§7.2): four arrow buttons above the controls step through the moves shown so
 far (a `MoveHistory`), in training and review alike. Away from the live position the board takes
 no input and no premoves; a move the controller has to play (setup, reply, revealed move) first
@@ -109,7 +113,7 @@ from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.formatting import cycle_name, format_elapsed, format_score
 from chess_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_trainer.ui.i18n import Texts, on_language_changed
-from chess_trainer.ui.icons import AnalysisButton, NavButton, NavIcon, PauseButton
+from chess_trainer.ui.icons import AnalysisButton, InfoButton, NavButton, NavIcon, PauseButton
 from chess_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_trainer.ui.theme import board_theme
 from chess_trainer.ui.widgets import GroupedComboBox
@@ -182,6 +186,8 @@ class SolvingView(QWidget):
     """In review: the user asked to go back to the statistics."""
     analysis_requested = Signal(object)
     """In review: the puzzle's moves so far, to open on the analysis board (an `Opened`)."""
+    info_requested = Signal()
+    """The "i" button: show the About of what is being solved (the puzzle is paused first)."""
 
     def __init__(
         self,
@@ -397,12 +403,15 @@ class SolvingView(QWidget):
             navigation.addWidget(button)
         navigation.addStretch(1)
 
+        self.info_button = InfoButton()
+        self.info_button.clicked.connect(self.show_info)
         self.analysis_button = AnalysisButton()
         self.analysis_button.clicked.connect(self._request_analysis)
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.addWidget(self.back_button, 0, Qt.AlignmentFlag.AlignLeft)
         header.addStretch(1)
+        header.addWidget(self.info_button)
         header.addWidget(self.analysis_button)
 
         layout = QVBoxLayout(self.panel)
@@ -1136,6 +1145,12 @@ class SolvingView(QWidget):
         self.review_label.setText(
             tr("review.label", number=review.puzzle_index + 1, set=review.puzzle_set.name)
         )
+
+    def show_info(self) -> None:
+        """Pause the puzzle if it can be (§7.4), then ask for the About of the set, opening or
+        folder (§14.10); only the pause button resumes."""
+        self.pause()
+        self.info_requested.emit()
 
     def _request_analysis(self) -> None:
         """In review and free play: the moves shown so far (§7.2) from the pre-setup position

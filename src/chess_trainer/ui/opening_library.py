@@ -102,6 +102,7 @@ from chess_trainer.ui.opening_view import (
     faint,
     folder_thumbnail,
 )
+from chess_trainer.ui.set_info_dialog import InfoViewer
 from chess_trainer.ui.settings_dialog import open_in_file_manager
 
 ROW_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -424,6 +425,7 @@ class LibraryPage(OpeningPage):
         choose_icon: IconChooser | None = None,
         pick_folder: FolderPicker | None = None,
         open_folder: Callable[[Path], object] = open_in_file_manager,
+        show_info: InfoViewer | None = None,
         choose_folder: FolderChooser | None = None,
     ) -> None:
         super().__init__(
@@ -439,6 +441,7 @@ class LibraryPage(OpeningPage):
             choose_icon=choose_icon,
             pick_folder=pick_folder,
             open_folder=open_folder,
+            show_info=show_info,
             choose_folder=choose_folder,
         )
         self.kind = kind

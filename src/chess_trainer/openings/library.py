@@ -143,6 +143,10 @@ class OpeningLibrary:
     def directory(self) -> Path:
         return self._library.sets_dir
 
+    def first_seen_ms(self, set_id: uuid.UUID) -> int | None:
+        """When the opening was first loaded (epoch ms); `None` if never (§14.10)."""
+        return self._library.first_seen_ms(set_id)
+
     def bundled(self) -> tuple[Opening, ...]:
         """The bundled openings; raises `SetFileError` for a broken install."""
         return tuple(Opening.of(entry) for entry in self._library.bundled_entries())

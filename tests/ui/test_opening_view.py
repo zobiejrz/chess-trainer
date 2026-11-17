@@ -36,6 +36,7 @@ from chess_trainer.openings import (
     conflicts,
     read_progress,
 )
+from chess_trainer.openings.about import FolderInfo, OpeningInfo
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps
 from chess_trainer.settings import SettingsStore
@@ -67,6 +68,7 @@ from chess_trainer.ui.opening_view import (
     OpeningView,
 )
 from chess_trainer.ui.pieces import scan_renderable
+from chess_trainer.ui.set_info_dialog import InfoViewer
 
 AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
 WHITE = (
@@ -153,6 +155,7 @@ def make_view(
     dialogs: Dialogs | None = None,
     pick_folder: FolderPicker | None = None,
     rename_folder: FolderRenamer | None = None,
+    show_info: InfoViewer | None = None,
 ) -> OpeningView:
     view = OpeningView(
         library,
@@ -164,6 +167,7 @@ def make_view(
         dialogs=dialogs,
         pick_folder=pick_folder,
         rename_folder=rename_folder,
+        show_info=show_info,
     )
     qtbot.addWidget(view)
     view.resize(900, 700)
@@ -432,6 +436,7 @@ def test_library_rows_train_pin_and_open_a_menu(
         "In no folder",
         "Show in file manager",
         "Pin",
+        "About",
     ]
     assert page.menu_for_row(0) is None  # a letter header has no menu
     page.activateWindow()
@@ -928,11 +933,11 @@ def test_play_as_a_side_asks_for_the_folders_openings_of_that_side(
     assert (white.text(), black.text()) == ("Play as White", "Play as Black")
     assert white.isEnabled() and black.isEnabled()
     assert white.x() < black.x() < view.edit_button.x()
-    asked: list[tuple[str, bool, tuple[Opening, ...]]] = []
+    asked: list[tuple[OpeningFolder, bool, tuple[Opening, ...]]] = []
     view.practice_requested.connect(lambda *args: asked.append(args))
     white.click()
     black.click()
-    assert [(name, side, [o.name for o in found]) for name, side, found in asked] == [
+    assert [(f.name, side, [o.name for o in found]) for f, side, found in asked] == [
         ("Tournament", chess.WHITE, ["Italian", "London"]),
         ("Tournament", chess.BLACK, ["Caro"]),
     ]
@@ -1572,6 +1577,7 @@ def test_a_folder_menu_renames_pins_and_deletes_after_asking(
         "Edit folder",
         "Unpin",
         "Delete folder…",
+        "About",
     ]
     remove = find_action(menu, "Remove icon")
     assert remove is not None and not remove.isEnabled()  # no icon
@@ -1591,6 +1597,32 @@ def test_a_folder_menu_renames_pins_and_deletes_after_asking(
     assert (
         len(OpeningLibrary(folder, store, bundled=None).scan().openings) == 4
     )  # the openings stay
+
+
+def test_about_is_the_last_item_of_the_opening_and_folder_menus(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """§14.10: "About", after a separator, shows the opening's or the folder's About."""
+    ids = repertoire_folder(folder)
+    folders = FolderStore(folder)
+    weekend = folders.create("Weekend", [ids["Caro"], ids["London"], uuid.uuid4()])
+    folders.pin(Pin.folder(weekend.id))
+    pin_openings(folder, store, "Caro")
+    shown: list[object] = []
+    library = OpeningLibrary(folder, store, bundled=None)
+    view = make_view(qtbot, library, settings, store, show_info=shown.append)
+    [card], [folder_card] = view.cards, view.folder_cards
+    for menu in (view.menu_for(card), view.menu_for(folder_card)):
+        actions = menu.actions()
+        assert actions[-2].isSeparator() and actions[-1].text() == "About"
+        actions[-1].trigger()
+    opening, totals = shown
+    assert isinstance(opening, OpeningInfo) and isinstance(totals, FolderInfo)
+    assert opening.name == "Caro" and opening.side == chess.BLACK
+    assert opening.set.technical.path == folder / "Caro.wpset"
+    assert opening.set.technical.first_seen_ms == store.first_seen_ms(ids["Caro"])
+    assert (totals.name, totals.loaded, totals.missing) == ("Weekend", 2, 1)
+    assert totals.file == folder / "openings.json"
 
 
 def test_the_folder_page_pins_its_folder_and_its_openings(

@@ -30,6 +30,7 @@ from chess_trainer.app import (
 from chess_trainer.clock import ManualClock
 from chess_trainer.engines import EngineProblem, ProblemKind
 from chess_trainer.openings import FolderStore, OpeningMode, OpeningTrainer, Pin
+from chess_trainer.openings.about import FolderInfo, OpeningInfo
 from chess_trainer.pieceset.folder import bundled_pieces_root
 from chess_trainer.scheduling import HalvingStrategy, Plan
 from chess_trainer.setfile import (
@@ -53,6 +54,7 @@ from chess_trainer.storage import (
     SchemaVersionError,
     Target,
 )
+from chess_trainer.storage.set_info import SetInfo
 from chess_trainer.ui import settings_dialog
 from chess_trainer.ui.analysis.dialogs import Unsaved
 from chess_trainer.ui.board import ChessBoardWidget
@@ -1229,6 +1231,57 @@ def test_repertoire_practice_plays_a_folder_from_the_first_move_and_records_noth
 
     assert database_dump(paths.database) == before
     assert [c.progress_label.text() for c in folder_page.cards] == ["0% / 0%", "0% / 0%"]
+    window.close()
+
+
+def test_the_info_button_shows_the_folder_opening_or_set_and_keeps_the_pause(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """§8, §14.10: the solving view's "i" shows the practised folder in repertoire practice,
+    the opening in opening training and the set in puzzle training; the puzzle stays paused."""
+    window = opening_window(qtbot, tmp_path, clock)
+    paths = AppPaths.under(tmp_path)
+    shown: list[object] = []
+    window.show_info = shown.append
+    weekend = FolderStore(paths.openings_dir).create("Weekend", [OPENING_ID])
+    FolderStore(paths.openings_dir).pin(Pin.folder(weekend.id))
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.folder_cards[0].open_button.click()
+    window.opening_folder.play_buttons[chess.BLACK].click()
+    solving = window.solving
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    solving.info_button.click()
+    [folder] = shown
+    assert isinstance(folder, FolderInfo)
+    assert (folder.folder_id, folder.name, folder.loaded, folder.black_lines) == (
+        weekend.id,
+        "Weekend",
+        1,
+        2,
+    )
+    assert solving.paused and solving.board.is_paused()
+
+    solving.back_button.click()
+    window.opening_folder.back_button.click()
+    window.openings.cards[0].train_button.click()
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    solving.info_button.click()
+    opening = shown[-1]
+    assert isinstance(opening, OpeningInfo)
+    assert opening.name == "Open game" and opening.set.technical.set_id == OPENING_ID
+    assert solving.paused
+    solving.pause_button.click()
+    assert not solving.paused and solving.board.is_interactive()
+    solving.back_button.click()
+
+    window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
+    default = window.home.rows()[0].entry
+    plan_and_start(window, default.set_id)
+    solving.info_button.click()
+    puzzle_set = shown[-1]
+    assert isinstance(puzzle_set, SetInfo)
+    assert puzzle_set.name == default.name and puzzle_set.technical.bundled
+    assert solving.paused
     window.close()
 
 

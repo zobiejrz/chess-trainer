@@ -32,3 +32,12 @@ def format_score(ratio: float) -> str:
     """A whole percent, but 100% only for exactly 1.0: a score that is not perfect is never
     rounded up to it (§12.12)."""
     return "100%" if ratio >= 1.0 else f"{min(99, round(ratio * 100))}%"
+
+
+def format_size(size: int) -> str:
+    """`815 bytes`, `215 KB`, `2.4 MB` (decimal units, as file managers show them)."""
+    if size < 1000:
+        return tr("data.size_bytes", count=size)
+    if size < 1_000_000:
+        return tr("data.size_kb", value=size / 1000)
+    return tr("data.size_mb", value=size / 1_000_000)

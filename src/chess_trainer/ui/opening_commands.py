@@ -1,17 +1,19 @@
 """What can be done to an opening or a folder from a card, a library row or a folder's page:
-pins and the right-click menus. See SPEC.md §14.7 and §14.9.
+pins and the right-click menus. See SPEC.md §14.7, §14.9 and §14.10.
 
 `OpeningCommands` builds the menus and runs their actions against the `FolderStore`: pin and
 unpin, add an opening to a folder (folders that hold it or a conflicting opening are grayed out),
 show its file, rename a folder, choose or remove its icon, edit and delete it (deleting asks
-first). Anything that needs another page (training, an opening's line statistics, a folder's
-page) is a signal; anything saved emits `changed`, so the page shows the file as it now is.
-Every failure is an error dialog, never an exception.
+first), and show the About of an opening or a folder. Anything that needs another page
+(training, an opening's line statistics, a folder's page) is a signal; anything saved emits
+`changed`, so the page shows the file as it now is. Every failure is an error dialog, never an
+exception.
 """
 
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -33,6 +35,7 @@ from chess_trainer.openings import (
     conflicts,
     conflicts_with,
 )
+from chess_trainer.openings.about import folder_info, opening_info
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_trainer.ui.folder_icon import icon_png
 from chess_trainer.ui.opening_folder_dialog import (
@@ -46,6 +49,7 @@ from chess_trainer.ui.opening_folder_dialog import (
     qt_folder_picker,
     qt_folder_renamer,
 )
+from chess_trainer.ui.set_info_dialog import InfoViewer, qt_info_viewer
 from chess_trainer.ui.settings_dialog import open_in_file_manager
 
 _log = logging.getLogger(__name__)
@@ -61,6 +65,8 @@ class OpeningSource(Protocol):
     def directory(self) -> Path: ...
 
     def scan(self) -> OpeningScan: ...
+
+    def first_seen_ms(self, set_id: uuid.UUID) -> int | None: ...
 
 
 def qt_icon_chooser(parent: QWidget) -> IconChooser:
@@ -99,8 +105,10 @@ class OpeningCommands(QObject):
         choose_icon: IconChooser | None = None,
         pick_folder: FolderPicker | None = None,
         open_folder: Callable[[Path], object] = open_in_file_manager,
+        show_info: InfoViewer | None = None,
     ) -> None:
-        """The defaults are the modal dialogs over `parent` and the file manager."""
+        """The defaults are the modal dialogs over `parent` and the file manager; `show_info`
+        shows an About (§14.10)."""
         super().__init__(parent)
         self._openings = openings
         self.folders = folders
@@ -110,6 +118,7 @@ class OpeningCommands(QObject):
         self._choose_icon = choose_icon or qt_icon_chooser(parent)
         self._pick_folder = pick_folder or qt_folder_picker(parent)
         self._open_folder = open_folder
+        self._show_info = show_info or qt_info_viewer(parent, open_folder)
 
     # --- pins ------------------------------------------------------------------------------
 
@@ -150,7 +159,7 @@ class OpeningCommands(QObject):
         self, opening: Opening, saved: FolderScan, parent: QWidget | None = None
     ) -> QMenu:
         """Train, Statistics, Add to folder…, the folders holding it, Show in file manager (not
-        for a bundled opening, which has no file), Pin or Unpin."""
+        for a bundled opening, which has no file), Pin or Unpin, About."""
         menu = QMenu(parent)
         _action(menu, tr("openings.train"), lambda: self.train_requested.emit(opening))
         _action(menu, tr("openings.statistics"), lambda: self.lines_requested.emit(opening))
@@ -167,13 +176,15 @@ class OpeningCommands(QObject):
             _action(menu, tr("openings.menu.show_in_file_manager"), lambda: self.show_file(opening))
         menu.addSeparator()
         self._pin_action(menu, Pin.opening(opening.set_id), saved)
+        menu.addSeparator()
+        _action(menu, tr("set_info.action"), lambda: self.show_about(opening))
         return menu
 
     def folder_menu(
         self, folder: OpeningFolder, saved: FolderScan, parent: QWidget | None = None
     ) -> QMenu:
         """Open, Rename…, Choose icon…, Remove icon, Edit folder, Pin or Unpin, Delete
-        folder…"""
+        folder…, About."""
         menu = QMenu(parent)
         _action(menu, tr("openings.open_folder_card"), lambda: self.folder_requested.emit(folder))
         menu.addSeparator()
@@ -187,6 +198,8 @@ class OpeningCommands(QObject):
         menu.addSeparator()
         self._pin_action(menu, Pin.folder(folder.id), saved)
         _action(menu, tr("openings.menu.delete_folder"), lambda: self.delete(folder))
+        menu.addSeparator()
+        _action(menu, tr("set_info.action"), lambda: self.show_folder_about(folder))
         return menu
 
     def _pin_action(self, menu: QMenu, pin: Pin, saved: FolderScan) -> None:
@@ -229,12 +242,21 @@ class OpeningCommands(QObject):
             ),
         )
 
+    def show_about(self, opening: Opening) -> None:
+        """Show the opening's About (§14.10)."""
+        self._show_info(opening_info(opening, self._openings.first_seen_ms))
+
     def show_file(self, opening: Opening) -> None:
         """Open the folder holding the opening's file in the file manager."""
         path = opening.entry.path
         self._open_folder(path.parent if path is not None else self._openings.directory)
 
     # --- a folder --------------------------------------------------------------------------
+
+    def show_folder_about(self, folder: OpeningFolder) -> None:
+        """Show the folder's About (§14.10), as the file has it now if it still does."""
+        current = self.folders.load().get(folder.id) or folder
+        self._show_info(folder_info(current, self._openings.scan().openings, self.folders))
 
     def rename(self, folder: OpeningFolder) -> OpeningFolder | None:
         """Ask for a new name for the folder as it is saved now and save it; the folder keeps

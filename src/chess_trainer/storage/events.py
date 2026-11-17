@@ -999,6 +999,14 @@ class EventStore:
         digest, name, puzzle_count, first_seen_ms, lines = row
         return KnownSet(set_id, digest, name, puzzle_count, first_seen_ms, lines)
 
+    def first_seen_ms(self, set_id: uuid.UUID) -> int | None:
+        """When the set was first loaded (`known_sets.first_seen_ms`); `None` if it never was
+        (§14.10)."""
+        row = self._conn.execute(
+            "SELECT first_seen_ms FROM known_sets WHERE set_id = ?", (set_id.bytes,)
+        ).fetchone()
+        return None if row is None else int(row[0])
+
     def register_set(
         self,
         set_id: uuid.UUID,

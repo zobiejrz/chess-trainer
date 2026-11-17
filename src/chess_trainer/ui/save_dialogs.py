@@ -164,15 +164,6 @@ def problem_text(problem: Problem) -> str:
     return text
 
 
-def format_size(size: int) -> str:
-    """`815 bytes`, `215 KB`, `2.4 MB` (decimal units, as file managers show them)."""
-    if size < 1000:
-        return tr("data.size_bytes", count=size)
-    if size < 1_000_000:
-        return tr("data.size_kb", value=size / 1000)
-    return tr("data.size_mb", value=size / 1_000_000)
-
-
 def local_moment(ts_ms: int, clock: Clock) -> str:
     """`ts_ms` in this computer's local time (the clock's UTC offset), as `3 Oct 2026, 14:05`."""
     return format_day_month_year_time(Instant(ts_ms, clock.now().utc_offset_s).local_time())

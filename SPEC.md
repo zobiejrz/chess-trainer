@@ -1025,7 +1025,8 @@ included; it is disabled otherwise. Rated endgames have no pause.
 2. Only the button resumes (no shortcut, no click on the board): the board shows the position as
    it was, the timer goes on and the pending step runs after the delay it had left.
 3. The application pauses by itself when its window is minimised or another application becomes
-   active, and stays paused on return. Leaving the page (back, the sidebar) leaves the puzzle as
+   active, and stays paused on return. The panel's "i" button (§8, §14.10) pauses the same way
+   before it shows the About dialog, and the puzzle stays paused after the dialog closes. Leaving the page (back, the sidebar) leaves the puzzle as
    in §7 rule 8; nothing stays paused.
 4. Nothing records a pause. Instead the events a presentation records after a pause have their
    `ts_ms` moved back by the time it has been paused so far (from `puzzle_shown` on; a pause
@@ -1114,8 +1115,9 @@ included; it is disabled otherwise. Rated endgames have no pause.
     starts the run's next cycle and opens the set.
 
   A "Statistics" button opens the statistics view on the active run. The card
-  menu offers "Edit plan…" (the plan dialog for the run's current and
-  remaining cycles) and "Delete training cycle…": it asks first ("Delete the
+  menu ("⋯") offers "Edit plan…" (the plan dialog for the run's current and
+  remaining cycles), "Delete training cycle…" and, after a separator, "About"
+  (the set's About dialog, below). "Delete training cycle…" asks first ("Delete the
   training cycle of *set*?", explaining that the set stays and the run moves
   to the History), then archives the run (`run_archived`, reason `deleted`).
   The card goes; a new run can be planned from the set's row. The active
@@ -1129,7 +1131,8 @@ included; it is disabled otherwise. Rated endgames have no pause.
   (only without an active run, as a set has one run at a time: it opens the
   *plan dialog*; confirming records the run and returns to the home screen
   with the set's new card ready — **planning never opens the set straight
-  away**) and "Remove set" (disabled for the bundled sets; confirmed). Removing
+  away**), "Remove set" (disabled for the bundled sets; confirmed) and, after a
+  separator, "About" (the set's About dialog, below). Removing
   a set with an active run also ends the run (`run_archived`, reason
   `set_removed`, once the file is gone; the confirmation says so); the run is
   in the History, and re-adding the file brings the set back without an
@@ -1138,6 +1141,12 @@ included; it is disabled otherwise. Rated endgames have no pause.
   keyboard focus. "Import set…" opens a file picker and adds the file (§4.2);
   a refused file is reported with its error. Files in `sets/` that do not
   load are listed under "Not loaded" with their error and a Remove button.
+
+  **About a puzzle set** (`ui/set_info_dialog.py`, built by `storage/set_info.py`): the
+  read-only dialog of §14.10 with a puzzle set's *General* section (name, description, source,
+  author, licence, created, its sections each with its tier label and puzzle count, and any
+  other metadata keys) and the same *Technical* section as an opening's; no ECO names, themes
+  or ratings.
   The screen rescans when shown and when the sets folder changes.
 - **History**: "← Puzzle sets" (or the platform Back shortcut) returns home;
   the sidebar marks Puzzle sets. A table, newest first (by start), with one
@@ -1224,7 +1233,13 @@ included; it is disabled otherwise. Rated endgames have no pause.
   keeps aspect ratio, slightly rounded corners) and a side panel on the
   right, centred together in the window with the panel as tall as the board.
   Narrow windows MAY stack the panel below the board.
-- **Panel**: a card; back to the home screen; set name; cycle ("Cycle *n* of
+- **Panel**: a card; back to the home screen and, at the top right, an "i" button (an i in a circle)
+  (tooltip "About this opening or puzzle set (pauses the puzzle)") left of *Open in analysis
+  board* when that is shown: in every mode (training, review, free play, an opening, repertoire
+  practice) it pauses the puzzle as the pause button does whenever pausing is possible (§7.4;
+  it stays paused after) and shows the About dialog (§14.10) of the set, the opening or, in
+  repertoire practice, the practised folder (nothing for a set or opening that is no longer
+  loaded); set name; cycle ("Cycle *n* of
   *planned*") with its due date (or planned start); today's quota and progress; puzzle number (overall and "section
   label #n") and, below it, the puzzle's rating ("rated *r*") if it has one (§3.4); status line ("Your move", "Wrong — try again", "Solved");
   elapsed-time display; a centred row of four arrow buttons painted in code
@@ -3342,7 +3357,7 @@ can be practised as a whole from the first move (§14.8). The opening training p
 openings and folders the user *pinned*; libraries list all of them (§14.9). The Qt-free code is
 the `openings` package; the UI is `ui/opening_view.py`, `ui/opening_library.py`,
 `ui/opening_commands.py`, `ui/opening_trail.py`, `ui/opening_stats_view.py`,
-`ui/opening_folder_dialog.py` and `ui/folder_icon.py`.
+`ui/opening_folder_dialog.py`, `ui/folder_icon.py` and `ui/set_info_dialog.py` (§14.10).
 
 ### 14.1 Opening files
 
@@ -3776,10 +3791,11 @@ The opening page shows only pinned items (§14.4); every opening and every folde
   "In *n* folders", a sub-menu of the folders holding it, each opening that folder's page (or
   "In no folder", disabled); "Show in file manager" (the folder holding the opening's file; not
   for a bundled opening, §14.2);
-  "Pin" or "Unpin". A folder: "Open"; "Rename…", "Choose icon…", "Remove icon" (enabled only
-  with an icon) and "Edit folder", as on the folder's page (§14.7); "Pin" or "Unpin"; "Delete
-  folder…", which asks first as "Edit folder"'s "Delete folder" does (§14.7), then deletes the
-  folder, its pin and its icon (never its openings); a folder's page showing it goes back.
+  "Pin" or "Unpin"; after a separator, "About" (§14.10). A folder: "Open"; "Rename…", "Choose
+  icon…", "Remove icon" (enabled only with an icon) and "Edit folder", as on the folder's page
+  (§14.7); "Pin" or "Unpin"; "Delete folder…", which asks first as "Edit folder"'s "Delete
+  folder" does (§14.7), then deletes the folder, its pin and its icon (never its openings); a
+  folder's page showing it goes back; after a separator, "About" (§14.10).
 - **Add to folder…** opens a modal dialog, "Add to folder": a line naming the opening, a search
   field (as above) and every folder by name; a folder that holds the opening already, or holds
   an opening that conflicts with it (§14.7), is grayed out and its tooltip says why. "Add" (or a
@@ -3794,6 +3810,50 @@ The opening page shows only pinned items (§14.4); every opening and every folde
   Opening a place that is already in the trail (the same page with the same folder or opening)
   goes back to it rather than adding it again. So Opening training › Folders › a folder ›
   training goes back to the folder, then to the folders library, then to the opening page.
+
+### 14.10 About an opening or a folder
+
+"About" (the last item of an opening's or a folder's menu, §14.9) and the solving view's "i"
+button (§8) open one modal, read-only dialog, "About *name*" (`ui/set_info_dialog.py`): its
+sections stacked in a scroll area, and Close. A defined field the file lacks shows "—" rather
+than being left out. The Qt-free contents come from `storage/set_info.py` (a set's metadata and
+technical details, shared with puzzle sets, §8) and `openings/about.py` (the ECO names and a
+folder's totals); a user file is untrusted, so a value that cannot be read (a failed stat) is
+"—", never an error.
+
+Values are truncated by default: each is one line (a list, such as the sections or the names
+reached, one line per item), elided with "…" to the width it has and elided again whenever the
+dialog is resized, with the whole value in its tooltip (and behind its Copy button). Paths elide
+in the middle so the file name stays in view; other values on the right. The description is the
+one exception: it is prose, so it wraps (a long one makes the dialog scroll vertically). Copy and
+"Show in file manager" sit at the right of their row and are always in view: the value takes the
+width its row's buttons leave and asks for only a few characters, and the dialog is never
+narrower than its names and buttons, so it never scrolls sideways.
+
+- **General** (an opening): name; side; description, source, author, licence and created
+  (§3.3); the representative position's FEN (§14.1) with a Copy button; the sections, each with
+  its tier label and line count; then every other metadata key as *key* = *value*, sorted by
+  key (`opening.side`, `opening.fen` and `themes` are shown elsewhere or derived, so never
+  repeated there).
+- **ECO** (§15.5): the *trunk*, the deepest table entry on the moves every line shares from the
+  initial position; then the *names reached*: for each line the deepest entry it reaches, each
+  distinct name listed once with how many lines end on it ("C65 Ruy Lopez: Berlin Defense — 12
+  lines"), in the order of the first line reaching it. "—" when there is none. A White line's
+  first move (played before its stored pre-setup position, §14.1) is inferred from the initial
+  position as repertoire practice does (§14.8); a line that then still does not start at the
+  initial position is left out of the trunk, but its own positions name it (the lookup runs
+  along the line from its start).
+- **Technical**: set ID (Copy); format version as read ("1.0", "1.1"); stored as a file or built
+  into the app; file name and full path (Copy) and "Show in file manager" (the folder holding the
+  file) — a built-in set has no file name, "Built in" as path and no button; file size (decimal
+  units; a built-in set's bundled file); modified time ("—" for a built-in set); first seen
+  (`known_sets.first_seen_ms`, §5.3); the content digest (§3.1) and the lines digest (§3.7),
+  each showing its first 12 hex characters (and "…") with the whole value in the tooltip and
+  behind its Copy button. Times are this computer's local time.
+- **A folder**: *Totals*: its openings, loaded and not loaded (their file is gone or does not
+  load), and the loaded openings' lines for White, for Black and in total. *Technical*: the
+  folder ID (Copy), its icon's path or "—", the path of `openings.json` (Copy) and "Show in file
+  manager" (the openings folder).
 
 ---
 
