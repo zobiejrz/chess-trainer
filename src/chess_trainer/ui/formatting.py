@@ -35,9 +35,12 @@ def format_score(ratio: float) -> str:
 
 
 def format_size(size: int) -> str:
-    """`815 bytes`, `215 KB`, `2.4 MB` (decimal units, as file managers show them)."""
+    """`815 bytes`, `215 KB`, `2.4 MB` (decimal units, as file managers show them).
+
+    Truncated, never rounded up: a size is never shown bigger than it is (999,999 bytes is
+    `999 KB`, not `1000 KB`)."""
     if size < 1000:
         return tr("data.size_bytes", count=size)
     if size < 1_000_000:
-        return tr("data.size_kb", value=size / 1000)
-    return tr("data.size_mb", value=size / 1_000_000)
+        return tr("data.size_kb", value=size // 1000)
+    return tr("data.size_mb", value=size // 100_000 / 10)
