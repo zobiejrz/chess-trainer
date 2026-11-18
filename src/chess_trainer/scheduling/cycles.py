@@ -250,9 +250,14 @@ class CycleManager:
 
         Without an active run this starts a new run at program cycle 1, planned to begin on
         `start_day` (default: today). `strategy` defaults to the current one (the book's halving
-        for a new run). The program position advances by one unless `restart_program`. If the
-        current cycle is incomplete, `abandon=True` is required, otherwise
-        `CycleInProgressError` is raised.
+        for a new run). The program position advances by one. If the current cycle is
+        incomplete, `CycleInProgressError` is raised.
+
+        `abandon` and `restart_program` are test-only; the app never passes them (there is no
+        abandoning a cycle and no restarting a run, §6.2). Tests use them to build histories
+        older versions wrote: `abandon=True` starts the next cycle over an incomplete one, and
+        `restart_program=True` writes program cycle 1 without a `run_archived`, which readers
+        treat as a new run with the old one archived (§5.4).
         """
         current = self.state(set_id)
         if current is not None and start_day is not None:
