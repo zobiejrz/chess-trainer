@@ -56,6 +56,19 @@ def test_unusable_games_are_refused() -> None:
     assert not load_game('[Variant "From Position"]\n\n1. e4 *').dropped
 
 
+KINGLESS = '[FEN "4k3/8/8/8/8/8/8/R7 w - - 0 1"]\n[SetUp "1"]\n\n1. Ra8+ *\n'
+
+
+def test_a_game_from_an_impossible_position_is_refused() -> None:
+    with pytest.raises(PgnError, match=r"invalid FEN \(not a legal position: no white king\)"):
+        load_game(KINGLESS)  # parses, and python-chess finds legal moves in it
+    assert looks_like_pgn(KINGLESS)  # a paste: its header makes it PGN, refused when opened
+    fen = "4k3/8/8/8/8/8/8/R3K3 w Q - 0 1"
+    loaded = load_game(f'[FEN "{fen}"]\n[SetUp "1"]\n\n1. Ra8+ *')
+    assert loaded.game.board().fen() == fen and not loaded.dropped
+    assert [m.uci() for m in loaded.game.mainline_moves()] == ["a1a8"]
+
+
 def test_illegal_moves_are_left_out() -> None:
     loaded = load_game("1. e4 e5 2. Qxe7 Nc6 *")
     assert loaded.dropped
@@ -69,6 +82,7 @@ def test_a_fen_is_one_valid_position() -> None:
     assert fen_game(f"{fen}\n{fen}") is None
     assert fen_game("not a fen") is None
     assert fen_game("8/8/8/8/8/8/8/8 w - - 0 1") is None  # no kings
+    assert fen_game("4k3/8/8/8/8/8/8/R7 w - - 0 1") is None  # no white king
 
 
 def test_pgn_is_recognised_by_headers_or_moves() -> None:
@@ -150,4 +164,9 @@ def test_a_damaged_autosave_is_ignored(tmp_path: Path, change: dict[str, object]
 def test_an_autosave_without_its_pgn_is_ignored(tmp_path: Path) -> None:
     write_autosave(tmp_path, "*\n", AutosaveState(None, False, (), chess.WHITE))
     (tmp_path / ".autosave.pgn").unlink()
+    assert read_autosave(tmp_path) is None
+
+
+def test_an_autosave_from_an_impossible_position_is_ignored(tmp_path: Path) -> None:
+    write_autosave(tmp_path, KINGLESS, AutosaveState(None, False, (), chess.WHITE))
     assert read_autosave(tmp_path) is None

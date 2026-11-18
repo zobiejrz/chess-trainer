@@ -3915,9 +3915,12 @@ graph, move review or book).
 - **Reading** (files and pastes are untrusted, CLAUDE.md: any failure is a reported problem,
   never an exception): bytes decoded as UTF-8 (a BOM dropped), else as Latin-1; a file over
   16 MiB is refused. A game is refused if its `Variant` is not standard chess (absent,
-  `Standard`, `Chess` or `From Position`, case-insensitively) or its `FEN` is invalid. A move
-  that is not legal is left out with the rest of its line; the status then says "Some moves
-  were not legal and were left out." and the analysis is marked changed.
+  `Standard`, `Chess` or `From Position`, case-insensitively) or its `FEN` is invalid: it does
+  not parse, or is not a legal position (python-chess `Board.is_valid()`: e.g. a king missing,
+  a pawn on the first or last rank, the side not to move in check), the same rule as a pasted
+  FEN; the problem names the reason. A move that is not legal is left out with the rest of its
+  line; the status then says "Some moves were not legal and were left out." and the analysis
+  is marked changed.
 - **Writing**: the Seven Tag Roster always (`?` / `????.??.??` / `*` for missing values), then
   the other headers as read; the tree with its variations, comments, NAGs and the comment
   commands it holds (§15.2). Reading what was written gives the same tree.

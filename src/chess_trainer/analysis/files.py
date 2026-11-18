@@ -99,8 +99,8 @@ def list_games(text: str) -> list[GameHeader]:
 
 
 def load_game(text: str, offset: int = 0) -> LoadedGame:
-    """The game of `text` starting at `offset`; `PgnError` if there is none or it is not
-    standard chess."""
+    """The game of `text` starting at `offset`; `PgnError` if there is none, it is not
+    standard chess or its `FEN` is not a legal position."""
     stream = io.StringIO(text)
     stream.seek(offset)
     try:
@@ -114,10 +114,21 @@ def load_game(text: str, offset: int = 0) -> LoadedGame:
         raise PgnError(f"not standard chess ({game.headers['Variant']})")
     if "FEN" in game.headers:
         try:
-            chess.Board(game.headers["FEN"])
+            _position(game.headers["FEN"])
         except ValueError as exc:
             raise PgnError(f"invalid FEN ({exc})") from exc
     return LoadedGame(game, dropped=bool(game.errors))
+
+
+def _position(fen: str) -> chess.Board:
+    """The board of `fen`; `ValueError` if it does not parse or is not a legal position
+    (`chess.Board.is_valid`: e.g. a missing king). A game's `FEN` and a pasted FEN alike."""
+    board = chess.Board(fen)
+    status = board.status()
+    if status != chess.STATUS_VALID:
+        reasons = ", ".join(str(flag.name).lower().replace("_", " ") for flag in status)
+        raise ValueError(f"not a legal position: {reasons}")
+    return board
 
 
 def fen_game(text: str) -> chess.pgn.Game | None:
@@ -126,10 +137,8 @@ def fen_game(text: str) -> chess.pgn.Game | None:
     if len(lines) != 1:
         return None
     try:
-        board = chess.Board(lines[0].strip())
+        board = _position(lines[0].strip())
     except ValueError:
-        return None
-    if not board.is_valid():
         return None
     game = chess.pgn.Game()
     game.setup(board)
