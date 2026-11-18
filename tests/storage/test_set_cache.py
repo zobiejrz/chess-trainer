@@ -109,6 +109,33 @@ def test_round_trip_is_exact(tmp_path: Path, source: str) -> None:
         lambda d: _move(d, True),
         lambda d: {**d, "puzzles": d["puzzles"][1:]},  # sections no longer cover them
         lambda d: {**d, "metadata": {"key": 1}},
+        # well-formed JSON, but not a valid set (§3.3, §3.4): a wrong type or a broken invariant
+        lambda d: {**d, "set_id": 123},  # `uuid.UUID(123)` raises AttributeError
+        lambda d: {**d, "set_id": "not a uuid"},
+        lambda d: {**d, "set_id": SET_ID.hex},  # not as written
+        lambda d: {**d, "name": ""},
+        lambda d: {**d, "name": None},
+        lambda d: {**d, "version_minor": True},
+        lambda d: {**d, "tiers": []},
+        lambda d: {**d, "tiers": "EH"},  # two "tiers", the characters
+        lambda d: {**d, "tiers": ["Easy", 2]},
+        lambda d: {**d, "sections": [["Easy", 0, 2], ["Hard", 2, 2]]},  # no tier 2
+        lambda d: {**d, "sections": [["Easy", 0, 4], ["Hard", 1, 0]]},  # an empty section
+        lambda d: {**d, "sections": [["Easy", 0, 2], ["Hard", 1, "2"]]},
+        lambda d: {**d, "sections": []},
+        lambda d: _solution(d, 3, d["puzzles"][3][2][:2]),  # even: the solver needs it odd
+        lambda d: _solution(d, 0, []),
+        lambda d: _solution(d, 0, d["puzzles"][0][2] * 257),  # longer than 255 plies
+        lambda d: _field(d, 1, 3, -1),  # rating
+        lambda d: _field(d, 1, 3, "1500"),
+        lambda d: _field(d, 1, 3, True),
+        lambda d: _field(d, 1, 4, ["quietMove", "castling"]),  # themes not sorted
+        lambda d: _field(d, 1, 4, ["castling", "castling"]),  # nor unique
+        lambda d: _field(d, 0, 4, [""]),
+        lambda d: _field(d, 0, 4, ["two words"]),
+        lambda d: _field(d, 0, 4, [1]),
+        lambda d: _field(d, 0, 4, [[]]),  # unhashable
+        lambda d: _field(d, 0, 4, "fork"),
     ],
 )
 def test_unusable_entries_are_misses(
@@ -138,9 +165,20 @@ def _board(data: dict[str, object], index: int, value: int) -> dict[str, object]
 
 def _move(data: dict[str, object], value: object) -> dict[str, object]:
     """`data` with the first puzzle's setup move replaced."""
+    return _field(data, 0, 1, value)
+
+
+def _solution(data: dict[str, object], puzzle: int, moves: object) -> dict[str, object]:
+    """`data` with puzzle `puzzle`'s solution replaced."""
+    return _field(data, puzzle, 2, moves)
+
+
+def _field(data: dict[str, object], puzzle: int, index: int, value: object) -> dict[str, object]:
+    """`data` with field `index` (board, setup, solution, rating, themes) of puzzle `puzzle`
+    replaced."""
     puzzles = copy.deepcopy(data["puzzles"])
     assert isinstance(puzzles, list)
-    puzzles[0][1] = value
+    puzzles[puzzle][index] = value
     return {**data, "puzzles": puzzles}
 
 
@@ -237,3 +275,80 @@ def test_library_decodes_each_payload_once(
     again = SetLibrary(sets_dir, store, bundled=lambda: (data,), cache=cache).scan()
     assert again.sets[0].puzzle_set == first.sets[0].puzzle_set
     assert again.sets[0].digest == first.sets[0].digest
+
+
+@pytest.mark.parametrize("source", ["bundled", "user"])
+def test_an_unusable_entry_is_rewritten_and_never_fails_the_set(
+    tmp_path: Path,
+    store: EventStore,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    source: str,
+) -> None:
+    """A wrong type in an entry used to escape as an unexpected error: the valid file was then
+    invalid on every scan (the bundled default set: the app did not start, and reinstalling
+    left the cache in place)."""
+    data = read_bundled_default()
+    sets_dir = tmp_path / "sets"
+    sets_dir.mkdir()
+    if source == "user":
+        (sets_dir / "mine.wpset").write_bytes(data)
+    bundled = (data,) if source == "bundled" else ()
+    cache_dir = tmp_path / "cache"
+
+    def scan() -> PuzzleSet:
+        library = SetLibrary(
+            sets_dir, store, bundled=lambda: bundled, cache=DecodedSetCache(cache_dir)
+        )
+        result = library.scan()
+        assert not result.problems
+        [entry] = result.sets
+        return entry.puzzle_set
+
+    pset = scan()
+    [entry] = cache_dir.iterdir()
+    damaged = json.loads(entry.read_text(encoding="utf-8"))
+    entry.write_text(json.dumps({**damaged, "set_id": 123}), encoding="utf-8")
+    with caplog.at_level(logging.WARNING):
+        assert scan() == pset  # decoded again
+    assert "bad set id" in caplog.text
+    assert json.loads(entry.read_text(encoding="utf-8"))["set_id"] == str(pset.set_id)
+
+    def no_decoding(payload: bytes) -> PuzzleSet:
+        raise AssertionError("decoded again")
+
+    monkeypatch.setattr("chess_trainer.storage.library.decode_payload", no_decoding)
+    assert scan() == pset  # the rewritten entry is read
+
+
+def test_any_error_reading_an_entry_is_a_miss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Not only the errors `set_from_json` is known to raise: a check it lacks never fails the
+    set."""
+    pset, digest = decoded(EDGE_CASES)
+    cache = DecodedSetCache(tmp_path)
+    cache.put(digest, pset)
+
+    def broken(values: object) -> chess.Board:
+        raise AttributeError("unexpected")
+
+    monkeypatch.setattr("chess_trainer.storage.set_cache.board_from_json", broken)
+    with caplog.at_level(logging.WARNING):
+        assert cache.get(digest) is None
+    assert "AttributeError: unexpected" in caplog.text
+
+
+def test_a_set_that_cannot_be_cached_still_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    pset, digest = decoded(EDGE_CASES)
+
+    def broken(pset: PuzzleSet, digest: bytes) -> dict[str, object]:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr("chess_trainer.storage.set_cache.set_to_json", broken)
+    cache = DecodedSetCache(tmp_path)
+    with caplog.at_level(logging.WARNING):
+        cache.put(digest, pset)  # nothing raised
+    assert "cannot write" in caplog.text and cache.get(digest) is None

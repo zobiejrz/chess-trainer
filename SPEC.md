@@ -460,9 +460,17 @@ to change the icon.
   none) and the theme names. A
   file whose payload has this digest is read from its entry instead of being
   decoded. The cache is disposable: an entry that cannot be read or parsed, or
-  whose board is inconsistent (pieces overlapping, or not exactly the coloured
-  squares), is logged and the file decoded (and the entry written) again; a
-  failed write is logged. Reading an entry marks it used (its modification
+  that is not a valid set, is logged and the file decoded (and the entry
+  written) again, whatever the error, so an entry never makes a valid file
+  invalid. Valid means what can be checked without replaying the moves: each
+  field of the right type, `set_id` a UUID string as written, a non-empty
+  name, 1–255 tiers, at least one section, each with its tier index in range
+  and a count ≥ 1, the counts adding up to the puzzles, each board consistent
+  (pieces not overlapping, exactly the coloured squares), each solution an odd
+  number of plies in 1–255, each rating `null` or ≥ 0, each puzzle's themes
+  non-empty names without spaces, sorted and unique. Move legality is not
+  checked: avoiding that is the cache's purpose. A failed write is logged; the
+  set still loads. Reading an entry marks it used (its modification
   time, at most once a day); on startup entries unused for 90 days (older
   versions of a set) and left-over temporary files are deleted.
 

@@ -7,13 +7,17 @@ each move as one integer, which read back about twenty times faster than decodin
 times faster than FEN and UCI). The key is the SHA-256 of the decompressed payload (§3.1), so a
 changed file is a different key and never reads a stale entry.
 
-A disposable cache: an entry that cannot be read or parsed is a miss (the set is decoded again
-and the entry rewritten); writing one that fails is logged. Nothing is raised to the caller.
+A disposable cache: an entry that cannot be read or parsed, or that is not a valid set, is a
+miss, whatever the error (the set is decoded again and the entry rewritten), so an entry can
+never make a valid file fail; writing one that fails is logged. Nothing is raised to the caller.
+`set_from_json` checks what is cheap (types, ranges, the §3 invariants of each field) but does
+not replay the moves: that is what the cache saves.
 Entries not read for `MAX_AGE_DAYS` (older versions of a set) are removed by `prune`.
 """
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import os
@@ -26,6 +30,7 @@ from typing import Any
 import chess
 
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
+from chess_trainer.setfile.codec import MAX_PLIES, MAX_TIERS
 
 _log = logging.getLogger(__name__)
 
@@ -128,38 +133,70 @@ def set_to_json(pset: PuzzleSet, digest: bytes) -> dict[str, object]:
 
 
 def set_from_json(data: Any, digest: bytes) -> PuzzleSet:
-    """The cached set; `ValueError` (or `KeyError`/`TypeError`) if the entry is unusable."""
+    """The cached set; `ValueError` (or another exception) if the entry is unusable: not of
+    this format and digest, or not a valid set (§3.3, §3.4), short of replaying the moves."""
     if not isinstance(data, dict) or data["format"] != FORMAT or data["digest"] != digest.hex():
         raise ValueError("not a cached set for this digest")
+    set_id, name, version_minor = data["set_id"], data["name"], data["version_minor"]
+    if type(set_id) is not str or str(uuid.UUID(set_id)) != set_id:
+        raise ValueError(f"bad set id: {set_id!r}")
+    if type(name) is not str or not name:
+        raise ValueError("bad set name")
+    if type(version_minor) is not int or version_minor < 0:
+        raise ValueError(f"bad minor version: {version_minor!r}")
     metadata = data["metadata"]
     if not isinstance(metadata, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in metadata.items()
     ):
         raise ValueError("bad metadata")
+    tiers, sections_data, puzzles_data = data["tiers"], data["sections"], data["puzzles"]
+    if not all(isinstance(values, list) for values in (tiers, sections_data, puzzles_data)):
+        raise ValueError("tiers, sections and puzzles must be lists")
+    if not 1 <= len(tiers) <= MAX_TIERS or not all(type(tier) is str for tier in tiers):
+        raise ValueError("bad tiers")
+    sections = tuple(_section_from_json(section, len(tiers)) for section in sections_data)
     shared: dict[tuple[str, ...], tuple[str, ...]] = {}  # one tuple per combination of themes
-    puzzles = tuple(
-        Puzzle(
-            board_from_json(board),
-            move_from_json(setup),
-            tuple(move_from_json(move) for move in solution),
-            None if rating is None else int(rating),
-            shared.setdefault(names := tuple(str(theme) for theme in themes), names),
-        )
-        for board, setup, solution, rating, themes in data["puzzles"]
-    )
-    sections = tuple(
-        Section(str(label), int(tier), int(count)) for label, tier, count in data["sections"]
-    )
-    if sum(s.count for s in sections) != len(puzzles) or not puzzles:
+    puzzles = tuple(_puzzle_from_json(record, shared) for record in puzzles_data)
+    if sum(s.count for s in sections) != len(puzzles) or not sections:
         raise ValueError("sections do not cover the puzzles")
     return PuzzleSet(
-        uuid.UUID(data["set_id"]),
-        str(data["name"]),
-        tuple(str(tier) for tier in data["tiers"]),
-        sections,
-        puzzles,
-        metadata,
-        int(data["version_minor"]),
+        uuid.UUID(set_id), name, tuple(tiers), sections, puzzles, metadata, version_minor
+    )
+
+
+def _section_from_json(values: Any, tier_count: int) -> Section:
+    label, tier, count = values
+    if type(label) is not str or type(tier) is not int or type(count) is not int:
+        raise ValueError(f"bad section: {values!r}")
+    if not 0 <= tier < tier_count or count < 1:
+        raise ValueError(f"section {label!r}: tier index or count out of range")
+    return Section(label, tier, count)
+
+
+def _puzzle_from_json(values: Any, shared: dict[tuple[str, ...], tuple[str, ...]]) -> Puzzle:
+    """One puzzle; `shared` maps each combination of themes, once checked, to its one tuple."""
+    board, setup, solution, rating, themes = values
+    if not isinstance(solution, list) or not (
+        1 <= len(solution) <= MAX_PLIES and len(solution) % 2
+    ):
+        raise ValueError(f"solution must have an odd number of plies in 1..{MAX_PLIES}")
+    if rating is not None and (type(rating) is not int or rating < 0):
+        raise ValueError(f"bad rating: {rating!r}")
+    if not isinstance(themes, list):
+        raise ValueError("bad themes")
+    names = tuple(themes)
+    if (checked := shared.get(names)) is None:
+        if not all(type(theme) is str and theme and " " not in theme for theme in names):
+            raise ValueError(f"bad theme names: {names!r}")
+        if any(a >= b for a, b in itertools.pairwise(names)):
+            raise ValueError(f"themes not sorted and unique: {names!r}")
+        checked = shared[names] = names
+    return Puzzle(
+        board_from_json(board),
+        move_from_json(setup),
+        tuple(move_from_json(move) for move in solution),
+        rating,
+        checked,
     )
 
 
@@ -178,7 +215,7 @@ class DecodedSetCache:
             text = path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return None
-        except (OSError, UnicodeDecodeError) as exc:
+        except Exception as exc:
             _log.warning("cannot read the cached set %s (%s)", path, exc)
             return None
         try:
@@ -190,8 +227,13 @@ class DecodedSetCache:
                 )
                 return None
             pset = set_from_json(data, digest)
-        except (ValueError, KeyError, TypeError, IndexError, RecursionError) as exc:
-            _log.warning("unusable cached set %s (%s); decoding the file again", path, exc)
+        except Exception as exc:  # whatever is wrong with the entry: never with the file
+            _log.warning(
+                "unusable cached set %s (%s: %s); decoding the file again",
+                path,
+                type(exc).__name__,
+                exc,
+            )
             return None
         self._touch(path)
         return pset
@@ -229,8 +271,8 @@ class DecodedSetCache:
     def put(self, digest: bytes, pset: PuzzleSet) -> None:
         """Write the entry atomically (a temp file, then `os.replace`)."""
         path = self._path(digest)
-        text = json.dumps(set_to_json(pset, digest), ensure_ascii=False, separators=(",", ":"))
         try:
+            text = json.dumps(set_to_json(pset, digest), ensure_ascii=False, separators=(",", ":"))
             self.directory.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=self.directory, prefix=".", suffix=".tmp")
             try:
@@ -240,5 +282,5 @@ class DecodedSetCache:
             except BaseException:
                 Path(tmp).unlink(missing_ok=True)
                 raise
-        except OSError as exc:
+        except Exception as exc:  # the set itself is fine: it is only not cached
             _log.warning("cannot write the cached set %s (%s)", path, exc)
