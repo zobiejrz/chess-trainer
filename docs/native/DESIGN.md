@@ -1,0 +1,1745 @@
+# Native core and closed-source build — plan of record
+
+The app is turning into largely closed-source software through a sequence of numbered cards
+(§4). This file is the plan of record that every card reads first: the inventory of what has to
+change (§5–§7), the layout of the Rust module (§8), the migration order with every temporary
+adapter (§9), the baselines later cards compare against (§10), and the **Status** of every card
+(§4.2). It records *why* and *in which order*; the behaviour stays fixed in SPEC.md, which wins
+when the two differ. Cite as "native DESIGN §n". Below, a bare number (§5) is a section of this
+file and "SPEC §3.5" a section of SPEC.md.
+
+**A fresh coordinator** learns which card is next from §4.2 plus `git log --oneline` (each card's
+commit subject is its title). Every card updates its own row in §4.2 in its staged change (§4.3).
+
+## 1. Goal
+
+Nothing users see may change. The refactor serves four goals:
+
+1. **Licensing.** Remove python-chess (GPL-3.0) from the app, the tests and the scripts. Replace it
+   with our own permissively licensed chess core: a Rust extension module (PyO3 + maturin) behind
+   a Python facade.
+2. **Speed.** Move replay (decoding sets, importing/replaying PGN) runs in Rust. `.wpsave`
+   validation and encoding run in Rust where profiling shows the time goes.
+3. **Size.** Replace matplotlib (and with it numpy, kiwisolver, contourpy …; ≈ 64 MiB of the
+   263 MiB Linux build, §10.7) with our own SVG charts.
+4. **Distribution.** Drop the GPL mpchess piece set, and build with Nuitka instead of PyInstaller.
+
+## 2. Decisions (do not reopen)
+
+- **Native code**: Rust with PyO3 + maturin. Python stays the app. Rust holds only hot loops,
+  parsers and Syzygy probing. App code imports a Python facade, `chess_trainer.chesscore`, never
+  the compiled module directly (§8.2).
+- **python-chess is removed everywhere**: src (71 files), tests (81 files) and scripts (24 files;
+  counts verified in §5.1). At the end no GPL, LGPL or AGPL code is left in the repo. The one
+  exception is fpdf2 (LGPL), which stays, together with Pillow and fontTools, and must ship as
+  replaceable files.
+- **No Qt PDF writer**: fpdf2 keeps producing the PDF.
+- **mpchess piece set**: removed. A setting that names it falls back to the default set.
+- **Packaging**: Nuitka replaces PyInstaller for both the app and the wpset CLI.
+- **Out of scope**: choosing a licence or EULA, a Qt/LGPL source-offer page, app-store work, any
+  new feature.
+
+Decisions this file adds (§8, §9): the crate lives in `rust/`; the compiled module is
+`chess_trainer._chesscore`; hatchling stays the build backend and a build hook runs maturin, so
+`__version__` stays the only version; cards 06 and 07 are each split in two (06a/06b, 07a/07b);
+the temporary adapters are one module of conversion functions, `chess_trainer._chess_bridge`,
+called from a listed set of sites, each with the card that removes it (§9.3).
+
+## 3. Invariants 1–10 (word for word)
+
+1. **Done means green and launching.** After the card, all of these pass:
+   - `pytest`, `ruff check`, `ruff format --check` and `mypy` (strict).
+   - Once Rust exists: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, and a stub check (`python -m mypy.stubtest` on the native module).
+   - `pytest -m slow` if the card touches save files, merging, the event log or set caching.
+
+   The app must also launch. Smoke check: start it with `QT_QPA_PLATFORM=offscreen` and `CHESS_TRAINER_DATA_ROOT` pointing at a fresh scratch directory (never the real data dir). Let it run about 10 s under a timeout and confirm there's no traceback.
+2. **No externally visible change.** Behaviour, UI text, translations, file formats and their bytes all stay the same: `.wpset`, `.wpsave`, `.wpend`, `.wpgames`, `settings.json`, and the PGN the analysis board writes. Existing user databases and files load unchanged. Only these exceptions are approved:
+   - the mpchess piece set is removed;
+   - charts are redrawn (same design, colours and labels; small rendering differences are fine);
+   - the packaging tool changes.
+
+   A rebuildable cache (e.g. the decoded-set cache) may bump its format, with SPEC.md updated.
+3. **Test changes are mechanical only:** imports, building positions with the new core, matplotlib-introspection assertions ported to SVG. Never weaken or delete an assertion. If a test only exercised python-chess itself, say so in the report.
+4. **Clean-room.** Write the chess core from the rules of chess and the FEN, SAN, PGN and UCI specs.
+   - Never copy, translate or reconstruct code from python-chess, shakmaty, shakmaty-syzygy, pgn-reader, chessops or any other GPL chess code. Matching the names and signatures our code calls is fine.
+   - Rust dependencies must be permissively licensed only: MIT, Apache-2.0, BSD, ISC, Zlib, Unicode or CC0. Fathom (MIT) is the Syzygy prober. cozy-chess (MIT) is allowed if it helps.
+5. **Untrusted input never crashes the process.** This covers PGN, `.wpset`, `.wpsave`, piece sets and chess.com/lichess data.
+   - No panics on input-derived data: no `unwrap`, `expect` or unchecked indexing in parsers.
+   - No recursion depth driven by the input (e.g. nested PGN variations).
+   - Errors surface as our existing Python exception classes.
+   - PyO3's `PanicException` derives from `BaseException`, so the boundary code catches it and turns it into a reported problem (SPEC §4.2, §16.6, §16.15).
+6. **Boundary design.** Long native loops release the GIL. Bulk work crosses the Python/Rust boundary once per file or batch, carrying compact data (ints, tuples, bytes), never once per move.
+7. **CLAUDE.md rules apply in full:**
+   - Core code stays Qt-free; add every new core package to `tests/test_package.py`.
+   - Formats stay deterministic; time comes from the injected clock; all UI text goes through `tr()`.
+   - SPEC.md is updated in the same card as any specified behaviour or detail it changes.
+   - Every new runtime dependency gets a row in `about.LIBRARIES` and `THIRD_PARTY_NOTICES.md`, and a regenerated `packaging/requirements-build.txt` where it applies. That includes Rust crates compiled into the module, and PyO3. `tests/test_about.py` stays green; extend it to cover crates.
+8. **Tests never run real engines or touch the network.** Use `tests/engines/fakes.py` and the test data.
+9. **Staging and reporting.**
+   - Work in the main checkout (no worktrees). Stage with `git add`; never commit or push.
+   - Report back: what changed, the checks you ran and their results, before/after measurements where relevant, deviations from the plan, anything later cards need to know, and a suggested commit message whose subject is the card title.
+10. **If the plan turns out wrong for this card, stop and report** instead of improvising a large deviation.
+
+## 4. Cards and status
+
+### 4.1 Card plan
+
+Cards land one at a time, in this order. 06 and 07 are split (§9.2 gives the reasons and the
+exact file lists, §A.2 the card of every file).
+
+| # | Title | Scope |
+|---|---|---|
+| 01 | Plan of record: design doc and baselines (docs only) | This file. |
+| 02 | Golden tests pin current chess behaviour (tests only) | While python-chess is still installed, generate golden fixtures (positions from the bundled sets and test data, CC0) with tests for every behaviour the app relies on: the checklist of §5.5. Published perft counts. Syzygy results from the local tables in `data/syzygy` (present on the reference machine, §10.1). The generator script is temporary (card 11 deletes it); fixtures stay. |
+| 03 | GPL mpchess piece set removed, falls back to default | Delete `resources/pieces/mpchess`, its notices row and the `BUNDLED` entry in `tests/pieceset/test_pieceset.py`; the About credit comes from its manifest, so it goes with the folder; SPEC.md names no piece set (nothing to change there). Test that a setting naming it falls back to the default set without error. |
+| 04 | Rust native module builds, unused by the app | **Stop and ask if `cargo` is missing** (it is missing on the reference machine, §10.1). Crate + build hook + maturin per §8; compiled module with only a smoke function; `.pyi`, `py.typed`, stubtest; cargo fmt/clippy/test; crate-licence allowlist; About/notices rows for PyO3; CLAUDE.md setup, check and layout sections (each build machine needs rustup + a C compiler); README "Running from source". Confirm the PyInstaller build still bundles and loads the module on Linux. |
+| 05 | Rust chess core: board, moves, FEN, SAN (not wired in) | Native board behind the facade mirroring the API subset of §9.4 (types, constants, a1 = 0 … h8 = 63, bitboards and attack tables the app uses). Perft and card 02 fixtures pass. App code doesn't import it yet. Also the bridge module of §9.3 (unused until 06b). |
+| 06a | Native `.wpset` codec behind the current set API | Native batch decode/encode of a `.wpset` payload in Rust (one call per payload, GIL released); `setfile` keeps returning python-chess objects, built from the native output with the decoded-set cache's own converters (§9.3, adapter A0). Existing tests unchanged and green; SPEC §3.9 vectors byte-identical; bundled sets and openings rebuild byte-identical (`--check` modes); before/after decode timings (§10.2). |
+| 06b | Sets, solving and openings on the new core | `setfile`, `storage.set_cache` (format bump only if needed), `storage.events`, `setbuild` + wpset CLI (PGN reading still through python-chess, bridged until 09), `solving`, `openings`, `analysis.eco`; the set build scripts and the pool scripts that only use `setfile`; their tests; bridges at the not-yet-migrated consumers (§9.3). |
+| 07a | Board widget and the puzzle/opening UI on the new core | `ui/board.py` and the UI around puzzles and openings (`annotations`, `pieces`, `mini_board`, `sound`, `solving_view`, `opening_library`, `opening_view`, `set_info_dialog`, `settings_dialog`), `pieceset`, `app.py`, `scripts/board_demo.py`; their tests; removes the 06b bridges in those modules; bridges where the endgame, evaluation and analysis pages meet the widget. |
+| 07b | Endgames and player evaluation on the new core | `endgames`, `engines/types.py` (the Protocols and value types), `player_eval` code that neither parses PGN nor calls engines, `ui/endgame_session_view.py`, `ui/player_eval/*`; the public types of `tablebase/service.py`, `engines/maia.py`, `engines/stockfish.py`, `player_eval/engine_pass.py`, `live_eval.py`, `missed_tactics/lines.py` become native with python-chess kept inside them until 08/10; the adapters build `Game` with native moves (chess.com still parsed by `chess.pgn` until 09); `tests/engines/fakes.py`; endgame scripts; their tests. |
+| 08 | Syzygy probing via Fathom, replacing chess.syzygy | Vendor Fathom (MIT), build with `cc` on all three platforms; facade API for `tablebase/service.py`; WDL/DTZ identical (card 02 fixtures); Fathom global init + thread safety vs our worker threads; missing/corrupt tables become existing problems. |
+| 09 | PGN reading, writing and game tree on the new core | Native streaming PGN parser for bulk work (setbuild, pool scripts, chess.com games, `scripts/build_eco.py`); Python game tree for the analysis board (variations, comments, NAGs, `[%cal]`/`[%csl]`/`[%clk]`, undo); `analysis/*`, `ui/analysis/*`; PGN output byte-identical; leniency and errors identical incl. impossible-FEN refusal; before/after import timings (§10.3). |
+| 10 | Own UCI engine client, replacing chess.engine | Python UCI client for Stockfish and Maia-3: pinned flags (SPEC §12.5), options, go/stop, streaming analysis, MultiPV/WDL/mate, timeouts, crashes as problems, process cleanup on every platform, Maia's stderr checkpoint line. Migrate `engines/process.py` and the engine internals left by 07b, `analysis/engine.py`'s engine Protocols, the engine scripts; `tests/conftest.py`'s engine fixtures. Run `scripts/rated_endgame_demo.py` if Stockfish is local. |
+| 11 | python-chess removed from the repo | Last references (`tests/test_about.py`, leftover constants), `scripts/spikes/` (delete, §9.2), delete the bridge module and card 02's generator; remove `chess` from pyproject, notices, `about.LIBRARIES`, `requirements-build.txt`; guard test that no file in src/tests/scripts imports module `chess` (exact module name); rewrite CLAUDE.md's python-chess conventions rule; SPEC/docs mentions (§7); full suite incl. slow in a venv without python-chess. |
+| 12 | Save-file profiling at year scale (docs only) | Profile export, restore, merge preview, merge on ~300k events (the scripts of §10.5); split time into validation, JSON parsing, canonical encoding, database, zstd, backups, read-back; recommend a native boundary in this doc. |
+| 13 | Native save-file validation and encoding | Card 12's boundary in Rust; canonical JSON byte-identical incl. floats; same exception classes with member and line; vectors, round-trip, rejection, slow tests; compare old vs new path during the card, leave one; before/after vs export-on-quit wait (SPEC §16.14). |
+| 14 | SVG charts in the report view, PDF unchanged | Qt-free SVG drawing of the 8 report charts (§6.1: same design, colours, hatching, whiskers, log axis, empty states, `tr()` labels, `ChartStyle` light/dark); text measured with fontTools against bundled DejaVu Sans (LICENSE.md, notices, About); report view renders via QtSvg; port chart tests; golden structure only if needed; before/after images of every chart shown to the user before staging. |
+| 15 | SVG charts in the PDF; matplotlib and numpy removed | PDF embeds SVG charts as vectors via fpdf2 (check SVG support for text, hatching, clipping, dashes; else fpdf2 drawing calls); PDF font = bundled DejaVu Sans; remove matplotlib and confirm numpy/kiwisolver/contourpy go (and `cycler`, `pyparsing`, `python-dateutil`, `tzdata`, `packaging` with them, §6.1); About/notices/requirements-build/test_about; SPEC §13.14/§13.15; before/after page renders, installed and packaged size (§10.7). |
+| 16 | Nuitka builds replace PyInstaller | Nuitka builds of app and wpset CLI with PySide6 plugin, resources, Rust module, miniaudio's cffi module, zstandard, distribution metadata the About dialog reads; Qt/PySide6 stay shared libraries and fpdf2 ships as plain replaceable `.py` files (verify); icons and macOS bundle; the frozen-build engine environment of `engines/process.py` (§6.2); build + launch-check on Linux, compare size and startup vs PyInstaller (§10.6, §10.7); document macOS/Windows steps as unverified; remove PyInstaller specs and dependency, re-pin, update SPEC §11, CLAUDE.md, README. |
+
+### 4.2 Status
+
+| Card | Status | Commit | Notes for later cards |
+|---|---|---|---|
+| 01 | done | (this change) | No Rust toolchain on the reference machine (`cargo`, `rustc`, `rustup` absent; gcc 15.2 present): card 04 stops and asks. No python-chess object is pickled anywhere; the decoded-set cache is JSON of python-chess's *internal* board fields (§5.4). python-chess's own error messages reach the UI (§5.4 row 13): card 02 must pin them. `legal_moves` order is specified (SPEC §12.3) and must be pinned too. |
+| 02 | not started | — | |
+| 03 | not started | — | |
+| 04 | not started | — | |
+| 05 | not started | — | |
+| 06a | not started | — | |
+| 06b | not started | — | |
+| 07a | not started | — | |
+| 07b | not started | — | |
+| 08 | not started | — | |
+| 09 | not started | — | |
+| 10 | not started | — | |
+| 11 | not started | — | |
+| 12 | not started | — | |
+| 13 | not started | — | |
+| 14 | not started | — | |
+| 15 | not started | — | |
+| 16 | not started | — | |
+
+### 4.3 How the status is kept
+
+- Every card updates **its own row** in its staged change: status `done` (or `blocked` with the
+  reason), commit `(this change)`, and notes later cards need (deviations, new adapters, numbers).
+- The commit hash is unknown while the change is staged, so the **next** card replaces the
+  previous row's `(this change)` with the short hash from `git log` in its own staged change.
+- A card that adds or removes a temporary adapter also updates the adapter table (§9.3); a card
+  that measures something updates the matching baseline (§10) with a before/after line.
+- A fresh coordinator: the last `done` row, checked against `git log --oneline` (subjects are the
+  card titles), names the next card; its brief comes from §4.1, the notes column and §9.
+
+## 5. Inventory of python-chess use (a)
+
+### 5.1 How it was taken, and the file counts
+
+**Counts (verified): src 71, tests 81, scripts 24** — as planned. scripts' 24 are 11 maintained
+scripts plus 13 throwaway measurement scripts in `scripts/spikes/endgames/` (excluded from ruff
+and mypy, `docs/endgames/spike.md`). A plain `grep` finds 83 test files: `tests/test_package.py`
+and `tests/ui/test_i18n_strings.py` hold `import chess` inside string literals; the AST count
+below is the real one.
+
+```bash
+.venv/bin/python - <<'EOF'
+import ast, pathlib
+for tree in ("src", "tests", "scripts"):
+    hits = [p for p in sorted(pathlib.Path(tree).rglob("*.py"))
+            if any((isinstance(n, ast.Import) and any(a.name == "chess" or a.name.startswith("chess.") for a in n.names))
+                   or (isinstance(n, ast.ImportFrom) and n.module and (n.module == "chess" or n.module.startswith("chess.")))
+                   for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))))]
+    print(tree, len(hits))
+EOF
+```
+
+The API inventory combines three sources:
+
+1. **AST**: every `chess.X…` chain reachable from an import of `chess` (module-level names,
+   constants, classes, `chess.pgn.read_game` …).
+2. **Runtime trace**: the whole test suite (3,211 tests) run with a `sys.monitoring` plugin that
+   records every python-chess function entered directly from repo code, with the calling file.
+   This catches methods called on objects (`board.push`, `node.san()` …). It cannot see plain
+   attributes, dataclass dunders (`Move.__eq__`/`__hash__`), or scripts no test runs; those come
+   from (3).
+3. **grep** of the scripts for the traced method names, and of every file for plain attributes
+   (§5.3).
+
+```python
+# chess_trace.py — run: TRACE_REPO=$PWD/ TRACE_OUT=/tmp/trace.json PYTHONPATH=<dir of this file> \
+#     .venv/bin/pytest -p chess_trace -q -p no:cacheprovider
+import json, os, sys
+from collections import defaultdict
+import chess
+CHESS_DIR, REPO, OUT = os.path.dirname(chess.__file__), os.environ["TRACE_REPO"], os.environ["TRACE_OUT"]
+calls = defaultdict(set)
+mon = sys.monitoring
+mon.use_tool_id(3, "chesstrace")
+def on_start(code, offset):
+    if not code.co_filename.startswith(CHESS_DIR):
+        return mon.DISABLE
+    caller = sys._getframe(1).f_back          # frame 1 is the python-chess function itself
+    if caller is not None and caller.f_code.co_filename.startswith(REPO) and "/.venv/" not in caller.f_code.co_filename:
+        calls[f"{os.path.relpath(code.co_filename, CHESS_DIR)}:{code.co_qualname}"].add(
+            os.path.relpath(caller.f_code.co_filename, REPO))
+mon.register_callback(3, mon.events.PY_START, on_start)
+mon.set_events(3, mon.events.PY_START)
+def pytest_unconfigure(config):
+    mon.set_events(3, 0)
+    json.dump({k: sorted(v) for k, v in sorted(calls.items())}, open(OUT, "w", encoding="utf-8"), indent=1)
+```
+
+**Not used anywhere**: `chess.polyglot`, `chess.gaviota`, `chess.variant`, Chess960 (code
+checks `board.chess960` is false and refuses otherwise), `chess.svg` drawing (only
+`chess.svg.Arrow` as a data type, §5.2), `Board.lan`, `Board.outcome`, `Board.root`,
+python-chess's PGN visitors other than `StringExporter`.
+
+### 5.2 APIs by family, and the card that migrates them
+
+Full tables in §A.1 (every API with its files split by src/tests/scripts and its cards) and §A.2
+(every one of the 176 files with its card and the APIs it uses). In short:
+
+| Family | What the app uses | Files (src/tests/scripts) | Cards |
+|---|---|---|---|
+| Core types and constants | `Board`, `Move` (`from_uci`, `null`, `uci`, `==`, hash, falsy null move), `Piece` (`from_symbol`, `symbol`, `piece_type`, `color`), `Color` (bool), `Square`/`PieceType`/`Bitboard` (int), `WHITE`/`BLACK`/`COLORS`, `PAWN`…`KING`/`PIECE_TYPES`, `A1`…`H8`, `SQUARES`, `FILE_NAMES`, `RANK_NAMES`, `STARTING_FEN`, `STATUS_VALID` and the `Status` flags, `InvalidMoveError`, `square`, `square_file`, `square_rank`, `square_name`, `parse_square`, `square_distance`, `piece_name`, `piece_symbol`, `flip_horizontal`, `__version__` (About test) | 70 / 81 / 23 | 06b, 07a, 07b, 09, 10, 11 |
+| Board methods | construction (`Board()`, `Board(fen)`, `Board.empty()`, `copy(stack=False)`), moves (`push`, `pop`, `peek`, `push_uci`, `push_san`, `parse_uci`, `parse_san`, `is_legal`, `legal_moves` + `.count()`, `generate_legal_moves`, `generate_legal_captures(to_mask=…)`, `generate_legal_ep`), text (`fen`, `epd`, `board_fen`, `san`, `san_and_push`, `variation_san`), queries (`is_check`, `gives_check`, `is_capture`, `is_en_passant`, `is_castling`, `is_kingside_castling`, `has_kingside_castling_rights`, `has_queenside_castling_rights`, `piece_at`, `piece_type_at`, `color_at`, `king`, `pieces`, `piece_map`), end (`is_checkmate`, `is_stalemate`, `is_insufficient_material`, `is_repetition`, `is_game_over`), validity (`status`, `is_valid`, `clean_castling_rights`, `has_pseudo_legal_en_passant`, `has_legal_en_passant`), transforms (`mirror`, `transform`), editing (`set_piece_at`, `remove_piece_at`), `==`; scripts also `ply` (`build_eco.py`) and `unicode` (`rated_endgame_demo.py`) | 50 / 67 / 13 | 06b, 07a, 07b, 09, 10, 11 |
+| Bitboards, `SquareSet` | `SquareSet(mask)` (ascending iteration, `len`), `BB_SQUARES`, `BB_EMPTY`, `BB_RANK_1`, `BB_RANK_8`, `BB_A1`, `BB_H1`, `popcount`, `scan_forward`, the board's bitboard fields (§5.3), `pieces_mask`, `attacks_mask`, `attacks` | 8 / 2 / 3 | 06b, 07a, 07b |
+| Attack tables | `BB_KNIGHT_ATTACKS`, `BB_KING_ATTACKS`, `BB_PAWN_ATTACKS[color]`, and `BB_DIAG_ATTACKS` / `BB_RANK_ATTACKS` / `BB_FILE_ATTACKS` **only as `[square][0]`** (empty-board rays, `solving/premove.py`) | 2 / 0 / 0 | 06b, 07a |
+| `chess.pgn` | `read_game`, `read_headers`, `Game()` / `Game.setup` / `Game.board` / `Game.accept`, `GameNode` (`add_variation`, `mainline`, `mainline_moves`, `is_mainline`, `promote_to_main`, `remove_variation`, `clock`, `set_clock`, `arrows`, `set_arrows`, `variations`, `comment`, `nags`, `parent`, `move`), `ChildNode.board`/`.san`, `Headers` mapping, `game.errors`, `StringExporter`, `str(game)` | 8 / 8 / 1 | 09 |
+| `chess.engine` | `SimpleEngine.popen` (with our own `UciProtocol` subclass for the environment and stderr, `engines/process.py`) / `popen_uci` (scripts), `configure`, `options`, `id`, `analyse`, `analysis` (+ `stop`, iteration, `wait`), `quit`, `close`, `Limit`, `InfoDict`, `INFO_SCORE`, `INFO_PV`, `PovScore` (`pov`, `white`), `Cp`, `Mate` (`score`, `mate`), `Option`, `BestMove`, `EngineError`, `EngineTerminatedError`; our code also runs coroutines on `UciProtocol` directly (`engines/maia.py`, `stockfish.py`) | 7 / 10 / 5 | 10 |
+| `chess.syzygy` | `Tablebase()`, `add_directory`, `probe_wdl`, `probe_dtz`, `close`, `calc_key`, `all_dependencies`, `is_tablename`, `MissingTableError` (caught as `KeyError`) | 1 / 0 / 0 | 08 |
+| `chess.svg` | `Arrow(tail, head, color=…)` as the value type of `[%cal]`/`[%csl]` comment commands (`analysis/tree.py`) | 1 / 0 / 0 | 09 (not 11: it goes with the game tree) |
+| Loggers | python-chess logs skipped PGN errors on `chess.pgn` and engine chatter on `chess.engine`; the app's log takes INFO and above from every logger (SPEC §4.1), so `trainer.log` holds those lines; `scripts/rated_endgame_demo.py` silences `chess.engine` | — | 09, 10 (log text is not a format; it may change) |
+
+### 5.3 Plain attributes and dunders (not visible to the trace)
+
+- `Board`: `turn`, `ep_square`, `castling_rights` (a bitboard of the rooks' squares),
+  `halfmove_clock`, `fullmove_number`, `move_stack`, `occupied`, `occupied_co[color]`, `pawns`,
+  `knights`, `bishops`, `rooks`, `queens`, `kings`, `promoted`, `chess960`; `==` (tests compare
+  boards); exact type checks `type(board) is not chess.Board` (`setfile/position.py`,
+  `setbuild/pgn.py`).
+- `Move`: `from_square`, `to_square`, `promotion`, `drop`; `==` and `hash` (moves in sets, dict
+  keys, `Counter`s: `openings/repertoire_practice.py`, `player_eval/book.py`,
+  `openings/folders.py`); `bool` (the null move is falsy: `storage/events.py`).
+- `Piece`: `piece_type`, `color`; `==` and `hash` (pixmap cache keys in `ui/pieces.py`).
+- `chess.pgn`: `game.headers` (ordered; Seven Tag Roster first), `node.variations`, `comment`,
+  `nags` (a set), `parent`, `move`, `game.errors`.
+- `Color` is `bool` and `Square`, `PieceType`, `Bitboard` are plain `int`s; 7 src modules use
+  nothing but `Color`/`WHITE`/`BLACK`. The native core keeps exactly these representations
+  (§9.4), so colours, squares, piece types and masks cross every module boundary unchanged and
+  never need an adapter.
+
+### 5.4 Where python-chess output is stored or compared
+
+**Nothing is pickled.** There is no `pickle`, `marshal`, `shelve`, `copyreg` or `__reduce__` in
+src, tests or scripts; the scripts' `multiprocessing` pools (`scripts/endgame_pool/label.py`,
+`sim.py`, and the spike `mine.py`) pass FEN strings, colours and paths, never boards; Qt
+`Signal(object)` carries objects within one process only. The one persisted python-chess-shaped
+data is the decoded-set cache (row 2), which is JSON of python-chess's *internal* board fields —
+it does not break when the class disappears, but the native board must accept and produce those
+14 integers or the cache format must bump.
+
+| # | Where | What is stored or compared | python-chess behaviour it depends on | Card |
+|---|---|---|---|---|
+| 1 | `.wpset` payload (SPEC §3.5, §3.6) | position bytes; each move as an index into the sorted legal moves | complete legal-move generation (castling as the king's two-square move, all four promotions), sort key `(from, to, promotion or 0)`, `clean_castling_rights()`, `has_pseudo_legal_en_passant()` (the encoder stores an ep square only then), `Board.is_valid()` on decode and encode (standard chess), decoders set clocks 0 / 1 | 06a, 06b |
+| 2 | Decoded-set cache `user_cache_dir/sets/<digest>.json`, format 3 (SPEC §4.2) | per puzzle 14 ints: the six piece bitboards, `occupied_co[WHITE]`, `occupied_co[BLACK]`, `promoted`, `turn`, `castling_rights` **as python-chess's bitboard of rook squares**, `ep_square` or -1, halfmove clock, fullmove number; moves as `from \| to << 6 \| promotion << 12` | python-chess's internal board layout (`storage/set_cache.py` sets the fields of `Board.empty()` directly); `promoted` is always 0 for a decoded set | 06a (reuses the converters), 06b (native board reads/writes the same 14 ints, or bumps the format, SPEC §4.2) |
+| 3 | `.wpend` pool (SPEC §12.6) | §3.5 positions; position id = SHA-256 over the encoding; served positions oriented | as row 1, plus `Board.is_game_over()` on served positions, `Board.mirror()` (vertical flip, colours and side to move swapped, castling and ep mirrored) and `transform(flip_horizontal)` | 07b |
+| 4 | Pool build intermediates | committed `scripts/endgame_pool/candidates.jsonl.zst` holds §3.5 hex (no FEN); the uncommitted entry points (`data/endgame_pool/`) hold `normalize_board(board).fen()`, read back with `chess.Board(fen)`; `build_endgame_pool.py --check` rebuilds the pool and compares bytes (`tests/test_content_sync.py`) | FEN write/read round trip incl. the ep field; SAN parsing of Lichess movetext (`parse_san`, `push`) | 06b, 09 |
+| 5 | `.wpgames` (SPEC §13.4) | moves as §3.6 indices from the initial position; `termination` classified with `is_insufficient_material()` and `is_repetition()` (lichess adapter) | as row 1 for the moves; the exact draw definitions | 07b, 09 |
+| 6 | `analysis.sqlite3` (SPEC §13.6) | `positions.position` = `board.epd()`; `best` and `top_uci` = `Move.uci()`; `engine_id` = the engine's `id name` as read by `chess.engine` | `epd()`: FEN without the move counters, ep square written **only when a legal en-passant capture exists** (`en_passant="legal"`, the default of both `fen()` and `epd()`); UCI move text | 07b (keys), 10 (`id name`) |
+| 7 | In-memory EPD keys (not persisted) | opening book graph (`player_eval/book.py`), repertoire practice (`openings/repertoire_practice.py`), opening-folder transpositions (`openings/folders.py`, `line_groups.py`), missed-tactic de-duplication (`missed_tactics/candidates.py`), the analysis board's known results (SPEC §15.4) | same EPD form as row 6 on every side, or transpositions stop meeting | 06b, 07b, 09 |
+| 8 | ECO table `resources/eco/eco.tsv` (SPEC §15.5), committed | keys = `board.epd()` after `scripts/build_eco.py` replays each source row's movetext with `chess.pgn.read_game`; looked up by `analysis/eco.py` with `board.epd()` | EPD form; movetext parsing of the lichess-org tables | 06b (lookup), 09 (builder) |
+| 9 | Report JSON (SPEC §13.2) | tactic tables keyed by `chess.piece_name()` (`"pawn"` … `"king"`, in `PIECE_TYPES` order, `stats/engine_sections.py`); `top_uci` strings | piece-name strings and order; UCI move text | 07b |
+| 10 | Event log `move_uci` (SPEC §5.4) | `storage/events._uci` normalises with `Move.from_uci(s).uci()` and refuses the null move | what `from_uci` accepts: lowercase squares, promotion letter `q r b n` **and also `k`, `p`**, drops (`P@e4`), `0000` (null, refused by the app), not `a1a1`, not uppercase; save files validate `m` with their own regex `[a-h][1-8][a-h][1-8][qrbn]?` (`savefile/format.py`), independent of python-chess | 06b |
+| 11 | PGN the analysis board writes (SPEC §15.1) | `AnalysisTree.pgn()` = `game.accept(StringExporter(headers=True, variations=True, comments=True)) + "\n"` for Save, `.autosave.pgn`, Copy PGN **and every undo/redo snapshot** (re-read with `read_game`); "Copy PGN from here" = `str(line_game(…)) + "\n"`, i.e. `StringExporter(columns=None)` | the exporter byte for byte: default 80-column wrapping (tokens never split), header order, escaping, comment and NAG layout, move numbers after comments/variations, result token; `columns=None` gives one movetext line | 09 |
+| 12 | PGN read | analysis files and pastes (`read_game`, `read_headers` + stream offsets, `game.errors`), wpset from-pgn (mainline only), chess.com archives (`read_game`, `errors` → excluded, `node.clock()`), lichess move lists (`push_san`), pool mining (own splitter + `parse_san`) | leniency, error recovery (illegal move: the rest of that line dropped), `[%clk]` parsing, header parsing | 09 (07b: lichess and pool SAN) |
+| 13 | **Error text shown to the user** | (a) the analysis "couldn't open" dialog shows `PgnError`, which embeds python-chess's `ValueError` text for a bad `FEN` header (e.g. `expected 8 rows in position part of fen: 'xx'`) or `not a legal position: no white king, …` built from the `Status` member names (`analysis/files.py`); (b) the set manager lists `SetFileError` texts that embed `board.fen()` and `repr(board.status())` (e.g. `<Status.NO_WHITE_KING\|NO_BLACK_KING\|EMPTY: 2051>`, `setfile/position.py`), and for an unexpected decoder exception `cannot be decoded (TypeName: message)` (`storage/library.py`); (c) wpset's stderr embeds python-chess messages (`invalid uci: …`, `illegal uci: … in <fen>`) | FEN-parser messages, `Status` names and values and the `IntFlag` repr, move-parser messages | 02 pins; 05/06b/09 reproduce (§5.5 A4, B11, B13) |
+| 14 | SAN and FEN shown (UI text) | move lists (`ui/analysis/move_text.py` `node.san()`, game view, review "Your move: Nf3", line selector `variation_san`, engine lines `san_line`), Copy FEN, the opening About dialog's FEN with its copy button, `opening.fen` metadata (`chess.Board(fen)`) | SAN writer, `variation_san` numbering, FEN writer | 06b, 07a, 07b, 09 |
+| 15 | Engine I/O (SPEC §12.5, §13.10, §15.4) | what is sent (`position … moves …` with the move stack, so engines see repetitions), options, `go nodes/depth`, MultiPV; what is parsed (score cp/mate, pv, `id name`, `bestmove`), Maia's options check | chess.engine's command forms and parsing | 10 |
+| 16 | Syzygy (SPEC §12.3, §12.13) | table names `KRPvKR.rtbw`/`.rtbz` in the download manifest; needed tables (`calc_key`, `all_dependencies`); WDL/DTZ values | python-chess's naming and dependency closure, WDL/DTZ conventions (mate −2/0, stalemate and dead positions 0/0, en passant, DTZ possibly off by one ply) | 08 |
+
+### 5.5 Behaviour checklist for card 02
+
+Card 02 pins each item with golden fixtures (positions from the bundled sets, the endgame pool,
+`eco.tsv`, `tests/data`, all CC0) generated from python-chess 1.11.2 while it is installed, and
+tests that read the fixtures. Every later chess card runs them.
+
+**A. Positions and FEN**
+1. FEN parsing: 4-, 5- and 6-field FENs (missing clocks default to 0 / 1), whitespace, castling
+   field forms python-chess accepts, ep field; each rejected form with its exact `ValueError`
+   message.
+2. FEN writing: placement, side, castling from the cleaned rights, **ep square only when a legal
+   en-passant capture exists** (`fen()` and `epd()` both default to `en_passant="legal"`), clocks;
+   `board_fen()`; `epd()` = the first four fields.
+3. Round trip of every `eco.tsv` key and every bundled-set and pool position through parse and
+   write.
+4. `status()` and `is_valid()` on valid and invalid positions (each flag at least once: kings,
+   pawn counts, pawns on the back rank, piece counts, bad castling rights, invalid ep, opposite
+   check, empty, too many checkers, impossible check …); the flag names, values and `repr` (row 13
+   of §5.4).
+5. `clean_castling_rights()`, `has_pseudo_legal_en_passant()`, `has_legal_en_passant()`, the
+   §3.5 en-passant candidates.
+6. `mirror()` and `transform(flip_horizontal)` (pool orientations).
+7. `Board.__eq__` and `copy(stack=False)` vs `copy()` (what history is kept).
+
+**B. Moves**
+8. Legal moves of every fixture position as a set **and in `legal_moves` iteration order** (SPEC
+   §12.3 specifies `classify_moves` in that order); `generate_legal_captures(to_mask=…)` and
+   `generate_legal_ep`.
+9. Published perft counts: the initial position (depth 5+), "Kiwipete", and positions 3–6 of
+   the Chess Programming Wiki perft page, to the depth that stays cheap.
+10. Queries: `is_legal`, `is_capture`, `is_en_passant`, `is_castling`, `is_kingside_castling`,
+    `gives_check`, `is_check`, `attacks`, `attacks_mask`, `pieces`, `piece_map` (order),
+    `piece_at`, `king`, `color_at`, `piece_type_at`, castling-rights queries; the attack tables the
+    app reads (§5.2), `SquareSet` iteration order, `scan_forward`, `popcount`.
+11. UCI: `Move.uci()` (castling `e1g1`, lowercase promotion, null `0000`, drops); `from_uci`
+    acceptance and rejection with messages (§5.4 row 10); `parse_uci` / `push_uci` illegal-move
+    errors and messages.
+12. SAN writing: piece letters, disambiguation by file, rank and both, `x`, `=Q`, `O-O`/`O-O-O`,
+    `+`, `#`; `variation_san` numbering (`1. e4 e5 2. Nf3`, a black start `1... e5`);
+    `san_and_push`.
+13. SAN parsing (`parse_san`, `push_san`): what is accepted (`0-0`, missing `x`, superfluous
+    `+`/`#`, promotion without `=`, over-disambiguation …) and each rejection (illegal, ambiguous,
+    invalid) with its exception class and message.
+
+**C. Game end**
+14. `is_checkmate`, `is_stalemate`, `is_insufficient_material` (the exact material cases, incl.
+    same-coloured bishops), `is_repetition(count)` (what counts as the same position: placement,
+    side, castling, *legal* ep), `is_game_over()` (mate, stalemate, insufficient material,
+    75-move rule, fivefold repetition) and the 50-move and threefold claims if any code path uses
+    them.
+
+**D. PGN reading**
+15. Headers (escapes, missing roster, unknown tags kept in order), several games per text,
+    `read_headers` and the stream offsets `analysis/files.list_games` relies on, BOM and Latin-1
+    text as the app decodes it.
+16. Movetext: move numbers and `...`, `{}` and `;` comments, `$n` NAGs and the `!`/`?` suffixes,
+    nested variations, results, `%` lines, null moves.
+17. Errors: an illegal or ambiguous move (exactly which moves survive and what `game.errors`
+    holds), an unparsable or impossible `FEN` header (the app's refusal, commit 5c36d4b), a
+    `Variant` header, header-only games, garbage text (`looks_like_pgn`), very deep variation
+    nesting.
+18. Comment commands: `[%clk h:mm:ss(.f)]` → seconds, `[%cal …]`/`[%csl …]` → arrows, unknown
+    commands (`[%eval]`) kept verbatim; how `set_clock` and `set_arrows` rewrite a comment.
+
+**E. PGN writing** (the analysis board's files, byte for byte)
+19. `StringExporter` output for the fixture games and for trees built by the analysis tests:
+    header order and escaping, blank line, 80-column wrapping, move numbers after comments and
+    variations (`3...`), comment and NAG (`$n`) layout, variations, root comment, result token,
+    trailing newline (+ the app's own `"\n"`); `str(game)` (`columns=None`).
+
+**F. Syzygy** (with the local 3-4-5 tables in `data/syzygy`; skipped when absent)
+20. `probe_wdl`/`probe_dtz` and `TablebaseService.classify_moves` on fixture positions incl. en
+    passant, mate, stalemate, cursed wins/blessed losses and the 50-move boundary; `calc_key`,
+    `all_dependencies`, `is_tablename`.
+
+**G. Names and constants**
+21. `piece_name`, `piece_symbol`, `PIECE_TYPES` order, `FILE_NAMES`, `RANK_NAMES`,
+    `square_name`, `parse_square`, `square_distance`, `STARTING_FEN`.
+
+**H. Engine transcripts** (no real engine; optional, else card 10 does it)
+22. The exact UCI lines chess.engine sends for the app's calls (Maia's `go`, the judge's
+    `go nodes`, the engine pass's `analyse`, the live `analysis` with MultiPV and `stop`),
+    captured against `tests/engines/fake_uci.py`, so card 10 can compare command for command.
+
+## 6. Matplotlib, PyInstaller and licences (a, continued)
+
+### 6.1 Matplotlib (cards 14–15)
+
+- **Importers**: only `player_eval/charts.py` (`Figure`, `FigureCanvasAgg`, `Axes`,
+  `Collection`, `colors.same_color`/`to_rgba`, `Line2D`, `Patch`, `Text`; object API and the Agg
+  canvas, no `pyplot`, no Qt) and `player_eval/pdf.py` (`matplotlib.get_data_path()/fonts/ttf`:
+  the DejaVu Sans files fpdf2 embeds). `player_eval/chart_data.py` holds what needs no matplotlib:
+  `ChartStyle(background, text, muted)`, `PAPER` (black on white, the PDF's), `CHART_SECTIONS`,
+  `peak_rating`, `all_time_peak`.
+- **The 8 charts** (`CHART_SECTIONS` order = report order): `termination`
+  (`termination_chart`, 11 × 4.6 in), `rating_history` (`rating_trend_chart`, 10 × 4.6, dates as
+  matplotlib day numbers), `time_by_phase` (`time_management_chart`, 9 × 5), `schedule`
+  (`schedule_chart` from `day_of_week` + `time_of_day`, 12 × 5.4), `forks` and `skewers` (both
+  `tactic_chart`, 9 × 4.4), `advantage` (`advantage_chart`, 12 × 5.2), `mistakes_by_phase`
+  (`mistakes_chart`, 9 × 5). Entry points: `CHARTS`, `iter_charts(sections, style)` (yields
+  `(name, PNG bytes)` as each is drawn), `render_charts`; `_recolor` applies a `ChartStyle`.
+- **Callers**: `ui/player_eval/report_view.py` (`chart_style(palette)` builds a `ChartStyle`
+  from the `QPalette`; imports `iter_charts` lazily in a worker, "matplotlib: not at startup";
+  PNG → `QPixmap`; cache keyed by `(task, ChartStyle, name)`), `player_eval/pdf.py`
+  (`render_charts` on `PAPER`, `pdf.image(PNG)` at full content width, size read from the PNG
+  header).
+- **Tests**: `tests/player_eval/test_player_eval_charts.py` (introspects matplotlib artists:
+  hatch colour, whisker caps, background — card 14 ports these to SVG assertions),
+  `tests/ui/test_player_eval_report_view_golden.py` + `tests/ui/golden/` (structure, "charts
+  drawn"), `tests/player_eval/test_player_eval_pdf.py`,
+  `tests/ui/test_player_eval_report_pdf_button.py`, and `tests/test_package.py`
+  `STARTUP_FREE = ("matplotlib", "fpdf", "fontTools", "miniaudio", "numpy")` (none imported at
+  startup; the SVG chart module must stay out of startup too, or the list changes on purpose).
+  `tests/ui/test_charts.py` tests the stats view's own Qt charts (`ui/charts.py`), not
+  matplotlib.
+- **What leaves with matplotlib** (card 15): `matplotlib`, `numpy`, `kiwisolver`, `contourpy`,
+  `cycler`, `pyparsing`, `python-dateutil`, `tzdata` (pulled by python-dateutil, pinned in
+  `requirements-build.txt`, listed as left out in `tests/test_about.py`), and `packaging` unless
+  something else needs it at run time. **Stays**: Pillow and fontTools (fpdf2's dependencies).
+  `about.LIBRARIES`, `THIRD_PARTY_NOTICES.md` (rows "with Matplotlib", and the DejaVu note) and
+  `requirements-build.txt` change together (`tests/test_about.py`).
+
+### 6.2 PyInstaller (card 16)
+
+- `packaging/chess-trainer.spec`: entry `src/chess_trainer/__main__.py`, `pathex` `src`;
+  `datas` = `collect_data_files("chess_trainer")` (every resource, no `__pycache__`) plus
+  `copy_metadata()` of every `about.LIBRARIES` distribution (the About dialog reads versions; a
+  missing one fails the build); `hiddenimports=["_cffi_backend"]` (miniaudio's compiled cffi
+  module); `excludes` `tkinter`, `zstandard._cffi` (12 MB duplicate backend), `PySide6.QtQml`,
+  `PySide6.QtQuick`; drops `PySide6/Qt/translations/` (~7 MB; the app has its own language
+  files); one-folder `COLLECT`, `console=False`, `upx=False`, `target_arch=None`; icon from
+  `resources/icons/app.png` (converted to `.ico`/`.icns` by Pillow on Windows/macOS, set at run
+  time on Linux); Linux: copies `packaging/linux/install.sh`, `uninstall.sh` and the icon as
+  `chess-trainer.png` next to the executable; macOS: `BUNDLE` → `Chess Trainer.app`, bundle id
+  `org.chesstrainer.ChessTrainer`, version parsed from `__version__`, `Info.plist`
+  (`CFBundleDisplayName`, `CFBundleShortVersionString`, `CFBundleVersion`,
+  `NSHighResolutionCapable`, `NSRequiresAquaSystemAppearance: False`,
+  `LSApplicationCategoryType: public.app-category.board-games`).
+- `packaging/wpset.spec`: `setbuild/__main__.py`, one-file console executable, excludes
+  `tkinter`, `PySide6`, `shiboken6`, `miniaudio`.
+- **Run-time code tied to PyInstaller**: `engines/process.py` restores the engines' environment
+  in a frozen build (`sys.frozen`, `sys._MEIPASS`; `LD_LIBRARY_PATH` from `LD_LIBRARY_PATH_ORIG`;
+  bundle entries removed from `PATH`/`DYLD_LIBRARY_PATH`; Windows `SetDllDirectoryW` reset while
+  the process starts; SPEC §11; `tests/engines/test_process_environment.py`). Nuitka sets none
+  of these, so card 16 replaces the detection and keeps the behaviour (engines get the user's
+  environment). Also `tests/test_linux_install.py` (install.sh), `tests/test_about.py`'s list of
+  build-only packages (`altgraph`, `pyinstaller`, `pyinstaller-hooks-contrib`, `setuptools`, …).
+- **Pinned build-only packages** (`requirements-build.txt`): `pyinstaller`,
+  `pyinstaller-hooks-contrib`, `altgraph`, `setuptools`, `macholib` (macOS), `pefile` and
+  `pywin32-ctypes` (Windows); `pillow` is both build (icons) and run time.
+- Observed in the measured build (§10.7), for card 16 to decide on: Qt's GTK3 platform-theme
+  plugin (`libqgtk3.so`) pulls in ≈ 33 MB of system libraries (GTK 3, glycin, cairo, X11, GLib,
+  OpenSSL, systemd); zstandard's C backend is 11.0 MB.
+
+### 6.3 Licence audit
+
+Runtime libraries (pinned in `packaging/requirements-build.txt`, metadata as installed):
+
+| Package | Licence | Ships in the build | Note |
+|---|---|---|---|
+| python-chess 1.11.2 | GPL-3.0-or-later | yes | **known**; removed by card 11 |
+| PySide6-Essentials, shiboken6 6.12.0 (+ Qt) | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only | yes, shared libraries | **known**; stays, used under LGPL |
+| fpdf2 2.9.0 | LGPL-3.0-only | yes | **known**; stays as replaceable `.py` files (card 16 verifies) |
+| matplotlib 3.11.2 | Matplotlib licence (PSF-based) | yes | removed by card 15 |
+| numpy 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | yes | removed by card 15 |
+| contourpy 1.4.0, cycler 0.12.1, kiwisolver 1.5.1 | BSD-3-Clause | yes | removed by card 15 |
+| pyparsing 3.3.3 | MIT | yes | removed by card 15 |
+| python-dateutil 4.0.0 | BSD-3-Clause (metadata; notices say Apache-2.0 AND BSD-3-Clause) | yes | removed by card 15 |
+| tzdata 2026.6 | Apache-2.0 | pinned, left out of the About list | removed by card 15 |
+| packaging 26.3 | Apache-2.0 OR BSD-2-Clause | yes | probably removed by card 15 |
+| pillow 13.0.0 | MIT-CMU | yes | stays (fpdf2) |
+| fonttools 4.68.0 | MIT | yes | stays (fpdf2; card 14 measures text with it) |
+| miniaudio 1.73, cffi 2.1.1, pycparser 3.12 | MIT, MIT-0, BSD-3-Clause | yes | stay |
+| platformdirs 4.14.7 | MIT | yes | stays |
+| zstandard 0.25.0 | BSD-3-Clause | yes | stays |
+| Python 3.14 | PSF-2.0 | yes | stays |
+
+Build and dev tools (never shipped): pyinstaller 6.22.3 (GPL-2.0-or-later **with the bootloader
+exception**; the bootloader it adds to the build is covered by the exception) and
+pyinstaller-hooks-contrib (GPL-2.0 / Apache-2.0) — both leave with card 16; altgraph, setuptools,
+macholib, pefile, pywin32-ctypes (MIT/BSD-style); mypy (MIT) with **pathspec (MPL-2.0)**, librt,
+ast_serialize (MIT); pytest, pytest-qt, ruff, uv, pypdf, Pygments, pluggy, iniconfig,
+typing_extensions (MIT/BSD/PSF). Leftovers in the reference venv that nothing requires at run
+time: defusedxml (PSF), six (MIT). Planned additions: maturin (MIT OR Apache-2.0, build-only),
+PyO3 (MIT OR Apache-2.0, compiled in), Fathom (MIT, compiled in), the `cc` crate (MIT OR
+Apache-2.0, build-only), Nuitka (Apache-2.0; its run-time support compiled into the binary is
+Apache-2.0 too).
+
+Not shipped, run as the user's own executables: **Stockfish (GPL-3.0-or-later)** and **Maia-3
+(AGPL-3.0-only)**, both never bundled (SPEC §12.5). Syzygy tables: no licence stated, downloaded
+by the user's app, never redistributed.
+
+Bundled assets: the bundled sets, openings, endgame pool, ECO table, sounds, goal chime and app
+icon are CC0-1.0; piece sets: cburnett (BSD-3-Clause OR GPL-2.0-or-later OR GFDL OR CC-BY-SA-3.0,
+redistributed under BSD-3-Clause), celtic and spatial (MIT), chessnut (Apache-2.0), kiwen-suwi
+(CC-BY-4.0), rhosgfx (CC0-1.0), **mpchess (GPL-3.0-or-later; known, card 03)**. The report PDF's
+DejaVu fonts (from matplotlib today, bundled by card 14) are under the Bitstream Vera / DejaVu
+licence (permissive).
+
+**Result: nothing GPL, LGPL or AGPL beyond the known ones.** Informational only, none of them
+shipped or copyleft of the GPL family: pathspec's MPL-2.0 (a mypy dependency), PyInstaller's
+GPL-with-exception (build tool), cburnett's GPL alternative (we use its BSD-3-Clause option).
+Stockfish is GPL like Maia-3 is AGPL, and in the same position: launched, never bundled.
+
+## 7. Doc mentions to update (b)
+
+Every mention of python-chess, matplotlib and PyInstaller (and the APIs/terms that stand for
+them) in SPEC.md, CLAUDE.md, README.md and `docs/`. THIRD_PARTY_NOTICES.md is listed too because
+the same cards edit it.
+
+| File | Where | Quote | Card |
+|---|---|---|---|
+| SPEC.md | §1.1, l. 18 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 |
+| SPEC.md | §3.5, l. 194 | "**Squares** use python-chess numbering" | 11 (own definition: a1 = 0 … h8 = 63) |
+| SPEC.md | §3.5, l. 210 | "with python-chess piece types" | 11 |
+| SPEC.md | §3.5, l. 225 | "(python-chess `clean_castling_rights()`)" | 11 |
+| SPEC.md | §3.5, l. 240 | "stores the en passant square only when python-chess `has_pseudo_legal_en_passant()` is true" | 11 (define in words) |
+| SPEC.md | §3.5, l. 248 | "the decoded board MUST satisfy python-chess `Board.is_valid()`" | 11 (list the validity rules card 02 pinned) |
+| SPEC.md | §3.6, l. 258–259 | "using python-chess numbering. Castling is the king's two-square move … as python-chess generates it" | 11 |
+| SPEC.md | §4.2, l. 456–461 | decoded-set cache: "promoted pieces … castling rights as a bitboard" (python-chess's internal fields, not named) | 06b if the cache format changes |
+| SPEC.md | §11, l. 1914–1960 | "Stand-alone builds are made with PyInstaller from the checked-in specs"; `chess-trainer.spec`, `wpset.spec`; the engine environment "from before PyInstaller pointed the library search path at the bundle" (`LD_LIBRARY_PATH_ORIG` …); "Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`)"; "such as PyInstaller's own dependencies" | 16 (04 adds the Rust build) |
+| SPEC.md | §12.3, l. 2024 | "(`chess.syzygy.all_dependencies`)" | 08 |
+| SPEC.md | §12.3, l. 2028 | "the raw Syzygy values (clock-blind, python-chess conventions)" | 08 |
+| SPEC.md | §12.3, l. 2041 | "python-chess documents DTZ as possibly off by one ply" | 08 |
+| SPEC.md | §12.3, l. 2044 | "en passant (probed by python-chess, including its effect on DTZ)" | 08 |
+| SPEC.md | §12.3, l. 2050 | "Thread safety: python-chess probes are thread-safe on distinct board objects but `probe_dtz` pushes and pops moves" | 08 |
+| SPEC.md | §12.6, l. 2162 | "colour swap (python-chess `Board.mirror()`: …)" | 11 |
+| SPEC.md | §12.13, l. 2358 | "standard Syzygy tables named as in python-chess (`KRPvKR.rtbw`, `.rtbz`)" | 08 |
+| SPEC.md | §13.14, l. 3215 | "drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG" | 14 |
+| SPEC.md | §13.14, l. 3225–3226 | "Matplotlib (with NumPy, Pillow and its other dependencies) is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec)." | 15 (16: "PyInstaller spec") |
+| SPEC.md | §13.15, l. 3243–3244 | "in DejaVu Sans (from Matplotlib; fpdf2's built-in fonts are Latin-1 only)" | 15 |
+| SPEC.md | §15.1, l. 3919 | "(python-chess `Board.is_valid()`: e.g. a king missing, …)" | 11 |
+| SPEC.md | §15.2, l. 3937 | "The tree is a `chess.pgn.Game`" | 09 |
+| CLAUDE.md | intro, l. 4 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 (04 adds the Rust module) |
+| CLAUDE.md | Commands, l. 35 | "# PyInstaller + Pillow, pinned" | 16 |
+| CLAUDE.md | Commands, l. 37–38 | "`.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec`", "… `wpset.spec`" | 16 |
+| CLAUDE.md | Layout, l. 79 | "packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)" | 16 |
+| CLAUDE.md | Player evaluation, l. 121 | "stats/  report statistics (no numpy/scipy)" | 15 (still true; may be dropped) |
+| CLAUDE.md | Player evaluation, l. 127 | "charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF" | 14 |
+| CLAUDE.md | Assets and licensing, l. 222 | "(the build copies its metadata from there)" (PyInstaller's `copy_metadata`) | 16 (keep true for Nuitka) |
+| CLAUDE.md | Code style, l. 235–236 | "python-chess conventions everywhere: square numbering a1 = 0 … h8 = 63, `chess.Move` / `chess.Board` as the in-memory types." | 11 |
+| README.md | intro, l. 10 | "(Python 3.14, PySide6, python-chess)" | 11 |
+| README.md | Running from source, l. 19–29 | setup commands (no Rust yet) | 04 (rustup + C compiler) |
+| README.md | Building, l. 208–227 | "PyInstaller turns the app into a stand-alone program"; the `.spec` list; "installs PyInstaller and Pillow" | 16 |
+| README.md | macOS / Windows / Linux, l. 234–235, 255–256, 272–273 | `pyinstaller --noconfirm --clean packaging/…spec` | 16 |
+| README.md | Installing on Linux, l. 287– | install.sh next to the PyInstaller output | 16 (check paths) |
+| README.md | Updating the pinned versions, l. 328– | re-pin and `tests/test_about.py` | 04, 15, 16 (as their dependencies change) |
+| docs/endgames/DESIGN.md | §4.3, l. 152 | "(`chess.flip_horizontal`), bit 1 = colour swap (python-chess `Board.mirror()` …" | 11 |
+| docs/endgames/DESIGN.md | §5.1, l. 254 | "python-chess `analysis(…, multipv=10)` gives the …" | 10 |
+| docs/endgames/DESIGN.md | §5.4, l. 291–302 | Protocols typed `chess.Move` / `chess.Board` | 07b |
+| docs/endgames/DESIGN.md | §5.4, l. 309 | "the real classes wrap python-chess `chess.engine.SimpleEngine`" | 10 |
+| docs/endgames/spike.md | l. 40 | "(`torch`, `numpy`, `python-chess`, `huggingface-hub`)" | none (Maia-3's own dependencies) |
+| docs/endgames/spike.md | l. 325 | "**8,467 games/s** on 10 processes (python-chess)" | none (historical measurement; 11 notes the deleted spikes) |
+| docs/player_eval/DESIGN.md | l. 21 | "`moves: tuple[chess.Move, ...]`" | 07b |
+| docs/player_eval/DESIGN.md | l. 123 | "`chess.engine.SimpleEngine` processes" | 10 |
+| docs/player_eval/DESIGN.md | l. 130–131 | "`charts.py`: matplotlib charts … using the `Agg` backend only, returning PNG bytes" | 14 |
+| docs/player_eval/DESIGN.md | l. 133–134 | "New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy come with matplotlib)" | 15 |
+| docs/sync/DESIGN.md | — | no mention | — |
+| THIRD_PARTY_NOTICES.md | l. 62 | the `mpchess/*.svg` row | 03 |
+| THIRD_PARTY_NOTICES.md | l. 110 | "The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries" | 16 |
+| THIRD_PARTY_NOTICES.md | l. 117 | the python-chess row | 11 |
+| THIRD_PARTY_NOTICES.md | l. 122–131, 134 | the Matplotlib rows and "embed the DejaVu Sans fonts that ship with Matplotlib" | 14 (fonts), 15 (rows) |
+
+## 8. Layout (c)
+
+### 8.1 Where things live
+
+```
+rust/                        Cargo workspace (not a Python package)
+  Cargo.toml                 [workspace] members = ["core", "py"]; [workspace.package]
+                             version = "0.0.0", edition = "2024", publish = false
+  Cargo.lock                 committed (reproducible builds)
+  rust-toolchain.toml        pinned stable toolchain (≥ 1.85, PyO3 0.30's MSRV) + rustfmt, clippy
+  deny.toml                  cargo-deny: licence allowlist, no git or unknown sources
+  core/                      crate `chesscore` (rlib, no PyO3): board, move generation,
+                             FEN/SAN/UCI, the .wpset codec (06a), PGN (09), Syzygy (08);
+                             unit tests and perft; `cargo test` needs no Python
+    vendor/fathom/           card 08: Fathom at a pinned commit + its LICENSE (MIT)
+    build.rs                 card 08: compiles Fathom with the `cc` crate
+  py/                        crate `chesscore-py` (cdylib, [lib] name = "_chesscore"): PyO3
+                             bindings only — argument conversion, GIL release, error mapping
+src/chess_trainer/
+  _chesscore.pyi             hand-written stub of the compiled module
+  _chesscore.<EXT_SUFFIX>    the compiled module (built, gitignored: e.g.
+                             _chesscore.cpython-314-x86_64-linux-gnu.so, .pyd on Windows)
+  chesscore/                 the facade package (core, Qt-free): __init__.py (board, moves,
+                             constants), and from later cards syzygy.py (08), pgn.py (09),
+                             engine.py (10, pure Python UCI client)
+  _chess_bridge.py           temporary adapters (§9.3), from card 05 until card 11
+  py.typed                   already present
+hatch_build.py               build hook (§8.3)
+```
+
+### 8.2 The facade and the compiled module
+
+- The compiled module is **`chess_trainer._chesscore`**, a file in the package directory.
+- The facade is the package **`chess_trainer.chesscore`**. Its submodules mirror python-chess's
+  split (`chesscore`, `chesscore.pgn`, `chesscore.syzygy`, `chesscore.engine`) so that migrating
+  a module is an import change (`import chess` → `from chess_trainer import chesscore`) plus
+  mechanical renames.
+- **Only the facade imports `_chesscore`.** Card 04 adds a guard to `tests/test_package.py`
+  (AST: no module outside `chess_trainer/chesscore/` imports `chess_trainer._chesscore`) and adds
+  `chesscore` to `CORE_PACKAGES` (Qt-free).
+- The facade is where invariant 5 meets Python: every native entry point is wrapped; Rust errors
+  arrive as the module's own exception types and PyO3's `PanicException` (a `BaseException`,
+  re-exported by the module so the facade can name it) is caught there and raised as the caller's
+  existing problem class (`SetFileError`, `PgnError`, `GameFileError`, …). Release builds keep
+  `panic = "unwind"` (never `abort`), or a panic would kill the process instead.
+- Long native loops release the GIL (`Python::detach`, PyO3's name since 0.26 for the former
+  `allow_threads`); bulk calls take and return bytes, ints and tuples (invariant 6).
+
+### 8.3 Build backend and the one version
+
+Today `pyproject.toml` uses **hatchling** with `dynamic = ["version"]` and
+`[tool.hatch.version] path = "src/chess_trainer/__init__.py"`; the About dialog and the logs read
+`__version__` directly, the save files write it (`savefile/*.py`), the PyInstaller spec parses it
+with a regex, and `importlib.metadata.version("chess-trainer")` agrees because hatch wrote it.
+maturin as a PEP 517 backend could only take a dynamic version from `Cargo.toml` (maturin's
+metadata docs: `version` comes from `package.version` when `[project]` lists it as dynamic; it has
+no `attr`/file source), which would make Cargo.toml the version. So:
+
+- **hatchling stays the build backend**; `dynamic = ["version"]` and `[tool.hatch.version]` stay
+  exactly as they are. `__version__` remains the only version.
+- **maturin is a build requirement** and builds the extension from a **hatch build hook**
+  (`hatch_build.py`, hatchling's built-in `custom` hook):
+
+  ```toml
+  [build-system]
+  requires = ["hatchling>=1.25", "maturin>=1.9,<2"]      # card 04 pins exact versions
+  build-backend = "hatchling.build"
+
+  [tool.hatch.build.targets.wheel.hooks.custom]         # hatch_build.py
+
+  [tool.maturin]                                        # read by the hook and by `maturin develop`
+  manifest-path = "rust/py/Cargo.toml"
+  module-name = "chess_trainer._chesscore"
+  python-source = "src"
+  ```
+
+  The hook's `initialize(version, build_data)` runs `maturin build --release --interpreter
+  <sys.executable> --out <tmp>` and takes `chess_trainer/_chesscore.*` out of the wheel maturin
+  wrote (maturin's own wheel is thrown away, so its version is irrelevant). For a normal wheel it
+  adds the file through `build_data["force_include"]` and sets `build_data["pure_python"] =
+  False`, `build_data["infer_tag"] = True` (a `cp314-cp314-<platform>` wheel). For an editable
+  install (`version == "editable"`) it copies the file into `src/chess_trainer/`, where the
+  editable `.pth` (which points at `src`) finds it. If `cargo` is missing the hook fails with one
+  line naming rustup and CLAUDE.md.
+- **Cargo.toml version policy**: `version = "0.0.0"` and `publish = false`, never changed;
+  nothing reads it. A test (card 04) asserts it stays `0.0.0` so nobody mistakes it for the app's
+  version. Crates are internal; cargo-deny ignores private crates (`[licenses] private = { ignore
+  = true }`).
+- `pip install -e ".[dev]"` therefore builds everything in one step (build isolation installs
+  hatchling and maturin; `cargo`/`rustc` come from rustup). The About dialog keeps reading
+  `__version__` and `importlib.metadata` keeps agreeing; the native module's crates get their own
+  About rows from a list the module embeds at build time (card 04: e.g. `build.rs` reading
+  `Cargo.lock`, so `tests/test_about.py` can compare it with `about.LIBRARIES` and the notices
+  without running cargo).
+- `.gitignore` already ignores `*.so` and `target/`; card 04 adds `*.pyd` (Windows) and
+  `*.dylib`.
+- Card 04 verifies the hook with maturin reading a `[project]` table it does not own (`dynamic
+  = ["version"]` → maturin's throw-away wheel is `0.0.0`). If that combination misbehaves, the
+  fallback inside the same hook is `cargo build --release` with PyO3's extension-module linking,
+  copying the cdylib to `_chesscore<EXT_SUFFIX>`; that is a deviation to report (invariant 10),
+  since it bypasses maturin.
+
+### 8.4 Edit-and-rebuild loop
+
+- Python facade or app code: nothing to rebuild (editable install).
+- Rust: `.venv/bin/maturin develop --skip-install --release` (maturin also goes into the `dev`
+  extra) rebuilds `src/chess_trainer/_chesscore*.so` in place, incrementally; then rerun
+  pytest/the app. Rerunning `.venv/bin/pip install -e ".[dev]"` also works (slower).
+- Tests and the app use the release profile (the chess core is hot in the slow tests); the
+  release profile keeps `debug = "line-tables-only"` for usable backtraces.
+- A stale `.so` silently tests old Rust: card 04 adds a check (e.g. a build id the module
+  exposes, compared by `tests/test_package.py` with a hash of `rust/**`), failing with the rebuild
+  command.
+
+### 8.5 Stubs and type checking
+
+- `src/chess_trainer/_chesscore.pyi` (hand-written, strict) + the existing
+  `src/chess_trainer/py.typed`; mypy reads the stub, the facade is ordinary typed Python.
+- Stub check (invariant 1): `.venv/bin/python -m mypy.stubtest chess_trainer._chesscore
+  --mypy-config-file pyproject.toml` (an allowlist file in `rust/` only if PyO3 forces one).
+
+### 8.6 Checks and where they run
+
+There is no CI in the repo; checks run on the developer's machine and are listed in CLAUDE.md's
+Commands ("all checks must pass before a change is done"). From card 04:
+
+```bash
+cargo fmt --manifest-path rust/Cargo.toml --all --check
+cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --workspace
+cargo deny --manifest-path rust/Cargo.toml check licenses bans sources   # cargo install --locked cargo-deny
+.venv/bin/python -m mypy.stubtest chess_trainer._chesscore --mypy-config-file pyproject.toml
+```
+
+`rust/deny.toml` allows exactly the licences of invariant 4: `MIT`, `Apache-2.0`,
+`BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `Unicode-3.0` (and `Unicode-DFS-2016` if a crate
+still uses it), `CC0-1.0`; anything else (e.g. `Apache-2.0 WITH LLVM-exception`) is a decision
+for the user, not a quiet addition. Fathom is vendored C, not a crate: its `LICENSE` sits next to
+it, and its row is in `THIRD_PARTY_NOTICES.md` and `about.LIBRARIES` (card 08).
+
+### 8.7 PyO3 and Python 3.14
+
+PyO3 0.25.0 (May 2025) first supported 3.14 betas; 0.27.0 (2025-10-19) is the first release
+tested against 3.14.0 final; the current release is **0.30.0 (2026-10-13), MSRV Rust 1.85**.
+Card 04 pins the latest `0.30.x`. No `abi3`: the app ships one interpreter, so a
+`cpython-314` build is simpler and allows the full API. PyO3 ≥ 0.28 declares modules
+free-threading-compatible by default; we build for the regular (GIL) interpreter, but `#[pyclass]`
+types with interior mutability must still be `Sync` or marked `unsendable`.
+
+### 8.8 Fathom (card 08)
+
+Vendored from `github.com/jdart1/Fathom` (MIT) at a pinned commit into `rust/core/vendor/fathom/`
+(`src/tbprobe.c`, which includes `tbchess.c`, plus `tbprobe.h`, `tbconfig.h`, `stdendian.h`,
+`LICENSE`), compiled by `rust/core/build.rs` with the `cc` crate (C99/C11; warnings off for the
+vendored file only). Points card 08 must settle: Fathom keeps **global state** (`tb_init(path)`),
+so one process-wide instance guarded by a lock, re-initialised only with no probe in flight when
+the Syzygy folder changes (settings, download); `tb_probe_wdl` is thread-safe, the root/DTZ
+probes have historically not been — serialise them if so; MSVC needs C11 atomics support (or
+Fathom's no-atomics configuration); DTZ conventions vs python-chess's (card 02 fixtures decide).
+
+### 8.9 What each build machine needs
+
+- **rustup** (installs the toolchain `rust/rust-toolchain.toml` names, with rustfmt and clippy)
+  and **cargo-deny** (`cargo install --locked cargo-deny`).
+- **A C compiler** for Fathom and for linking: Linux gcc or clang (`build-essential`), macOS the
+  Xcode Command Line Tools, Windows Visual Studio Build Tools with "Desktop development with C++"
+  (also what Rust's MSVC target links with).
+- maturin comes from pip (build requirement, `dev` extra).
+- **Reference machine (§10.1): `cargo`, `rustc` and `rustup` are absent** (not in `PATH`, no
+  `~/.cargo`, no `~/.rustup`); `cc`/`gcc` 15.2.0 is present (and a clang from a Swift
+  toolchain). Nothing was installed. Card 04 stops and asks before installing rustup.
+
+## 9. Migration order (d)
+
+### 9.1 How python-chess types flow between modules
+
+Derived from every public function, method, dataclass field and Protocol typed with a
+python-chess class, and every import of such a name (§A.3 has the command). `Color` (bool) and
+`Square`/`PieceType`/`Bitboard` (int) flow everywhere but need no conversion (§5.3). The objects
+that do — `Board`, `Move`, `Piece`, `SquareSet`, `chess.pgn` nodes, `chess.engine` scores — meet
+in seven hubs:
+
+1. **`setfile`**: `Puzzle(position: Board, setup_move: Move, solution: tuple[Move, …])` and the
+   position/move codecs. Consumed by `storage` (`events`, `set_cache`), `solving`, `openings`,
+   `setbuild`, `savefile` (opaque puzzles only, no chess calls), `player_eval.cache.game_store`
+   (`encode_move`/`decode_move` on `Game.moves`), `player_eval.missed_tactics.lines` (builds
+   puzzles), `endgames.pool` (`encode_position`, `normalize_board`, `read_position`), the build and
+   pool scripts, and the UI that shows puzzles.
+2. **`solving`**: `PuzzleSolver`, `MoveHistory`, `Hint`, `premove_targets`. Consumed by
+   `openings` (training drives `PuzzleSolver`; `RepertoireSolver` mimics it), `ui/board.py`
+   (premoves), `ui/solving_view.py`, `ui/player_eval/game_view.py` (`MoveHistory`).
+3. **`ui/board.py`** `ChessBoardWidget` (takes a `Board`, emits `Move`s, paints `Piece`s on
+   `Square`s). Used by the solving, endgame-session, analysis and evaluation pages, the settings
+   preview and `scripts/board_demo.py`.
+4. **`player_eval.models.Game.moves: tuple[Move, …]`**: produced by the adapters (`chess.pgn`,
+   `push_san`) and `game_store`; consumed by the statistics, the engine pass, live evaluation,
+   missed tactics, the book, `analysis.sources.from_eval_game` and the game view.
+5. **`engines.types`** Protocols (`MaiaEngine.go(Board)`, `Judge.evaluate(Board)`; `Candidate`,
+   `MaiaReply`, `Evaluation` carry `Move`s) between `endgames` and `engines`;
+   `tests/engines/fakes.py` implements them.
+6. **`tablebase.service`** (`Board` in; `Move`, `MoveEval` out): `endgames.judge`,
+   `endgames.turn`, `ui/endgame_session_view.py`, the pool scripts and the demo.
+7. **`analysis.tree.AnalysisTree`** (a `chess.pgn.Game`): `ui/analysis/*`, `analysis.engine`,
+   `analysis.sources`, `analysis.files`.
+
+### 9.2 Final order and boundaries
+
+| Card | Moves to the new core | Why here | Size (lines with `chess.` in its files: src / tests / scripts) |
+|---|---|---|---|
+| 06a | the `.wpset` decoder/encoder only, behind the unchanged python-chess API | proves move generation and the §3.5/§3.6 encoding against the **unchanged** suite (sets, storage, save files, openings) before any type changes; the decode speed-up lands early | Rust + a few Python lines |
+| 06b | hub 1 + hub 2 together with their tight consumers: `setfile`, `storage.set_cache`, `storage.events`, `setbuild`, `solving`, `openings`, `analysis.eco`, set build and pool scripts | `openings` drives `PuzzleSolver` and passes puzzle positions around, `storage.events` validates the solver's moves: splitting them would put adapters in the solving loop | 167 / 257 / 17 |
+| 07a | hub 3 and the UI that only shows puzzles and openings, `pieceset`, `app.py` | every input of these modules is native after 06b | 134 / 288 / 3 |
+| 07b | hubs 4–6: `endgames`, `engines.types`, `player_eval` (no PGN parsing, no engine internals), their UI; the public types of the tablebase, engine and chess.com modules turn native with python-chess left inside | after 07b every module boundary carries native types; python-chess survives only inside one module per subsystem, which 08/09/10 replace one at a time | 243 / 348 / 14 |
+| 08 | `tablebase/service.py` internals → Fathom | the riskiest build change (C on three platforms) first among the subsystems | 17 / 17 / 0 (in 07b's counts) |
+| 09 | hub 7: `analysis/*`, `ui/analysis/*`, PGN reading everywhere, `scripts/build_eco.py` | the game tree is its own subsystem; nothing else depends on `chess.pgn` once 07b has built `Game` natively | 83 / 56 / 2 |
+| 10 | `engines/process.py` and the engine internals left by 07b, `analysis/engine.py`'s engine Protocols, engine scripts | independent of 08/09 | 20 / 20 / 11 (+ the 07b modules' internals) |
+| 11 | the rest; `scripts/spikes/` deleted | | 0 / 6 / 0 (+ 13 spike files) |
+
+- 07 is split because one card would touch ≈ 380 src and ≈ 640 test lines across every page; the
+  cut follows hub 3 (the widget), so 07a needs only three outward adapters (B10, B8, B7).
+- `scripts/spikes/endgames/*` (13 files) are throwaway measurement scripts excluded from ruff and
+  mypy; their results live in `docs/endgames/spike.md`. Card 11 deletes them rather than porting
+  them; if the user wants them kept, card 11 ports them mechanically instead.
+- `chess.svg.Arrow` moves with the game tree in 09 (it is the type of `[%cal]`/`[%csl]`), not in
+  11 as first planned.
+- 08 → 09 → 10 keep their planned order; after 07b none of them depends on another.
+- `legal_moves` **order** is observable: SPEC §12.3 specifies `classify_moves` in that order, and
+  `openings/training.py` takes the first legal move that reaches a position. Card 05 reproduces
+  the order card 02 pins (from observed output, never from python-chess's code); if that proves
+  impractical, card 05 stops and reports (the alternative is a SPEC change with proof that no
+  result depends on it).
+
+### 9.3 Temporary adapters
+
+Two kinds, both gone by card 11 (11 deletes the module and adds the guard that nothing imports
+`chess`):
+
+- **A0** — 06a only: `setfile/codec.py` turns the native decoder's output into python-chess
+  objects with the decoded-set cache's existing converters (`storage/set_cache.board_from_json`,
+  `move_from_json`; the decoder returns exactly the cache's 14-int boards and packed move ints),
+  and feeds the native encoder through `board_to_json` / `move_to_json`. Removed by 06b, when
+  `setfile` builds native objects.
+- **`src/chess_trainer/_chess_bridge.py`** — added (unused) by 05, deleted by 11. Qt-free; the
+  only module that imports both `chess` and `chess_trainer.chesscore`. Functions:
+  `board_to_native` / `board_from_native` (root FEN + the move stack replayed, so repetition
+  history survives), `move_to_native` / `move_from_native` (from, to, promotion; null ↔ null),
+  sequence variants, and `mainline_to_native(game)` (root board + mainline moves of a
+  `chess.pgn.Game`). Every call site carries `# bridge: removed by card NN`, so
+  `grep -rn "_chess_bridge\|bridge: removed" src tests scripts` lists them all. Colours, squares,
+  piece types and masks are never converted.
+
+| ID | Site | Converts | Added | Removed |
+|---|---|---|---|---|
+| A0 | `setfile/codec.py` | native codec ints ↔ python-chess `Board`/`Move` | 06a | 06b |
+| B1 | `setbuild/pgn.py` | a `chess.pgn.Game`'s root and mainline → native, for `puzzle_from_game` | 06b | 09 |
+| B2 | `endgames/pool.py` | its calls into `setfile.position` (`encode_position`, `normalize_board`, `read_position`) | 06b | 07b |
+| B3 | `player_eval/cache/game_store.py` | `Game.moves` (python-chess) ↔ native `encode_move`/`decode_move` | 06b | 07b |
+| B4 | `player_eval/book.py` | `openings.training.line_start` results → python-chess | 06b | 07b |
+| B5 | `player_eval/missed_tactics/lines.py` | candidate positions and lines → native `Puzzle`/`normalize_board` | 06b | 07b |
+| B6 | `ui/solving_view.py`, `ui/board.py` (`premove_targets`), `ui/opening_view.py`, `ui/opening_library.py`, `ui/mini_board.py`, `ui/set_info_dialog.py` | solver and opening boards/moves ↔ the python-chess widget | 06b | 07a |
+| B7 | `ui/player_eval/game_view.py` | `solving.MoveHistory`, `openings.Opening` (06b); the native widget (07a) | 06b | 07b |
+| B8 | `ui/analysis/page.py` (+ `move_text.py`, `engine_box.py` where they hand boards over) | tree boards → `analysis.eco.opening_name` (06b), ↔ the native widget (07a), → native `player_eval.positions`/`live_eval` and the analysis engine (07b) | 06b | 09 |
+| B9 | `analysis/sources.py` | native lines from the solving view (07a), endgame session and `Game` (07b) → `chess.pgn.Game` | 07a | 09 |
+| B10 | `ui/endgame_session_view.py` | python-chess `endgames` ↔ the native widget | 07a | 07b |
+| B11 | `tablebase/service.py` | native board → `chess.Board` for `chess.syzygy`; `MoveEval` moves back | 07b | 08 |
+| B12 | `engines/maia.py`, `engines/stockfish.py` | native board → `chess.Board` for `chess.engine`; candidate and best moves back | 07b | 10 |
+| B13 | `player_eval/engine_pass.py`, `live_eval.py`, `missed_tactics/lines.py` | the same for the report pass, live evaluation and missed tactics | 07b | 10 |
+| B14 | `player_eval/adapters/chesscom.py` | `chess.pgn` mainline moves → native `Game.moves` | 07b | 09 |
+| B15 | `analysis/engine.py` | tree boards (python-chess until 09) → the native `player_eval` functions | 07b | 09 |
+
+Tests follow their module's card; tests of not-yet-migrated modules keep building python-chess
+objects. `tests/conftest.py` builds puzzles natively from 06b and keeps its `chess.engine`
+fixture until 10. The lichess adapter needs no adapter (07b replaces `push_san` with the native
+board's); neither do `scripts/endgame_pool/pgn.py` (06b moves its boards, 09 swaps its splitter
+for the native streaming parser), `label.py` and `maia_worker.py` (FEN strings in, 10).
+
+### 9.4 The API subset card 05 mirrors
+
+Same names and call signatures where the app calls them (invariant 4 allows it), so that 06b–10
+are import changes plus the few renames noted:
+
+- **Representations**: `Color` = `bool` (`WHITE = True`, `BLACK = False`, `COLORS`),
+  `PieceType` = `int` 1–6 (`PAWN` … `KING`, `PIECE_TYPES`), `Square` = `int` with a1 = 0 … h8 = 63
+  (`A1` … `H8`, `SQUARES`), `Bitboard` = `int`; `FILE_NAMES`, `RANK_NAMES`, `STARTING_FEN`.
+- **Functions and tables**: `square`, `square_file`, `square_rank`, `square_name`,
+  `parse_square`, `square_distance`, `piece_name`, `piece_symbol`, `flip_horizontal`,
+  `popcount`, `scan_forward`, `BB_SQUARES`, `BB_EMPTY`, `BB_RANK_1`, `BB_RANK_8`, `BB_A1`,
+  `BB_H1`, `BB_KNIGHT_ATTACKS`, `BB_KING_ATTACKS`, `BB_PAWN_ATTACKS[color]`, and empty-board rays
+  for the sliders (the app reads `BB_DIAG/RANK/FILE_ATTACKS[square][0]` only; a function such as
+  `ray_attacks(piece_type, square)` is fine, `solving/premove.py` adapts in 06b).
+- **`Move`**: `Move(from_square, to_square, promotion=None, drop=None)`, `from_uci`, `null`,
+  `uci`, the four fields, value `==` and `hash`, falsy null move, `str` = UCI.
+- **`Piece`**: `Piece(piece_type, color)`, `from_symbol`, `symbol`, the two fields, `==`, `hash`.
+- **`SquareSet`**: from a mask, ascending iteration, `len`.
+- **`Board`**: `Board(fen=STARTING_FEN)`, `Board.empty()`, `copy(stack=…)`, `==`; `push`, `pop`,
+  `peek`, `push_uci`, `push_san`, `parse_uci`, `parse_san`, `is_legal`, `legal_moves` (iterable,
+  `in`, `.count()`, **python-chess's order**), `generate_legal_moves`,
+  `generate_legal_captures(to_mask=…)`, `generate_legal_ep`; `fen`, `epd`, `board_fen`, `san`,
+  `san_and_push`, `variation_san`; `is_check`, `gives_check`, `is_capture`, `is_en_passant`,
+  `is_castling`, `is_kingside_castling`, `has_kingside_castling_rights`,
+  `has_queenside_castling_rights`, `piece_at`, `piece_type_at`, `color_at`, `king`, `pieces`,
+  `pieces_mask`, `piece_map`, `attacks`, `attacks_mask`; `is_checkmate`, `is_stalemate`,
+  `is_insufficient_material`, `is_repetition`, `is_game_over`; `status`, `is_valid`,
+  `clean_castling_rights`, `has_pseudo_legal_en_passant`, `has_legal_en_passant`; `mirror`,
+  `transform`; `set_piece_at`, `remove_piece_at`; `ply` and a text diagram for the scripts; the
+  fields `turn`, `ep_square`, `castling_rights` (rook-square bitboard, as the set cache stores
+  it), `halfmove_clock`, `fullmove_number`, `move_stack`, `occupied`, `occupied_co`, `pawns` …
+  `kings`, `promoted`, `chess960` (always `False`), and a way to build a board from the set
+  cache's 14 integers.
+- **Errors and messages**: `Status` as an `enum.IntFlag` with python-chess's member names and
+  values and `STATUS_VALID` (their names and `repr` reach the UI, §5.4 row 13);
+  `InvalidMoveError`, `IllegalMoveError`, `AmbiguousMoveError` as `ValueError` subclasses; FEN
+  `ValueError` messages as card 02 pins them.
+- Not in card 05: `chess.pgn` (09), `chess.syzygy` (08), `chess.engine` (10).
+
+## 10. Baselines (e)
+
+### 10.1 Reference machine and method
+
+- **Machine**: AMD Ryzen 5 5600 (6 cores, 12 threads), 30 GiB RAM, Ubuntu 26.04.1 LTS, Linux
+  7.0.0-43-generic x86_64; an ordinary desktop session (other apps open), measured on
+  2026-11-18 at commit `7ab9809`.
+- **Software**: CPython 3.14.4 (GCC 15.2.0), python-chess 1.11.2, PySide6-Essentials 6.12.0,
+  zstandard 0.25.0, matplotlib 3.11.2, numpy 2.5.5, PyInstaller 6.22.3 (the versions pinned in
+  `packaging/requirements-build.txt`). No Rust toolchain; local Syzygy 3-4-5 tables in
+  `data/syzygy` (290 files, 939 MiB); the Lichess puzzle CSV and the 2026-10 Lichess game month in
+  `data/` (dev-only, not committed).
+- **Method**: medians of 7 runs (5 for the slow ones), min and max in brackets, wall clock
+  (`time.perf_counter`), `gc.collect()` before each run, nothing else heavy running. The scripts
+  are in §B; save them outside the repo and run them from the repo root. A later card reruns the
+  same script on the same machine before and after its change and adds a line under the matching
+  table ("card NN: before … after …").
+
+### 10.2 Decoding the bundled sets (decoded-set cache bypassed)
+
+`setfile.loads(bytes)` on each bundled file: decompression + full decode, every move replayed,
+no `DecodedSetCache`. Command: `.venv/bin/python bench.py decode`.
+
+| What | Puzzles | Median | (min–max) |
+|---|---|---|---|
+| `sets/default.wpset` | 1,128 | 232.5 ms | 230.2–236.7 |
+| `sets/hard_endgames.wpset` | 1,000 | 198.1 ms | 197.2–204.0 |
+| `openings/alien_gambit.wpset` | 83 | 73.5 ms | 73.4–75.1 |
+| `openings/counter_damiano_defense.wpset` | 27 | 11.3 ms | 11.2–11.4 |
+| `openings/halloween_gambit.wpset` | 32 | 24.2 ms | 24.0–24.3 |
+| **all bundled** | **2,270** | **537.3 ms** | 531.5–542.0 |
+| of which zstd decompression (all) | | 0.1 ms | |
+| `decode_payload` of all payloads (no zstd) | | 549.0 ms | 534.1–554.7 |
+
+Decoding is all move replay: zstd is negligible. Openings cost ~4× more per puzzle than the
+default set (longer lines).
+
+### 10.3 Importing PGN
+
+Command: `.venv/bin/python bench.py pgn` (python-chess's per-error log lines silenced).
+
+| What | Input | Median | (min–max) |
+|---|---|---|---|
+| `setbuild.pgn.read_pgn` (what `wpset from-pgn` runs per file) | the 3 opening PGNs in `scripts/openings/`, 142 games | 174.4 ms | 173.9–178.5 |
+| analysis board: `list_games` + `load_game` + `AnalysisTree` per game | same, 142 games | 60.3 ms | 59.9–61.1 |
+| analysis board, same | `tests/data/endgame_pool/games.pgn`, 5 Lichess games, 381 plies | 7.2 ms | 7.2–7.4 |
+| `AnalysisTree.pgn()` × 100 (writing) | first game of `games.pgn` | 231.9 ms (2.3 ms per write) | 228.9–233.1 |
+| `chess.pgn.read_game` loop (bulk, one process) | first 10,000 games (22 MiB) of `data/endgame_pool/lichess/lichess_db_standard_rated_2026-10.pgn.zst` (dev-only) | 12.55 s = **797 games/s** | 12.41–12.76 s |
+| pool mining `endgame_pool.pgn.mine_games(split_games(…))` (own splitter + `parse_san`) | same 10,000 games | 7.46 s = **1,340 games/s** | 7.38–7.62 s |
+
+The wpset CLI end to end adds interpreter start-up and file writing to the first row; time it
+with `time .venv/bin/wpset from-pgn scripts/openings/*.pgn -o /tmp/x.wpset --new-id` if needed.
+
+### 10.4 Parsing report games (no network)
+
+Command: `.venv/bin/python bench.py games` (fixtures in `tests/player_eval/fixtures/`).
+
+| What | Input | Median | (min–max) |
+|---|---|---|---|
+| `adapters.chesscom.parse_game` | the 7 games of `chesscom_games_2024_05.json` × 200 (3,600 plies parsed) | 114.2 ms | 113.5–118.2 |
+| `adapters.lichess.parse_game` | the 9 games of `lichess_games.ndjson` × 200 (4,000 plies) | 76.7 ms | 76.1–77.5 |
+| `.wpgames` `game_store.dumps` | 2,000 games (the parsed fixtures with new ids and end times), 18,000 plies | 754.4 ms | 745.1–793.1 |
+| `.wpgames` `game_store.loads` | the same file (5,738 bytes) | 642.2 ms | 639.2–649.3 |
+
+### 10.5 Save files at year scale (~300k events)
+
+Reuses `a_year()` from `tests/savefile/test_scale.py` (300,080 events across 20 sets; the save
+file is 3.1 MB). Command: `.venv/bin/python bench_save.py 5` (≈ 6 min). The slow test itself
+(`pytest -m slow tests/savefile/test_scale.py`, generous bounds) passes too (§10.8).
+
+| What | Median | (min–max) |
+|---|---|---|
+| export (the year) | 7.99 s | 7.84–8.15 |
+| preview restore (the year's file) | 4.02 s | 3.91–4.59 |
+| restore into an empty device | 6.52 s | 6.46–6.65 |
+| merge preview: the year into a device with its own 1,000 events (all 300k new) | 6.83 s | 6.79–6.92 |
+| merge: the same | 10.06 s | 9.96–10.38 |
+| merge preview: the laptop's file (the year + 900 events) into the year's device (`test_scale`'s direction) | 5.65 s | 5.63–5.77 |
+| merge: the same | 13.91 s | 13.73–13.98 |
+
+### 10.6 Start-up
+
+Process spawn until the first event-loop turn after the main window's `show()` (a
+`QTimer.singleShot(0)` scheduled by a patched `QApplication.exec`), `QT_QPA_PLATFORM=offscreen`.
+Cold = a fresh `CHESS_TRAINER_DATA_ROOT` in a scratch dir (empty decoded-set cache, first-run
+migrations); warm = a second start on the same root. Command: `.venv/bin/python
+bench_startup.py 7`.
+
+| What | Median | (min–max) |
+|---|---|---|
+| cold (fresh data root) | 1.28 s | 1.27–1.33 |
+| warm (second start, same root) | 0.42 s | 0.40–0.44 |
+
+The ≈ 0.86 s difference is mostly the first decode of the bundled sets and openings (§10.2)
+before the cache exists.
+
+### 10.7 Packaged size (Linux, PyInstaller)
+
+```bash
+.venv/bin/pyinstaller --noconfirm --clean --distpath /tmp/pyi/dist --workpath /tmp/pyi/build packaging/chess-trainer.spec
+du -sb /tmp/pyi/dist/chess-trainer; du -sh /tmp/pyi/dist/chess-trainer
+cd /tmp/pyi/dist/chess-trainer/_internal && du -sb * | sort -rn | head -30
+```
+
+(`--distpath`/`--workpath` keep the repo's own `build/` and `dist/` untouched; the build took
+24 s.) **Total `dist/chess-trainer`: 273.2 MB (263 MiB)**; the executable is 12.8 MB (it embeds the
+PYZ archive of pure-Python modules, 12.6 MB compressed).
+
+| Contributor | Size | Notes |
+|---|---|---|
+| Qt / PySide6 (`PySide6/`, `shiboken6`) | 97.3 MB | Qt libraries 73.6 MB, plugins 6.1 MB, QtWidgets/QtGui/QtCore bindings 15.1 MB |
+| **matplotlib stack** | **63.7 MB** on disk + 3.9 MB in the PYZ = **67.6 MB (64.4 MiB)** | numpy + numpy.libs 38.5, matplotlib 18.4 (mpl-data 9.7), kiwisolver 5.7, contourpy 1.0, cycler/pyparsing/dateutil < 0.1; PYZ: matplotlib 2.1, numpy 1.4, pyparsing 0.2, dateutil 0.1 |
+| system libraries pulled in by Qt's GTK3 platform theme | 33.3 MB | libgtk-3, glycin, cairo, X11, GLib, OpenSSL, systemd … (§6.2) |
+| Pillow (`PIL`, `pillow.libs`) | 15.6 MB | stays (fpdf2) |
+| zstandard | 11.0 MB | one C backend file (§6.2) |
+| libpython3.14 + `python3.14` stdlib extensions + `base_library.zip` | 12.2 MB | |
+| fontTools | 6.9 MB (+ 1.7 MB PYZ) | stays (fpdf2, card 14) |
+| chess_trainer | 3.2 MB on disk (resources 3.1 MB, of which the endgame pool 2.2 MB) + 1.7 MB PYZ | |
+| miniaudio + cffi | 2.1 MB | |
+| fpdf2 | 0.7 MB PYZ | stays |
+| **python-chess** | **0.28 MB** (PYZ, compressed) + metadata | its removal saves little size; it is about the licence |
+
+**Installed venv size of the matplotlib stack** (`.venv/lib/python3.14/site-packages`):
+matplotlib 36.6 MB, numpy 41.0 MB, numpy.libs 23.9 MB, kiwisolver 5.8 MB, contourpy 1.3 MB,
+pyparsing 1.1 MB, python-dateutil 0.7 MB, tzdata 0.5 MB, cycler 0.04 MB, dist-info 0.6 MB:
+**111.3 MB**. Pillow (21.9 MB) and fontTools (28.4 MB) stay.
+
+```bash
+cd .venv/lib/python3.14/site-packages && du -scb matplotlib numpy numpy.libs kiwisolver contourpy cycler pyparsing dateutil tzdata {matplotlib,numpy,kiwisolver,contourpy,cycler,pyparsing,python_dateutil,tzdata}-*.dist-info
+```
+
+### 10.8 Checks on the unchanged code (card 01)
+
+`ruff check .` — all checks passed; `ruff format --check .` — 387 files already formatted;
+`mypy` — no issues in 387 source files; `pytest` — 3,211 passed, 301 deselected (6 min 25 s);
+`pytest -m slow` — 301 passed, 3,211 deselected (3 min 55 s); launch smoke check (offscreen,
+fresh scratch data root, `timeout 10`) — ran until the timeout, no traceback.
+
+## A. Inventory tables
+
+### A.1 APIs → files → cards
+
+Generated from the AST walk and the runtime trace of §5.1 (scripts: AST plus grep for the traced
+core methods). Paths are relative to `src/chess_trainer/`, `tests/` and `scripts/`; a symbol used
+by more than 14 files shows counts (see §A.2 for the files). "Cards" lists every card that
+migrates a file using it; `11 (spikes)` marks the deleted `scripts/spikes/`. `X()` is the
+constructor.
+
+#### Core types, constants and functions
+
+| API | src | tests | scripts | Cards |
+|---|---|---|---|---|
+| `BISHOP` | `player_eval/move_review.py`, `player_eval/stats/skewers.py`, `setbuild/endgame_mix.py`, `setbuild/retro.py`, `solving/premove.py`, `ui/board.py` | `ui/test_board.py` | — | 06b, 07a, 07b |
+| `BLACK` | 13 files | 28 files | — | 06b, 07a, 07b, 09 |
+| `Board` | 49 files | 63 files | 23 files | 06b, 07a, 07b, 09, 10, 11, 11 (spikes) |
+| `Board()` | 19 files | 58 files | 2 files | 06b, 07a, 07b, 09, 10, 11 |
+| `COLORS` | `player_eval/move_review.py`, `setbuild/endgame_mix.py`, `ui/analysis/page.py` | `ui/test_board.py`, `ui/test_theme.py` | — | 06b, 07a, 07b, 09 |
+| `Color` | 29 files | 5 files | 2 files | 06b, 07a, 07b, 09, 10 |
+| `FILE_NAMES` | `ui/board.py` | — | — | 07a |
+| `InvalidMoveError` | `storage/events.py` | — | — | 06b |
+| `KING` | `player_eval/missed_tactics/lines.py`, `player_eval/move_review.py`, `player_eval/stats/skewers.py`, `setbuild/retro.py`, `solving/premove.py`, `storage/set_cache.py` | `pieceset/test_pieceset.py`, `setbuild/test_curate.py`, `setbuild/test_endgame_mix.py`, `storage/test_set_cache.py` | — | 06b, 07a, 07b |
+| `KNIGHT` | `player_eval/move_review.py`, `player_eval/stats/skewers.py`, `setbuild/endgame_mix.py`, `setbuild/retro.py`, `solving/premove.py`, `ui/board.py` | `pieceset/test_pieceset.py`, `setbuild/test_pgn.py`, `setbuild/test_retro.py`, `setfile/test_codec.py`, `storage/test_set_cache.py`, `ui/test_board.py`, `ui/test_theme.py` | — | 06b, 07a, 07b |
+| `Move` | 40 files | 63 files | 9 files | 06b, 07a, 07b, 09, 10, 11, 11 (spikes) |
+| `Move.from_uci` | 5 files | 60 files | 2 files | 06b, 07a, 07b, 09, 10, 11 |
+| `Move.null` | — | `player_eval/test_player_eval_missed_tactics.py`, `setfile/test_codec.py`, `setfile/test_moves.py`, `storage/test_events.py` | — | 06b, 07b |
+| `Move.uci` | 15 files | 26 files | 6 files | 06b, 07a, 07b, 09, 10, ?, 11 (spikes) |
+| `PAWN` | `endgames/attempt.py`, `player_eval/move_review.py`, `player_eval/stats/skewers.py`, `setbuild/retro.py`, `setfile/position.py`, `solving/premove.py`, `storage/set_cache.py` | `endgame/test_attempt.py`, `ui/test_board.py`, `ui/test_solving_view.py` | — | 06b, 07a, 07b |
+| `PIECE_TYPES` | `player_eval/stats/engine_sections.py` | `ui/test_theme.py` | — | 07a, 07b |
+| `Piece` | `pieceset/folder.py`, `setbuild/retro.py`, `setfile/position.py`, `solving/premove.py`, `ui/board.py`, `ui/pieces.py` | `pieceset/test_pieceset.py`, `setbuild/test_curate.py`, `setbuild/test_endgame_mix.py`, `ui/test_board.py`, `ui/test_solving_view.py`, `ui/test_theme.py` | — | 06b, 07a |
+| `Piece.from_symbol` | — | `setbuild/test_endgame_mix.py` | — | 06b |
+| `Piece.symbol` | `pieceset/folder.py` | — | — | 07a |
+| `PieceType` | `player_eval/stats/forks.py`, `player_eval/stats/skewers.py`, `player_eval/stats/tactics.py`, `ui/board.py` | — | — | 07a, 07b |
+| `QUEEN` | `player_eval/move_review.py`, `player_eval/stats/skewers.py`, `setbuild/endgame_mix.py`, `setbuild/retro.py`, `solving/premove.py`, `ui/board.py` | `pieceset/test_pieceset.py`, `setfile/test_codec.py`, `ui/test_board.py` | — | 06b, 07a, 07b |
+| `RANK_NAMES` | `ui/board.py` | — | — | 07a |
+| `ROOK` | `player_eval/move_review.py`, `player_eval/stats/skewers.py`, `setbuild/endgame_mix.py`, `setbuild/retro.py`, `solving/premove.py`, `ui/board.py` | `setbuild/test_curate.py`, `setbuild/test_lichess.py`, `setfile/test_codec.py`, `ui/test_board.py` | — | 06b, 07a, 07b |
+| `SQUARES` | `ui/board.py`, `ui/mini_board.py` | `ui/test_board.py` | — | 07a |
+| `STARTING_FEN` | 2 files | 18 files | — | 06b, 07a, 07b, 09 |
+| `STATUS_VALID` | `analysis/files.py` | — | — | 09 |
+| `Square` | 10 files | 8 files | — | 06b, 07a, 07b, 09 |
+| `WHITE` | 32 files | 35 files | 7 files | 06b, 07a, 07b, 09, 10, 11 (spikes) |
+| `__version__` | — | `test_about.py` | — | 11 |
+| `chess.A1 … H8 (A1, A2, A3, A4, A5, A6, A7, A8, B1, B5, B7, B8, C1, C4, C6, C7, D1, D2, D3, D4, D5, D6, D7, D8, E1, E2, E3, E4, E5, E6, E7, E8, F1, F3, F5, F6, F7, G1, G3, G6, G7, G8, H1, H3, H8)` | 2 files | 17 files | — | 06b, 07a, 07b, 09 |
+| `flip_horizontal` | `endgames/pool.py` | — | — | 07b |
+| `parse_square` | — | `setbuild/test_endgame_mix.py` | — | 06b |
+| `piece_name` | `player_eval/stats/engine_sections.py`, `player_eval/stats/tactics.py` | — | — | 07b |
+| `piece_symbol` | `setbuild/endgame_mix.py` | — | — | 06b |
+| `square` | `player_eval/stats/skewers.py`, `setfile/position.py`, `ui/annotations.py`, `ui/board.py` | `setbuild/test_curate.py`, `setbuild/test_endgame_mix.py`, `solving/test_premove.py` | — | 06b, 07a, 07b |
+| `square_distance` | `setbuild/retro.py` | — | — | 06b |
+| `square_file` | `player_eval/stats/skewers.py`, `ui/annotations.py`, `ui/board.py`, `ui/mini_board.py` | — | — | 07a, 07b |
+| `square_name` | `setfile/position.py` | `solving/test_premove.py` | — | 06b |
+| `square_rank` | `player_eval/stats/skewers.py`, `setbuild/retro.py`, `solving/premove.py`, `ui/annotations.py`, `ui/board.py`, `ui/mini_board.py` | — | — | 06b, 07a, 07b |
+
+#### Board methods
+
+| API | src | tests | scripts | Cards |
+|---|---|---|---|---|
+| `BaseBoard.board_fen` | `openings/about.py`, `openings/training.py`, `ui/mini_board.py` | `openings/test_openings.py` | — | 06b, 07a |
+| `BaseBoard.color_at` | `ui/board.py` | — | — | 07a |
+| `BaseBoard.king` | `ui/board.py` | — | — | 07a |
+| `BaseBoard.piece_at` | `player_eval/stats/forks.py`, `player_eval/stats/skewers.py`, `setbuild/retro.py`, `solving/premove.py`, `ui/board.py`, `ui/mini_board.py` | `ui/test_solving_view.py` | — | 06b, 07a, 07b |
+| `BaseBoard.piece_map` | `setfile/position.py`, `ui/board.py` | `engines/test_fakes.py` | — | 06b, 07a, 07b |
+| `BaseBoard.piece_type_at` | `endgames/attempt.py`, `player_eval/move_review.py` | `endgame/test_attempt.py`, `setbuild/test_retro.py` | — | 06b, 07b |
+| `BaseBoard.pieces` | `player_eval/missed_tactics/lines.py`, `player_eval/move_review.py`, `setbuild/endgame_mix.py` | — | — | 06b, 07b |
+| `Board.clean_castling_rights` | `setfile/position.py` | `setfile/test_position.py` | — | 06b |
+| `Board.copy` | 24 files | 11 files | 6 files | 06b, 07a, 07b, 09, ?, 11 (spikes) |
+| `Board.empty` | `storage/set_cache.py` | — | — | 06b |
+| `Board.epd` | 7 files | 12 files | 3 files | 06b, 07b, 09 |
+| `Board.fen` | 11 files | 24 files | 7 files | 06b, 07a, 07b, 09, ?, 11 (spikes) |
+| `Board.generate_legal_captures` | `player_eval/move_review.py` | — | — | 07b |
+| `Board.generate_legal_ep` | `player_eval/move_review.py` | — | — | 07b |
+| `Board.generate_legal_moves` | 6 files | 16 files | — | 06b, 07a, 07b, 09, 10 |
+| `Board.gives_check` | — | `setbuild/test_retro.py` | — | 06b |
+| `Board.has_kingside_castling_rights` | `solving/premove.py` | — | — | 06b |
+| `Board.has_legal_en_passant` | — | `tablebase/test_tablebase_service.py` | — | 07b |
+| `Board.has_pseudo_legal_en_passant` | `setfile/position.py` | — | — | 06b |
+| `Board.has_queenside_castling_rights` | `solving/premove.py` | — | — | 06b |
+| `Board.is_capture` | `endgames/attempt.py`, `player_eval/missed_tactics/lines.py`, `ui/board.py`, `ui/sound.py` | `endgame/test_attempt.py`, `player_eval/test_player_eval_missed_tactics.py`, `setbuild/test_retro.py` | `endgame_pool/pgn.py`, `spikes/endgames/mine.py` | 06b, 07a, 07b, 11 (spikes) |
+| `Board.is_castling` | `ui/board.py` | `setbuild/test_retro.py`, `setfile/test_codec.py` | — | 06b, 07a |
+| `Board.is_check` | `setbuild/retro.py`, `tablebase/service.py`, `ui/board.py` | `endgame/test_pool_pipeline.py`, `setbuild/test_retro.py` | `endgame_pool/pgn.py`, `spikes/endgames/mine.py` | 06b, 07a, 07b, 11 (spikes) |
+| `Board.is_checkmate` | `endgames/judge.py`, `player_eval/live_eval.py`, `player_eval/missed_tactics/lines.py`, `player_eval/move_review.py`, `setbuild/curate.py`, `ui/analysis/page.py` | — | — | 06b, 07b, 09 |
+| `Board.is_en_passant` | `player_eval/move_review.py` | `setfile/test_codec.py`, `setfile/test_moves.py` | — | 06b, 07b |
+| `Board.is_game_over` | `endgames/pool.py`, `player_eval/missed_tactics/lines.py` | `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_game_store.py` | `spikes/endgames/judge_noise.py`, `spikes/endgames/session_cost.py`, `spikes/endgames/sim.py` | 07b, 11 (spikes) |
+| `Board.is_insufficient_material` | `endgames/judge.py`, `player_eval/adapters/lichess.py`, `player_eval/live_eval.py`, `player_eval/missed_tactics/lines.py`, `tablebase/service.py`, `ui/analysis/page.py` | — | — | 07b, 09 |
+| `Board.is_kingside_castling` | `ui/board.py` | — | — | 07a |
+| `Board.is_legal` | `analysis/tree.py`, `endgames/attempt.py`, `openings/repertoire_practice.py`, `player_eval/stats/tactics.py`, `setbuild/retro.py`, `solving/solver.py`, `ui/analysis/engine_box.py`, `ui/board.py` | `endgame/test_judge.py`, `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_missed_tactics.py`, `setbuild/test_retro.py` | `rated_endgame_demo.py` | 06b, 07a, 07b, 09 |
+| `Board.is_repetition` | `endgames/judge.py`, `player_eval/adapters/lichess.py`, `player_eval/missed_tactics/lines.py` | — | — | 07b |
+| `Board.is_stalemate` | `endgames/judge.py`, `player_eval/live_eval.py`, `player_eval/missed_tactics/lines.py`, `ui/analysis/page.py` | — | — | 07b, 09 |
+| `Board.is_valid` | `setbuild/retro.py`, `setfile/position.py`, `tablebase/service.py` | `endgame/test_pool.py`, `setbuild/test_retro.py` | — | 06b, 07b |
+| `Board.legal_moves` | 8 files | 17 files | — | 06b, 07a, 07b, 09, 10 |
+| `Board.mirror` | `endgames/pool.py` | — | — | 07b |
+| `Board.parse_san` | — | `player_eval/test_player_eval_move_review.py`, `ui/test_player_eval_page.py` | `endgame_pool/pgn.py`, `rated_endgame_demo.py`, `spikes/endgames/mine.py` | 06b, 07b, 11 (spikes) |
+| `Board.parse_uci` | `setbuild/lichess.py` | — | — | 06b |
+| `Board.peek` | `ui/board.py`, `ui/endgame_session_view.py` | `analysis/test_engine.py`, `endgame/test_attempt.py`, `endgame/test_opponent.py`, `solving/test_solver.py`, `test_app.py`, `ui/test_board.py`, `ui/test_solving_view.py` | — | 06b, 07a, 07b, 09 |
+| `Board.pop` | `endgames/attempt.py`, `openings/training.py`, `player_eval/engine_pass.py`, `player_eval/move_review.py`, `player_eval/stats/forks.py`, `player_eval/stats/skewers.py`, `setbuild/curate.py`, `tablebase/service.py`, `ui/board.py` | `endgame/test_attempt.py`, `player_eval/test_player_eval_engine.py`, `solving/test_premove.py` | — | 06b, 07a, 07b |
+| `Board.push` | 30 files | 19 files | 8 files | 06b, 07a, 07b, 09, ?, 11 (spikes) |
+| `Board.push_san` | `player_eval/adapters/lichess.py` | `openings/test_line_groups.py`, `openings/test_opening_about.py`, `player_eval/test_player_eval_book.py`, `player_eval/test_player_eval_move_review.py`, `test_app.py`, `ui/test_player_eval_page.py` | — | 06b, 07a, 07b |
+| `Board.push_uci` | `setbuild/endgame_mix.py`, `ui/settings_dialog.py` | `analysis/test_engine.py`, `engines/test_fakes.py`, `engines/test_stockfish.py`, `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_live_eval.py`, `player_eval/test_player_eval_missed_tactics.py`, `setfile/test_position.py`, `test_app.py`, `ui/test_board.py` | — | 06b, 07a, 07b, 09, 10 |
+| `Board.remove_piece_at` | `setbuild/retro.py` | — | — | 06b |
+| `Board.san` | `ui/analysis/engine_box.py`, `ui/player_eval/game_view.py`, `ui/solving_view.py` | `ui/test_analysis_page.py` | `rated_endgame_demo.py` | 07a, 07b, 09 |
+| `Board.san_and_push` | — | `ui/test_player_eval_page.py` | — | 07b |
+| `Board.set_piece_at` | `setbuild/retro.py`, `setfile/position.py` | `setbuild/test_curate.py`, `setbuild/test_endgame_mix.py` | — | 06b |
+| `Board.status` | `analysis/files.py`, `setfile/position.py` | — | — | 06b, 09 |
+| `Board.transform` | `endgames/pool.py` | — | — | 07b |
+| `Board.variation_san` | `openings/line_groups.py`, `openings/training.py` | — | — | 06b |
+| `LegalMoveGenerator.count` | `analysis/engine.py`, `player_eval/missed_tactics/lines.py`, `player_eval/move_review.py` | `endgame/test_attempt.py`, `engines/test_fakes.py`, `player_eval/test_player_eval_missed_tactics.py`, `tablebase/test_tablebase_service.py` | — | 07b, 09 |
+
+#### Bitboards, SquareSet and attack tables
+
+| API | src | tests | scripts | Cards |
+|---|---|---|---|---|
+| `BB_A1` | — | `setfile/test_position.py` | — | 06b |
+| `BB_DIAG_ATTACKS` | `solving/premove.py` | — | — | 06b |
+| `BB_EMPTY` | `setfile/position.py`, `solving/premove.py` | — | — | 06b |
+| `BB_FILE_ATTACKS` | `solving/premove.py` | — | — | 06b |
+| `BB_H1` | — | `setfile/test_position.py` | — | 06b |
+| `BB_KING_ATTACKS` | `solving/premove.py` | — | — | 06b |
+| `BB_KNIGHT_ATTACKS` | `solving/premove.py`, `ui/annotations.py` | — | — | 06b, 07a |
+| `BB_PAWN_ATTACKS` | `solving/premove.py` | — | — | 06b |
+| `BB_RANK_1` | `solving/premove.py` | — | — | 06b |
+| `BB_RANK_8` | `solving/premove.py` | — | — | 06b |
+| `BB_RANK_ATTACKS` | `solving/premove.py` | — | — | 06b |
+| `BB_SQUARES` | `player_eval/move_review.py`, `setfile/position.py`, `solving/premove.py`, `ui/annotations.py` | — | — | 06b, 07a, 07b |
+| `BaseBoard.attacks` | `player_eval/stats/forks.py` | — | — | 07b |
+| `BaseBoard.attacks_mask` | `setbuild/retro.py` | — | — | 06b |
+| `BaseBoard.pieces_mask` | `setfile/position.py` | — | — | 06b |
+| `Bitboard` | `solving/premove.py` | — | — | 06b |
+| `SquareSet` | `setbuild/retro.py`, `setfile/position.py` | `solving/test_premove.py` | — | 06b |
+| `SquareSet()` | `setbuild/retro.py`, `setfile/position.py` | `solving/test_premove.py` | — | 06b |
+| `popcount` | `endgames/judge.py` | `setfile/test_position.py` | `endgame_pool/pgn.py`, `spikes/endgames/mine.py`, `spikes/endgames/sim2.py` | 06b, 07b, 11 (spikes) |
+| `scan_forward` | `player_eval/missed_tactics/lines.py`, `player_eval/move_review.py`, `player_eval/stats/forks.py`, `setbuild/retro.py`, `setfile/position.py`, `solving/premove.py` | `solving/test_premove.py` | — | 06b, 07b |
+
+#### chess.pgn
+
+| API | src | tests | scripts | Cards |
+|---|---|---|---|---|
+| `pgn.ChildNode` | `analysis/tree.py`, `ui/analysis/move_text.py` | — | — | 09 |
+| `pgn.ChildNode.board` | `analysis/engine.py`, `analysis/tree.py`, `ui/analysis/move_text.py` | — | — | 09 |
+| `pgn.ChildNode.san` | `ui/analysis/move_text.py` | — | — | 09 |
+| `pgn.Game` | `analysis/files.py`, `analysis/sources.py`, `analysis/tree.py`, `setbuild/pgn.py`, `ui/analysis/move_text.py`, `ui/analysis/page.py` | — | — | 09 |
+| `pgn.Game()` | `analysis/files.py`, `analysis/sources.py`, `analysis/tree.py`, `ui/analysis/page.py` | — | — | 09 |
+| `pgn.Game.accept` | `analysis/tree.py` | — | — | 09 |
+| `pgn.Game.board` | `analysis/engine.py`, `analysis/tree.py`, `setbuild/pgn.py`, `ui/analysis/move_text.py`, `ui/analysis/page.py` | `analysis/test_files.py`, `ui/test_player_eval_page.py` | — | 09 |
+| `pgn.Game.setup` | `analysis/files.py`, `analysis/sources.py` | — | — | 09 |
+| `pgn.GameNode` | `analysis/sources.py`, `analysis/tree.py`, `ui/analysis/move_text.py` | — | — | 09 |
+| `pgn.GameNode.add_variation` | `analysis/sources.py`, `analysis/tree.py` | — | — | 09 |
+| `pgn.GameNode.arrows` | `analysis/tree.py` | — | — | 09 |
+| `pgn.GameNode.clock` | `player_eval/adapters/chesscom.py` | `analysis/test_eco_and_sources.py` | — | 09 |
+| `pgn.GameNode.is_mainline` | `analysis/engine.py` | — | — | 09 |
+| `pgn.GameNode.mainline` | `analysis/engine.py`, `analysis/sources.py`, `player_eval/adapters/chesscom.py` | `analysis/test_eco_and_sources.py` | — | 09 |
+| `pgn.GameNode.mainline_moves` | `setbuild/pgn.py` | `analysis/test_eco_and_sources.py`, `analysis/test_files.py`, `ui/test_analysis_page.py`, `ui/test_player_eval_page.py`, `ui/test_solving_view.py` | — | 09 |
+| `pgn.GameNode.promote_to_main` | `analysis/tree.py` | — | — | 09 |
+| `pgn.GameNode.remove_variation` | `analysis/tree.py` | — | — | 09 |
+| `pgn.GameNode.set_arrows` | `analysis/tree.py` | — | — | 09 |
+| `pgn.GameNode.set_clock` | `analysis/sources.py` | — | — | 09 |
+| `pgn.StringExporter` | `analysis/tree.py` | — | — | 09 |
+| `pgn.StringExporterMixin()` | `analysis/tree.py` | — | — | 09 |
+| `pgn.read_game` | `analysis/files.py`, `analysis/tree.py`, `player_eval/adapters/chesscom.py`, `setbuild/pgn.py` | `analysis/test_engine.py`, `analysis/test_tree.py`, `setbuild/test_pgn.py`, `ui/test_analysis_page.py` | `build_eco.py` | 09 |
+| `pgn.read_headers` | `analysis/files.py` | — | — | 09 |
+
+#### chess.engine
+
+| API | src | tests | scripts | Cards |
+|---|---|---|---|---|
+| `engine.AnalysisResult.wait` | `engines/maia.py` | — | — | 10 |
+| `engine.BestMove` | `engines/maia.py` | — | — | 10 |
+| `engine.ConfigValue` | — | — | `endgame_pool/label.py` | 10 |
+| `engine.Cp` | — | `analysis/test_engine.py`, `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_missed_tactics.py`, `player_eval/test_player_eval_report_job.py`, `ui/test_analysis_page.py`, `ui/test_player_eval_new_report.py`, `ui/test_player_eval_page.py` | — | 10 |
+| `engine.Cp()` | — | `analysis/test_engine.py`, `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_missed_tactics.py`, `player_eval/test_player_eval_report_job.py`, `ui/test_analysis_page.py`, `ui/test_player_eval_new_report.py`, `ui/test_player_eval_page.py` | — | 10 |
+| `engine.Cp.mate` | `engines/stockfish.py` | — | — | 10 |
+| `engine.Cp.score` | `analysis/engine.py`, `engines/stockfish.py`, `player_eval/engine_pass.py`, `player_eval/missed_tactics/lines.py` | `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_live_eval.py`, `player_eval/test_player_eval_missed_tactics.py` | — | 10 |
+| `engine.EngineError` | `player_eval/engine_pass.py`, `player_eval/missed_tactics/generate.py`, `player_eval/missed_tactics/lines.py` | `player_eval/test_player_eval_engine.py` | — | 10 |
+| `engine.EngineTerminatedError` | `engines/maia.py`, `engines/process.py`, `player_eval/engine_pass.py`, `player_eval/missed_tactics/generate.py` | `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_live_eval.py`, `player_eval/test_player_eval_missed_tactics.py` | — | 10 |
+| `engine.INFO_PV` | `engines/stockfish.py` | — | — | 10 |
+| `engine.INFO_SCORE` | `engines/stockfish.py` | — | — | 10 |
+| `engine.InfoDict` | `engines/maia.py`, `engines/stockfish.py` | — | — | 10 |
+| `engine.Limit` | 4 files | 8 files | 5 files | 10, 11 (spikes) |
+| `engine.Mate` | — | `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_missed_tactics.py` | — | 10 |
+| `engine.Mate()` | — | `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_missed_tactics.py` | — | 10 |
+| `engine.Mate.mate` | `engines/stockfish.py` | — | — | 10 |
+| `engine.Mate.score` | `player_eval/engine_pass.py`, `player_eval/missed_tactics/lines.py` | `player_eval/test_player_eval_live_eval.py`, `player_eval/test_player_eval_missed_tactics.py` | — | 10 |
+| `engine.Option` | `engines/maia.py`, `engines/process.py` | — | — | 10 |
+| `engine.PovScore` | — | `analysis/test_engine.py`, `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_missed_tactics.py`, `player_eval/test_player_eval_report_job.py`, `ui/test_analysis_page.py`, `ui/test_player_eval_new_report.py`, `ui/test_player_eval_page.py` | `endgame_pool/label.py` | 10 |
+| `engine.PovScore()` | — | `analysis/test_engine.py`, `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_missed_tactics.py`, `player_eval/test_player_eval_report_job.py`, `ui/test_analysis_page.py`, `ui/test_player_eval_new_report.py`, `ui/test_player_eval_page.py` | — | 10 |
+| `engine.PovScore.pov` | `analysis/engine.py` | — | — | 10 |
+| `engine.PovScore.white` | — | `player_eval/test_player_eval_live_eval.py` | — | 10 |
+| `engine.Protocol.analyse` | `engines/stockfish.py` | — | — | 10 |
+| `engine.Protocol.connection_made` | `engines/process.py` | — | — | 10 |
+| `engine.Score` | — | `player_eval/test_player_eval_engine.py`, `player_eval/test_player_eval_missed_tactics.py` | — | 10 |
+| `engine.SimpleAnalysisResult.stop` | `analysis/engine.py` | — | — | 10 |
+| `engine.SimpleEngine` | `engines/process.py` | `conftest.py`, `engines/test_process_environment.py` | `endgame_pool/label.py`, `spikes/endgames/judge_noise.py`, `spikes/endgames/session_cost.py`, `spikes/endgames/sf_classify.py`, `spikes/endgames/sim.py` | 10, 11 (spikes) |
+| `engine.SimpleEngine.analyse` | `player_eval/engine_pass.py` | — | — | 10 |
+| `engine.SimpleEngine.analysis` | `analysis/engine.py` | — | — | 10 |
+| `engine.SimpleEngine.close` | `engines/process.py` | — | — | 10 |
+| `engine.SimpleEngine.configure` | `analysis/engine.py`, `player_eval/engine_pass.py` | — | — | 10 |
+| `engine.SimpleEngine.id` | `analysis/engine.py`, `engines/process.py`, `player_eval/engine_pass.py` | — | — | 10 |
+| `engine.SimpleEngine.options` | `engines/process.py` | — | — | 10 |
+| `engine.SimpleEngine.popen` | `engines/process.py` | `conftest.py` | — | 10 |
+| `engine.SimpleEngine.popen_uci` | — | — | `endgame_pool/label.py`, `spikes/endgames/judge_noise.py`, `spikes/endgames/session_cost.py`, `spikes/endgames/sf_classify.py`, `spikes/endgames/sim.py` | 10, 11 (spikes) |
+| `engine.SimpleEngine.quit` | `analysis/engine.py`, `player_eval/engine_pass.py` | — | — | 10 |
+| `engine.UciProtocol` | `engines/maia.py`, `engines/process.py`, `engines/stockfish.py` | `engines/test_process_environment.py` | — | 10 |
+| `engine.UciProtocol()` | — | `engines/test_process_environment.py` | — | 10 |
+| `engine.UciProtocol.analysis` | `engines/maia.py` | — | — | 10 |
+
+#### chess.syzygy
+
+| API | src | tests | scripts | Cards |
+|---|---|---|---|---|
+| `syzygy.Tablebase` | `tablebase/service.py` | — | — | 08 |
+| `syzygy.Tablebase()` | `tablebase/service.py` | — | — | 08 |
+| `syzygy.Tablebase.add_directory` | `tablebase/service.py` | — | — | 08 |
+| `syzygy.Tablebase.close` | `tablebase/service.py` | — | — | 08 |
+| `syzygy.Tablebase.probe_dtz` | `tablebase/service.py` | — | — | 08 |
+| `syzygy.Tablebase.probe_wdl` | `tablebase/service.py` | — | — | 08 |
+| `syzygy.all_dependencies` | `tablebase/service.py` | — | — | 08 |
+| `syzygy.calc_key` | `tablebase/service.py` | — | — | 08 |
+| `syzygy.is_tablename` | `tablebase/service.py` | — | — | 08 |
+
+#### chess.svg
+
+| API | src | tests | scripts | Cards |
+|---|---|---|---|---|
+| `svg.Arrow` | `analysis/tree.py` | — | — | 09 |
+| `svg.Arrow()` | `analysis/tree.py` | — | — | 09 |
+
+### A.2 Files → cards
+
+Every file that imports python-chess, with the card that migrates it and what it uses (same
+sources as §A.1). A second card in brackets finishes the file: e.g. `07b (10: engine)` = its
+public types in 07b, the python-chess left inside it in 10 (§9.3).
+
+#### src/chess_trainer/ (71 files)
+
+| File | Card | python-chess it uses |
+|---|---|---|
+| `analysis/eco.py` | 06b | Board, Board.copy, Board.epd, Board.push, Move |
+| `analysis/engine.py` | 09 (10: engine) | Board, Board.copy, Board.legal_moves, LegalMoveGenerator.count, Move, Move.from_uci, WHITE, engine.Cp.score, engine.PovScore.pov, engine.SimpleAnalysisResult.stop, engine.SimpleEngine.analysis, engine.SimpleEngine.configure, engine.SimpleEngine.id, engine.S… |
+| `analysis/files.py` | 09 | Board, Board(), Board.status, Color, STATUS_VALID, WHITE, pgn.Game, pgn.Game(), pgn.Game.setup, pgn.read_game, pgn.read_headers |
+| `analysis/sources.py` | 09 | Board, Board(), Board.copy, Color, Move, pgn.Game, pgn.Game(), pgn.Game.setup, pgn.GameNode, pgn.GameNode.add_variation, pgn.GameNode.mainline, pgn.GameNode.set_clock |
+| `analysis/tree.py` | 09 | Board, Board.is_legal, Board.push, Color, Move, Move.uci, Square, WHITE, pgn.ChildNode, pgn.ChildNode.board, pgn.Game, pgn.Game(), pgn.Game.accept, pgn.Game.board, pgn.GameNode, pgn.GameNode.add_variation, pgn.GameNode.arrows, pgn.GameNode.promote_to_main, … |
+| `app.py` | 07a | Color |
+| `endgames/attempt.py` | 07b | BaseBoard.piece_type_at, Board, Board.copy, Board.is_capture, Board.is_legal, Board.pop, Board.push, Color, Move, Move.uci, PAWN |
+| `endgames/judge.py` | 07b | Board, Board.copy, Board.is_checkmate, Board.is_insufficient_material, Board.is_repetition, Board.is_stalemate, Board.push, Color, Move, popcount |
+| `endgames/opponent.py` | 07b | Board, Color, Move, Move.uci |
+| `endgames/pool.py` | 07b | BLACK, Board, Board.copy, Board.fen, Board.is_game_over, Board.mirror, Board.transform, Color, WHITE, flip_horizontal |
+| `endgames/turn.py` | 07b | Board, Board.copy, Color |
+| `engines/maia.py` | 07b (10: engine) | Board, engine.AnalysisResult.wait, engine.BestMove, engine.EngineTerminatedError, engine.InfoDict, engine.Limit, engine.Option, engine.UciProtocol, engine.UciProtocol.analysis |
+| `engines/process.py` | 10 | engine.EngineTerminatedError, engine.Option, engine.Protocol.connection_made, engine.SimpleEngine, engine.SimpleEngine.close, engine.SimpleEngine.id, engine.SimpleEngine.options, engine.SimpleEngine.popen, engine.UciProtocol |
+| `engines/stockfish.py` | 07b (10: engine) | Board, engine.Cp.mate, engine.Cp.score, engine.INFO_PV, engine.INFO_SCORE, engine.InfoDict, engine.Limit, engine.Mate.mate, engine.Protocol.analyse, engine.UciProtocol |
+| `engines/types.py` | 07b | Board, Move |
+| `openings/about.py` | 06b | BLACK, BaseBoard.board_fen, Board, Board(), Color, Move, WHITE |
+| `openings/catalog.py` | 06b | Color |
+| `openings/folders.py` | 06b | Board.epd, Board.push, Color, Move |
+| `openings/library.py` | 06b | BLACK, Board, Board(), Board.fen, Color, WHITE |
+| `openings/line_groups.py` | 06b | Board, Board.copy, Board.epd, Board.push, Board.variation_san, Move |
+| `openings/repertoire_practice.py` | 06b | Board, Board.copy, Board.epd, Board.fen, Board.is_legal, Board.push, Color, Move, Move.uci |
+| `openings/training.py` | 06b | BaseBoard.board_fen, Board, Board(), Board.copy, Board.generate_legal_moves, Board.legal_moves, Board.pop, Board.push, Board.variation_san, Move |
+| `pieceset/folder.py` | 07a | Piece, Piece.symbol, WHITE |
+| `player_eval/adapters/chesscom.py` | 07b (09: parsing) | STARTING_FEN, pgn.GameNode.clock, pgn.GameNode.mainline, pgn.read_game |
+| `player_eval/adapters/lichess.py` | 07b (09: parsing) | Board, Board(), Board.is_insufficient_material, Board.is_repetition, Board.push_san, STARTING_FEN |
+| `player_eval/book.py` | 07b | Board, Board(), Board.epd, Board.push, Color, Move |
+| `player_eval/cache/game_store.py` | 07b | Board, Board(), Board.push |
+| `player_eval/engine_pass.py` | 07b (10: engine) | Board, Board(), Board.copy, Board.pop, Board.push, Move.uci, WHITE, engine.Cp.score, engine.EngineError, engine.EngineTerminatedError, engine.Limit, engine.Mate.score, engine.SimpleEngine.analyse, engine.SimpleEngine.configure, engine.SimpleEngine.id, engin… |
+| `player_eval/live_eval.py` | 07b (10: engine) | Board, Board(), Board.copy, Board.is_checkmate, Board.is_insufficient_material, Board.is_stalemate, Board.push, WHITE |
+| `player_eval/missed_tactics/candidates.py` | 07b | Board, Board(), Board.copy, Board.epd, Board.push, Color, Move, Move.uci, WHITE |
+| `player_eval/missed_tactics/generate.py` | 07b (10: engine) | engine.EngineError, engine.EngineTerminatedError |
+| `player_eval/missed_tactics/lines.py` | 07b (10: engine) | BaseBoard.pieces, Board, Board.copy, Board.is_capture, Board.is_checkmate, Board.is_game_over, Board.is_insufficient_material, Board.is_repetition, Board.is_stalemate, Board.legal_moves, Board.push, Color, KING, LegalMoveGenerator.count, Move, engine.Cp.sco… |
+| `player_eval/models.py` | 07b | BLACK, Color, Move, WHITE |
+| `player_eval/move_review.py` | 07b | BB_SQUARES, BISHOP, BLACK, BaseBoard.piece_type_at, BaseBoard.pieces, Board, Board(), Board.copy, Board.generate_legal_captures, Board.generate_legal_ep, Board.generate_legal_moves, Board.is_checkmate, Board.is_en_passant, Board.legal_moves, Board.pop, Boar… |
+| `player_eval/positions.py` | 07b | Board, Board.epd, WHITE |
+| `player_eval/stats/engine_sections.py` | 07b | PIECE_TYPES, piece_name |
+| `player_eval/stats/forks.py` | 07b | BaseBoard.attacks, BaseBoard.piece_at, Board, Board.pop, Board.push, Move, PieceType, scan_forward |
+| `player_eval/stats/skewers.py` | 07b | BISHOP, BaseBoard.piece_at, Board, Board.pop, Board.push, KING, KNIGHT, Move, PAWN, PieceType, QUEEN, ROOK, Square, square, square_file, square_rank |
+| `player_eval/stats/stats.py` | 07b | WHITE |
+| `player_eval/stats/tactics.py` | 07b | Board, Board(), Board.is_legal, Board.push, Move, Move.from_uci, PieceType, piece_name |
+| `setbuild/curate.py` | 06b | Board.generate_legal_moves, Board.is_checkmate, Board.legal_moves, Board.pop, Board.push, Move, Move.uci |
+| `setbuild/endgame_mix.py` | 06b | BISHOP, BaseBoard.pieces, Board, Board(), Board.push_uci, COLORS, KNIGHT, QUEEN, ROOK, piece_symbol |
+| `setbuild/lichess.py` | 06b | Board, Board(), Board.fen, Board.parse_uci, Board.push |
+| `setbuild/pgn.py` | 06b (09: reading) | BLACK, Board, Color, WHITE, pgn.Game, pgn.Game.board, pgn.GameNode.mainline_moves, pgn.read_game |
+| `setbuild/retro.py` | 06b | BISHOP, BaseBoard.attacks_mask, BaseBoard.piece_at, Board, Board.copy, Board.fen, Board.is_check, Board.is_legal, Board.is_valid, Board.push, Board.remove_piece_at, Board.set_piece_at, KING, KNIGHT, Move, PAWN, Piece, QUEEN, ROOK, Square, SquareSet, SquareS… |
+| `setfile/model.py` | 06b | Board, Board.copy, Board.push, Color, Move |
+| `setfile/moves.py` | 06b | Board, Board.fen, Board.generate_legal_moves, Board.legal_moves, Move, Move.uci |
+| `setfile/position.py` | 06b | A1, A8, BB_EMPTY, BB_SQUARES, BLACK, BaseBoard.piece_map, BaseBoard.pieces_mask, Board, Board(), Board.clean_castling_rights, Board.copy, Board.fen, Board.has_pseudo_legal_en_passant, Board.is_valid, Board.set_piece_at, Board.status, H1, H8, PAWN, Piece, Sq… |
+| `solving/navigation.py` | 06b | Board, Board.copy, Board.push, Move |
+| `solving/premove.py` | 06b | BB_DIAG_ATTACKS, BB_EMPTY, BB_FILE_ATTACKS, BB_KING_ATTACKS, BB_KNIGHT_ATTACKS, BB_PAWN_ATTACKS, BB_RANK_1, BB_RANK_8, BB_RANK_ATTACKS, BB_SQUARES, BISHOP, BaseBoard.piece_at, Bitboard, Board, Board.has_kingside_castling_rights, Board.has_queenside_castling… |
+| `solving/review.py` | 06b | Move, Move.uci |
+| `solving/solver.py` | 06b | Board, Board.copy, Board.fen, Board.is_legal, Board.push, Color, Move, Move.uci, Square |
+| `storage/events.py` | 06b | InvalidMoveError, Move, Move.from_uci, Move.uci |
+| `storage/set_cache.py` | 06b | BLACK, Board, Board.empty, KING, Move, PAWN, WHITE |
+| `tablebase/service.py` | 07b (08: probing) | Board, Board.copy, Board.generate_legal_moves, Board.is_check, Board.is_insufficient_material, Board.is_valid, Board.legal_moves, Board.pop, Board.push, Move, syzygy.Tablebase, syzygy.Tablebase(), syzygy.Tablebase.add_directory, syzygy.Tablebase.close, syzy… |
+| `ui/analysis/engine_box.py` | 09 | Board, Board.copy, Board.is_legal, Board.push, Board.san, Move, WHITE |
+| `ui/analysis/move_text.py` | 09 | WHITE, pgn.ChildNode, pgn.ChildNode.board, pgn.ChildNode.san, pgn.Game, pgn.Game.board, pgn.GameNode |
+| `ui/analysis/page.py` | 09 | Board, Board.fen, Board.is_checkmate, Board.is_insufficient_material, Board.is_stalemate, COLORS, Color, Move, WHITE, pgn.Game, pgn.Game(), pgn.Game.board |
+| `ui/annotations.py` | 07a | BB_KNIGHT_ATTACKS, BB_SQUARES, Square, square, square_file, square_rank |
+| `ui/board.py` | 07a | BISHOP, BaseBoard.color_at, BaseBoard.king, BaseBoard.piece_at, BaseBoard.piece_map, Board, Board(), Board.copy, Board.fen, Board.generate_legal_moves, Board.is_capture, Board.is_castling, Board.is_check, Board.is_kingside_castling, Board.is_legal, Board.le… |
+| `ui/endgame_session_view.py` | 07b | BLACK, Board.peek, Move, WHITE |
+| `ui/mini_board.py` | 07a | BaseBoard.board_fen, BaseBoard.piece_at, Board, Color, SQUARES, WHITE, square_file, square_rank |
+| `ui/opening_library.py` | 07a | BLACK, Color, WHITE |
+| `ui/opening_view.py` | 07a | BLACK, Color, WHITE |
+| `ui/pieces.py` | 07a | Piece |
+| `ui/player_eval/eval_widgets.py` | 07b | Color, WHITE |
+| `ui/player_eval/game_view.py` | 07b | BLACK, Board, Board(), Board.push, Board.san, Color, Move, Move.from_uci, Move.uci, Square, WHITE |
+| `ui/set_info_dialog.py` | 07a | WHITE |
+| `ui/settings_dialog.py` | 07a | Board, Board(), Board.push, Board.push_uci, Move, Move.from_uci, WHITE |
+| `ui/solving_view.py` | 07a | BLACK, Board.san, Move, WHITE |
+| `ui/sound.py` | 07a | Board, Board.is_capture, Move |
+
+#### tests/ (81 files)
+
+| File | Card | python-chess it uses |
+|---|---|---|
+| `analysis/test_eco_and_sources.py` | 06b, 09 (sources) | BLACK, Board, Board(), Board.fen, Move, Move.from_uci, Move.uci, WHITE, pgn.GameNode.clock, pgn.GameNode.mainline, pgn.GameNode.mainline_moves |
+| `analysis/test_engine.py` | 09 | Board, Board(), Board.copy, Board.generate_legal_moves, Board.legal_moves, Board.peek, Board.push_uci, Move, Move.from_uci, Move.uci, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engine.PovScore(), pgn.read_game |
+| `analysis/test_files.py` | 09 | BLACK, Board.fen, Move, Move.from_uci, Move.uci, WHITE, pgn.Game.board, pgn.GameNode.mainline_moves |
+| `analysis/test_tree.py` | 09 | BLACK, D4, E2, E4, Move, Move.from_uci, pgn.read_game |
+| `conftest.py` | 06b (10: engine fixtures) | Board, Board(), Move, Move.from_uci, STARTING_FEN, engine.SimpleEngine, engine.SimpleEngine.popen |
+| `endgame/test_attempt.py` | 07b | BLACK, BaseBoard.piece_type_at, Board, Board(), Board.copy, Board.epd, Board.fen, Board.generate_legal_moves, Board.is_capture, Board.legal_moves, Board.peek, Board.pop, Board.push, Color, LegalMoveGenerator.count, Move, Move.from_uci, Move.uci, PAWN, WHITE |
+| `endgame/test_judge.py` | 07b | BLACK, Board, Board(), Board.epd, Board.is_legal, Board.push, Move, Move.from_uci, WHITE |
+| `endgame/test_opponent.py` | 07b | Board, Board(), Board.epd, Board.peek, Move, Move.from_uci, WHITE |
+| `endgame/test_pool.py` | 07b | BLACK, Board, Board(), Board.fen, Board.is_valid, D3, D6, E3, WHITE |
+| `endgame/test_pool_pipeline.py` | 07b | Board, Board(), Board.fen, Board.is_check, WHITE |
+| `endgame/test_sim.py` | 07b | Board, Board(), Board.fen, Board.generate_legal_moves, Board.legal_moves, Move.uci, WHITE |
+| `endgame/test_turn.py` | 07b | BLACK, Board, Board(), Board.copy, Board.epd, Board.fen, Board.generate_legal_moves, Board.legal_moves, Board.push, Move, Move.from_uci, Move.uci, WHITE |
+| `engines/fake_uci.py` | 10 | Board |
+| `engines/fakes.py` | 07b (10) | Board, Board.epd, Board.fen, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci |
+| `engines/test_fakes.py` | 07b (10) | BaseBoard.piece_map, Board, Board(), Board.copy, Board.epd, Board.fen, Board.legal_moves, Board.push_uci, LegalMoveGenerator.count, Move, Move.from_uci, Move.uci |
+| `engines/test_maia.py` | 10 | Board, Board(), Board.generate_legal_moves, Board.legal_moves, Move, Move.uci |
+| `engines/test_process_environment.py` | 10 | engine.SimpleEngine, engine.UciProtocol, engine.UciProtocol() |
+| `engines/test_stockfish.py` | 10 | Board, Board(), Board.push_uci, Move, Move.from_uci |
+| `openings/test_catalog.py` | 06b | BLACK, Color, WHITE |
+| `openings/test_folders.py` | 06b | Board, Board(), Board.epd, Board.push, Move, Move.from_uci, WHITE |
+| `openings/test_line_groups.py` | 06b | Board, Board(), Board.push_san, STARTING_FEN |
+| `openings/test_opening_about.py` | 06b | BLACK, Board, Board(), Board.push, Board.push_san, STARTING_FEN |
+| `openings/test_openings.py` | 06b | BLACK, BaseBoard.board_fen, Board, Board(), Move, Move.from_uci, STARTING_FEN, WHITE |
+| `openings/test_repertoire_practice.py` | 06b | BLACK, Board, Board(), Board.fen, Board.push, Color, E2, Move, Move.from_uci, Move.uci, STARTING_FEN, WHITE |
+| `openings/test_training.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `pieceset/test_pieceset.py` | 07a | BLACK, KING, KNIGHT, Piece, QUEEN, WHITE |
+| `player_eval/test_player_eval_book.py` | 07b | BLACK, Board, Board(), Board.epd, Board.push, Board.push_san, Move, Move.from_uci, WHITE |
+| `player_eval/test_player_eval_engine.py` | 07b (10) | Board, Board(), Board.copy, Board.epd, Board.generate_legal_moves, Board.is_game_over, Board.is_legal, Board.legal_moves, Board.pop, Board.push, Board.push_uci, Move, Move.from_uci, Move.uci, WHITE, engine.Cp, engine.Cp(), engine.Cp.score, engine.EngineErro… |
+| `player_eval/test_player_eval_game_store.py` | 07b | Board, Board(), Board.generate_legal_moves, Board.is_game_over, Board.legal_moves, Board.push, Move, Move.from_uci, Move.uci |
+| `player_eval/test_player_eval_live_eval.py` | 07b (10) | Board, Board(), Board.push_uci, Move.uci, engine.Cp.score, engine.EngineTerminatedError, engine.Limit, engine.Mate.score, engine.PovScore.white |
+| `player_eval/test_player_eval_missed_tactics.py` | 07b (10) | BLACK, Board, Board(), Board.copy, Board.epd, Board.generate_legal_moves, Board.is_capture, Board.is_legal, Board.legal_moves, Board.push, Board.push_uci, Color, LegalMoveGenerator.count, Move, Move.from_uci, Move.null, Move.uci, STARTING_FEN, WHITE, engine… |
+| `player_eval/test_player_eval_models.py` | 07b | Move, Move.from_uci, WHITE |
+| `player_eval/test_player_eval_move_review.py` | 07b | BLACK, Board, Board(), Board.parse_san, Board.push_san, D5, E4, E5, Move, WHITE |
+| `player_eval/test_player_eval_network.py` | 07b (09) | Move, Move.from_uci |
+| `player_eval/test_player_eval_report_job.py` | 07b (10) | Board, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engine.PovScore() |
+| `player_eval/test_player_eval_stats.py` | 07b | Move, Move.from_uci |
+| `savefile/test_export_restore.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `savefile/test_merge.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `savefile/test_transfer.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `savefile/test_trip_rehearsal.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `setbuild/test_assemble.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `setbuild/test_curate.py` | 06b | B1, Board, Board(), Board.fen, Board.set_piece_at, E2, KING, Move, Move.from_uci, Piece, ROOK, Square, WHITE, square |
+| `setbuild/test_endgame_mix.py` | 06b | Board, Board(), Board.fen, Board.set_piece_at, E4, F6, KING, Piece, Piece.from_symbol, Square, WHITE, parse_square, square |
+| `setbuild/test_lichess.py` | 06b | BLACK, Move, Move.from_uci, Move.uci, ROOK, STARTING_FEN, WHITE |
+| `setbuild/test_pgn.py` | 06b (09) | BLACK, Board.fen, KNIGHT, Move, Move.from_uci, Move.uci, WHITE, pgn.read_game |
+| `setbuild/test_retro.py` | 06b | BaseBoard.piece_type_at, Board, Board(), Board.copy, Board.gives_check, Board.is_capture, Board.is_castling, Board.is_check, Board.is_legal, Board.is_valid, Board.push, KNIGHT, Move, Move.from_uci |
+| `setfile/test_codec.py` | 06b | BLACK, Board, Board(), Board.copy, Board.fen, Board.is_castling, Board.is_en_passant, Board.push, KNIGHT, Move, Move.from_uci, Move.null, QUEEN, ROOK, STARTING_FEN, WHITE |
+| `setfile/test_moves.py` | 06b | A7, BLACK, Board, Board(), Board.is_en_passant, Move, Move.from_uci, Move.null, Move.uci, STARTING_FEN |
+| `setfile/test_position.py` | 06b | A6, BB_A1, BB_H1, Board, Board(), Board.clean_castling_rights, Board.fen, Board.push_uci, C6, D3, D6, E3, F6, G6, STARTING_FEN, popcount |
+| `solving/test_free_play.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `solving/test_navigation.py` | 06b | Board, Board(), Board.fen, Board.push, Move, Move.from_uci |
+| `solving/test_premove.py` | 06b | A1, A7, BLACK, Board, Board(), Board.generate_legal_moves, Board.legal_moves, Board.pop, Board.push, E1, E2, E3, E4, E8, G7, Move.uci, Square, SquareSet, SquareSet(), WHITE, scan_forward, square, square_name |
+| `solving/test_review.py` | 06b | Move, Move.from_uci |
+| `solving/test_solver.py` | 06b | BLACK, Board.fen, Board.peek, D7, Move, Move.from_uci, STARTING_FEN |
+| `solving/test_trainer.py` | 06b | Board.fen, Move, Move.from_uci, STARTING_FEN, WHITE |
+| `stats/test_report.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `storage/test_events.py` | 06b | Board, Board(), Move, Move.from_uci, Move.null |
+| `storage/test_library.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `storage/test_set_cache.py` | 06b | A8, B7, Board, Board(), Board.fen, E3, G7, G8, KING, KNIGHT, Move, Move.from_uci, STARTING_FEN |
+| `storage/test_set_info.py` | 06b | Board, Board(), Move, Move.from_uci, STARTING_FEN |
+| `tablebase/test_tablebase_service.py` | 07b (08) | Board, Board(), Board.copy, Board.fen, Board.generate_legal_moves, Board.has_legal_en_passant, Board.legal_moves, Board.push, LegalMoveGenerator.count, Move, Move.from_uci |
+| `tablebase/test_tablebase_support.py` | 07b (08) | Board, Board() |
+| `test_about.py` | 11 | Board, Board(), Move, Move.from_uci, __version__ |
+| `test_app.py` | 07a | BLACK, Board, Board(), Board.peek, Board.push_san, Board.push_uci, D7, Move, Move.from_uci, Move.uci, Square, WHITE |
+| `test_hard_endgames_set.py` | 06b | Board, Board.epd |
+| `ui/test_analysis_page.py` | 09 | A2, A3, BLACK, Board, Board(), Board.copy, Board.epd, Board.generate_legal_moves, Board.legal_moves, Board.push, Board.san, F3, G1, Move, Move.from_uci, Move.uci, STARTING_FEN, WHITE, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engine.PovScore(),… |
+| `ui/test_annotations.py` | 07a | B1, B5, D1, D2, D5, E2, E4, F1, F3, G1, G3 |
+| `ui/test_board.py` | 07a | A1, A2, A4, A5, A6, A7, A8, B5, B8, BISHOP, BLACK, Board, Board(), Board.copy, Board.fen, Board.peek, Board.push, Board.push_uci, C1, C4, COLORS, Color, D1, D2, D3, D4, D5, E1, E2, E4, E5, E6, E7, F1, F3, F5, F6, F7, G1, G7, G8, H1, H3, H8, KNIGHT, Move, Mo… |
+| `ui/test_data_tab.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `ui/test_endgame_session_view.py` | 07b | Board, Board(), Board.fen, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci, Square, WHITE |
+| `ui/test_home_view.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `ui/test_opening_view.py` | 07a | BLACK, Board, Board(), Board.push, Move, Move.from_uci, WHITE |
+| `ui/test_player_eval_new_report.py` | 07b (10) | Board, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engine.PovScore() |
+| `ui/test_player_eval_page.py` | 07b | BLACK, Board, Board(), Board.fen, Board.generate_legal_moves, Board.legal_moves, Board.parse_san, Board.push, Board.push_san, Board.san_and_push, C4, C6, C7, F1, Move, STARTING_FEN, Square, WHITE, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engin… |
+| `ui/test_player_eval_puzzles_dialog.py` | 07b | Board, Board(), Move, Move.from_uci |
+| `ui/test_player_eval_reports.py` | 07b | Move, Move.from_uci |
+| `ui/test_set_info_dialog.py` | 07a | BLACK, STARTING_FEN, WHITE |
+| `ui/test_solving_view.py` | 07a | BLACK, BaseBoard.piece_at, Board.fen, Board.peek, D5, D7, D8, E5, E7, Move, Move.from_uci, Move.uci, PAWN, Piece, STARTING_FEN, Square, WHITE, pgn.GameNode.mainline_moves |
+| `ui/test_sound.py` | 07a | Board, Board(), Move, Move.from_uci |
+| `ui/test_stats_view.py` | 06b | Board, Board(), Move, Move.from_uci |
+| `ui/test_theme.py` | 07a | COLORS, KNIGHT, PIECE_TYPES, Piece, WHITE |
+
+#### scripts/ (24 files)
+
+| File | Card | python-chess it uses |
+|---|---|---|
+| `board_demo.py` | 07a | Board, Move, WHITE |
+| `build_default_set.py` | 06b | Board, Board.epd, Move.uci |
+| `build_eco.py` | 09 | Board.epd, pgn.read_game |
+| `build_hard_endgames_set.py` | 06b | Board, Board.epd, Move.uci |
+| `endgame_pool/candidates.py` | 06b | Board |
+| `endgame_pool/engine_phase.py` | 06b | Board, Board() |
+| `endgame_pool/label.py` | 10 | Board, Color, engine.ConfigValue, engine.Limit, engine.PovScore, engine.SimpleEngine, engine.SimpleEngine.popen_uci |
+| `endgame_pool/maia_worker.py` | 10 | Board, Move.uci, WHITE |
+| `endgame_pool/pgn.py` | 06b (09: native parser) | Board, Board(), Board.fen, Board.is_capture, Board.is_check, Board.parse_san, Board.push, Move, popcount |
+| `endgame_pool/sim.py` | 07b | Board, Board.copy, Board.fen, Board.push, Color, Move, Move.from_uci |
+| `rated_endgame_demo.py` | 07b | Board, Board.is_legal, Board.parse_san, Board.san, Move, Move.from_uci, Move.uci, WHITE |
+| `spikes/endgames/calibrate.py` | 11 (delete) | Board |
+| `spikes/endgames/fixedcal.py` | 11 (delete) | Board |
+| `spikes/endgames/flat.py` | 11 (delete) | Board, Board.copy, Board.fen, Board.push, Move, WHITE |
+| `spikes/endgames/gapcal.py` | 11 (delete) | Board |
+| `spikes/endgames/judge_noise.py` | 11 (delete) | Board, Board.copy, Board.fen, Board.is_game_over, Board.push, WHITE, engine.Limit, engine.SimpleEngine, engine.SimpleEngine.popen_uci |
+| `spikes/endgames/maia_lib.py` | 11 (delete) | Board, Move, Move.uci, WHITE |
+| `spikes/endgames/mine.py` | 11 (delete) | Board, Board.fen, Board.is_capture, Board.is_check, Board.parse_san, Board.push, Move, WHITE, popcount |
+| `spikes/endgames/models_cmp.py` | 11 (delete) | Board |
+| `spikes/endgames/session_cost.py` | 11 (delete) | Board, Board.copy, Board.is_game_over, Board.push, engine.Limit, engine.SimpleEngine, engine.SimpleEngine.popen_uci |
+| `spikes/endgames/sf_classify.py` | 11 (delete) | Board, Move.uci, engine.Limit, engine.SimpleEngine, engine.SimpleEngine.popen_uci |
+| `spikes/endgames/sim.py` | 11 (delete) | Board, Board.copy, Board.fen, Board.is_game_over, Board.push, Move, engine.Limit, engine.SimpleEngine, engine.SimpleEngine.popen_uci |
+| `spikes/endgames/sim2.py` | 11 (delete) | Board, Board.copy, Board.fen, Board.push, Move, popcount |
+| `spikes/endgames/sweep.py` | 11 (delete) | Board |
+
+
+### A.3 Type-flow command
+
+The hubs of §9.1 come from this walk: every public function, class and module-level annotation
+in `src/` whose text names a python-chess type, and every `from chess_trainer… import` (in src,
+tests and scripts) of such a name.
+
+```bash
+.venv/bin/python - <<'PY'
+import ast, pathlib
+from collections import defaultdict
+T = ("chess.Board", "chess.Move", "chess.pgn", "chess.Piece", "chess.engine", "chess.SquareSet",
+     "chess.Square", "chess.Color", "chess.PieceType", "chess.Bitboard", "chess.syzygy")
+src = pathlib.Path("src")
+def name(p): return ".".join(p.relative_to(src).with_suffix("").parts).removesuffix(".__init__")
+exp = defaultdict(set)
+for p in src.rglob("*.py"):
+    for n in ast.parse(p.read_text(encoding="utf-8")).body:
+        label = (n.name if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                 else ast.unparse(n.target) if isinstance(n, ast.AnnAssign) else None)
+        if label and not label.startswith("_") and any(t in ast.unparse(n) for t in T):
+            exp[name(p)].add(label)
+for tree in ("src", "tests", "scripts"):
+    for p in sorted(pathlib.Path(tree).rglob("*.py")):
+        if "spikes" in p.parts: continue
+        for n in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.ImportFrom) and n.module and n.module.startswith("chess_trainer"):
+                hit = sorted({a.name for a in n.names for m, api in exp.items()
+                              if (m == n.module or m.startswith(n.module + ".")) and a.name in api})
+                if hit: print(p, "->", n.module, hit)
+PY
+```
+
+## B. Benchmark scripts
+
+Kept here, not in the repo (card 01 adds no code). Save each outside the repo and run it from
+the repo root with the dev venv.
+
+### B.1 `bench.py` (§10.2–§10.4)
+
+```python
+"""Card 01 baselines (native DESIGN §10). Save as bench.py outside the repo; run from the repo root:
+    .venv/bin/python bench.py decode|pgn|games
+"""
+
+import gc
+import logging
+import io
+import json
+import statistics
+import sys
+import time
+from collections.abc import Callable
+from importlib import resources
+from pathlib import Path
+
+
+def median_s(action: Callable[[], object], runs: int = 7) -> tuple[float, float, float]:
+    times = []
+    for _ in range(runs):
+        gc.collect()
+        start = time.perf_counter()
+        action()
+        times.append(time.perf_counter() - start)
+    return statistics.median(times), min(times), max(times)
+
+
+def show(label: str, result: tuple[float, float, float], extra: str = "") -> None:
+    med, lo, hi = result
+    print(f"{label:<44} median {med * 1000:9.1f} ms  (min {lo * 1000:.1f}, max {hi * 1000:.1f}) {extra}")
+
+
+def decode() -> None:
+    from chess_trainer import setfile
+
+    files = [("sets", "default.wpset"), ("sets", "hard_endgames.wpset")]
+    files += sorted(
+        ("openings", p.name)
+        for p in resources.files("chess_trainer.resources.openings").iterdir()
+        if p.name.endswith(".wpset")
+    )
+    blobs = {name: resources.files(f"chess_trainer.resources.{d}").joinpath(name).read_bytes() for d, name in files}
+    total = 0
+    for name, data in blobs.items():
+        pset = setfile.loads(data)  # no DecodedSetCache: every move replayed
+        n = len(pset.puzzles)
+        total += n
+        show(f"decode {name} ({n} puzzles)", median_s(lambda d=data: setfile.loads(d)))
+    show(f"decode all bundled ({total} puzzles)", median_s(lambda: [setfile.loads(d) for d in blobs.values()]))
+    payloads = {n: setfile.decompress(d) for n, d in blobs.items()}
+    show("  of which zstd decompress (all)", median_s(lambda: [setfile.decompress(d) for d in blobs.values()]))
+    show("decode_payload all (no zstd)", median_s(lambda: [setfile.decode_payload(p) for p in payloads.values()]))
+
+
+def pgn() -> None:
+    import chess.pgn
+
+    from chess_trainer.analysis.files import list_games, load_game
+    from chess_trainer.analysis.tree import AnalysisTree
+    from chess_trainer.setbuild.pgn import read_pgn
+
+    openings = sorted(Path("scripts/openings").glob("*.pgn"))
+    text = "\n\n".join(p.read_text(encoding="utf-8") for p in openings)
+    games = text.count("[Event ")
+
+    def setbuild() -> int:
+        return sum(1 for _ in read_pgn(io.StringIO(text), "bench", "bench"))
+
+    show(f"setbuild.read_pgn, openings PGN ({games} games)", median_s(setbuild))
+
+    pool = Path("tests/data/endgame_pool/games.pgn").read_text(encoding="utf-8")
+
+    def analysis_load(src: str) -> int:
+        heads = list_games(src)
+        for head in heads:
+            loaded = load_game(src, head.offset)
+            AnalysisTree(loaded.game)
+        return len(heads)
+
+    show(f"analysis list+load+tree, openings ({games} games)", median_s(lambda: analysis_load(text)))
+    n = pool.count("[Event ")
+    plies = sum(len(list(g.mainline_moves())) for g in iter(lambda s=io.StringIO(pool): chess.pgn.read_game(s), None))
+    show(f"analysis list+load+tree, pool games.pgn ({n} games, {plies} plies)", median_s(lambda: analysis_load(pool)))
+
+    tree = AnalysisTree(load_game(pool).game)
+    show("AnalysisTree.pgn(), first game of games.pgn", median_s(lambda: [tree.pgn() for _ in range(100)]), "(x100)")
+
+    month = Path("data/endgame_pool/lichess/lichess_db_standard_rated_2026-10.pgn.zst")
+    if month.exists():
+        import zstandard
+
+        limit = 10_000
+        with month.open("rb") as raw:
+            reader = io.TextIOWrapper(zstandard.ZstdDecompressor().stream_reader(raw), encoding="utf-8")
+            lines = []
+            count = 0
+            for line in reader:
+                if line.startswith("[Event "):
+                    count += 1
+                    if count > limit:
+                        break
+                lines.append(line)
+        sample = "".join(lines)
+
+        def bulk() -> int:
+            stream = io.StringIO(sample)
+            k = 0
+            while chess.pgn.read_game(stream) is not None:
+                k += 1
+            return k
+
+        result = median_s(bulk, runs=5)
+        show(f"chess.pgn.read_game, Lichess sample ({limit} games, {len(sample) >> 20} MiB)", result,
+             f"= {limit / result[0]:,.0f} games/s")
+        sys.path.insert(0, "scripts")
+        from endgame_pool.pgn import mine_games, split_games
+
+        result = median_s(lambda: mine_games(split_games(io.StringIO(sample))), runs=5)
+        show(f"endgame_pool mine_games, same sample", result, f"= {limit / result[0]:,.0f} games/s")
+
+
+def games() -> None:
+    from dataclasses import replace
+
+    from chess_trainer.player_eval.adapters import chesscom, lichess
+    from chess_trainer.player_eval.cache import game_store
+    from chess_trainer.player_eval.models import Account, Game, Platform
+
+    fixtures = Path("tests/player_eval/fixtures")
+    cc_raw = json.loads((fixtures / "chesscom_games_2024_05.json").read_text(encoding="utf-8"))["games"]
+    li_raw = [json.loads(line) for line in (fixtures / "lichess_games.ndjson").read_text(encoding="utf-8").splitlines() if line]
+    cc_me = Account(Platform.CHESS_COM, "MeToo", "41")
+    li_me = Account(Platform.LICHESS, "Me", "me")
+    reps = 200
+    cc = [g for g in (chesscom.parse_game(r, cc_me) for r in cc_raw) if isinstance(g, Game)]
+    li = [g for g in (lichess.parse_game(r, li_me) for r in li_raw) if isinstance(g, Game)]
+    plies = sum(len(g.moves) for g in cc) * reps
+    show(f"chess.com parse_game ({len(cc_raw)} fixture games x{reps}, {plies} plies)",
+         median_s(lambda: [chesscom.parse_game(r, cc_me) for _ in range(reps) for r in cc_raw]))
+    plies = sum(len(g.moves) for g in li) * reps
+    show(f"lichess parse_game ({len(li_raw)} fixture games x{reps}, {plies} plies)",
+         median_s(lambda: [lichess.parse_game(r, li_me) for _ in range(reps) for r in li_raw]))
+
+    base = cc[0]
+    month = game_store.Month.of(base.end_time)
+    many = tuple(
+        replace(src, id=f"g{i:05d}", end_time=month.start_ms + (i + 1) * 1000)
+        for i, src in ((i, cc[i % len(cc)]) for i in range(2000))
+    )
+    mf = game_store.MonthFile(Platform.CHESS_COM, cc_me.platform_id, month, many)
+    data = game_store.dumps(mf)
+    plies = sum(len(g.moves) for g in many)
+    show(f".wpgames dumps (2000 games, {plies} plies)", median_s(lambda: game_store.dumps(mf)))
+    show(f".wpgames loads (same, {len(data)} bytes)", median_s(lambda: game_store.loads(data)))
+
+
+if __name__ == "__main__":
+    logging.disable(logging.CRITICAL)  # python-chess logs each PGN error it skips
+    {"decode": decode, "pgn": pgn, "games": games}[sys.argv[1]]()
+```
+
+### B.2 `bench_save.py` (§10.5)
+
+```python
+"""Card 01 save-file baselines at year scale (native DESIGN §10.5), reusing tests/savefile/test_scale.py's `a_year`.
+Run from the repo root: .venv/bin/python bench_save.py [RUNS]"""
+
+import importlib.util
+import statistics
+import sys
+import tempfile
+import time
+from datetime import datetime
+from pathlib import Path
+
+from chess_trainer.clock import ManualClock
+from chess_trainer.savefile import export_to, merge_from, preview_merge, preview_restore, restore_from
+from chess_trainer.settings import AppPaths
+from chess_trainer.storage import EventStore
+
+spec = importlib.util.spec_from_file_location("test_scale", "tests/savefile/test_scale.py")
+assert spec is not None and spec.loader is not None
+scale = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(scale)
+
+RUNS = int(sys.argv[1]) if len(sys.argv) > 1 else 5
+results: dict[str, list[float]] = {}
+
+
+def timed(label: str, action):  # type: ignore[no-untyped-def]
+    start = time.perf_counter()
+    value = action()
+    results.setdefault(label, []).append(time.perf_counter() - start)
+    return value
+
+
+for run in range(RUNS):
+    with tempfile.TemporaryDirectory() as tmp_name:
+        tmp = Path(tmp_name)
+        clock = ManualClock(datetime(2026, 11, 6, 12, 0, tzinfo=scale.LOCAL))
+        paths = {n: AppPaths.under(tmp / n) for n in ("desk", "lap", "other")}
+        for p in paths.values():
+            p.create()
+        desk = EventStore.open(paths["desk"].database, clock)
+        lap = EventStore.open(paths["lap"].database, clock)
+        other = EventStore.open(paths["other"].database, clock)
+        year = scale.a_year(desk.device_id)
+        desk.replace_history(year)
+        end = year.events[-1].event.at.ts_ms
+        clock.set(datetime.fromtimestamp(end / 1000 + 3600, scale.LOCAL))
+        # The year's file (≈300k events): export, then restore it on an empty device.
+        saved = timed("export (year)", lambda: export_to(tmp / "desk.wpsave", desk, paths["desk"])).path
+        timed("preview restore (year)", lambda: preview_restore(saved, lap, paths["lap"]))
+        timed("restore (year, into empty)", lambda: restore_from(saved, lap, paths["lap"]))
+        # Merge the year's file into a device with the same sets and its own history (1,000
+        # events of another origin): all of the year is new to it.
+        scale.EVENTS = 1000
+        other.replace_history(scale.a_year(other.device_id))
+        scale.EVENTS = 300_000
+        timed("preview merge (year into other)", lambda: preview_merge(saved, other, paths["other"]))
+        timed("merge (year into other)", lambda: merge_from(saved, other, paths["other"]))
+        # test_scale's direction: the laptop (restored year + 300 puzzles) exports, the desk
+        # merges it: a year-sized file of which 900 events are new.
+        for n in range(300):
+            shown = lap.record_puzzle_shown(scale.SETS[n % 20], (700 + n) % scale.PUZZLES)
+            lap.record_move(shown.id, 0, "e2e4", True, solves=True)
+            clock.advance(seconds=10)
+        small = export_to(tmp / "lap.wpsave", lap, paths["lap"]).path
+        timed("preview merge (year+900 into year)", lambda: preview_merge(small, desk, paths["desk"]))
+        timed("merge (year+900 into year)", lambda: merge_from(small, desk, paths["desk"]))
+        size = saved.stat().st_size
+        for store in (desk, lap, other):
+            store.close()
+    print(f"run {run + 1}/{RUNS} done", file=sys.stderr)
+
+print(f"year: {len(year.events)} events, save file {size / 1e6:.1f} MB")
+for label, times in results.items():
+    print(f"{label:<36} median {statistics.median(times):7.2f} s  (min {min(times):.2f}, max {max(times):.2f})")
+```
+
+### B.3 `bench_startup.py` (§10.6)
+
+```python
+"""Card 01 startup baseline: process spawn → first event-loop turn after the main window's
+show(), offscreen, each cold run in a fresh CHESS_TRAINER_DATA_ROOT (then one warm run on the
+same root). Run from the repo root: .venv/bin/python bench_startup.py [RUNS]"""
+
+import os
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+CHILD = r"""
+import sys, time
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+_exec = QApplication.exec
+def exec_(self):
+    def shown():
+        print(f"SHOWN {time.clock_gettime(time.CLOCK_MONOTONIC)!r}", flush=True)
+        self.quit()
+    QTimer.singleShot(0, shown)
+    return _exec()
+QApplication.exec = exec_
+from chess_trainer.app import main
+sys.exit(main([]))
+"""
+
+RUNS = int(sys.argv[1]) if len(sys.argv) > 1 else 7
+
+
+def once(root: str) -> float:
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", CHESS_TRAINER_DATA_ROOT=root)
+    start = time.clock_gettime(time.CLOCK_MONOTONIC)
+    out = subprocess.run(
+        [sys.executable, "-c", CHILD], env=env, capture_output=True, text=True, timeout=120
+    )
+    line = next((x for x in out.stdout.splitlines() if x.startswith("SHOWN ")), None)
+    if line is None:
+        raise SystemExit(f"no window shown:\n{out.stdout}\n{out.stderr}")
+    if "Traceback" in out.stderr:
+        raise SystemExit(out.stderr)
+    return float(line.split()[1]) - start
+
+
+cold, warm = [], []
+for _ in range(RUNS):
+    with tempfile.TemporaryDirectory() as root:
+        cold.append(once(root))
+        warm.append(once(root))
+for label, xs in (("cold (fresh data root)", cold), ("warm (second start, same root)", warm)):
+    print(f"startup {label:<32} median {statistics.median(xs):.2f} s (min {min(xs):.2f}, max {max(xs):.2f})")
+```
