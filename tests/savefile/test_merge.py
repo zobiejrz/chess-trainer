@@ -50,6 +50,7 @@ from chess_trainer.storage import (
     ArchiveReason,
     AttemptResult,
     EventStore,
+    EventType,
     History,
     Mode,
     NoCycleError,
@@ -527,6 +528,38 @@ def test_undo_after_a_merge_returns_to_the_state_before(
     laptop.clock.advance(minutes=1)
     assert undo(laptop.store, laptop.paths).restored
     assert (history_of(laptop.store), figures(laptop.store), settings_of(laptop.paths)) == before
+
+
+# --- pauses -----------------------------------------------------------------------------------
+
+
+def test_a_paused_solve_sorts_after_what_another_device_recorded_during_the_pause(
+    devices: Callable[[str], Device], tmp_path: Path
+) -> None:
+    desk, laptop = devices("desk"), devices("laptop")
+    install(desk, tactics(), desk.paths.sets_dir)
+    desk.manager.start_run(SET_A, Plan(HalvingStrategy(), desk.manager.today()))
+    laptop.merge(desk.export(tmp_path))
+
+    shown = laptop.store.record_puzzle_shown(SET_A, 1)  # then paused overnight (§7.4)
+    desk.clock.advance(hours=1)
+    solve(desk, 1)  # during the laptop's pause
+    laptop.clock.advance(hours=10)
+    pause_ms = laptop.clock.now().ts_ms - shown.at.ts_ms - 60_000  # resumed a minute ago
+    _, paused = laptop.store.record_move(shown.id, 0, "h2h3", True, solves=True, shift_ms=pause_ms)
+    assert paused.at.ts_ms == shown.at.ts_ms + 60_000  # its time leaves the pause out
+
+    laptop.merge(desk.export(tmp_path))
+    desk.merge(laptop.export(tmp_path))
+    assert_same(desk, laptop)
+    solves = [
+        e.event
+        for e in desk.store.snapshot().history.events
+        if e.event.type is EventType.PUZZLE_SOLVED
+    ]
+    assert [e.origin for e in solves] == [desk.store.device_id, laptop.store.device_id]
+    assert solves[1].at == paused.at  # the paused solve sorts last although its time is earlier
+    assert desk.store.first_solves(SET_A, 1) == {1: solves[0].at}
 
 
 # --- files and settings -----------------------------------------------------------------------

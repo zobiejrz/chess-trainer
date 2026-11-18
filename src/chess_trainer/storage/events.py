@@ -1183,8 +1183,8 @@ class EventStore:
         transaction. `hint` records a hint of that level instead of a move: a wrong attempt
         whose move is the one hinted, with `data = {"hint": level}` (§5.4, §7 rule 9). The
         presentation must belong to the set's current cycle and must not be solved already.
-        `shift_ms` (≥ 0) stamps the events that much before the clock's time: the time the
-        presentation was paused (§7.4).
+        `shift_ms` (≥ 0) stamps the events' `ts_ms` that much before the clock's time: the
+        time the presentation was paused (§7.4). Their `ord` is not moved back (§16.1).
         """
         uci = _uci(move)
         if isinstance(shift_ms, bool) or shift_ms < 0:
@@ -1267,18 +1267,18 @@ class EventStore:
     def _insert(
         self, type_: EventType, set_id: uuid.UUID, cycle: int, shift_ms: int = 0, **columns: Any
     ) -> Event:
-        """Append one event, stamped `shift_ms` before the clock's time (§7.4); call inside the
-        append's transaction, which also takes its `origin_seq` and so keeps the counter and the
-        log in step (§16.1)."""
+        """Append one event, its `ts_ms` stamped `shift_ms` before the clock's time (§7.4) but
+        its `ord` taken from the clock's time itself, so a pause never moves it back in log
+        order (§16.1); call inside the append's transaction, which also takes its `origin_seq`
+        and so keeps the counter and the log in step (§16.1)."""
         self._log_changed()
         now = self.clock.now()
-        now = Instant(now.ts_ms - shift_ms, now.utc_offset_s)
         values = {
             "origin": self._device_id.bytes,
             "origin_seq": sync_meta.take_seq(self._conn),
             "ord": self._next_ord(now.ts_ms),
             "type": str(type_),
-            "ts_ms": now.ts_ms,
+            "ts_ms": now.ts_ms - shift_ms,
             "utc_offset_s": now.utc_offset_s,
             "set_id": set_id.bytes,
             "cycle": cycle,

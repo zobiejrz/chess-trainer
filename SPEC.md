@@ -1031,7 +1031,8 @@ included; it is disabled otherwise. Rated endgames have no pause.
 4. Nothing records a pause. Instead the events a presentation records after a pause have their
    `ts_ms` moved back by the time it has been paused so far (from `puzzle_shown` on; a pause
    before it moves nothing), so every duration derived from the log leaves the pauses out (§5.5,
-   §14.6). Log order is unaffected (§16.1). A pause across the rollover hour may put the
+   §14.6). Only `ts_ms` is moved back: their `ord`, and so log order, comes from the clock's
+   time as for any append (§16.1). A pause across the rollover hour may put the
    events on the previous local day (§6.1).
 
 ---
@@ -4128,8 +4129,9 @@ share a number; an attempt's global identity is `(origin, origin_seq)` too.
 
 **Local append.** In the transaction of every append (events, endgame attempts and tombstones): `origin =
 device_id`; `origin_seq = next_seq`, and `next_seq` becomes `next_seq + 1`; `ts_ms` is the
-clock's time as before (§5.2); `ord = max(ts_ms, H + 1)`, where H is the largest `ord` of the
-database's events, endgame attempts and tombstones (none: `ord = ts_ms`).
+clock's time as before (§5.2), moved back by a pause (§7.4); `ord = max(T, H + 1)`, where T is
+the clock's time, never moved back by a pause, and H is the largest `ord` of the database's
+events, endgame attempts and tombstones (none: `ord = T`). So `ord ≥ ts_ms` always holds.
 
 **Log order** is ascending `(ord, origin, origin_seq)`, `origin` compared as bytes. It is a total
 order, the same on every device that holds the same events, and replaces `id` wherever an order

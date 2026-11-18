@@ -227,6 +227,21 @@ def test_record_moves(store: EventStore, set_id: uuid.UUID, cycle: int, clock: M
     assert solved.ply is None and solved.move_uci is None and solved.correct is None
 
 
+def test_a_pause_moves_ts_back_but_not_ord(
+    store: EventStore, set_id: uuid.UUID, cycle: int, clock: ManualClock
+) -> None:
+    shown = store.record_puzzle_shown(set_id, 4)
+    clock.advance(hours=11)  # paused overnight, resumed a minute before the move
+    pause_ms = 11 * 3_600_000 - 60_000
+    final, solved = store.record_move(shown.id, 0, "d2d4", True, solves=True, shift_ms=pause_ms)
+    now = clock.now().ts_ms
+    for event in (final, solved):
+        assert event.at.ts_ms == shown.at.ts_ms + 60_000  # durations leave the pause out (§7.4)
+        assert event.ord >= now  # log order is the clock's, not moved back (§16.1)
+        assert store.event(event.id) == event
+    assert solved.log_key > final.log_key > shown.log_key
+
+
 @pytest.mark.parametrize(
     ("args", "message"),
     [
