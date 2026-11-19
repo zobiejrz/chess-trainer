@@ -43,6 +43,8 @@ from chess_trainer.setfile import (
     PuzzleSet,
     Section,
     SetFileError,
+    content_digest,
+    decompress,
     dumps,
     normalize_board,
 )
@@ -59,6 +61,7 @@ from chess_trainer.storage import (
     SchemaVersionError,
     Target,
 )
+from chess_trainer.storage.library import read_bundled_default
 from chess_trainer.storage.set_info import SetInfo
 from chess_trainer.ui import settings_dialog
 from chess_trainer.ui.analysis.dialogs import Unsaved
@@ -716,6 +719,26 @@ def test_a_data_root_is_a_separate_device(qtbot: QtBot, tmp_path: Path, clock: M
         with EventStore.open(paths.database, clock) as store:
             devices.append(store.device_id)
     assert devices[0] != devices[1]
+
+
+def test_startup_removes_the_old_decoded_set_cache(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """SPEC §4.1, §4.2: sets are decoded when loaded; the cache earlier versions kept goes, a
+    file it did not write stays."""
+    paths = AppPaths.under(tmp_path)
+    folder = paths.cache_dir / "sets"
+    folder.mkdir(parents=True)
+    entry = folder / f"{content_digest(decompress(read_bundled_default())).hex()}.json"
+    entry.write_text("{}", encoding="utf-8")
+    foreign = folder / "notes.txt"
+    foreign.write_text("mine", encoding="utf-8")
+    window = open_window(qtbot, paths, clock)
+    assert not entry.exists() and foreign.read_text(encoding="utf-8") == "mine"
+    default, _endgames = window.home.rows()
+    assert default.entry.bundled
+    window.close()
+    assert sorted(path.name for path in paths.cache_dir.iterdir()) == ["sets"]
 
 
 def test_corrupt_database_fails_startup_with_a_database_error(

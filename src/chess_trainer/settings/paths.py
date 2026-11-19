@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+import re
 import shutil
+import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,8 +14,14 @@ import platformdirs
 
 from chess_trainer import APP_ID, LEGACY_APP_IDS
 
+_log = logging.getLogger(__name__)
+
 DATA_ROOT_VARIABLE = "CHESS_TRAINER_DATA_ROOT"
 """Dev only (SPEC §4.1): when set to a non-empty path, every location lies under it."""
+
+OLD_SET_CACHE_FILE = re.compile(r"[0-9a-f]{64}\.json|\.[0-9a-z_]{8}\.tmp")
+"""The names the decoded-set cache of earlier versions wrote in `cache_dir/sets` (SPEC §4.1):
+`<payload digest>.json` and `tempfile.mkstemp`'s `.<8 characters>.tmp`."""
 
 
 def data_root(environ: Mapping[str, str]) -> Path | None:
@@ -125,11 +134,6 @@ class AppPaths:
         return self.data_dir / "backups"
 
     @property
-    def decoded_sets_dir(self) -> Path:
-        """Decoded puzzle sets and openings, kept between runs (SPEC §4.2); disposable."""
-        return self.cache_dir / "sets"
-
-    @property
     def player_eval_cache_dir(self) -> Path:
         """Downloaded games, analysis and profiles for player evaluation (SPEC §13.1)."""
         return self.cache_dir / "player_eval"
@@ -151,3 +155,35 @@ class AppPaths:
             self.analysis_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)
+
+    def remove_old_set_cache(self) -> None:
+        """Delete what the decoded-set cache of earlier versions left (SPEC §4.1): its files in
+        `cache_dir/sets` (`OLD_SET_CACHE_FILE`), then the folder if that leaves it empty. Done on
+        startup, best effort: logged at INFO, every error ignored, nothing else touched."""
+        folder = self.cache_dir / "sets"
+        try:
+            if not stat.S_ISDIR(folder.lstat().st_mode):
+                return  # a file or a link of that name: not the cache's folder
+        except OSError:
+            return  # no folder: nothing left to remove (the usual case)
+        removed = 0
+        try:
+            for path in folder.iterdir():
+                try:
+                    if OLD_SET_CACHE_FILE.fullmatch(path.name) and stat.S_ISREG(
+                        path.lstat().st_mode
+                    ):
+                        path.unlink()
+                        removed += 1
+                except OSError as exc:
+                    _log.info("cannot remove the old cached set %s: %s", path, exc)
+        except Exception as exc:
+            _log.info("cannot list the old decoded-set cache folder %s: %s", folder, exc)
+        if removed:
+            _log.info("removed %d old cached sets from %s", removed, folder)
+        try:
+            folder.rmdir()  # fails while anything else is in it, which then stays
+        except OSError as exc:
+            _log.info("old decoded-set cache folder %s kept: %s", folder, exc)
+        else:
+            _log.info("removed the old decoded-set cache folder %s", folder)

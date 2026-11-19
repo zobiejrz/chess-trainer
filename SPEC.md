@@ -364,11 +364,17 @@ touched. Each move, or the error that stopped it, is logged.
 | Analyses and their autosave (§15.1) | `user_data_dir/analysis/*.pgn`, `.autosave.pgn`, `.autosave.json` |
 | Backups (§16.8): before a migration, before a restore, merge or undo | `user_data_dir/backups/trainer-v{n}-{stamp}.sqlite3`, `before-{restore,merge,undo}-{stamp}.wpsave` |
 | Transfer folder (§16.14) | chosen by the user (`transfer.folder`, §9.1); outside these folders |
-| Decoded puzzle sets (§4.2, disposable) | `user_cache_dir/sets/<digest>.json` |
 
 Directories are created on startup if missing (`backups/` when first needed). The log receives
 INFO and above from every module, plus any exception that escapes a UI event handler or a worker
 thread.
+
+Earlier versions kept decoded puzzle sets in `user_cache_dir/sets/` (sets are now decoded when
+loaded, §4.2). On startup the app deletes the files that cache wrote there,
+`<SHA-256 of a payload, 64 lower-case hex digits>.json` and its temporary files
+`.<8 characters>.tmp`, then the folder if that leaves it empty. Nothing else is touched: another
+file keeps the folder, and a `sets` that is a link or not a folder is left alone. It is best
+effort: what was removed is logged at INFO, and any error only leaves files behind.
 
 **Dev-only: `CHESS_TRAINER_DATA_ROOT`.** When this environment variable is set to a non-empty
 path, every location above lies under it (`AppPaths.under(path)`: `config/`, `data/`, `log/`,
@@ -447,32 +453,9 @@ to change the icon.
   a damaged file never stops the scan, an import, or the app. If the sets
   folder itself cannot be listed, only the bundled sets are shown and a warning
   is logged.
-- **Decoded-set cache**: decoding replays every move through legal-move
-  generation, which is slow, so a payload that decoded and validated once (the
-  bundled sets, user sets, openings) is kept as
-  `user_cache_dir/sets/<SHA-256 of the payload, hex>.json`: JSON with `format`
-  (3), `digest`, the header fields, and per puzzle the position as 14 integers
-  (the pawn, knight, bishop, rook, queen and king bitboards, White's and
-  Black's squares, promoted pieces, side to move 0/1 for White/Black, castling
-  rights as a bitboard, en passant square or -1, halfmove clock, fullmove
-  number), the setup and solution moves each as `from | to << 6 | promotion <<
-  12` (square numbers a1 = 0, promotion 0 for none), the rating (`null` if
-  none) and the theme names. A
-  file whose payload has this digest is read from its entry instead of being
-  decoded. The cache is disposable: an entry that cannot be read or parsed, or
-  that is not a valid set, is logged and the file decoded (and the entry
-  written) again, whatever the error, so an entry never makes a valid file
-  invalid. Valid means what can be checked without replaying the moves: each
-  field of the right type, `set_id` a UUID string as written, a non-empty
-  name, 1–255 tiers, at least one section, each with its tier index in range
-  and a count ≥ 1, the counts adding up to the puzzles, each board consistent
-  (pieces not overlapping, exactly the coloured squares), each solution an odd
-  number of plies in 1–255, each rating `null` or ≥ 0, each puzzle's themes
-  non-empty names without spaces, sorted and unique. Move legality is not
-  checked: avoiding that is the cache's purpose. A failed write is logged; the
-  set still loads. Reading an entry marks it used (its modification
-  time, at most once a day); on startup entries unused for 90 days (older
-  versions of a set) and left-over temporary files are deleted.
+- **Decoding**: a set or opening is decoded (§3) each time it is loaded; nothing decoded is
+  kept between runs. (Earlier versions kept a cache of decoded sets in `user_cache_dir/sets/`,
+  which the app deletes, §4.1.)
 
 ---
 
@@ -4609,8 +4592,7 @@ preview is confirmed: the solving view is stopped, the automatic backup
 
 - **Files**, each written as in §16.11 step 3:
   - *Sets and openings* (`files/sets/`, `files/openings/`): each is decoded (§3; an opening
-    checked as §14.1; a payload decoded before, here or by the library, from the decoded-set
-    cache, §4.2); one that does not decode is skipped (reported). By set id: a set no local
+    checked as §14.1); one that does not decode is skipped (reported). By set id: a set no local
     file of that folder loads (§4.2, §14.2) is added under its name, numbered as §4.2 *Add* if
     the name is taken (one bundled with this app is never added: the app has it); a *newer
     compatible version* of the local file — it keeps the local version's lines and has more of

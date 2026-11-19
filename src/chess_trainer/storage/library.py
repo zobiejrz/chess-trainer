@@ -31,7 +31,6 @@ from chess_trainer.setfile import (
     read_file,
 )
 from chess_trainer.storage.events import DigestMismatchError, EventStore
-from chess_trainer.storage.set_cache import DecodedSetCache
 
 SET_SUFFIX = ".wpset"
 MAX_SET_NAME_LENGTH = 100
@@ -202,23 +201,15 @@ class _Loaded:
     result: tuple[PuzzleSet, bytes] | str  # decoded set and digest, or the error message
 
 
-def _parse(data: bytes, cache: DecodedSetCache | None = None) -> tuple[PuzzleSet, bytes]:
+def _parse(data: bytes) -> tuple[PuzzleSet, bytes]:
     """Decode file bytes; any failure is a `SetFileError`, even one the decoder did not expect.
 
     Corrupt files are expected (§4.2): an unexpected exception from the decoder or its
-    libraries must make the file invalid, not take the app down. With `cache`, a payload that
-    decoded before is read from its cached entry instead (§4.2).
+    libraries must make the file invalid, not take the app down.
     """
     try:
         payload = decompress(data)
-        digest = content_digest(payload)
-        cached = cache.get(digest) if cache is not None else None
-        if cached is not None:
-            return cached, digest
-        pset = decode_payload(payload)
-        if cache is not None:
-            cache.put(digest, pset)
-        return pset, digest
+        return decode_payload(payload), content_digest(payload)
     except SetFileError:
         raise
     except Exception as exc:
@@ -237,14 +228,11 @@ class SetLibrary:
         bundled: Callable[[], Sequence[bytes]] | None = read_bundled_sets,
         accept: Callable[[PuzzleSet], None] | None = None,
         allow_append: bool = False,
-        cache: DecodedSetCache | None = None,
     ) -> None:
         """`bundled` reads the bundled sets' bytes, the default set first; `None`: none.
         `accept` may refuse a decoded user file by raising `SetFileError` (a listed problem).
-        `allow_append` accepts a file whose lines extend a known version's (openings, §3.7).
-        `cache` keeps decoded sets between runs (§4.2); `None` decodes every time."""
+        `allow_append` accepts a file whose lines extend a known version's (openings, §3.7)."""
         self.sets_dir = sets_dir
-        self._decoded = cache
         self._store = store
         self._read_bundled = bundled
         self._accept = accept
@@ -303,7 +291,7 @@ class SetLibrary:
         copied on error.
         """
         data = read_file(source)
-        pset, digest = _parse(data, self._decoded)
+        pset, digest = _parse(data)
         if self._accept is not None:
             self._accept(pset)
         existing = self.scan().get(pset.set_id)
@@ -361,7 +349,7 @@ class SetLibrary:
         if self._bundled is None:
             entries = []
             for data in () if self._read_bundled is None else self._read_bundled():
-                pset, digest = _parse(data, self._decoded)
+                pset, digest = _parse(data)
                 if self._accept is not None:
                     self._accept(pset)
                 entries.append(SetEntry(pset, digest, None, len(data)))
@@ -403,7 +391,7 @@ class SetLibrary:
         if loaded is None or loaded.stamp != stamp:
             result: tuple[PuzzleSet, bytes] | str
             try:
-                parsed = _parse(read_file(path), self._decoded)
+                parsed = _parse(read_file(path))
                 if self._accept is not None:
                     self._accept(parsed[0])
                 result = parsed

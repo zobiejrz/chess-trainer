@@ -204,9 +204,8 @@ class Move:
 
     @classmethod
     def from_packed(cls, packed: int) -> Move:
-        """The move of a packed int, the form the native codecs and the decoded-set cache use
-        (`from | to << 6 | promotion << 12 | drop << 15`); `ValueError` for an int that does
-        not unpack."""
+        """The move of a packed int, the form the native codecs use (`from | to << 6 |
+        promotion << 12 | drop << 15`); `ValueError` for an int that does not unpack."""
         if type(packed) is not int or not 0 <= packed < _PACKED_LIMIT:
             raise ValueError(f"not a packed move: {packed!r}")
         if packed >> 12 & 7 > KING or packed >> 15 > KING:

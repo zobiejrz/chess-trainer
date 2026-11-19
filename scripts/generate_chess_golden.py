@@ -56,7 +56,7 @@ from chess_trainer.setfile import (
     sorted_legal_moves,
 )
 from chess_trainer.setfile.codec import encode_record
-from chess_trainer.storage import events, set_cache
+from chess_trainer.storage import events
 from chess_trainer.tablebase import TablebaseService, Unsupported
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -1122,6 +1122,7 @@ def build_queries() -> bytes:
                 "the valid edge-case start positions, the first 5 puzzles of every bundled set "
                 "and opening, every 1000th endgame-pool position"
             ),
+            # The decoded-set cache is gone (after card 06b); the text stays, so do the bytes.
             "format": "fields = the decoded-set cache's 14 ints (storage/set_cache.board_to_json); "
             "piece_map in iteration order; pieces = list(pieces(type, colour)) per symbol; "
             "attacks = attacks_mask(square) for a1..h8; castling = has_kingside / "
@@ -2132,8 +2133,8 @@ def app_indices() -> list[dict[str, Json]]:
                 "position": data.hex(),
                 "fen": decoded.fen(),
                 "moves": uci_list(moves),
-                "fields": set_cache.board_to_json(decoded),
-                "move_ints": [set_cache.move_to_json(m) for m in moves],
+                "fields": list(decoded.to_raw()),
+                "move_ints": [m.packed for m in moves],
             }
         )
     return cases

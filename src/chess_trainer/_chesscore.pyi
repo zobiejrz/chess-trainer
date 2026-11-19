@@ -87,7 +87,7 @@ class Board:
 
     @staticmethod
     def from_raw(raw: list[int]) -> Board:
-        """The decoded-set cache's 14 integers; `ValueError` unless they are one board."""
+        """The 14 raw integers; `ValueError` unless they are one board."""
 
     def to_raw(self) -> list[int]: ...
     def copy(self, keep: int | None) -> Board:

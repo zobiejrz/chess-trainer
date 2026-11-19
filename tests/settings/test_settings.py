@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import uuid
 from pathlib import Path
 
@@ -243,6 +244,118 @@ def test_adopt_moves_nested_folders_with_their_parent(tmp_path: Path) -> None:
     assert [(source, target) for source, target, _ in moves] == [(old.data_dir, new.data_dir)]
     assert new.log_file.read_text(encoding="utf-8") == "log"
     assert new.database.read_bytes() == b"db"
+
+
+OLD_ENTRIES = (f"{'0a' * 32}.json", f"{'f9' * 32}.json", ".ab_3z9k0.tmp")
+"""Files the decoded-set cache of earlier versions wrote (a payload digest, a temp file)."""
+
+
+def old_set_cache(paths: AppPaths) -> Path:
+    folder = paths.cache_dir / "sets"
+    folder.mkdir(parents=True)
+    for name in OLD_ENTRIES:
+        (folder / name).write_text("{}", encoding="utf-8")
+    return folder
+
+
+def test_the_old_set_cache_is_removed(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """SPEC §4.1: the files the removed cache wrote, then its empty folder; nothing else."""
+    paths = AppPaths.under(tmp_path)
+    folder = old_set_cache(paths)
+    other = paths.cache_dir / "player_eval" / "analysis.sqlite3"
+    other.parent.mkdir()
+    other.write_bytes(b"kept")
+    with caplog.at_level(logging.INFO):
+        paths.remove_old_set_cache()
+    assert not folder.exists()
+    assert other.read_bytes() == b"kept"
+    assert {r.levelno for r in caplog.records} == {logging.INFO}
+    assert "removed 3 old cached sets" in caplog.text
+    caplog.clear()
+    paths.remove_old_set_cache()  # once: nothing left to do, nothing logged
+    assert caplog.text == ""
+
+
+def test_files_the_old_set_cache_did_not_write_are_kept(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    folder = old_set_cache(paths)
+    foreign = [
+        "notes.txt",
+        f"{'AB' * 32}.json",  # the cache wrote lower-case digests
+        f"{'ab' * 31}.json",  # too short for a digest
+        f"{'ab' * 32}.json.bak",
+        ".left-over.tmp",  # not `mkstemp`'s name
+        f".{'ab' * 32}.json",
+    ]
+    for name in foreign:
+        (folder / name).write_text("mine", encoding="utf-8")
+    nested = folder / f"{'cd' * 32}.json"  # a folder of the cache's file name, and its file
+    nested.mkdir()
+    (nested / "inner.json").write_text("mine", encoding="utf-8")
+    with caplog.at_level(logging.INFO):
+        paths.remove_old_set_cache()
+    assert sorted(path.name for path in folder.iterdir()) == sorted([*foreign, nested.name])
+    assert all((folder / name).read_text(encoding="utf-8") == "mine" for name in foreign)
+    assert (nested / "inner.json").is_file()
+    assert {r.levelno for r in caplog.records} == {logging.INFO}
+    assert "removed 3 old cached sets" in caplog.text and "kept" in caplog.text
+
+
+def test_links_are_not_followed_when_removing_the_old_set_cache(tmp_path: Path) -> None:
+    paths = AppPaths.under(tmp_path)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    target = elsewhere / OLD_ENTRIES[0]
+    target.write_text("mine", encoding="utf-8")
+    paths.cache_dir.mkdir()
+    try:
+        (paths.cache_dir / "sets").symlink_to(elsewhere, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not available")
+    paths.remove_old_set_cache()  # `sets` is a link: not the cache's folder
+    assert target.is_file()
+    (paths.cache_dir / "sets").unlink()
+    folder = paths.cache_dir / "sets"
+    folder.mkdir()
+    (folder / OLD_ENTRIES[1]).symlink_to(target)  # a link with the cache's file name
+    paths.remove_old_set_cache()
+    assert target.read_text(encoding="utf-8") == "mine"
+    assert (folder / OLD_ENTRIES[1]).is_symlink()
+
+
+def test_errors_removing_the_old_set_cache_are_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    folder = old_set_cache(paths)
+
+    def refused(self: Path, *args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "unlink", refused)
+    with caplog.at_level(logging.INFO):
+        paths.remove_old_set_cache()  # nothing raised
+    assert sorted(path.name for path in folder.iterdir()) == sorted(OLD_ENTRIES)
+    assert {r.levelno for r in caplog.records} == {logging.INFO}
+    assert "Permission denied" in caplog.text
+
+    def unlistable(self: Path) -> object:
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "iterdir", unlistable)
+    paths.remove_old_set_cache()  # nothing raised
+    assert sorted(os.listdir(folder)) == sorted(OLD_ENTRIES)
+
+
+def test_a_file_named_like_the_old_set_cache_folder_is_kept(tmp_path: Path) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.cache_dir.mkdir()
+    (paths.cache_dir / "sets").write_text("mine", encoding="utf-8")
+    paths.remove_old_set_cache()
+    assert (paths.cache_dir / "sets").read_text(encoding="utf-8") == "mine"
+    assert not (tmp_path / "data").exists()  # nothing else made either
 
 
 def test_app_theme_defaults_to_system_and_round_trips(tmp_path: Path) -> None:

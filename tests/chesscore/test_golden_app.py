@@ -30,7 +30,7 @@ from chess_trainer.setfile import (
     encode_position,
     loads,
 )
-from chess_trainer.storage import events, library, set_cache
+from chess_trainer.storage import events, library
 from chess_trainer.tablebase import TablebaseService, Unsupported
 from chesscore.golden import REPO, load
 
@@ -42,6 +42,11 @@ def app_board(fen: str) -> Any:
     """A board of the type `setfile` works with (python-chess until card 06b, then native)."""
     board_type = type(decode_position(bytes.fromhex(APP["initial_position"])))
     return board_type(fen)
+
+
+def app_move_type() -> Any:
+    """The move type `setfile` works with (native since card 06b)."""
+    return type(decode_move(decode_position(bytes.fromhex(APP["initial_position"])), 0))
 
 
 def tablebase_board(fen: str) -> Any:
@@ -213,9 +218,10 @@ def test_an_unexpected_decoder_error_is_a_problem(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.parametrize("case", APP["indices"], ids=lambda c: c["fen"])
-def test_move_indices_and_the_set_cache_form(case: dict[str, Any]) -> None:
-    """`.wpset` move indices (SPEC §3.6) and the decoded-set cache's 14 ints and move ints
-    (SPEC §4.2, native DESIGN §5.4 rows 1-2) of decoded positions."""
+def test_move_indices_and_the_raw_form(case: dict[str, Any]) -> None:
+    """`.wpset` move indices (SPEC §3.6) and the 14 ints of `to_raw()` and packed move ints of
+    decoded positions, the native codec's form (the decoded-set cache's until it was removed
+    after card 06b; native DESIGN §5.4 rows 1-2)."""
     data = bytes.fromhex(case["position"])
     board = decode_position(data)
     assert board.fen() == case["fen"]
@@ -224,25 +230,25 @@ def test_move_indices_and_the_set_cache_form(case: dict[str, Any]) -> None:
     assert [encode_move(board, m) for m in moves] == list(range(len(moves)))
     with pytest.raises(SetFileError):
         decode_move(board, len(moves))
-    assert set_cache.board_to_json(board) == case["fields"]
-    assert encode_position(set_cache.board_from_json(case["fields"])) == data
-    assert [set_cache.move_to_json(m) for m in moves] == case["move_ints"]
-    assert [set_cache.move_from_json(v).uci() for v in case["move_ints"]] == case["moves"]
+    assert list(board.to_raw()) == case["fields"]
+    assert encode_position(type(board).from_raw(case["fields"])) == data
+    assert [m.packed for m in moves] == case["move_ints"]
+    assert [app_move_type().from_packed(v).uci() for v in case["move_ints"]] == case["moves"]
 
 
-def test_bundled_sets_decode_to_the_same_cache_form() -> None:
-    """Every bundled set's and opening's start positions, as the decoded-set cache stores them,
-    match the positions' own §3.5 bytes (a cheap end-to-end check of rows 1-2)."""
+def test_bundled_sets_decode_to_the_same_raw_form() -> None:
+    """Every bundled set's and opening's start positions, as `to_raw()`'s 14 ints, match the
+    positions' own §3.5 bytes (a cheap end-to-end check of rows 1-2)."""
     folders = [resources.files("chess_trainer.resources").joinpath(f) for f in ("sets", "openings")]
     for folder in folders:
         for item in sorted(folder.iterdir(), key=lambda i: i.name):
             if not item.name.endswith(".wpset"):
                 continue
             for puzzle in loads(item.read_bytes()).puzzles[:50]:
-                fields = set_cache.board_to_json(puzzle.position)
-                again = set_cache.board_from_json(fields)
+                fields = puzzle.position.to_raw()
+                again = type(puzzle.position).from_raw(fields)
                 assert encode_position(again) == encode_position(puzzle.position)
-                assert set_cache.board_to_json(again) == fields
+                assert again.to_raw() == fields
 
 
 # -- the wpset CLI and the event log -----------------------------------------------------------

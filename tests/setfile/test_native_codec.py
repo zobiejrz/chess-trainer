@@ -2,7 +2,6 @@
 calls, their errors, and how `setfile` reports them (adapter A0, §9.3)."""
 
 import uuid
-from pathlib import Path
 
 import pytest
 
@@ -18,11 +17,9 @@ from chess_trainer.setfile import (
     encode_payload,
     normalize_board,
 )
-from chess_trainer.setfile._convert import board_to_json, move_to_json
 from chess_trainer.setfile.binary import Reader
 from chess_trainer.setfile.codec import encode_record
 from chess_trainer.storage import library
-from chess_trainer.storage.set_cache import DecodedSetCache
 
 LINE = Puzzle(
     normalize_board(chesscore.Board()),
@@ -58,15 +55,15 @@ def records_start(data: bytes) -> int:
     return reader.pos
 
 
-def test_decoded_records_are_the_set_cache_form() -> None:
+def test_decoded_records_are_raw_boards_and_packed_moves() -> None:
     data = payload(LINE, EN_PASSANT)
     records, masks = chesscore.decode_set_records(data, records_start(data), 2, 0, 0)
     assert masks == [b""]
     puzzles = decode_payload(data).puzzles
     for (raw, setup, solution, rating, mask), puzzle in zip(records, puzzles, strict=True):
-        assert raw == board_to_json(puzzle.position)
-        assert setup == move_to_json(puzzle.setup_move)
-        assert solution == [move_to_json(m) for m in puzzle.solution]
+        assert raw == list(puzzle.position.to_raw())
+        assert setup == puzzle.setup_move.packed
+        assert solution == [m.packed for m in puzzle.solution]
         assert (rating, mask) == (None, 0)
 
 
@@ -88,8 +85,8 @@ def test_record_errors_say_where_they_are() -> None:
 
 
 def test_encoder_errors() -> None:
-    start = board_to_json(chesscore.Board())
-    e2e4, e7e5 = (move_to_json(chesscore.Move.from_uci(uci)) for uci in ("e2e4", "e7e5"))
+    start = list(chesscore.Board().to_raw())
+    e2e4, e7e5 = (chesscore.Move.from_uci(uci).packed for uci in ("e2e4", "e7e5"))
     assert chesscore.encode_set_lines([]) == []
     with pytest.raises(chesscore.SetRecordError) as caught:
         chesscore.encode_set_lines([(start, e2e4, [e7e5]), (start, e2e4, [e2e4])])
@@ -100,7 +97,7 @@ def test_encoder_errors() -> None:
     overlapping = [*start[:1], start[0], *start[2:]]  # pawns where the knights are
     with pytest.raises(chesscore.SetRecordError, match=r"^only standard chess positions"):
         chesscore.encode_set_lines([(overlapping, e2e4, [e7e5])])
-    empty = board_to_json(chesscore.Board(None))
+    empty = list(chesscore.Board(None).to_raw())
     with pytest.raises(chesscore.SetRecordError) as caught:
         chesscore.encode_set_lines([(empty, e2e4, [e7e5])])
     assert str(caught.value) == (
@@ -142,7 +139,7 @@ def _panic(*args: object) -> object:
 
 
 def test_a_panic_in_the_decoder_is_a_problem_with_the_file(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """SPEC §4.2: an exception the decoder did not anticipate makes the file invalid. A Rust
     panic reaches `setfile` as `NativePanicError`, an ordinary `Exception`."""
@@ -154,5 +151,5 @@ def test_a_panic_in_the_decoder_is_a_problem_with_the_file(
         library._parse(compress(data))
     assert str(caught.value) == "cannot be decoded (NativePanicError: codec panic)"
     with pytest.raises(SetFileError) as caught:
-        merge._decode(compress(data), False, DecodedSetCache(tmp_path))
+        merge._decode(compress(data), False)
     assert str(caught.value) == "cannot be decoded (NativePanicError: codec panic)"

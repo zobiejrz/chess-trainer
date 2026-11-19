@@ -28,7 +28,7 @@ LINES += [(" ".join(c["moves"]), c["fen"], c["moves"]) for c in MOVES["variation
 
 
 def raw(board: chess.Board) -> tuple[int, ...]:
-    """The 14 integers of a python-chess board, as the decoded-set cache stores them."""
+    """The 14 integers of a python-chess board, as `chesscore.Board.from_raw` takes them."""
     return (
         board.pawns,
         board.knights,

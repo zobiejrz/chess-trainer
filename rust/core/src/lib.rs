@@ -3,7 +3,7 @@
 //! the rules of chess and the FEN, SAN and UCI conventions; the behaviour it matches is what
 //! card 02's golden fixtures recorded (`tests/chesscore/golden/`, native DESIGN §5.6).
 //!
-//! FEN, SAN, UCI and the set cache's integers are untrusted input: nothing here may panic on
+//! FEN, SAN, UCI and raw positions' integers are untrusted input: nothing here may panic on
 //! them, so the crate denies `unwrap`, `expect`, `panic!` and indexing outside its tests
 //! (invariant 5).
 

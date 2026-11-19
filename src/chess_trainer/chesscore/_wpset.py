@@ -1,6 +1,6 @@
 """The `.wpset` record codec (native DESIGN §11.12): the records of a payload decoded, or the
 lines of records encoded, in one native call with the GIL released (invariant 6). Positions
-cross as the decoded-set cache's 14 integers, moves as `from | to << 6 | promotion << 12 |
+cross as `Board.from_raw`'s 14 integers, moves as `from | to << 6 | promotion << 12 |
 drop << 15`; a failed check is a `SetRecordError` with the message `setfile` reports."""
 
 from __future__ import annotations

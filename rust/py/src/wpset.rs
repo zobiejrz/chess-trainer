@@ -1,6 +1,6 @@
 //! The `.wpset` record codec as Python sees it (native DESIGN §11.12): one call per payload
 //! (decoding) or per batch of lines (encoding), the GIL released while the core works.
-//! Positions cross as the decoded-set cache's 14 integers, moves as packed ints
+//! Positions cross as the 14 raw integers (`Board.from_raw`), moves as packed ints
 //! (`convert::pack`), theme masks as bytes, failed checks as `RecordError`.
 
 use chesscore::wpset::{self, RecordError as CoreError, WpsetError};
@@ -52,7 +52,7 @@ fn record_error(error: CoreError) -> PyErr {
     PyErr::new::<RecordError, _>(args)
 }
 
-/// The 14 integers of `position` as a list (`board_from_json`'s form).
+/// The 14 integers of `position` as a list (`Board.to_raw`'s form).
 fn raw_list<'py>(py: Python<'py>, position: &Position) -> PyResult<Bound<'py, PyList>> {
     let raw = position.to_raw();
     let int = |value: u64| value.into_pyobject(py).map(Bound::into_any);

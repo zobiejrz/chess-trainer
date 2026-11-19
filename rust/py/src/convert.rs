@@ -73,7 +73,7 @@ pub fn repr(value: &Bound<'_, PyAny>) -> PyResult<String> {
     Ok(value.repr()?.to_cow()?.into_owned())
 }
 
-/// The decoded-set cache's 14 integers (SPEC §4.2) as a `RawPosition`: pawns … kings, white,
+/// The 14 raw integers (native DESIGN §11.2) as a `RawPosition`: pawns … kings, white,
 /// black, promoted, turn (0/1), castling rights, en passant square (−1: none), half-move clock,
 /// fullmove number. The error names what is out of range (`Board.from_raw`'s `ValueError`).
 pub fn raw_position(values: &[i128]) -> Result<RawPosition, &'static str> {

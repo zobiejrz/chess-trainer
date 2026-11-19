@@ -41,7 +41,6 @@ from chess_trainer.setfile import (
     PuzzleSet,
     Section,
     content_digest,
-    decode_payload,
     write_set,
 )
 from chess_trainer.settings import DEVICE_LOCAL_SETTINGS, AppPaths, synced_settings
@@ -677,14 +676,12 @@ def test_an_older_or_other_version_is_kept_and_reported(
     assert laptop.store.require_set(OPENING).puzzle_count == 2
 
 
-def test_set_files_decoded_once_come_from_the_decoded_set_cache(
-    devices: Callable[[str], Device], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_set_files_of_both_sides_are_decoded(
+    devices: Callable[[str], Device], tmp_path: Path
 ) -> None:
-    """A merge plan decodes each set and opening of the save and of this computer (§16.12);
-    decoding replays every move (0.1 s per opening: 2.8 s for the user's 27), so a payload
-    decoded before is read from the library's cache (§4.2), and a broken one is still skipped."""
-    from chess_trainer.savefile import merge as merge_module
-
+    """A merge plan decodes each set and opening of the save and of this computer (§16.12): a
+    newer opening replaces the local one, the same set changes nothing, a broken one is skipped,
+    and planning again gives the same plan."""
     desk, laptop = devices("desk"), devices("laptop")
     install(desk, opening(2), desk.paths.openings_dir, append=True)
     install(desk, tactics(), desk.paths.sets_dir)
@@ -692,20 +689,8 @@ def test_set_files_decoded_once_come_from_the_decoded_set_cache(
     install(laptop, opening(1), laptop.paths.openings_dir, append=True)
     install(laptop, tactics(), laptop.paths.sets_dir)
     path = desk.export(tmp_path)
-    decoded: list[str] = []
-    real = decode_payload
-
-    def counting(payload: bytes) -> PuzzleSet:
-        pset = real(payload)
-        decoded.append(pset.name)
-        return pset
-
-    monkeypatch.setattr(merge_module, "decode_payload", counting)
     first = preview_merge(path, laptop.store, laptop.paths)
-    assert sorted(decoded) == ["Scandinavian", "Scandinavian", "Tactics"]  # same bytes: once
-    decoded.clear()
     again = preview_merge(path, laptop.store, laptop.paths)
-    assert decoded == []
     assert again.files == first.files
     actions = {f.name: f.action for f in again.files}
     assert actions == {
@@ -713,7 +698,6 @@ def test_set_files_decoded_once_come_from_the_decoded_set_cache(
         "Scandinavian.wpset": MergeAction.REPLACE,
         "Tactics.wpset": MergeAction.SAME,
     }
-    assert any(laptop.paths.decoded_sets_dir.iterdir())
 
 
 def test_events_beyond_this_computers_version_are_left_out(

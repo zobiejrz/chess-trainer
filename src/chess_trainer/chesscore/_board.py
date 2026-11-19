@@ -96,7 +96,7 @@ class Board:
 
     @classmethod
     def from_raw(cls, raw: Iterable[int]) -> Self:
-        """The board of the decoded-set cache's 14 integers (SPEC §4.2): the six piece
+        """The board of the 14 raw integers (native DESIGN §11.2): the six piece
         bitboards (pawns … kings), `occupied_co[WHITE]`, `occupied_co[BLACK]`, `promoted`,
         `turn` (0/1), `castling_rights`, `ep_square` (-1: none) and the clocks. `ValueError`
         unless they are one board: each square holds at most one piece, the pieces are the

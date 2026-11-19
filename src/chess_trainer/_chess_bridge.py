@@ -18,7 +18,7 @@ from chess_trainer import chesscore
 
 
 def _raw(board: chess.Board) -> tuple[int, ...]:
-    """The 14 integers of `chesscore.Board.from_raw` (the decoded-set cache's form)."""
+    """The 14 integers of `chesscore.Board.from_raw`."""
     return (
         board.pawns,
         board.knights,

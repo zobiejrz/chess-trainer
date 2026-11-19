@@ -19,7 +19,6 @@ from chess_trainer import chesscore
 from chess_trainer.setfile import PuzzleSet, SetFileError
 from chess_trainer.storage import EventStore, SetEntry, SetLibrary, SetProblem
 from chess_trainer.storage.library import SET_SUFFIX
-from chess_trainer.storage.set_cache import DecodedSetCache
 
 SIDE_KEY = "opening.side"
 FEN_KEY = "opening.fen"
@@ -125,17 +124,10 @@ class OpeningLibrary:
         store: EventStore,
         *,
         bundled: Callable[[], Sequence[bytes]] | None = read_bundled_openings,
-        cache: DecodedSetCache | None = None,
     ) -> None:
-        """`bundled` reads the bundled openings' bytes (`None`: none); `cache` keeps decoded
-        files between runs (§4.2)."""
+        """`bundled` reads the bundled openings' bytes (`None`: none)."""
         self._library = SetLibrary(
-            openings_dir,
-            store,
-            bundled=bundled,
-            accept=check_opening,
-            allow_append=True,
-            cache=cache,
+            openings_dir, store, bundled=bundled, accept=check_opening, allow_append=True
         )
 
     @property

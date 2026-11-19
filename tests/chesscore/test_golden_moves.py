@@ -130,7 +130,7 @@ SYMBOLS = "PNBRQKpnbrqk"
 
 @pytest.mark.parametrize("case", QUERIES["positions"], ids=lambda c: c["in"])
 def test_queries(chess: ModuleType, case: dict[str, Any]) -> None:
-    """Fields (the decoded-set cache's 14 ints), `piece_map` order, `pieces`, `king`, attacks,
+    """Fields (`Board.to_raw()`'s 14 ints), `piece_map` order, `pieces`, `king`, attacks,
     castling-rights queries, `mirror` and `transform` (the pool's orientations)."""
     board = chess.Board(case["in"])
     fields = [

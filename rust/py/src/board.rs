@@ -96,7 +96,7 @@ impl Board {
         Ok(Board::wrap(position))
     }
 
-    /// The decoded-set cache's 14 integers (SPEC §4.2): pawns … kings, white, black,
+    /// The 14 raw integers (native DESIGN §11.2): pawns … kings, white, black,
     /// promoted, turn (0/1), castling rights, en passant square (−1: none), half-move clock,
     /// fullmove number. `ValueError` unless they are one board.
     #[staticmethod]

@@ -1,7 +1,8 @@
 //! A position without history (native DESIGN §11.2): six piece bitboards, two colour
 //! bitboards, the promoted mask, the side to move, castling rights as a bitboard of rook
-//! squares, the en passant square and the two clocks. These are the decoded-set cache's 14
-//! integers (SPEC §4.2, native DESIGN §5.4 row 2); `from_raw` and `to_raw` convert exactly.
+//! squares, the en passant square and the two clocks. These are the 14 raw integers the
+//! `.wpset` codec's results cross as (the decoded-set cache's, native DESIGN §5.4 row 2, until it
+//! was removed); `from_raw` and `to_raw` convert exactly.
 //!
 //! Move generation, FEN, SAN and status live in their own modules as further `impl Position`
 //! blocks; `Board` (board.rs) adds the move stack.
@@ -16,9 +17,9 @@ use crate::bitboard::{
 };
 use crate::types::{Color, Piece, PieceType, Square};
 
-/// The decoded-set cache's 14 integers (SPEC §4.2): the six piece bitboards (pawns … kings),
+/// The 14 raw integers (native DESIGN §11.2): the six piece bitboards (pawns … kings),
 /// `occupied_co[WHITE]`, `occupied_co[BLACK]`, `promoted`, `turn`, `castling_rights` (rook
-/// squares), `ep_square` (`None` for the cache's −1), the half-move clock and the fullmove
+/// squares), `ep_square` (`None` for Python's −1), the half-move clock and the fullmove
 /// number.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct RawPosition {

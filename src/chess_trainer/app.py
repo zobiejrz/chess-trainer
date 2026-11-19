@@ -77,7 +77,6 @@ from chess_trainer.storage import (
     SetLibrary,
     StorageError,
 )
-from chess_trainer.storage.set_cache import DecodedSetCache
 from chess_trainer.ui.appearance import Appearance
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_trainer.ui.goal_dialog import GoalPopup
@@ -1239,6 +1238,7 @@ def create_main_window(
     """
     paths = paths or AppPaths.default()
     paths.create()
+    paths.remove_old_set_cache()
     settings = settings or SettingsStore(paths.settings_file)
     set_language(settings.current.language)
 
@@ -1248,9 +1248,7 @@ def create_main_window(
     settings.subscribe(follow_language)
     store = EventStore.open(paths.database, clock or SystemClock(), backups_dir=paths.backups_dir)
     try:
-        decoded = DecodedSetCache(paths.decoded_sets_dir)
-        decoded.prune()  # older versions of sets and openings (§4.2)
-        library = SetLibrary(paths.sets_dir, store, cache=decoded)
+        library = SetLibrary(paths.sets_dir, store)
         scan = library.scan()
         for problem in scan.problems:
             _log.warning("puzzle set %s not loaded: %s", problem.path.name, problem.message)
@@ -1272,7 +1270,7 @@ def create_main_window(
         )
         home = HomeView(library, trainer_for, settings, dialogs=dialogs, plan=plan)
         players = PlayerRegistry(settings)
-        opening_library = OpeningLibrary(paths.openings_dir, store, cache=decoded)
+        opening_library = OpeningLibrary(paths.openings_dir, store)
         folder_store = FolderStore(paths.openings_dir)
 
         def opening_trainer_for(pset: PuzzleSet, mode: OpeningMode | None) -> OpeningTrainer:

@@ -62,7 +62,6 @@ from chess_trainer.storage import (
     TombstoneKind,
 )
 from chess_trainer.storage.library import SET_SUFFIX
-from chess_trainer.storage.set_cache import DecodedSetCache
 
 _log = logging.getLogger(__name__)
 
@@ -231,18 +230,12 @@ class _Decoded:
     digest: bytes
 
 
-def _decode(data: bytes, opening: bool, cache: DecodedSetCache) -> _Decoded:
-    """A set or opening file decoded (§3; an opening checked as §14.1); raises `SetFileError`.
-    A payload decoded before comes from the library's decoded-set cache (§4.2): decoding replays
-    every move, about 1 ms per bundled opening (native DESIGN §10.2), and a merge plan reads each
-    file here and in the save."""
+def _decode(data: bytes, opening: bool) -> _Decoded:
+    """A set or opening file decoded (§3; an opening checked as §14.1); raises `SetFileError`."""
     try:
         payload = decompress(data)
         digest = content_digest(payload)
-        pset = cache.get(digest)
-        if pset is None:
-            pset = decode_payload(payload)
-            cache.put(digest, pset)
+        pset = decode_payload(payload)
         if opening:
             check_opening(pset)
     except SetFileError:
@@ -279,9 +272,7 @@ class _Local:
     decoded: _Decoded
 
 
-def _loaded(
-    folder: Path, names: Mapping[str, str], opening: bool, cache: DecodedSetCache
-) -> dict[uuid.UUID, _Local]:
+def _loaded(folder: Path, names: Mapping[str, str], opening: bool) -> dict[uuid.UUID, _Local]:
     """The set files of `folder` that load, by set id: the first in name order of each id, as
     the library scan takes them (§4.2, §14.2)."""
     found: dict[uuid.UUID, _Local] = {}
@@ -292,7 +283,7 @@ def _loaded(
         if data is None:
             continue
         try:
-            decoded = _decode(data, opening, cache)
+            decoded = _decode(data, opening)
         except SetFileError:
             continue
         found.setdefault(decoded.set_id, _Local(folder / name, data, decoded))
@@ -346,12 +337,11 @@ def _plan_set(
     loaded: Mapping[uuid.UUID, _Local],
     snapshot: Snapshot,
     plan: _FilePlan,
-    cache: DecodedSetCache,
 ) -> None:
     """A set or opening, by set id (§16.12 *Sets and openings*)."""
     opening = entry.kind is FileKind.OPENING
     try:
-        file = _decode(entry.data, opening, cache)
+        file = _decode(entry.data, opening)
     except SetFileError as exc:
         path = folder / entry.name
         detail = f"{entry.name} in the save file does not decode: {exc}"
@@ -433,7 +423,6 @@ def _plan_files(
     """What each `files/` member does here (§16.12 *Files*). Raises `OSError` for a folder it
     cannot list."""
     plan = _FilePlan()
-    cache = DecodedSetCache(paths.decoded_sets_dir)
     listings: dict[FileKind, dict[str, str]] = {}
     loaded: dict[FileKind, dict[uuid.UUID, _Local]] = {}
     for entry in save.files:
@@ -444,8 +433,8 @@ def _plan_files(
         names = listings[kind]
         if kind in (FileKind.SET, FileKind.OPENING):
             if kind not in loaded:
-                loaded[kind] = _loaded(folder, names, kind is FileKind.OPENING, cache)
-            _plan_set(entry, folder, names, loaded[kind], snapshot, plan, cache)
+                loaded[kind] = _loaded(folder, names, kind is FileKind.OPENING)
+            _plan_set(entry, folder, names, loaded[kind], snapshot, plan)
         elif kind is FileKind.ANALYSIS:
             _plan_analysis(entry, folder, names, save.manifest.device.name, plan)
         else:  # reports and folder icons, by id (their names)
