@@ -554,15 +554,15 @@ def test_the_quick_pass_pauses_while_the_page_is_hidden(
     qtbot.wait(50)  # its last results arrive while the page is hidden
     known = len(searched)
     page.show()
-    boards = _line_boards([chess.Move.from_uci(m.uci()) for m in line])
+    boards = _line_boards(line)
     qtbot.waitUntil(lambda: all(page.known.get(position_key(b)) is not None for b in boards))
     assert page._pass is not None
     assert len(searched) - known < len(boards)  # what was searched before is not again
     page.shutdown()
 
 
-def _line_boards(line: list[chess.Move]) -> list[chess.Board]:
-    board = chess.Board()
+def _line_boards(line: list[chesscore.Move]) -> list[chesscore.Board]:
+    board = chesscore.Board()
     boards = [board.copy()]
     for move in line:
         board.push(move)

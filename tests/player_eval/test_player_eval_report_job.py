@@ -12,6 +12,7 @@ import chess
 import chess.engine
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.player_eval.adapters.base import (
     FetchItem,
@@ -77,7 +78,7 @@ def make_game(
 ) -> Game:
     me, other = Side("Me", 1500 + i, "win"), Side("Rival", opp_rating, "resigned")
     white = i % 2 == 0
-    moves = tuple(chess.Move.from_uci(m) for m in MOVES)
+    moves = tuple(chesscore.Move.from_uci(m) for m in MOVES)
     return Game(
         id=f"g{i:04d}",
         platform=account.platform,

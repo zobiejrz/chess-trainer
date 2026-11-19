@@ -13,8 +13,7 @@ import re
 from collections.abc import Generator, Mapping
 from typing import Any
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.adapters.base import (
     AccountError,
     AccountProblem,
@@ -242,7 +241,7 @@ def _parse(raw: Mapping[str, Any], account: Account, game_id: str | None) -> Gam
     if variant != "standard":
         raise _Exclude(ExclusionReason.VARIANT)
     initial = raw.get("initialFen")
-    if isinstance(initial, str) and initial and initial != chess.STARTING_FEN:
+    if isinstance(initial, str) and initial and initial != chesscore.STARTING_FEN:
         raise _Exclude(ExclusionReason.START_POSITION)
     status = text(raw["status"])
     if status in NOT_PLAYED:
@@ -259,12 +258,12 @@ def _parse(raw: Mapping[str, Any], account: Account, game_id: str | None) -> Gam
     if time_class is None:
         raise Malformed
 
-    board = chess.Board()
+    board = chesscore.Board()
     moves = []
     try:
         for san in text(raw.get("moves", "")).split():
             moves.append(board.push_san(san))
-    except ValueError:
+    except ValueError, chesscore.NativePanicError:  # a panic: untrusted text, never a crash
         raise _Exclude(ExclusionReason.BAD_MOVES) from None
 
     winner = raw.get("winner")
@@ -307,7 +306,7 @@ def _side(player: Mapping[str, Any], status: str) -> Side:
     return Side(text(user["name"]), opt_int(player.get("rating")), status)
 
 
-def _termination(status: str, outcome: Outcome, board: chess.Board) -> Termination:
+def _termination(status: str, outcome: Outcome, board: chesscore.Board) -> Termination:
     if status == "draw":  # lichess does not say which kind; the final position does
         if board.is_insufficient_material():
             return Termination.INSUFFICIENT_MATERIAL

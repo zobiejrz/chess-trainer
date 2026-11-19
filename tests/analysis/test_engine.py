@@ -10,6 +10,7 @@ import chess
 import chess.engine
 import chess.pgn
 
+from chess_trainer import chesscore
 from chess_trainer.analysis import (
     AnalysisTree,
 )
@@ -62,7 +63,7 @@ def test_the_pass_takes_the_main_line_first_each_position_once() -> None:
     assert game is not None
     tree = AnalysisTree(game)
     known = KnownResults()
-    known.offer(position_key(tree.board((0,))), result(20))
+    known.offer(position_key(chesscore.Board(tree.board((0,)).fen())), result(20))
     boards = quick_pass_boards(tree, known)
     sans = [b.peek().uci() if b.move_stack else "start" for b in boards]
     # the main line (e4 known), then the variations depth first: Qh5 … Nf6 (the mate is scored
@@ -106,7 +107,7 @@ def test_the_quick_pass_reports_every_position() -> None:
         engines.append(PassEngine())
         return engines[-1]
 
-    boards = [chess.Board()]
+    boards = [chesscore.Board()]
     for uci in ("e2e4", "e7e5", "g1f3"):
         boards.append(boards[-1].copy())
         boards[-1].push_uci(uci)
@@ -137,7 +138,7 @@ def test_a_failing_pass_reports_once() -> None:
 
     errors: list[EngineError] = []
     quick = QuickPass(
-        [chess.Board()] * 3, "stub", 2, 2, EnginePool(factory), unexpected, errors.append
+        [chesscore.Board()] * 3, "stub", 2, 2, EnginePool(factory), unexpected, errors.append
     )
     quick.start()
     assert quick.wait(WAIT_S)

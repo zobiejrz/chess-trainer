@@ -11,8 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
     EngineSetting,
@@ -38,7 +37,7 @@ class AnalysedGame:
     """One of the report's games with its cached analysis, and the user's colour in it."""
 
     game: Game
-    color: chess.Color
+    color: chesscore.Color
     analysis: GameAnalysis
 
 
@@ -50,20 +49,20 @@ class Candidate:
     game: Game
     ply: int
     """The user's move, 1-based; the opponent's setup move is ply `ply - 1`."""
-    position: chess.Board
+    position: chesscore.Board
     """The position before the setup move (owned by this candidate; do not mutate)."""
-    setup_move: chess.Move
+    setup_move: chesscore.Move
     best_uci: str
     """The engine pass's best move for the user (the first move it expects)."""
-    played: chess.Move
+    played: chesscore.Move
     """The user's move in the game (ply `ply`), which missed it."""
 
     @property
-    def color(self) -> chess.Color:
+    def color(self) -> chesscore.Color:
         """The user's colour: the side to move after the setup move."""
         return not self.position.turn
 
-    def puzzle_board(self) -> chess.Board:
+    def puzzle_board(self) -> chesscore.Board:
         """A fresh board at the position after the setup move (the user to move)."""
         board = self.position.copy(stack=False)
         board.push(self.setup_move)
@@ -114,16 +113,18 @@ def load_analysed_games(
     return tuple(sorted(out, key=lambda a: (a.game.end_time, a.game.id)))
 
 
-def user_mate_in(white_cp: int, color: chess.Color) -> int | None:
+def user_mate_in(white_cp: int, color: chesscore.Color) -> int | None:
     """Moves to mate for `color` if `white_cp` says it mates, else `None`."""
     mate = mate_in(white_cp)
     if mate is None:
         return None
-    moves = mate if color == chess.WHITE else -mate
+    moves = mate if color == chesscore.WHITE else -mate
     return moves if moves > 0 else None
 
 
-def is_missed_tactic(move_class: str, before_cp: int, after_cp: int, color: chess.Color) -> bool:
+def is_missed_tactic(
+    move_class: str, before_cp: int, after_cp: int, color: chesscore.Color
+) -> bool:
     """Whether a user move of `move_class` missed a tactic: `before_cp` is the position's
     White-relative eval (what the best move keeps), `after_cp` the eval after the move played.
 
@@ -161,8 +162,8 @@ def find_candidates(games: Iterable[AnalysedGame]) -> list[Candidate]:
 
 def _game_candidates(item: AnalysedGame, seen: set[str]) -> list[Candidate]:
     game, color, analysis = item.game, item.color, item.analysis
-    board = chess.Board()
-    before_setup: chess.Board | None = None
+    board = chesscore.Board()
+    before_setup: chesscore.Board | None = None
     previous_miss: str | None = None
     out: list[Candidate] = []
     for index, move in enumerate(game.moves):

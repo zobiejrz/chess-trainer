@@ -1,8 +1,8 @@
 """What "Open in analysis board" hands the analysis page. SPEC.md §15.6.
 
-Nothing here imports Qt. `from_line` and `from_endgame` take the solving view's and the endgame
-session's native lines and build the `chess.pgn` game from them (bridge B9, native DESIGN §9.3,
-until the game tree moves over).
+Nothing here imports Qt. `from_line`, `from_endgame` and `from_eval_game` take the solving view's,
+the endgame session's and a downloaded game's native lines and build the `chess.pgn` game from
+them (bridge B9, native DESIGN §9.3, until the game tree moves over).
 """
 
 from __future__ import annotations
@@ -121,7 +121,11 @@ def from_eval_game(
         headers["ECO"] = game.opening.eco
     if game.opening.name:
         headers["Opening"] = game.opening.name
-    pgn = line_game(chess.Board(), game.moves, headers)
+    pgn = line_game(
+        chess.Board(),
+        moves_from_native(game.moves),  # bridge: removed by card 09
+        headers,
+    )
     for node, clock in zip(pgn.mainline(), game.clocks, strict=False):
         if clock is not None:
             node.set_clock(clock / 100)

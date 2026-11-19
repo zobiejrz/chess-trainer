@@ -1,6 +1,8 @@
 """The native `.wpset` record codec behind `setfile` (native DESIGN §11.12): the facade's
-calls, their errors, and how `setfile` reports them (adapter A0, §9.3)."""
+calls, their errors, and how `setfile` reports them (adapter A0, §9.3); and the same move
+indices for a `.wpgames` record's moves, one call per game (card 07c)."""
 
+import random
 import uuid
 
 import pytest
@@ -19,6 +21,7 @@ from chess_trainer.setfile import (
 )
 from chess_trainer.setfile.binary import Reader
 from chess_trainer.setfile.codec import encode_record
+from chess_trainer.setfile.moves import decode_move, encode_move, sorted_legal_moves
 from chess_trainer.storage import library
 
 LINE = Puzzle(
@@ -153,3 +156,61 @@ def test_a_panic_in_the_decoder_is_a_problem_with_the_file(
     with pytest.raises(SetFileError) as caught:
         merge._decode(compress(data), False)
     assert str(caught.value) == "cannot be decoded (NativePanicError: codec panic)"
+
+
+# --- a game's moves (`.wpgames`, SPEC §13.4) ---------------------------------------------------
+
+
+def random_game(seed: int, plies: int) -> list[chesscore.Move]:
+    rng = random.Random(seed)
+    board, moves = chesscore.Board(), list[chesscore.Move]()
+    while len(moves) < plies and not board.is_game_over():
+        move = rng.choice(sorted_legal_moves(board))
+        board.push(move)
+        moves.append(move)
+    return moves
+
+
+def test_game_moves_are_the_set_codec_s_indices() -> None:
+    for seed in range(40):
+        moves = random_game(seed, 200)
+        board, indices = chesscore.Board(), bytearray()
+        for move in moves:
+            indices.append(encode_move(board, move))
+            board.push(move)
+        assert chesscore.encode_game_moves([m.packed for m in moves]) == bytes(indices)
+        assert chesscore.decode_game_moves(bytes(indices)) == [m.packed for m in moves]
+    assert chesscore.encode_game_moves([]) == b"" and chesscore.decode_game_moves(b"") == []
+
+
+def test_game_move_errors_are_setfile_s() -> None:
+    moves = [chesscore.Move.from_uci(uci) for uci in ("e2e4", "e7e5", "e7e5")]
+    board = chesscore.Board()
+    for move in moves[:2]:
+        board.push(move)
+    with pytest.raises(SetFileError) as python:
+        encode_move(board, moves[2])
+    with pytest.raises(chesscore.SetRecordError) as native:
+        chesscore.encode_game_moves([m.packed for m in moves])
+    assert str(native.value) == str(python.value)
+    assert (native.value.puzzle, native.value.ply) == (None, 2)
+    with pytest.raises(chesscore.SetRecordError, match=r"^illegal move 0000 in "):
+        chesscore.encode_game_moves([chesscore.Move.null().packed])
+    board = chesscore.Board()
+    board.push(chesscore.Move.from_uci("e2e4"))
+    with pytest.raises(SetFileError) as python:
+        decode_move(board, 20)
+    with pytest.raises(chesscore.SetRecordError) as native:
+        chesscore.decode_game_moves(bytes([13, 20]))
+    assert str(native.value) == str(python.value)
+
+
+def test_garbage_game_bytes_are_errors() -> None:
+    rng = random.Random(7)
+    for _ in range(2000):
+        data = bytes(rng.randrange(48) for _ in range(rng.randrange(60)))
+        try:
+            packed = chesscore.decode_game_moves(data)
+        except chesscore.SetRecordError:
+            continue
+        assert chesscore.encode_game_moves(packed) == data

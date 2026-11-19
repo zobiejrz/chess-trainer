@@ -1,7 +1,8 @@
 //! The `.wpset` record codec as Python sees it (native DESIGN §11.12): one call per payload
 //! (decoding) or per batch of lines (encoding), the GIL released while the core works.
 //! Positions cross as the 14 raw integers (`Board.from_raw`), moves as packed ints
-//! (`convert::pack`), theme masks as bytes, failed checks as `RecordError`.
+//! (`convert::pack`), theme masks as bytes, failed checks as `RecordError`. The same move
+//! indices encode a `.wpgames` record's moves (SPEC §13.4), one call per game.
 
 use chesscore::wpset::{self, RecordError as CoreError, WpsetError};
 use chesscore::{Move, Position};
@@ -154,4 +155,36 @@ pub fn encode_set_lines<'py>(
         })
         .map_err(record_error)?;
     PyList::new(py, encoded.iter().map(|line| PyBytes::new(py, line)))
+}
+
+/// A failed check of a game's moves: not in any record (`puzzle` is `None`).
+fn game_error(error: WpsetError) -> PyErr {
+    record_error(CoreError {
+        puzzle: None,
+        error,
+    })
+}
+
+/// The move indices (SPEC §3.6) of a game from the initial position, one byte per ply, as a
+/// `.wpgames` record stores them (SPEC §13.4): `moves` as packed ints (one that does not
+/// unpack is never legal). The first illegal move is `RecordError` kind 2 with its ply
+/// (`puzzle` is `None`).
+#[pyfunction]
+pub fn encode_game_moves<'py>(py: Python<'py>, moves: Vec<u32>) -> PyResult<Bound<'py, PyBytes>> {
+    let moves: Vec<Option<Move>> = moves.iter().map(|&m| unpack(m).ok()).collect();
+    let encoded = py
+        .detach(|| wpset::encode_game(&moves))
+        .map_err(game_error)?;
+    Ok(PyBytes::new(py, &encoded))
+}
+
+/// The moves, packed, of a game from the initial position whose move indices (SPEC §3.6) are
+/// `indices` (a `.wpgames` record, SPEC §13.4). The first index out of range is `RecordError`
+/// kind 0 with the Python reader's message (`puzzle` is `None`).
+#[pyfunction]
+pub fn decode_game_moves<'py>(py: Python<'py>, indices: &[u8]) -> PyResult<Bound<'py, PyList>> {
+    let decoded = py
+        .detach(|| wpset::decode_game(indices))
+        .map_err(game_error)?;
+    PyList::new(py, decoded.iter().map(|&m| pack(m)))
 }

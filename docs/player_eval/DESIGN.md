@@ -18,8 +18,8 @@ termination, time_class, time_control, rated, end_time, opening, moves, clocks)`
 *from the evaluated player's side* (computed by `game.outcome_for(player)`), `Termination`
 and `TimeClass` (bullet/blitz/rapid/classical/daily) enums. `id` is the platform game id
 (string); identity is `(platform, id)`. `end_time` is UTC epoch ms (CLAUDE.md "Time").
-`moves: tuple[chess.Move, ...]`; `clocks: tuple[int | None, ...]` remaining centiseconds per ply.
-Every stat reads only this model. Adapters map raw result codes through a table; an unknown
+`moves: tuple[chesscore.Move, ...]`; `clocks: tuple[int | None, ...]` remaining centiseconds per
+ply. Every stat reads only this model. Adapters map raw result codes through a table; an unknown
 code, unknown variant, non-standard start position or unparsable move list yields
 `Excluded(reason)` instead of a `Game` — counted per reason, never raised.
 

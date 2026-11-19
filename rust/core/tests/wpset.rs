@@ -7,8 +7,9 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use chesscore::wpset::{
-    DecodedRecords, Reader, RecordError, WpsetError, decode_records, en_passant_candidates,
-    encode_line, read_position, sorted_legal_moves, write_position, write_varint,
+    DecodedRecords, Reader, RecordError, WpsetError, decode_game, decode_records,
+    en_passant_candidates, encode_game, encode_line, read_position, sorted_legal_moves,
+    write_position, write_varint,
 };
 use chesscore::{EnPassantMode, Move, Position, RawPosition, STARTING_FEN, Square, Status};
 use serde_json::Value;
@@ -516,6 +517,76 @@ fn encoder_checks_in_order() {
         matches!(encode_line(&start, e4, &long), Err(WpsetError::Message(m)) if m.ends_with(": 257"))
     );
     assert!(encode_line(&start, e4, &[]).is_err());
+}
+
+// --- games (`.wpgames`, SPEC §13.4) ----------------------------------------------------------
+
+#[test]
+fn random_games_round_trip() {
+    let mut rng = Rng(7);
+    for _ in 0..300 {
+        let mut board = Position::starting();
+        let mut moves = Vec::new();
+        let mut indices = Vec::new();
+        for _ in 0..rng.below(160) {
+            let mut legal = Vec::new();
+            sorted_legal_moves(&board, &mut legal);
+            if legal.is_empty() {
+                break;
+            }
+            let index = rng.below(legal.len());
+            indices.push(index as u8);
+            moves.push(legal[index]);
+            board.play_unchecked(legal[index]);
+        }
+        let some: Vec<Option<Move>> = moves.iter().copied().map(Some).collect();
+        assert_eq!(encode_game(&some).unwrap(), indices);
+        assert_eq!(decode_game(&indices).unwrap(), moves);
+    }
+    assert_eq!(encode_game(&[]).unwrap(), Vec::<u8>::new());
+    assert_eq!(decode_game(&[]).unwrap(), Vec::<Move>::new());
+}
+
+#[test]
+fn game_messages() {
+    let start = Position::starting();
+    let e4 = Some(mv(&start, "e2e4"));
+    let e5 = Some(Move::from_uci("e7e5").unwrap());
+    // the first illegal move, with its ply and the position (clocks as played) it is not legal in
+    let late = encode_game(&[e4, e5, e5]);
+    assert!(matches!(late, Err(WpsetError::IllegalMove { ply: 2, .. })));
+    assert_eq!(
+        late.map_err(|e| text(&e)),
+        Err(
+            "illegal move e7e5 in rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+                .to_owned()
+        )
+    );
+    assert!(matches!(
+        encode_game(&[e4, None]),
+        Err(WpsetError::IllegalMove {
+            ply: 1,
+            uci: None,
+            ..
+        })
+    ));
+    // 20 legal moves at the start: index 20 is out of range
+    assert_eq!(
+        decode_game(&[13, 20]).map_err(|e| text(&e)),
+        Err("move index 20 out of range (20 legal) in \
+             rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+            .to_owned())
+    );
+}
+
+#[test]
+fn random_game_bytes_never_panic() {
+    let mut rng = Rng(63);
+    for _ in 0..20_000 {
+        let len = rng.below(120);
+        let bytes: Vec<u8> = (0..len).map(|_| rng.next() as u8 % 48).collect();
+        let _ = decode_game(&bytes);
+    }
 }
 
 // --- garbage (invariant 5) -------------------------------------------------------------------

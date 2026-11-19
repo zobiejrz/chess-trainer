@@ -37,8 +37,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.live_eval import mate_in
 from chess_trainer.player_eval.positions import PositionEval
 from chess_trainer.player_eval.stats.move_quality import (
@@ -100,12 +99,12 @@ SACRIFICE_PAWNS = 2
 exchange)."""
 
 PIECE_VALUES = {
-    chess.PAWN: 1,
-    chess.KNIGHT: 3,
-    chess.BISHOP: 3,
-    chess.ROOK: 5,
-    chess.QUEEN: 9,
-    chess.KING: 0,
+    chesscore.PAWN: 1,
+    chesscore.KNIGHT: 3,
+    chesscore.BISHOP: 3,
+    chesscore.ROOK: 5,
+    chesscore.QUEEN: 9,
+    chesscore.KING: 0,
 }
 """Exchange values; the king is never won (only legal captures are played out)."""
 
@@ -116,7 +115,7 @@ class MoveReview:
 
     ply: int
     """1 for White's first move."""
-    color: chess.Color
+    color: chesscore.Color
     kind: MoveKind
     best_uci: str | None
     """The engine's best move instead (in the position before the ply); `None` if unknown."""
@@ -148,8 +147,8 @@ class ReviewCounts:
     white: dict[MoveKind, int]
     black: dict[MoveKind, int]
 
-    def of(self, color: chess.Color) -> dict[MoveKind, int]:
-        return self.white if color == chess.WHITE else self.black
+    def of(self, color: chesscore.Color) -> dict[MoveKind, int]:
+        return self.white if color == chesscore.WHITE else self.black
 
 
 @dataclass(frozen=True, slots=True)
@@ -160,19 +159,19 @@ class Accuracies:
     white: dict[Phase, float | None]
     black: dict[Phase, float | None]
 
-    def of(self, color: chess.Color) -> dict[Phase, float | None]:
-        return self.white if color == chess.WHITE else self.black
+    def of(self, color: chesscore.Color) -> dict[Phase, float | None]:
+        return self.white if color == chesscore.WHITE else self.black
 
 
 def review_game(
-    moves: Sequence[chess.Move], evals: Sequence[PositionEval]
+    moves: Sequence[chesscore.Move], evals: Sequence[PositionEval]
 ) -> tuple[MoveReview, ...]:
     """Every ply's review; `evals` has one entry per position (the start and after each ply)."""
     if len(evals) != len(moves) + 1:
         raise ValueError(f"{len(evals)} evals for {len(moves)} plies")
     reviews = []
     weights = volatility_weights(evals)
-    board = chess.Board()
+    board = chesscore.Board()
     for index, move in enumerate(moves):
         ply = index + 1
         color = board.turn
@@ -190,7 +189,7 @@ def review_game(
 
 
 def apply_book(
-    reviews: Sequence[MoveReview], book_plies: int, player: chess.Color
+    reviews: Sequence[MoveReview], book_plies: int, player: chesscore.Color
 ) -> tuple[MoveReview, ...]:
     """`reviews` with the first `book_plies` counted as book: the player's moves, and the
     opponent's that the engine does not call an error."""
@@ -207,7 +206,7 @@ def count_reviews(reviews: Sequence[MoveReview]) -> ReviewCounts:
     white = dict.fromkeys(MoveKind, 0)
     black = dict.fromkeys(MoveKind, 0)
     for review in reviews:
-        (white if review.color == chess.WHITE else black)[review.counted_kind] += 1
+        (white if review.color == chesscore.WHITE else black)[review.counted_kind] += 1
     return ReviewCounts(white, black)
 
 
@@ -253,25 +252,25 @@ def game_accuracies(
     reviews: Sequence[MoveReview], opening_end_ply: int, middlegame_end_ply: int
 ) -> Accuracies:
     """Each side's `blended_accuracy` per phase (`phase_of`) and over all its moves."""
-    moves: dict[chess.Color, dict[Phase, list[MoveReview]]] = {
-        color: {phase: [] for phase in Phase} for color in chess.COLORS
+    moves: dict[chesscore.Color, dict[Phase, list[MoveReview]]] = {
+        color: {phase: [] for phase in Phase} for color in chesscore.COLORS
     }
     for review in reviews:
         phase = phase_of(review.ply, opening_end_ply, middlegame_end_ply)
         moves[review.color][phase].append(review)
         moves[review.color][Phase.OVERALL].append(review)
 
-    def blended(color: chess.Color) -> dict[Phase, float | None]:
+    def blended(color: chesscore.Color) -> dict[Phase, float | None]:
         return {phase: blended_accuracy(of) for phase, of in moves[color].items()}
 
-    return Accuracies(blended(chess.WHITE), blended(chess.BLACK))
+    return Accuracies(blended(chesscore.WHITE), blended(chesscore.BLACK))
 
 
 # --- one move ----------------------------------------------------------------------------------
 
 
 def _classify(
-    board: chess.Board, move: chess.Move, ply: int, evals: Sequence[PositionEval]
+    board: chesscore.Board, move: chesscore.Move, ply: int, evals: Sequence[PositionEval]
 ) -> MoveKind:
     color = board.turn
 
@@ -309,16 +308,16 @@ def _by_loss(loss: float) -> MoveKind:
     return MoveKind.BLUNDER
 
 
-def mover_win_percent(white_cp: int, color: chess.Color) -> float:
+def mover_win_percent(white_cp: int, color: chesscore.Color) -> float:
     """`color`'s winning chances, 0..100."""
-    return centipawns_to_win_percent(white_cp if color == chess.WHITE else -white_cp)
+    return centipawns_to_win_percent(white_cp if color == chesscore.WHITE else -white_cp)
 
 
-def outcome_band(white_cp: int, color: chess.Color) -> int:
+def outcome_band(white_cp: int, color: chesscore.Color) -> int:
     """`color`'s outcome: -2 being mated, -1 losing, 0 equal, 1 winning, 2 mating."""
     mate = mate_in(white_cp)
     if mate is not None:
-        mates = (white_cp > 0) == (color == chess.WHITE)
+        mates = (white_cp > 0) == (color == chesscore.WHITE)
         return 2 if mates else -2
     percent = mover_win_percent(white_cp, color)
     if percent < LOSING_BELOW:
@@ -328,7 +327,7 @@ def outcome_band(white_cp: int, color: chess.Color) -> int:
     return 0
 
 
-def _obvious(board: chess.Board, move: chess.Move) -> bool:
+def _obvious(board: chesscore.Board, move: chesscore.Move) -> bool:
     """The only legal move, checkmate, or a capture that wins material outright."""
     if board.legal_moves.count() == 1:
         return True
@@ -342,30 +341,30 @@ def _obvious(board: chess.Board, move: chess.Move) -> bool:
 # --- material ----------------------------------------------------------------------------------
 
 
-def captured_value(board: chess.Board, move: chess.Move) -> int:
+def captured_value(board: chesscore.Board, move: chesscore.Move) -> int:
     """What `move` takes, a promotion's gain included."""
     value = 0
     if board.is_en_passant(move):
-        value = PIECE_VALUES[chess.PAWN]
+        value = PIECE_VALUES[chesscore.PAWN]
     else:
         captured = board.piece_type_at(move.to_square)
         if captured is not None:
             value = PIECE_VALUES[captured]
     if move.promotion is not None:
-        value += PIECE_VALUES[move.promotion] - PIECE_VALUES[chess.PAWN]
+        value += PIECE_VALUES[move.promotion] - PIECE_VALUES[chesscore.PAWN]
     return value
 
 
-def exchange_gain(board: chess.Board, square: chess.Square) -> int:
+def exchange_gain(board: chesscore.Board, square: chesscore.Square) -> int:
     """What the side to move wins by exchanging on `square` with legal captures, least valuable
     attacker first, either side free to stop (0: no capture worth making)."""
     target = board.piece_type_at(square)
-    if target is None or target == chess.KING:
+    if target is None or target == chesscore.KING:
         return 0
     captures = [
         m
-        for m in board.generate_legal_captures(to_mask=chess.BB_SQUARES[square])
-        if m.promotion in (None, chess.QUEEN)
+        for m in board.generate_legal_captures(to_mask=chesscore.BB_SQUARES[square])
+        if m.promotion in (None, chesscore.QUEEN)
     ]
     if not captures:
         return 0
@@ -376,16 +375,16 @@ def exchange_gain(board: chess.Board, square: chess.Square) -> int:
     finally:
         board.pop()
     if capture.promotion is not None:
-        gain += PIECE_VALUES[chess.QUEEN] - PIECE_VALUES[chess.PAWN]
+        gain += PIECE_VALUES[chesscore.QUEEN] - PIECE_VALUES[chesscore.PAWN]
     return max(gain, 0)
 
 
-def _attacker_order(board: chess.Board, move: chess.Move) -> int:
+def _attacker_order(board: chesscore.Board, move: chesscore.Move) -> int:
     piece = board.piece_type_at(move.from_square)
-    return 100 if piece == chess.KING else PIECE_VALUES[piece or chess.PAWN]
+    return 100 if piece == chesscore.KING else PIECE_VALUES[piece or chesscore.PAWN]
 
 
-def sacrificed(board: chess.Board, move: chess.Move) -> bool:
+def sacrificed(board: chesscore.Board, move: chesscore.Move) -> bool:
     """Whether `move` gives up material: after it the opponent wins at least
     `SACRIFICE_PAWNS` more by exchanging on one of the mover's pieces (not pawns) than the
     move took."""
@@ -395,7 +394,7 @@ def sacrificed(board: chess.Board, move: chess.Move) -> bool:
     if after.is_checkmate():
         return False
     exposed = 0
-    for piece_type in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN):
+    for piece_type in (chesscore.KNIGHT, chesscore.BISHOP, chesscore.ROOK, chesscore.QUEEN):
         for square in after.pieces(piece_type, mover):
             exposed = max(exposed, exchange_gain(after, square))
     return exposed - captured_value(board, move) >= SACRIFICE_PAWNS

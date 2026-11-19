@@ -11,10 +11,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-import chess
 import pytest
 
-from chess_trainer import __version__
+from chess_trainer import __version__, chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.player_eval import http
 from chess_trainer.player_eval.adapters import ChessComAdapter, LichessAdapter, adapter_for
@@ -502,7 +501,7 @@ def test_chesscom_fetch_games(client: HttpClient, transport: FakeTransport) -> N
     assert blitz.opening.name == "Italian Game Two Knights Defense Modern Bishops Opening"
     assert blitz.clocks[:5] == (18190, 18150, 18280, 18010, 18120)
     assert blitz.clocks[6] == 17903  # 0:02:59.03, centiseconds kept
-    assert len(blitz.moves) == 10 and blitz.moves[8] == chess.Move.from_uci("e1g1")
+    assert len(blitz.moves) == 10 and blitz.moves[8] == chesscore.Move.from_uci("e1g1")
     assert daily.time_class is TimeClass.DAILY and daily.clocks == () and not daily.rated
     assert daily.outcome_for(CC_ME) is Outcome.DRAW and daily.termination is Termination.REPETITION
     assert daily.white.rating == 1200 and daily.black.result_code == "repetition"

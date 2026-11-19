@@ -487,9 +487,10 @@ class AnalysisPage(QWidget):
         self._refresh_node()
 
     def _native_board(self, path: NodePath) -> chesscore.Board:
-        """The position at `path` for the board and `move_sound`: the tree's starting board,
-        its clocks reset (neither reads them, and the core refuses clocks above 2^64 - 1), then
-        the moves from the root, so the last move and repetitions are as in `tree.board`."""
+        """The position at `path` for the board, `move_sound`, `position_key` and
+        `terminal_eval`: the tree's starting board, its clocks reset (none of them reads them,
+        and the core refuses clocks above 2^64 - 1), then the moves from the root, so the last
+        move and repetitions are as in `tree.board`."""
         start = self.tree.game.board()  # bridge: removed by card 09
         start.halfmove_clock, start.fullmove_number = 0, 1
         board = board_to_native(start)  # bridge: removed by card 09
@@ -638,7 +639,8 @@ class AnalysisPage(QWidget):
 
     def play_engine_line(self, line: int, count: int) -> None:
         """Play the shown position's engine line `line` up to its `count`th move."""
-        result = self.known.get(position_key(self.tree.board(self.path)))
+        native = self._native_board(self.path)  # bridge: removed by card 09
+        result = self.known.get(position_key(native))
         if result is None or line >= len(result.lines):
             return
         self._commit_comment()
@@ -914,13 +916,14 @@ class AnalysisPage(QWidget):
     def _restart_search(self) -> None:
         settings = self._settings.current
         board = self.tree.board(self.path)
+        native = self._native_board(self.path)  # bridge: removed by card 09
         config = engine_config_from_settings(settings)
         engine = config.engine_path()
         wanted = (
             self._active()
             and settings.analysis_engine
             and engine is not None
-            and terminal_eval(board) is None
+            and terminal_eval(native) is None
         )
         if not wanted:
             self._search_key = None
@@ -929,7 +932,7 @@ class AnalysisPage(QWidget):
         else:
             assert engine is not None
             self._token += 1
-            self._search_key = position_key(board)
+            self._search_key = position_key(native)
             self._live_search().search(
                 self._token, board, settings.analysis_lines, engine, config.thread_budget
             )
@@ -1012,7 +1015,8 @@ class AnalysisPage(QWidget):
         position, not to the pass (a resumed pass then skips it)."""
         if not isinstance(value, PositionEval):
             return
-        shown = key == position_key(self.tree.board(self.path))
+        native = self._native_board(self.path)  # bridge: removed by card 09
+        shown = key == position_key(native)
         kept = self.known.offer(key, SearchResult.of(value, QUICK_DEPTH))
         if kept and shown and not self._engine_timer.isActive():
             self._engine_timer.start()
@@ -1021,8 +1025,9 @@ class AnalysisPage(QWidget):
         """The engine box, the bar and the best-move arrow for the shown position."""
         settings = self._settings.current
         board = self.tree.board(self.path)
-        result = self.known.get(position_key(board))
-        terminal = terminal_eval(board)
+        native = self._native_board(self.path)  # bridge: removed by card 09
+        result = self.known.get(position_key(native))
+        terminal = terminal_eval(native)
         value = terminal or (PositionEval(result.best.white_cp) if result is not None else None)
         if value is not None and value != self.eval_bar.value:
             self.eval_bar.set_value(value)

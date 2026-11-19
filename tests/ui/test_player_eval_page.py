@@ -406,7 +406,7 @@ HOUR_MS = 3_600_000
 
 def game(index: int, *, white: bool = True, outcome: Outcome = Outcome.WIN) -> Game:
     """Game `index` of ME against Rival, one hour after the previous one."""
-    board = chess.Board()
+    board = chesscore.Board()
     moves = tuple(board.push_san(san) for san in GAME_MOVES)
     me, rival = Side("Me", 1500, "win"), Side("Rival", None, "resigned")
     return Game(

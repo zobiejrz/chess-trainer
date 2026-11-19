@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
-import chess
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import (
     QColor,
@@ -40,6 +39,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.player_eval.live_eval import mate_in, white_win_percent
 from chess_trainer.player_eval.move_review import Accuracies, MoveKind, Phase, ReviewCounts
@@ -140,9 +140,9 @@ class EvalBar(QWidget):
         """The score shown ("" while unknown)."""
         return "" if self._value is None else format_eval(self._value.white_cp)
 
-    def set_orientation(self, color: chess.Color) -> None:
+    def set_orientation(self, color: chesscore.Color) -> None:
         """`color` is the side at the bottom of the board."""
-        self._white_bottom = color == chess.WHITE
+        self._white_bottom = color == chesscore.WHITE
         self.update()
 
     def set_value(self, value: PositionEval | None, *, animate: bool = True) -> None:

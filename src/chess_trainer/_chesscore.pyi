@@ -16,7 +16,9 @@ __all__ = [  # PyO3 lists every export
     "_panic_for_tests",
     "attack_tables",
     "build_id",
+    "decode_game_moves",
     "decode_set_records",
+    "encode_game_moves",
     "encode_set_lines",
     "flip_anti_diagonal",
     "flip_diagonal",
@@ -76,6 +78,17 @@ def encode_set_lines(lines: Sequence[tuple[Sequence[int], int, Sequence[int]]]) 
     """Encodes each record's line (SPEC §3.4) from `(position as 14 ints, setup move,
     solution moves)`; a move that does not unpack is never legal. The GIL is released while
     the core works."""
+
+def encode_game_moves(moves: Sequence[int]) -> bytes:
+    """The move indices (SPEC §3.6) of a game from the initial position, one byte per ply
+    (`.wpgames`, SPEC §13.4), from its packed moves; one that does not unpack is never legal.
+    `RecordError` (kind 2, `puzzle` None) at the first illegal move. The GIL is released while
+    the core works."""
+
+def decode_game_moves(indices: bytes) -> list[int]:
+    """The packed moves of a game from the initial position whose move indices (SPEC §3.6)
+    are `indices`. `RecordError` (kind 0, `puzzle` None) at the first index out of range. The
+    GIL is released while the core works."""
 
 @final
 class Board:

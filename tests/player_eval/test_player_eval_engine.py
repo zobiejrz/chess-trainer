@@ -18,6 +18,7 @@ import chess
 import chess.engine
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.player_eval import engine_pass
 from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
@@ -132,8 +133,8 @@ def walk(plies: int, salt: str = "") -> list[str]:
 WALK = walk(60)
 
 
-def game_boards(game: Game) -> list[chess.Board]:
-    boards = [chess.Board()]
+def game_boards(game: Game) -> list[chesscore.Board]:
+    boards = [chesscore.Board()]
     for move in game.moves:
         boards.append(boards[-1].copy())
         boards[-1].push(move)
@@ -141,10 +142,10 @@ def game_boards(game: Game) -> list[chess.Board]:
 
 
 def make_game(game_id: str, ucis: list[str], *, day: int = 0, white: bool = True) -> Game:
-    board = chess.Board()
+    board = chesscore.Board()
     moves = []
     for uci in ucis:
-        move = chess.Move.from_uci(uci)
+        move = chesscore.Move.from_uci(uci)
         assert board.is_legal(move), uci
         board.push(move)
         moves.append(move)
@@ -475,7 +476,7 @@ def test_only_weak_moves_get_candidates_from_a_shallower_multipv_search() -> Non
             assert p.top_uci == tuple(m["pv"][0].uci() for m in hash_lines(board, 3))
         else:
             assert p.top_uci == (best,)
-        board.push(move)
+        board.push_uci(move.uci())
     # no deeper than the full depth
     shallow = SearchLog()
     analyze_game(shallow, game, depth=10, multipv=3)

@@ -20,6 +20,7 @@ from test_player_eval_engine import (
     stub_config,
 )
 
+from chess_trainer import chesscore
 from chess_trainer.player_eval.cache.analysis_store import (
     MATE_SCORE_CP,
     AnalysisStore,
@@ -54,20 +55,20 @@ def test_mate_scores() -> None:
 
 
 def test_finished_positions_need_no_engine() -> None:
-    board = chess.Board()
+    board = chesscore.Board()
     for uci in SCHOLAR:
         board.push_uci(uci)
     assert terminal_eval(board) == PositionEval(MATE_SCORE_CP)  # Black is mated: White won
-    assert terminal_eval(chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")) == PositionEval(0)
-    assert terminal_eval(chess.Board("8/8/4k3/8/8/4K3/8/8 w - - 0 1")) == PositionEval(0)
-    assert terminal_eval(chess.Board()) is None
+    assert terminal_eval(chesscore.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")) == PositionEval(0)
+    assert terminal_eval(chesscore.Board("8/8/4k3/8/8/4K3/8/8 w - - 0 1")) == PositionEval(0)
+    assert terminal_eval(chesscore.Board()) is None
 
 
 def test_position_key_ignores_the_move_counters() -> None:
-    a = chess.Board("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3")
-    b = chess.Board("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 9 30")
+    a = chesscore.Board("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3")
+    b = chesscore.Board("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 9 30")
     assert position_key(a) == position_key(b)
-    assert position_key(a) != position_key(chess.Board())
+    assert position_key(a) != position_key(chesscore.Board())
 
 
 def test_analysis_from_evals_matches_the_engine_pass_at_multipv_1() -> None:
@@ -360,8 +361,9 @@ def test_a_deep_evaluation_shows_a_quick_preview_first() -> None:
     )  # the full depth's (the stub ignores the depth: equal to the preview's here)
 
 
-def _white(board: chess.Board) -> tuple[int, str]:
-    line = HashEngine().analyse(board, chess.engine.Limit(depth=1), multipv=1)[0]
+def _white(board: chesscore.Board) -> tuple[int, str]:
+    position = chess.Board(board.fen())  # the stub engine's python-chess board (card 10)
+    line = HashEngine().analyse(position, chess.engine.Limit(depth=1), multipv=1)[0]
     score = line["score"].white().score(mate_score=MATE_SCORE_CP)
     return score, line["pv"][0].uci()
 

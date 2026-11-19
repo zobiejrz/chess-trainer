@@ -142,8 +142,8 @@ reasons and the exact file lists, §A.2 the card of every file); 05 is split int
 | 06b | done | e568c05 | Native types in `setfile` (A0 removed: `Board.from_raw` and the new `Move.from_packed` build the decoded puzzles, the encoder reads `board.to_raw()` and the new `move.packed`, the illegal-move text comes from the facade; `setfile.position` and `setfile.moves` on the facade in Python with their exact `SetFileError` texts, `to_raw()` read once per position), `storage.set_cache` (format 3, bytes unchanged: entries written by `106835b` load and are not rewritten, new entries byte-identical for every bundled set and opening; no SPEC change), `storage.events` (`_uci` as pinned), `setbuild` (PGN still read by python-chess, B1), `solving`, `openings`, `analysis.eco`, `tests/conftest.py`'s puzzle builders, the five 06b scripts. **Bridges** (§9.3): B1–B8 as planned, except that B6 needed no site in `opening_view`, `opening_library` or `set_info_dialog` (`MiniBoards.pixmap` now takes the native board); two sites the plan missed: `scripts/board_demo.py` (in B6) and **B16** (`scripts/endgame_pool/selection.py`, `scripts/fit_endgame_offsets.py`: `Candidate.board()` → python-chess, removed by 07b). B1 turns a `FEN` clock above 2^64 − 1 into a `ConversionError` and B8 resets the clocks before converting (the core's narrower clock range, §11.6), so no exception reaches the user. `openings.training.line_start` looks the pre-setup position up in a cached table of the 20 first moves (same move, `legal_moves` order). **Numbers** (before = `106835b`, back to back): openings loading (scan + conflicts) 160.3 → 4.7 ms, `line_groups` 138 → 3.4 ms, `eco_info` 200 → 2.9 ms, repertoire pools 199 → 4.3 ms (§10.9); decoding all bundled sets 27.5 → 18.6 ms; **the decoded-set cache (19.8 ms) is now slower than decoding (18.3 ms)**: recommendation to remove it, a SPEC §4.2 change left to the user (§10.2); `.wpgames` dumps/loads 766/646 → 245/135 ms (§10.4); `build_endgame_pool.py --check` 17.6 → 10.4 s. Bundled sets, openings and both pools rebuild byte-identically; `generate_chess_golden.py --check` up to date, `test_golden_app.py` unchanged. **Tests** (mechanical): imports and positions built with the core; `tests/setfile/test_position.py`'s `chess.Board(chess960=True)` case only exercised python-chess's variant board (the core has none) and now checks that a `Board` subclass is still refused; tests of modules not migrated yet keep python-chess except where they build a `Puzzle` or call `setfile` (`test_pool`, `test_pool_pipeline`, `test_player_eval_book`, `test_player_eval_missed_tactics`, `test_player_eval_puzzles_dialog`, `test_player_eval_page`, `test_opening_view`, `test_about`, `test_app`) or compare a native move with a python-chess one (`test_solving_view`, `test_player_eval_missed_tactics`). AST scan of §A.2's 06b files: only `setbuild/pgn.py` (B1) and, by their second card, `tests/conftest.py` (10), `tests/setbuild/test_pgn.py` and `tests/analysis/test_eco_and_sources.py` (09) still import a chess module. No Rust change, no new crate. pytest 5,234 passed, 165 skipped (as on `106835b`: one test renamed, none added or removed); `pytest -m slow` 325 passed. |
 | after 06b (not a card) | done | ff88dbd | **Decoded-set cache removed (native decoding is faster)**, the user's decision on 06b's recommendation; no visible change, the next card is still 07a. Measured first (§10.2): a cache hit was slower than decoding, 9 % for the bundled sets and 35 % for a 50,000-puzzle set. Removed `storage/set_cache.py` (`DecodedSetCache`, `prune`), `setfile/_convert.py` (nothing else used it; `Board.from_raw`/`to_raw` and `Move.packed`/`from_packed` stay), the `cache` parameters of `SetLibrary`, `OpeningLibrary` and `savefile.merge`'s decoding, and `AppPaths.decoded_sets_dir` (`cache_dir` stays: player evaluation uses it). New: `AppPaths.remove_old_set_cache()`, run on startup (`create_main_window`, where `prune` ran), deletes the cache's own files in `user_cache_dir/sets/` (`<64 hex>.json`, `.<8 chars>.tmp`, regular files only), then the folder if empty; INFO log, errors ignored, a link or non-folder `sets` left alone (SPEC §4.1). SPEC §4.1/§4.2/§16.12 updated. **Tests removed** with the feature: all of `tests/storage/test_set_cache.py` (11 tests, 56 cases: round trips, damaged entries as misses, the entry layout, pruning, the touch rule, old formats, unwritable cache, the library's use of it) and the cache part of `test_merge.py`'s `test_set_files_decoded_once_come_from_the_decoded_set_cache` (kept as `test_set_files_of_both_sides_are_decoded` with its merge actions). **Switched to plain decoding / `to_raw()` and `packed`** (same values): `test_golden_app.py`'s two set-codec tests (renamed `…_raw_form`), `test_native_codec.py`. `generate_chess_golden.py` calls `to_raw()`/`packed` instead of the removed converters; `--check` up to date, fixture bytes unchanged (their `format` texts still name the cache). Doc comments that called the 14 integers the cache's (SPEC §4.2) now cite §11.2 or `from_raw` (facade, stub, bridge, tests, Rust; module rebuilt, no code change). §2 records the FEN-counter exception. |
 | 07a | done | 086c662 | Native types in every 07a file of §A.2 (AST scan: none of the 22 imports `chess` or the bridge): `ui/board.py` (`ChessBoardWidget` takes native `Board`s, emits native `Move`s, paints native `Piece`s), `ui/annotations.py`, `ui/pieces.py`, `ui/mini_board.py`, `ui/sound.py` (`move_sound` native), `ui/solving_view.py`, `ui/opening_library.py`, `ui/opening_view.py`, `ui/set_info_dialog.py`, `ui/settings_dialog.py` (preview), `pieceset/folder.py` (`piece_key`), `app.py`, `scripts/board_demo.py`, and their tests. **B6 removed**: the solving view, the widget's premoves (`premove_targets(self._board, square)`, no copy), `MiniBoards` and the demo are back to their pre-06b form with the core's names; `solving_view._move_sound` went. **Bridges added** (§9.3, as built): B9 `analysis.sources.from_line` takes the native line (until 09); B10 `ui/endgame_session_view.py` (until 07b); B8 `ui/analysis/page.py` `_native_board(path)`, the tree's start with its clocks reset (the widget never reads them) plus the path's moves (until 09); B7 shrank to `show_game`'s `Game.moves` conversion (the widget and `move_sound` take the history's native objects). No site in `move_text.py`/`engine_box.py` (they hand nothing to the widget). **Hot paths**: painting reads `piece_map()` once per paint as before; the last-move highlight no longer builds `move_stack` per frame (its length is read once per move and kept with the shown board and each transition); `MiniBoards` reads `piece_map()` once per miss instead of 64 `piece_at`; pixmap caches key on `piece_key` strings and `board_fen()`, so `Piece`'s hash does not matter (§11.11). Timings (480 px widget, `render`, median, before = `ff88dbd` scratch copy with the same `.so`): paint 839 → 816 µs (Qt-bound), selecting 13 pieces 305 → 34 µs, premove selection ×15 144 → 67 µs, play + undo on a 200-move stack 943 → 61 µs, animation frame 718 → 708 µs, 9 mini-board misses 1.90 → 1.65 ms. **Renders**: a throw-away script (outside the repo) rendered 53 states offscreen on `ff88dbd` and after (start position both orientations and two sizes, check and last move, selections with dots, rings, en passant and castling, premove targets and queued premoves incl. a promotion, arrows, highlights, fixed arrows and an arrow being drawn, four promotion pickers, marks, a drag, the paused board, mid-animation frames of castling, a capture, an undo and a promotion, two other piece sets, 13 mini boards, the settings preview): **all pixel-identical**. **Tests** (mechanical): the nine 07a test files build positions with the core; `test_solving_view`'s check of the opened analysis game compares UCI strings (the `chess.pgn` game stays python-chess until 09, the history is native); two 09 test files build `from_line` inputs and the widget's moves and boards with the core (`tests/ui/test_analysis_page.py`, `tests/analysis/test_eco_and_sources.py`). `ui/board.py`'s private `_transition` and `_last_move` keep their signatures (`test_board.py` calls them; the stack length is an optional argument of `_last_move`). `generate_chess_golden.py --check` up to date, `test_golden_app.py` unchanged. No Rust change, no facade change, no new crate. pytest 5,184 passed, 165 skipped (as on `ff88dbd`); `-m slow` not needed (no save-file, merge, event-log or set-loading change). |
-| 07b | done | (this change) | **Endgames only**: the coordinator split the planned 07b into 07b (endgames) and 07c (player evaluation, §4.1, §9.2) while 07a landed. Native types in every 07b file (AST scan of the card's 37 files: `endgames/*`, `engines/{__init__,types,maia,stockfish}.py`, `tablebase/service.py`, `ui/endgame_session_view.py`, the four scripts, `tests/endgame/*`, `tests/engines/{fakes,test_fakes,test_maia,test_stockfish}.py`, `tests/tablebase/*`, `tests/ui/test_endgame_session_view.py`: only the B11/B12 sites import `chess` or the bridge). `endgames.pool` (B2 removed): ids, the writer and `Pool.position` on native boards, `orient` with `transform(chesscore.flip_horizontal)` (the native path) and `mirror()`. `endgames.attempt`/`judge`/`opponent`/`turn`, `engines.types` (Protocols, `Candidate`, `MaiaReply`, `Evaluation`) and `tests/engines/fakes.py` native (types only; `Attempt.take_back` reads the stack once, not once per pop). `ui/endgame_session_view.py` back to its pre-06b form with the core's names (B10's 7 lines removed). `analysis.sources.from_endgame` takes native input (B9, until 09). `scripts/endgame_pool/sim.py`, `scripts/rated_endgame_demo.py` on the facade; `selection.py`, `fit_endgame_offsets.py` take `Candidate.board()` as is (B16 removed). **Bridges added** (§9.3, as built): **B11** `tablebase/service.py` (each public method converts the native board once, stackless; `MoveEval.move` native; until 08), **B12** `engines/maia.py`, `engines/stockfish.py` (the board with its move stack, so the engines get the same `position … moves …`; moves back native; until 10). B3/B4/B5/B7 left for 07c (their markers still say 07b). **Unchanged, shown by** (throw-away scripts outside the repo, before = `086c662` with the same compiled module): (1) a dump of every record of both pools (99,599 + 500): stored fields, the reader's and the recomputed position ids, FEN, the 14 integers and `fen(en_passant="fen")` of the stored board and of all four orientations, the user's colour, plus the tablebase service's result, WDL, DTZ, classified and result-preserving moves for every orientation of the ≤ 5-piece records among the first 3,000: byte-identical; (2) 400 attempts over both pools with the test fakes (judge scores and Maia candidates hashed from the EPD) and the real tablebase service, through `SessionEngines`, `Attempt` and an `EventStore` (all modes, retries, hints, 334 take-backs, mates, held draws, stalls, a repetition, vetoes with candidate and best-move fallbacks): every turn's moves, checks, chances, vetoes and sources, the attempt states, the `endgame_attempts` rows as stored and the derived Glicko history and current rating byte-identical; (3) the `position` commands the Maia and Stockfish wrappers send (the tests' fake UCI engine logging its stdin: pool roots after six plies with repetitions, `startpos` with a repetition, a root with an en passant square) and the replies mapped back: identical; (4) `build_endgame_pool.py --check` (both profiles), `test_content_sync`, `generate_chess_golden.py --check` up to date and `test_golden_app.py` unchanged (its tablebase board is native now). Endgame attempts store no move or position, only the position id (SHA-256 over the §3.5 encoding, the same bytes); `pytest -m slow` run anyway. **Threading**: the worker thread owns the engines; results still reach the view only through `_EngineWorker.done` → the slot `_on_turn_done`; boards cross threads only as copies made by the sender (`Attempt` puts `self._board.copy()` in every `TurnRequest`; `run_turn` hands Maia's thread `board.copy()`), results carry only `Check`s and interned immutable `Move`s; the native `Board` pyclass is not `unsendable` and no board method releases the GIL, so even a shared board could not be borrowed by two threads at once (the interning table's `__missing__` may race to build one `Move` twice: harmless, equality is by value). **Numbers** (§10.10): serving a position 57.5 → 29.0 µs, `Pool.position` 27.6 → 11.3 µs, orientations 5–8× faster, `validate()` 2.62 → 1.09 s, `encode_pool` 1.82 → 1.24 s, `build_endgame_pool.py --check` 10.2 → 8.1 s; loading unchanged (0.59 s, it builds no board); the tablebase calls +3 % (B11's conversion; card 08). **Real engines**: `rated_endgame_demo.py --auto --count 6 --seed 7` with Stockfish 17.1, the user's Maia-3 and `data/syzygy`, before and after: six attempts, the same positions and rating path (1000 → 1594?), exit 0, no traceback (move counts differ: two-thread Stockfish is not deterministic). **Tests** (mechanical renames only, no assertion changed): the 13 test files above plus the fakes; `engines/test_maia.py` and `test_stockfish.py` (card 10's in §A.2) hand native boards to `go`/`evaluate`, whose types changed here. Docs: `docs/endgames/DESIGN.md` §5.4's Protocols (§7). No Rust change, no facade change, no new crate. pytest 5,184 passed, 165 skipped (as on `086c662`: no test added or removed); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; smoke launch clean. |
-| 07c | not started | — | Player evaluation (§4.1): removes B3, B4, B5, B7 (markers say `removed by card 07b`), adds B13–B15, B9's `from_eval_game`. Engines only through `engines.process`. |
+| 07b | done | fec58f7 | **Endgames only**: the coordinator split the planned 07b into 07b (endgames) and 07c (player evaluation, §4.1, §9.2) while 07a landed. Native types in every 07b file (AST scan of the card's 37 files: `endgames/*`, `engines/{__init__,types,maia,stockfish}.py`, `tablebase/service.py`, `ui/endgame_session_view.py`, the four scripts, `tests/endgame/*`, `tests/engines/{fakes,test_fakes,test_maia,test_stockfish}.py`, `tests/tablebase/*`, `tests/ui/test_endgame_session_view.py`: only the B11/B12 sites import `chess` or the bridge). `endgames.pool` (B2 removed): ids, the writer and `Pool.position` on native boards, `orient` with `transform(chesscore.flip_horizontal)` (the native path) and `mirror()`. `endgames.attempt`/`judge`/`opponent`/`turn`, `engines.types` (Protocols, `Candidate`, `MaiaReply`, `Evaluation`) and `tests/engines/fakes.py` native (types only; `Attempt.take_back` reads the stack once, not once per pop). `ui/endgame_session_view.py` back to its pre-06b form with the core's names (B10's 7 lines removed). `analysis.sources.from_endgame` takes native input (B9, until 09). `scripts/endgame_pool/sim.py`, `scripts/rated_endgame_demo.py` on the facade; `selection.py`, `fit_endgame_offsets.py` take `Candidate.board()` as is (B16 removed). **Bridges added** (§9.3, as built): **B11** `tablebase/service.py` (each public method converts the native board once, stackless; `MoveEval.move` native; until 08), **B12** `engines/maia.py`, `engines/stockfish.py` (the board with its move stack, so the engines get the same `position … moves …`; moves back native; until 10). B3/B4/B5/B7 left for 07c (their markers still say 07b). **Unchanged, shown by** (throw-away scripts outside the repo, before = `086c662` with the same compiled module): (1) a dump of every record of both pools (99,599 + 500): stored fields, the reader's and the recomputed position ids, FEN, the 14 integers and `fen(en_passant="fen")` of the stored board and of all four orientations, the user's colour, plus the tablebase service's result, WDL, DTZ, classified and result-preserving moves for every orientation of the ≤ 5-piece records among the first 3,000: byte-identical; (2) 400 attempts over both pools with the test fakes (judge scores and Maia candidates hashed from the EPD) and the real tablebase service, through `SessionEngines`, `Attempt` and an `EventStore` (all modes, retries, hints, 334 take-backs, mates, held draws, stalls, a repetition, vetoes with candidate and best-move fallbacks): every turn's moves, checks, chances, vetoes and sources, the attempt states, the `endgame_attempts` rows as stored and the derived Glicko history and current rating byte-identical; (3) the `position` commands the Maia and Stockfish wrappers send (the tests' fake UCI engine logging its stdin: pool roots after six plies with repetitions, `startpos` with a repetition, a root with an en passant square) and the replies mapped back: identical; (4) `build_endgame_pool.py --check` (both profiles), `test_content_sync`, `generate_chess_golden.py --check` up to date and `test_golden_app.py` unchanged (its tablebase board is native now). Endgame attempts store no move or position, only the position id (SHA-256 over the §3.5 encoding, the same bytes); `pytest -m slow` run anyway. **Threading**: the worker thread owns the engines; results still reach the view only through `_EngineWorker.done` → the slot `_on_turn_done`; boards cross threads only as copies made by the sender (`Attempt` puts `self._board.copy()` in every `TurnRequest`; `run_turn` hands Maia's thread `board.copy()`), results carry only `Check`s and interned immutable `Move`s; the native `Board` pyclass is not `unsendable` and no board method releases the GIL, so even a shared board could not be borrowed by two threads at once (the interning table's `__missing__` may race to build one `Move` twice: harmless, equality is by value). **Numbers** (§10.10): serving a position 57.5 → 29.0 µs, `Pool.position` 27.6 → 11.3 µs, orientations 5–8× faster, `validate()` 2.62 → 1.09 s, `encode_pool` 1.82 → 1.24 s, `build_endgame_pool.py --check` 10.2 → 8.1 s; loading unchanged (0.59 s, it builds no board); the tablebase calls +3 % (B11's conversion; card 08). **Real engines**: `rated_endgame_demo.py --auto --count 6 --seed 7` with Stockfish 17.1, the user's Maia-3 and `data/syzygy`, before and after: six attempts, the same positions and rating path (1000 → 1594?), exit 0, no traceback (move counts differ: two-thread Stockfish is not deterministic). **Tests** (mechanical renames only, no assertion changed): the 13 test files above plus the fakes; `engines/test_maia.py` and `test_stockfish.py` (card 10's in §A.2) hand native boards to `go`/`evaluate`, whose types changed here. Docs: `docs/endgames/DESIGN.md` §5.4's Protocols (§7). No Rust change, no facade change, no new crate. pytest 5,184 passed, 165 skipped (as on `086c662`: no test added or removed); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; smoke launch clean. |
+| 07c | done | (this change) | Native types in every 07c file (AST scan of `player_eval/*`, `ui/player_eval/*`, `analysis/engine.py`, `analysis/sources.py`, `ui/analysis/page.py`: only the B8, B9, B13, B14 and B15 sites import `chess` or the bridge, and `missed_tactics/generate.py` keeps `chess.engine` for its exception classes, card 10's): `player_eval.models` (`Game.moves` native, hub 4), `adapters/lichess.py` (the core's `push_san`; a `NativePanicError` on the untrusted SAN is a bad move list, `BAD_MOVES`, like any `ValueError`), `cache/game_store.py`, `book.py`, `positions.py`, `move_review.py`, `stats/{stats,tactics,forks,skewers,engine_sections}.py`, `missed_tactics/candidates.py`, `live_eval.py` (no python-chess left), `ui/player_eval/{eval_widgets,game_view}.py`; docs/player_eval/DESIGN.md's `Game.moves` type (§7). **Bridges** (§9.3): **B3, B4, B5, B7 removed** (back to their pre-06b form with the core's names); **added** B13 (`engine_pass.search_position`, `missed_tactics.lines.Searcher.search`: the board with its stack to the engine, the line's first move back; the engine Protocols and `chess.engine` stay inside; none needed in `live_eval.py`, which searches through `search_eval`; until 10), B14 (`adapters/chesscom.py`: `chess.pgn` mainline moves → native; until 09), B15 (`analysis/engine.py`: each quick-pass tree board converted once with its stack, counters above 2^64 − 1 reset, the only change there; `LiveSearch`, `SearchResult`/`Line` stay python-chess; until 09); extended B9 (`from_eval_game` takes native moves) and B8 (`page.py`: `position_key`/`terminal_eval` on `_native_board(path)` in four places). **New native batch call**: `.wpgames` crossed the boundary once per move, so `chesscore.encode_game_moves`/`decode_game_moves` encode and decode a game's moves in one call with the GIL released, over `wpset::encode_game`/`decode_game` (the set codec's indices; messages and end-of-data offsets as before; Rust tests in `rust/core/tests/wpset.rs`, facade tests in `tests/setfile/test_native_codec.py`, §11.12); `stats/forks.py` and `stats/skewers.py` read masks instead of a `piece_at` per square (§11.11). No new crate. **Unchanged, shown by** (throw-away scripts outside the repo, before = `fec58f7` with the same compiled module): a corpus of 1,500 real games from the local Lichess dump as lichess export and chess.com archive objects, plus the fixtures, read through both adapters (every `Game` field, `termination` included), `.wpgames` written per month by `dumps` and by `GameStore.record_fetch` and read back, the report job end to end on both platforms with stub engines and a fake adapter (1,000 games each: the saved report JSON files, every row of `analysis.sqlite3`, `position` = EPD, `best`, `top_uci`, `engine_id`), the same report again from the cache before and after (an analysis DB written before the change hits: the report is built from it with no search), the missed-tactic sets built from both reports (23 puzzles each: `.wpset` bytes and the default name), live evaluation, move review (all ten classes occur), `apply_book`/`book_length`/`missed_book_moves` against the three bundled openings for 120 games, the quick pass over 40 trees from `from_eval_game` (keys, evals, the trees' PGN), and the 3,439 `position …` commands a fake UCI engine (`tests/engines/fake_uci.py` behind a logging tee) received from the engine pass, the quick pass and missed tactics: **all byte-identical** (only a field naming the moves' module differs, `chess` vs the facade, by design). **Real engine**: Stockfish 17.1 (`/usr/games/stockfish`), one engine on one thread at depth 10, 20 corpus games (1,451 plies): the report JSON, all 1,434 analysis rows and the 6 missed-tactic puzzles with their `.wpset` byte-identical before and after (one thread and a fixed depth make the search deterministic); 20.08 → 20.28 s, 6 puzzles from 53 candidates. **Renders**: the game view offscreen (1200×760) in 36 states over four corpus games (unevaluated, evaluated at the start, at errors with the better-move and reply arrows, at brilliant/great moves, at the end, each bundled opening of the player's side as the book, before and after it is left), the eval bar's slide let finish: **pixel-identical**. **Threading**: `FetchTask` and `ReportJobTask` workers' signals are connected only to bound methods (`page.py`, `add_player.py`, `new_report.py`, `puzzles_dialog.py`, `report_view.py`), the evaluator's updates go through `_EvalSignals.updated` to the slot `_on_eval_update`, the quick pass's through the page's signals; boards crossing threads are fresh objects nobody else holds (`game_positions` copies, `quick_pass_boards`' converted boards, each candidate's `copy(stack=False)`), read-only in the workers (B13 converts a copy), and results carry ints, strings, interned immutable `Move`s and the finished puzzles; checked by reading every `connect` of a worker signal and each worker's inputs (the native `Board` is not `unsendable` and no method releases the GIL, 07b). **Numbers** (§10.11): report from cached analysis 2.29 → 0.92 s (1,000 games), `.wpgames` dumps/loads 1,272/1,153 → 325/335 ms, engine sections 3.23 → 1.03 s, move review 7.0 → 1.56 s, lichess parsing 17×, position walks 25–45×; a fresh stub-engine pass +25 % (B13's conversion, < 0.1 % with Stockfish; card 10). **Tests** (mechanical): `Game`s, boards and moves handed to the migrated code are built with the core (`test_player_eval_{models,stats,network,game_store,book,move_review,engine,live_eval,missed_tactics,report_job}.py`, `ui/test_player_eval_{reports,page,new_report}.py`, `analysis/test_engine.py`, `analysis/test_eco_and_sources.py`, `ui/test_analysis_page.py`); the engine stubs (`HashEngine`, `StubEngine`, `TableEngine`, `PassEngine`) keep python-chess boards, as the engine Protocols do until 10 (one helper, `_white` in `test_player_eval_live_eval.py`, hands its stub `chess.Board(board.fen())`); no assertion changed. +3 tests (`test_native_codec.py`), +3 Rust tests. pytest 5,187 passed, 165 skipped (`fec58f7`'s 5,184 + 3); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; `generate_chess_golden.py --check` up to date, `test_golden_app.py` and the report view's golden structure unchanged; smoke launch clean. **For later cards**: 09 removes B9/B14/B15 and B8's new sites (the tree turns native, `chess.pgn` goes from the chess.com adapter); 10 removes B13 (`search_position`, `Searcher.search`, the engine Protocols' python-chess boards, `chess.engine` in `engine_pass.py`, `lines.py`, `generate.py`) and must keep sending `position fen <root> moves …` with the stack (the fake-UCI log of this card's scripts checks it). |
 | 08 | not started | — | |
 | 09 | not started | — | |
 | 10 | not started | — | |
@@ -796,7 +796,7 @@ the same cards edit it.
 | docs/endgames/DESIGN.md | §5.4, l. 309 | "the real classes wrap python-chess `chess.engine.SimpleEngine`" | 10 |
 | docs/endgames/spike.md | l. 40 | "(`torch`, `numpy`, `python-chess`, `huggingface-hub`)" | none (Maia-3's own dependencies) |
 | docs/endgames/spike.md | l. 325 | "**8,467 games/s** on 10 processes (python-chess)" | none (historical measurement; 11 notes the deleted spikes) |
-| docs/player_eval/DESIGN.md | l. 21 | "`moves: tuple[chess.Move, ...]`" | 07c |
+| docs/player_eval/DESIGN.md | l. 21 | "`moves: tuple[chess.Move, ...]`" | 07c (done: `chesscore.Move`) |
 | docs/player_eval/DESIGN.md | l. 123 | "`chess.engine.SimpleEngine` processes" | 10 |
 | docs/player_eval/DESIGN.md | l. 130–131 | "`charts.py`: matplotlib charts … using the `Agg` backend only, returning PNG bytes" | 14 |
 | docs/player_eval/DESIGN.md | l. 133–134 | "New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy come with matplotlib)" | 15 |
@@ -1190,12 +1190,12 @@ Two kinds, both gone by card 11 (11 deletes the module and adds the guard that n
 | B5 | `player_eval/missed_tactics/lines.py` | candidate positions and lines → native `Puzzle`/`normalize_board` | 06b | 07c |
 | B6 | `ui/solving_view.py`, `ui/board.py` (`premove_targets`), `ui/mini_board.py`, `scripts/board_demo.py` (06b added it); planned but not needed: `ui/opening_view.py`, `ui/opening_library.py`, `ui/set_info_dialog.py` | solver and opening boards/moves ↔ the python-chess widget | 06b (added) | 07a (removed) |
 | B7 | `ui/player_eval/game_view.py` | `Game.moves` → the native `solving.MoveHistory` (06b; `openings.Opening` needed none, B4 covers it); the widget and `move_sound` take the history's native boards and moves directly since 07a | 06b | 07c |
-| B8 | `ui/analysis/page.py` (07a: `move_text.py` and `engine_box.py` hand nothing to the widget, no site there) | tree boards → `analysis.eco.opening_name` (06b), ↔ the native widget (07a), → native `player_eval.positions`/`live_eval` and the analysis engine (07b) | 06b | 09 |
+| B8 | `ui/analysis/page.py` (07a: `move_text.py` and `engine_box.py` hand nothing to the widget, no site there) | tree boards → `analysis.eco.opening_name` (06b), ↔ the native widget (07a), → native `player_eval.positions.position_key` and `live_eval.terminal_eval` (07c; the quick pass's boards are B15's) | 06b | 09 |
 | B9 | `analysis/sources.py` | native lines from the solving view (07a: `from_line`), endgame session (07b: `from_endgame`) and `Game` (07c: `from_eval_game`) → `chess.pgn.Game`; `line_game` takes the tree's python-chess boards until 09 | 07a | 09 |
 | B10 | `ui/endgame_session_view.py` | python-chess `endgames` ↔ the native widget | 07a | 07b |
 | B11 | `tablebase/service.py` | native board → `chess.Board` for `chess.syzygy`; `MoveEval` moves back | 07b | 08 |
 | B12 | `engines/maia.py`, `engines/stockfish.py` | native board → `chess.Board` for `chess.engine`; candidate and best moves back | 07b | 10 |
-| B13 | `player_eval/engine_pass.py`, `live_eval.py`, `missed_tactics/lines.py` | the same for the report pass, live evaluation and missed tactics | 07c | 10 |
+| B13 | `player_eval/engine_pass.py`, `missed_tactics/lines.py` (planned in `live_eval.py` too: not needed, it searches through `engine_pass.search_eval`) | the same for the report pass, live evaluation and missed tactics | 07c | 10 |
 | B14 | `player_eval/adapters/chesscom.py` | `chess.pgn` mainline moves → native `Game.moves` | 07c | 09 |
 | B15 | `analysis/engine.py` | tree boards (python-chess until 09) → the native `player_eval` functions | 07c | 09 |
 | B16 | `scripts/endgame_pool/selection.py`, `scripts/fit_endgame_offsets.py` (added by 06b, not planned) | `Candidate.board()` (native from 06b: `setfile.decode_position`) → python-chess for `endgames.pool.PoolPosition` and `endgame_pool/sim.Attempt` | 06b | 07b |
@@ -1286,6 +1286,40 @@ B5 and B7 still read `removed by card 07b` (written before the split); they are 
   repetitions (§5.4 row 15); the sampled move, each candidate line's first move (`candidates`)
   and the best move of `stockfish.evaluation` come back through `move_to_native`. Options,
   validation, process handling and score parsing are untouched.
+
+**B3, B4, B5, B7 removed (07c).** `Game.moves` is native (hub 4), so `game_store` encodes and
+decodes it directly (one native call per game since 07c, §10.11), `book.book_graph` stores
+`line_start`'s native moves, `missed_tactics.lines.extract_puzzle` builds the `Puzzle` from the
+candidate's native board and line, and the game view's `MoveHistory` takes `game.moves` as they
+are: all four back to their pre-06b form with the core's names.
+
+**As built (07c).** Every site carries `# bridge: removed by card NN`:
+- **B8** (`ui/analysis/page.py`, until 09) extended: `position_key` and `terminal_eval` get
+  `_native_board(path)` (the tree's start with its clocks reset, then the path's moves; neither
+  reads the clocks) in `play_engine_line`, `_restart_search`, `_on_quick_result` and
+  `_show_engine`; the live search still gets the tree's python-chess board.
+- **B9** (`analysis/sources.py`, until 09): `from_eval_game(game, …)` takes the native
+  `Game.moves` and converts them before `line_game`.
+- **B13** (until 10): `engine_pass.search_position` (and so `search_eval`, which live evaluation
+  and the analysis board's quick pass call) and `missed_tactics.lines.Searcher.search` take a
+  native board and hand the engine `board_from_native(board)`, the root's 14 integers and the
+  move stack replayed, so the engine still gets `position fen <root> moves …` (or `startpos
+  moves …`) and sees repetitions; the searched line's first move comes back through
+  `move_to_native` (`SearchLine.move` is native). The engine Protocols (`engine_pass.Engine`,
+  `lines.PuzzleEngine`: what `chess.engine.SimpleEngine` offers) keep python-chess boards, and
+  `chess.engine` (limits, scores, the exception classes in `engine_pass.start_engine` and
+  `missed_tactics.generate.start_puzzle_engine`) stays inside; the tests' engine stubs keep
+  python-chess boards with them. The conversion costs about 3 µs per ply of the stack per search
+  (≈ 80 µs at report game length): under 0.1 % of a depth-14 Stockfish search, but visible with
+  the tests' stub engines (§10.11).
+- **B14** (`player_eval/adapters/chesscom.py`, until 09): `chess.pgn` still reads the archive's
+  PGN (errors, headers, `[%clk]`); each mainline move becomes native through `move_to_native`.
+- **B15** (`analysis/engine.py`, until 09): `quick_pass_boards` converts each tree node's board
+  once (`_native_board`: the root, its move counters reset only when the core refuses them, above
+  2^64 − 1, then the move stack), so `position_key`, `terminal_eval` and the `QuickPass` (and
+  through B13 the engine) work on native boards with the same history. `SearchResult`/`Line`
+  (their moves feed the tree and `engine_box.py`, 09) and `LiveSearch` (its board goes to
+  `chess.engine` as it is, 10) stay python-chess.
 
 Tests follow their module's card; tests of not-yet-migrated modules keep building python-chess
 objects. `tests/conftest.py` builds puzzles natively from 06b and keeps its `chess.engine`
@@ -1439,6 +1473,11 @@ Command: `.venv/bin/python bench.py games` (fixtures in `tests/player_eval/fixtu
 Card 06b (`setfile.moves` native, `Game.moves` bridged, B3; `bench.py games`, before/after back
 to back): `.wpgames` `dumps` 766.0 → 244.6 ms, `loads` 645.8 → 135.0 ms; the adapters' rows are
 unchanged (07c).
+
+Card 07c (`Game.moves` native, the lichess adapter on the core's `push_san`, one native call
+per game for the `.wpgames` moves): measured on a larger corpus, §10.11. On it the lichess
+adapter parses 1,500 games in 64.8 ms instead of 1,155 ms; chess.com's (still `chess.pgn`, B14)
+is unchanged (2,062 → 2,053 ms); `.wpgames` `dumps`/`loads` 1,272/1,153 → 325/335 ms.
 
 ### 10.5 Save files at year scale (~300k events)
 
@@ -1605,6 +1644,46 @@ Loading builds no board, so it is unchanged; serving no longer converts (B2) and
 `mirror`/`transform` are 5–8× faster. The tablebase calls pay B11's conversion (about 8 µs per
 call and 1 µs per move, +3 %) on top of python-chess's probing, which dominates; card 08 removes
 both. The throw-away scripts are kept with card 07b's notes, outside the repo.
+
+### 10.11 Player evaluation (card 07c)
+
+A corpus of 1,500 real games (the first 1,500 decisive or drawn standard games, ≥ 2 plies, of
+the local Lichess database dump `lichess_db_standard_rated_2026-10`, 102,216 plies), turned into
+lichess export objects and chess.com archive objects (PGN with `[%clk]`) and read through both
+adapters, plus the engine pass's cache for both platforms written by the report job with a stub
+engine (hash and material scores, every class from brilliant to blunder occurs). Same machine
+and method, medians of 5 rounds, before = `fec58f7` (`git archive` with the same compiled module
+first on `PYTHONPATH`), both runs back to back (2026-11-19); "both" = the lichess and chess.com
+copies (3,000 games, 204,432 plies; 2,000 analysed):
+
+| What | Before | After |
+|---|---|---|
+| lichess `parse_game`, 1,500 games | 1,155 ms | 64.8 ms |
+| chess.com `parse_game`, 1,500 games (`chess.pgn`, B14) | 2,062 ms | 2,053 ms |
+| `.wpgames` `dumps`, every month of both | 1,272 ms | 325 ms |
+| `.wpgames` `loads`, the same files | 1,153 ms | 335 ms |
+| report job from cached games and analysis, 1,000 games (lichess / chess.com) | 2,287 / 2,238 ms | 919 / 871 ms |
+| `build_engine_sections`, both | 3,227 ms | 1,033 ms |
+| of it: `games_tactics_analysis` / `analyze_forks` / `analyze_skewers` | 482 / 1,195 / 1,002 ms | 284 / 143 / 243 ms |
+| `review_game` over the 2,000 analysed games | 6,997 ms | 1,562 ms |
+| missed tactics `find_candidates`, 2,000 games | 873 ms | 168 ms |
+| engine pass position walk (`_positions` + `position_key`), every game | 5,194 ms | 207 ms |
+| live evaluation's `game_positions`, every game | 12,169 ms | 261 ms |
+| `book_graph` of the bundled openings | 3.83 ms | 2.68 ms |
+| `book_length` + `missed_book_moves`, every game × 3 openings | 1,182 ms | 55.2 ms |
+| report job with fresh analysis, stub engine, 1,000 games (lichess / chess.com, one run) | 28.5 / 28.1 s | 35.6 / 36.1 s |
+| live evaluation of 120 games, stub engine (one run) | 3.73 s | 3.96 s |
+| analysis board's quick pass over 40 trees, stub engine (one run) | 1.58 s | 1.93 s |
+
+The last three rows pay B13 (§9.3): each search hands the engine a python-chess board rebuilt
+from the native one with its whole move stack, about 3 µs per ply of the stack (≈ 80 µs per
+search at this corpus's game length; the quick pass converts twice, B15 then B13). The stub
+engine answers in about 200 µs; a depth-14 Stockfish search takes tens of milliseconds, so with
+the real engine it is under 0.1 % (the real-engine run of the 07c row in §4.2: 20.08 → 20.28 s).
+Card 10 removes it. Everything else is the native board (`push`, `epd`, `copy` and the queries
+5–50× faster, §11.9), the `.wpgames` codec's one call per game (§11.12) and the statistics'
+mask reads (§11.11). The throw-away scripts (`make_corpus.py`, `dump.py`, `bench.py`,
+`real_engine.py`, `render_game_view.py`) are kept with card 07c's notes, outside the repo.
 
 ## 11. The chess core (card 05a)
 
@@ -2169,9 +2248,20 @@ subclass, `to_raw()` read once per position in the encoder and `setfile.position
 - Native moves cross worker processes in `scripts/endgame_pool/sim.py` (`Check.best` in the
   judge pool's results): `Move.__reduce__` rebuilds them through the interning table.
 
-**07c** (the player-evaluation half of the planned 07b)
+**07c** (the player-evaluation half of the planned 07b; all done in 07c)
 - Nothing missing by name (`generate_legal_captures(to_mask=…)`, `generate_legal_ep`,
-  `attacks`, `piece_name`, `PIECE_TYPES`, `scan_forward` are all there).
+  `attacks`, `piece_name`, `PIECE_TYPES`, `scan_forward` are all there). *Done:* no rename was
+  needed; `piece_name` in `PIECE_TYPES` order keys the report's tactic tables as before.
+- Field reads in the statistics' loops. *Done:* `stats/forks.py` counts the attacked enemy
+  pieces as one mask (`attacks_mask(to) & occupied_co[not colour]`, two reads instead of a
+  `piece_at` per attacked square) and `stats/skewers.py` reads `occupied` once and calls
+  `piece_at` only on occupied ray squares; same results (§10.11).
+- `.wpgames` crossed the boundary once per move (sorted legal moves and a push per ply,
+  invariant 6). *Done:* `chesscore.encode_game_moves(packed moves) -> bytes` and
+  `decode_game_moves(bytes) -> packed moves`, one call per game with the GIL released, over
+  the core's `wpset::encode_game` / `decode_game` (the set codec's move indices, §11.12);
+  failures are `SetRecordError` with `setfile`'s messages, and `game_store` reads a truncated
+  record's moves up to the end of data, so even its end-of-data offset is the old one.
 
 **Later cards:** `chess.pgn` and `chess.svg.Arrow` (09), `chess.syzygy` (08), `chess.engine`
 (10), `chess.__version__` in `tests/test_about.py` (11).
@@ -2292,6 +2382,17 @@ The core already has their counterparts: `wpset::read_position`, `write_position
   against 28.5 ms decoding (§10.2), and A0 is half of the decode. Measure again once A0 is gone.
 - `savefile/merge.py`'s docstring still says decoding takes "about 0.1 s per opening"; it is now
   about 2.5 ms.
+
+**Games (07c).** A `.wpgames` record stores its moves as the same indices from the initial
+position (SPEC §13.4), so the core's `wpset::encode_game(&[Option<Move>])` and
+`decode_game(&[u8])` reuse `encode_move` / `decode_move`: the first illegal move is
+`IllegalMove { ply, … }` (ply 0 for the game's first), the first index out of range the
+`move index … out of range (n legal) in <fen>` message, with the clocks as played. Bindings
+`encode_game_moves` / `decode_game_moves` (`rust/py/src/wpset.rs`, GIL released, `puzzle`
+`None` in a `RecordError`), facade wrappers in `chesscore/_wpset.py`. Tests:
+`rust/core/tests/wpset.rs` (`random_games_round_trip`, `game_messages`,
+`random_game_bytes_never_panic`) and `tests/setfile/test_native_codec.py` (the facade against
+`setfile.encode_move` / `decode_move` move by move, messages and garbage).
 
 ## A. Inventory tables
 
@@ -2524,8 +2625,10 @@ constructor.
 Every file that imports python-chess, with the card that migrates it and what it uses (same
 sources as §A.1). A second card in brackets finishes the file: e.g. `07b (10: engine)` = its
 public types in 07b, the python-chess left inside it in 10 (§9.3). Card 07b was split after this
-table was taken (§4.1): the rows that say 07b for `player_eval/*`, `ui/player_eval/*` and their
-tests are 07c's, and so are the player-evaluation APIs §A.1 lists under 07b. `engines/test_maia.py`
+table was taken (§4.1): card 07c set the rows of `player_eval/*`, `ui/player_eval/*` and their
+tests to 07c (none is left for 09 in `adapters/lichess.py`, `live_eval.py` and
+`test_player_eval_network.py`), and the player-evaluation APIs §A.1 lists under 07b are 07c's
+too. `engines/test_maia.py`
 and `engines/test_stockfish.py` (10) changed in 07b too, mechanically: they hand native boards to
 `go` and `evaluate`, whose types turned native there.
 
@@ -2556,23 +2659,23 @@ and `engines/test_stockfish.py` (10) changed in 07b too, mechanically: they hand
 | `openings/repertoire_practice.py` | 06b | Board, Board.copy, Board.epd, Board.fen, Board.is_legal, Board.push, Color, Move, Move.uci |
 | `openings/training.py` | 06b | BaseBoard.board_fen, Board, Board(), Board.copy, Board.generate_legal_moves, Board.legal_moves, Board.pop, Board.push, Board.variation_san, Move |
 | `pieceset/folder.py` | 07a | Piece, Piece.symbol, WHITE |
-| `player_eval/adapters/chesscom.py` | 07b (09: parsing) | STARTING_FEN, pgn.GameNode.clock, pgn.GameNode.mainline, pgn.read_game |
-| `player_eval/adapters/lichess.py` | 07b (09: parsing) | Board, Board(), Board.is_insufficient_material, Board.is_repetition, Board.push_san, STARTING_FEN |
-| `player_eval/book.py` | 07b | Board, Board(), Board.epd, Board.push, Color, Move |
-| `player_eval/cache/game_store.py` | 07b | Board, Board(), Board.push |
-| `player_eval/engine_pass.py` | 07b (10: engine) | Board, Board(), Board.copy, Board.pop, Board.push, Move.uci, WHITE, engine.Cp.score, engine.EngineError, engine.EngineTerminatedError, engine.Limit, engine.Mate.score, engine.SimpleEngine.analyse, engine.SimpleEngine.configure, engine.SimpleEngine.id, engin… |
-| `player_eval/live_eval.py` | 07b (10: engine) | Board, Board(), Board.copy, Board.is_checkmate, Board.is_insufficient_material, Board.is_stalemate, Board.push, WHITE |
-| `player_eval/missed_tactics/candidates.py` | 07b | Board, Board(), Board.copy, Board.epd, Board.push, Color, Move, Move.uci, WHITE |
-| `player_eval/missed_tactics/generate.py` | 07b (10: engine) | engine.EngineError, engine.EngineTerminatedError |
-| `player_eval/missed_tactics/lines.py` | 07b (10: engine) | BaseBoard.pieces, Board, Board.copy, Board.is_capture, Board.is_checkmate, Board.is_game_over, Board.is_insufficient_material, Board.is_repetition, Board.is_stalemate, Board.legal_moves, Board.push, Color, KING, LegalMoveGenerator.count, Move, engine.Cp.sco… |
-| `player_eval/models.py` | 07b | BLACK, Color, Move, WHITE |
-| `player_eval/move_review.py` | 07b | BB_SQUARES, BISHOP, BLACK, BaseBoard.piece_type_at, BaseBoard.pieces, Board, Board(), Board.copy, Board.generate_legal_captures, Board.generate_legal_ep, Board.generate_legal_moves, Board.is_checkmate, Board.is_en_passant, Board.legal_moves, Board.pop, Boar… |
-| `player_eval/positions.py` | 07b | Board, Board.epd, WHITE |
-| `player_eval/stats/engine_sections.py` | 07b | PIECE_TYPES, piece_name |
-| `player_eval/stats/forks.py` | 07b | BaseBoard.attacks, BaseBoard.piece_at, Board, Board.pop, Board.push, Move, PieceType, scan_forward |
-| `player_eval/stats/skewers.py` | 07b | BISHOP, BaseBoard.piece_at, Board, Board.pop, Board.push, KING, KNIGHT, Move, PAWN, PieceType, QUEEN, ROOK, Square, square, square_file, square_rank |
-| `player_eval/stats/stats.py` | 07b | WHITE |
-| `player_eval/stats/tactics.py` | 07b | Board, Board(), Board.is_legal, Board.push, Move, Move.from_uci, PieceType, piece_name |
+| `player_eval/adapters/chesscom.py` | 07c (09: parsing) | STARTING_FEN, pgn.GameNode.clock, pgn.GameNode.mainline, pgn.read_game |
+| `player_eval/adapters/lichess.py` | 07c | Board, Board(), Board.is_insufficient_material, Board.is_repetition, Board.push_san, STARTING_FEN |
+| `player_eval/book.py` | 07c | Board, Board(), Board.epd, Board.push, Color, Move |
+| `player_eval/cache/game_store.py` | 07c | Board, Board(), Board.push |
+| `player_eval/engine_pass.py` | 07c (10: engine) | Board, Board(), Board.copy, Board.pop, Board.push, Move.uci, WHITE, engine.Cp.score, engine.EngineError, engine.EngineTerminatedError, engine.Limit, engine.Mate.score, engine.SimpleEngine.analyse, engine.SimpleEngine.configure, engine.SimpleEngine.id, engin… |
+| `player_eval/live_eval.py` | 07c | Board, Board(), Board.copy, Board.is_checkmate, Board.is_insufficient_material, Board.is_stalemate, Board.push, WHITE |
+| `player_eval/missed_tactics/candidates.py` | 07c | Board, Board(), Board.copy, Board.epd, Board.push, Color, Move, Move.uci, WHITE |
+| `player_eval/missed_tactics/generate.py` | 07c (10: engine) | engine.EngineError, engine.EngineTerminatedError |
+| `player_eval/missed_tactics/lines.py` | 07c (10: engine) | BaseBoard.pieces, Board, Board.copy, Board.is_capture, Board.is_checkmate, Board.is_game_over, Board.is_insufficient_material, Board.is_repetition, Board.is_stalemate, Board.legal_moves, Board.push, Color, KING, LegalMoveGenerator.count, Move, engine.Cp.sco… |
+| `player_eval/models.py` | 07c | BLACK, Color, Move, WHITE |
+| `player_eval/move_review.py` | 07c | BB_SQUARES, BISHOP, BLACK, BaseBoard.piece_type_at, BaseBoard.pieces, Board, Board(), Board.copy, Board.generate_legal_captures, Board.generate_legal_ep, Board.generate_legal_moves, Board.is_checkmate, Board.is_en_passant, Board.legal_moves, Board.pop, Boar… |
+| `player_eval/positions.py` | 07c | Board, Board.epd, WHITE |
+| `player_eval/stats/engine_sections.py` | 07c | PIECE_TYPES, piece_name |
+| `player_eval/stats/forks.py` | 07c | BaseBoard.attacks, BaseBoard.piece_at, Board, Board.pop, Board.push, Move, PieceType, scan_forward |
+| `player_eval/stats/skewers.py` | 07c | BISHOP, BaseBoard.piece_at, Board, Board.pop, Board.push, KING, KNIGHT, Move, PAWN, PieceType, QUEEN, ROOK, Square, square, square_file, square_rank |
+| `player_eval/stats/stats.py` | 07c | WHITE |
+| `player_eval/stats/tactics.py` | 07c | Board, Board(), Board.is_legal, Board.push, Move, Move.from_uci, PieceType, piece_name |
 | `setbuild/curate.py` | 06b | Board.generate_legal_moves, Board.is_checkmate, Board.legal_moves, Board.pop, Board.push, Move, Move.uci |
 | `setbuild/endgame_mix.py` | 06b | BISHOP, BaseBoard.pieces, Board, Board(), Board.push_uci, COLORS, KNIGHT, QUEEN, ROOK, piece_symbol |
 | `setbuild/lichess.py` | 06b | Board, Board(), Board.fen, Board.parse_uci, Board.push |
@@ -2598,8 +2701,8 @@ and `engines/test_stockfish.py` (10) changed in 07b too, mechanically: they hand
 | `ui/opening_library.py` | 07a | BLACK, Color, WHITE |
 | `ui/opening_view.py` | 07a | BLACK, Color, WHITE |
 | `ui/pieces.py` | 07a | Piece |
-| `ui/player_eval/eval_widgets.py` | 07b | Color, WHITE |
-| `ui/player_eval/game_view.py` | 07b | BLACK, Board, Board(), Board.push, Board.san, Color, Move, Move.from_uci, Move.uci, Square, WHITE |
+| `ui/player_eval/eval_widgets.py` | 07c | Color, WHITE |
+| `ui/player_eval/game_view.py` | 07c | BLACK, Board, Board(), Board.push, Board.san, Color, Move, Move.from_uci, Move.uci, Square, WHITE |
 | `ui/set_info_dialog.py` | 07a | WHITE |
 | `ui/settings_dialog.py` | 07a | Board, Board(), Board.push, Board.push_uci, Move, Move.from_uci, WHITE |
 | `ui/solving_view.py` | 07a | BLACK, Board.san, Move, WHITE |
@@ -2635,16 +2738,16 @@ and `engines/test_stockfish.py` (10) changed in 07b too, mechanically: they hand
 | `openings/test_repertoire_practice.py` | 06b | BLACK, Board, Board(), Board.fen, Board.push, Color, E2, Move, Move.from_uci, Move.uci, STARTING_FEN, WHITE |
 | `openings/test_training.py` | 06b | Board, Board(), Move, Move.from_uci |
 | `pieceset/test_pieceset.py` | 07a | BLACK, KING, KNIGHT, Piece, QUEEN, WHITE |
-| `player_eval/test_player_eval_book.py` | 07b | BLACK, Board, Board(), Board.epd, Board.push, Board.push_san, Move, Move.from_uci, WHITE |
-| `player_eval/test_player_eval_engine.py` | 07b (10) | Board, Board(), Board.copy, Board.epd, Board.generate_legal_moves, Board.is_game_over, Board.is_legal, Board.legal_moves, Board.pop, Board.push, Board.push_uci, Move, Move.from_uci, Move.uci, WHITE, engine.Cp, engine.Cp(), engine.Cp.score, engine.EngineErro… |
-| `player_eval/test_player_eval_game_store.py` | 07b | Board, Board(), Board.generate_legal_moves, Board.is_game_over, Board.legal_moves, Board.push, Move, Move.from_uci, Move.uci |
-| `player_eval/test_player_eval_live_eval.py` | 07b (10) | Board, Board(), Board.push_uci, Move.uci, engine.Cp.score, engine.EngineTerminatedError, engine.Limit, engine.Mate.score, engine.PovScore.white |
-| `player_eval/test_player_eval_missed_tactics.py` | 07b (10) | BLACK, Board, Board(), Board.copy, Board.epd, Board.generate_legal_moves, Board.is_capture, Board.is_legal, Board.legal_moves, Board.push, Board.push_uci, Color, LegalMoveGenerator.count, Move, Move.from_uci, Move.null, Move.uci, STARTING_FEN, WHITE, engine… |
-| `player_eval/test_player_eval_models.py` | 07b | Move, Move.from_uci, WHITE |
-| `player_eval/test_player_eval_move_review.py` | 07b | BLACK, Board, Board(), Board.parse_san, Board.push_san, D5, E4, E5, Move, WHITE |
-| `player_eval/test_player_eval_network.py` | 07b (09) | Move, Move.from_uci |
-| `player_eval/test_player_eval_report_job.py` | 07b (10) | Board, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engine.PovScore() |
-| `player_eval/test_player_eval_stats.py` | 07b | Move, Move.from_uci |
+| `player_eval/test_player_eval_book.py` | 07c | BLACK, Board, Board(), Board.epd, Board.push, Board.push_san, Move, Move.from_uci, WHITE |
+| `player_eval/test_player_eval_engine.py` | 07c (10) | Board, Board(), Board.copy, Board.epd, Board.generate_legal_moves, Board.is_game_over, Board.is_legal, Board.legal_moves, Board.pop, Board.push, Board.push_uci, Move, Move.from_uci, Move.uci, WHITE, engine.Cp, engine.Cp(), engine.Cp.score, engine.EngineErro… |
+| `player_eval/test_player_eval_game_store.py` | 07c | Board, Board(), Board.generate_legal_moves, Board.is_game_over, Board.legal_moves, Board.push, Move, Move.from_uci, Move.uci |
+| `player_eval/test_player_eval_live_eval.py` | 07c (10) | Board, Board(), Board.push_uci, Move.uci, engine.Cp.score, engine.EngineTerminatedError, engine.Limit, engine.Mate.score, engine.PovScore.white |
+| `player_eval/test_player_eval_missed_tactics.py` | 07c (10) | BLACK, Board, Board(), Board.copy, Board.epd, Board.generate_legal_moves, Board.is_capture, Board.is_legal, Board.legal_moves, Board.push, Board.push_uci, Color, LegalMoveGenerator.count, Move, Move.from_uci, Move.null, Move.uci, STARTING_FEN, WHITE, engine… |
+| `player_eval/test_player_eval_models.py` | 07c | Move, Move.from_uci, WHITE |
+| `player_eval/test_player_eval_move_review.py` | 07c | BLACK, Board, Board(), Board.parse_san, Board.push_san, D5, E4, E5, Move, WHITE |
+| `player_eval/test_player_eval_network.py` | 07c | Move, Move.from_uci |
+| `player_eval/test_player_eval_report_job.py` | 07c (10) | Board, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engine.PovScore() |
+| `player_eval/test_player_eval_stats.py` | 07c | Move, Move.from_uci |
 | `savefile/test_export_restore.py` | 06b | Board, Board(), Move, Move.from_uci |
 | `savefile/test_merge.py` | 06b | Board, Board(), Move, Move.from_uci |
 | `savefile/test_transfer.py` | 06b | Board, Board(), Move, Move.from_uci |
@@ -2681,10 +2784,10 @@ and `engines/test_stockfish.py` (10) changed in 07b too, mechanically: they hand
 | `ui/test_endgame_session_view.py` | 07b | Board, Board(), Board.fen, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci, Square, WHITE |
 | `ui/test_home_view.py` | 06b | Board, Board(), Move, Move.from_uci |
 | `ui/test_opening_view.py` | 07a | BLACK, Board, Board(), Board.push, Move, Move.from_uci, WHITE |
-| `ui/test_player_eval_new_report.py` | 07b (10) | Board, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engine.PovScore() |
-| `ui/test_player_eval_page.py` | 07b | BLACK, Board, Board(), Board.fen, Board.generate_legal_moves, Board.legal_moves, Board.parse_san, Board.push, Board.push_san, Board.san_and_push, C4, C6, C7, F1, Move, STARTING_FEN, Square, WHITE, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engin… |
-| `ui/test_player_eval_puzzles_dialog.py` | 07b | Board, Board(), Move, Move.from_uci |
-| `ui/test_player_eval_reports.py` | 07b | Move, Move.from_uci |
+| `ui/test_player_eval_new_report.py` | 07c (10) | Board, Board.generate_legal_moves, Board.legal_moves, Move, Move.from_uci, Move.uci, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engine.PovScore() |
+| `ui/test_player_eval_page.py` | 07c | BLACK, Board, Board(), Board.fen, Board.generate_legal_moves, Board.legal_moves, Board.parse_san, Board.push, Board.push_san, Board.san_and_push, C4, C6, C7, F1, Move, STARTING_FEN, Square, WHITE, engine.Cp, engine.Cp(), engine.Limit, engine.PovScore, engin… |
+| `ui/test_player_eval_puzzles_dialog.py` | 07c | Board, Board(), Move, Move.from_uci |
+| `ui/test_player_eval_reports.py` | 07c | Move, Move.from_uci |
 | `ui/test_set_info_dialog.py` | 07a | BLACK, STARTING_FEN, WHITE |
 | `ui/test_solving_view.py` | 07a | BLACK, BaseBoard.piece_at, Board.fen, Board.peek, D5, D7, D8, E5, E7, Move, Move.from_uci, Move.uci, PAWN, Piece, STARTING_FEN, Square, WHITE, pgn.GameNode.mainline_moves |
 | `ui/test_sound.py` | 07a | Board, Board(), Move, Move.from_uci |

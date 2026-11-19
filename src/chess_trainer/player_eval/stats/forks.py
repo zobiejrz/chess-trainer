@@ -8,12 +8,11 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.stats.tactics import GameTactics, tally_tactic
 
 
-def forked_piece_type(board: chess.Board, move: chess.Move) -> chess.PieceType | None:
+def forked_piece_type(board: chesscore.Board, move: chesscore.Move) -> chesscore.PieceType | None:
     """The moving piece's type if `move` (legal in `board`) creates a fork, else `None`.
     Leaves `board` unchanged."""
     piece = board.piece_at(move.from_square)
@@ -21,12 +20,9 @@ def forked_piece_type(board: chess.Board, move: chess.Move) -> chess.PieceType |
         return None
     board.push(move)
     try:
-        attacked_enemy_count = sum(
-            1
-            for square in board.attacks(move.to_square)
-            if (target := board.piece_at(square)) and target.color != piece.color
-        )
-        return piece.piece_type if attacked_enemy_count >= 2 else None
+        # the enemy pieces it attacks, as one mask (not a read per square)
+        attacked = board.attacks_mask(move.to_square) & board.occupied_co[not piece.color]
+        return piece.piece_type if chesscore.popcount(attacked) >= 2 else None
     finally:
         board.pop()
 

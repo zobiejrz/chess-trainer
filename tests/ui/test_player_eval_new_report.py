@@ -14,6 +14,7 @@ import pytest
 from PySide6.QtCore import QDate
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.i18n import tr
 from chess_trainer.player_eval.adapters.base import FetchItem, ProfileStats
@@ -77,7 +78,7 @@ def make_game(i: int, end_ms: int) -> Game:
         rated=True,
         end_time=end_ms // 1000 * 1000,
         opening=Opening("Reti Opening", "A04", 1),
-        moves=tuple(chess.Move.from_uci(m) for m in MOVES),
+        moves=tuple(chesscore.Move.from_uci(m) for m in MOVES),
         clocks=(18_000, 17_900, 17_800, 17_700),
     )
 

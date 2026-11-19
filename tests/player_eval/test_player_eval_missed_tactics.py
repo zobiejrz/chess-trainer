@@ -189,9 +189,9 @@ class Factory:
 def candidate(
     fen: str, setup: str, *, game_id: str = "g1", ply: int = 10, played: str = "0000"
 ) -> Candidate:
-    board = chess.Board(fen)
-    move = chess.Move.from_uci(setup)
-    return Candidate(make_game(game_id, []), ply, board, move, "", chess.Move.from_uci(played))
+    board = chesscore.Board(fen)
+    move = chesscore.Move.from_uci(setup)
+    return Candidate(make_game(game_id, []), ply, board, move, "", chesscore.Move.from_uci(played))
 
 
 def extract(engine: TableEngine, cand: Candidate, depth: int = DEPTH) -> ExtractedPuzzle | None:
@@ -210,10 +210,10 @@ def ucis(found: ExtractedPuzzle | None) -> list[str]:
 
 
 def make_game(game_id: str, moves: Sequence[str], *, day: int = 0, white: bool = True) -> Game:
-    board = chess.Board()
+    board = chesscore.Board()
     played = []
     for uci in moves:
-        move = chess.Move.from_uci(uci)
+        move = chesscore.Move.from_uci(uci)
         assert board.is_legal(move), uci
         board.push(move)
         played.append(move)
@@ -520,7 +520,7 @@ def test_uniqueness(best: Score, second: Score, unique: bool) -> None:
     def line(score: Score) -> lines.SearchLine:
         info = pov(board, score).relative.score(mate_score=MATE_SCORE_CP)
         assert info is not None
-        return lines.SearchLine(chess.Move.null(), info)
+        return lines.SearchLine(chesscore.Move.null(), info)
 
     assert is_unique([line(best), line(second)]) is unique
     assert is_unique([line(best)])
@@ -601,11 +601,11 @@ def test_a_single_recapture_is_no_puzzle() -> None:
 
 
 def test_net_gain_counts_the_immediate_recapture() -> None:
-    start = chess.Board("4k3/8/2p5/3n4/8/8/8/3RK3 w - - 0 1")
+    start = chesscore.Board("4k3/8/2p5/3n4/8/8/8/3RK3 w - - 0 1")
     takes_defended = start.copy()
     takes_defended.push_uci("d1d5")  # RxN, then cxd5
     assert net_gain(start, takes_defended, chess.WHITE) == 3 - 5
-    loose = chess.Board("4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1")
+    loose = chesscore.Board("4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1")
     takes_loose = loose.copy()
     takes_loose.push_uci("d1d5")
     assert net_gain(loose, takes_loose, chess.WHITE) == 3
@@ -868,14 +868,12 @@ def test_preconditions(tmp_path: Path, caches: tuple[GameStore, AnalysisStore]) 
 
 def generated(count: int) -> GeneratedPuzzles:
     game, _ = mate_game("g1", 1)
-    board = chess.Board()
-    native = chesscore.Board()
+    board = chesscore.Board()
     for uci in MATE_GAME[:-1]:
         board.push_uci(uci)
-        native.push_uci(uci)
-    cand = Candidate(game, 7, board, chess.Move.from_uci(MATE_GAME[-1]), "h5f7", game.moves[6])
-    setup, solution = chesscore.Move.from_uci(MATE_GAME[-1]), (chesscore.Move.from_uci("h5f7"),)
-    puzzle = Puzzle(normalize_board(native), setup, solution)
+    move = chesscore.Move.from_uci(MATE_GAME[-1])
+    cand = Candidate(game, 7, board, move, "h5f7", game.moves[6])
+    puzzle = Puzzle(normalize_board(board), cand.setup_move, (chesscore.Move.from_uci("h5f7"),))
     return GeneratedPuzzles(
         tuple(ExtractedPuzzle(cand, puzzle, PuzzleKind.MATE) for _ in range(count)), 1, count
     )

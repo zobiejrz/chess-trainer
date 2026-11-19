@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import chess
 import pytest
 from PySide6.QtCore import Qt
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.i18n import tr
 from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
@@ -100,7 +100,7 @@ def newer_game(end_ms: int, i: int, time_class: TimeClass = TimeClass.BLITZ) -> 
         True,
         end_ms,
         Opening("", "", 0),
-        (chess.Move.from_uci("e2e4"),),
+        (chesscore.Move.from_uci("e2e4"),),
         (),
     )
 

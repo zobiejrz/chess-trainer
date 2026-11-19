@@ -512,6 +512,38 @@ pub fn encode_line(
     Ok(out)
 }
 
+// --- Games (`.wpgames`, SPEC §13.4) ----------------------------------------------------------
+
+/// The moves of a game from the initial position as move indices (SPEC §3.6), one byte per
+/// ply, as a `.wpgames` record stores them (SPEC §13.4). `None` in place of a move is never
+/// legal; the first illegal move is `IllegalMove` with its ply (0 for the game's first).
+pub fn encode_game(moves: &[Option<Move>]) -> Result<Vec<u8>, WpsetError> {
+    let mut board = Position::starting();
+    let mut legal = Vec::with_capacity(64);
+    let mut out = Vec::with_capacity(moves.len());
+    for (ply, &m) in moves.iter().enumerate() {
+        out.push(encode_move(&board, m, ply, &mut legal)?);
+        if let Some(m) = m {
+            board.play_unchecked(m);
+        }
+    }
+    Ok(out)
+}
+
+/// The moves of a game from the initial position whose move indices (SPEC §3.6) are
+/// `indices`; the first index out of range is the error the Python reader reports.
+pub fn decode_game(indices: &[u8]) -> Result<Vec<Move>, WpsetError> {
+    let mut board = Position::starting();
+    let mut legal = Vec::with_capacity(64);
+    let mut out = Vec::with_capacity(indices.len());
+    for &index in indices {
+        let m = decode_move(&board, index, &mut legal)?;
+        board.play_unchecked(m);
+        out.push(m);
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

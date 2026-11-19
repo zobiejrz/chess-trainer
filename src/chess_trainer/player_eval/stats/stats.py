@@ -14,8 +14,7 @@ from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.models import Account, Game, Outcome, Termination
 from chess_trainer.player_eval.stats.confidence import t_interval_mean
 
@@ -24,7 +23,7 @@ Color = Literal["white", "black"]
 
 def player_color(game: Game, player: Account) -> Color:
     """The colour `player` had (`ValueError` if they did not play the game)."""
-    return "white" if game.color_of(player) == chess.WHITE else "black"
+    return "white" if game.color_of(player) == chesscore.WHITE else "black"
 
 
 def player_outcome(game: Game, player: Account) -> Outcome:
@@ -228,7 +227,7 @@ def rating_history(games: Sequence[Game], player: Account) -> list[tuple[int, in
     rating is the post-game rating; games without one are left out."""
     history = []
     for game in games:
-        side = game.white if game.color_of(player) == chess.WHITE else game.black
+        side = game.white if game.color_of(player) == chesscore.WHITE else game.black
         if side.rating is not None:
             history.append((game.end_time, side.rating))
     return history

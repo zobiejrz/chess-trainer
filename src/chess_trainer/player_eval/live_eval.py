@@ -38,8 +38,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.cache.analysis_store import (
     MATE_SCORE_CP,
     AnalysisStore,
@@ -106,19 +105,19 @@ def white_win_percent(white_cp: int) -> float:
     return centipawns_to_win_percent(white_cp)
 
 
-def terminal_eval(board: chess.Board) -> PositionEval | None:
+def terminal_eval(board: chesscore.Board) -> PositionEval | None:
     """The score of a finished position without the engine; `None` if play goes on."""
     if board.is_checkmate():
-        return PositionEval(-MATE_SCORE_CP if board.turn == chess.WHITE else MATE_SCORE_CP)
+        return PositionEval(-MATE_SCORE_CP if board.turn == chesscore.WHITE else MATE_SCORE_CP)
     if board.is_stalemate() or board.is_insufficient_material():
         return PositionEval(0)
     return None
 
 
-def game_positions(game: Game) -> list[chess.Board]:
+def game_positions(game: Game) -> list[chesscore.Board]:
     """The start and the position after every ply, each with the moves that led to it (so the
     engine knows about repetitions)."""
-    board = chess.Board()
+    board = chesscore.Board()
     positions = [board.copy()]
     for move in game.moves:
         board.push(move)

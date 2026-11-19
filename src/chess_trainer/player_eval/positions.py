@@ -14,8 +14,7 @@ from collections import OrderedDict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.cache.analysis_store import (
     MATE_SCORE_CP,
     AnalysisStore,
@@ -36,14 +35,14 @@ class PositionEval:
     does not know it)."""
 
 
-def position_key(board: chess.Board) -> str:
+def position_key(board: chesscore.Board) -> str:
     """The position without the move counters (a legal en-passant square only)."""
     return board.epd()
 
 
-def white_eval(board: chess.Board, relative_cp: int, best_uci: str | None) -> PositionEval:
+def white_eval(board: chesscore.Board, relative_cp: int, best_uci: str | None) -> PositionEval:
     """A search result for the side to move in `board`, from White's side."""
-    return PositionEval(relative_cp if board.turn == chess.WHITE else -relative_cp, best_uci)
+    return PositionEval(relative_cp if board.turn == chesscore.WHITE else -relative_cp, best_uci)
 
 
 class EvalCache:

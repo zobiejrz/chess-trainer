@@ -30,6 +30,8 @@ from typing import Any, Protocol
 import chess
 import chess.engine
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_from_native
 from chess_trainer.engines import process
 from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
@@ -173,7 +175,8 @@ def settings_with_engine_config(settings: Settings, config: EngineConfig) -> Set
 
 
 class Engine(Protocol):
-    """What the pass needs of `chess.engine.SimpleEngine` (tests use a stub)."""
+    """What the pass needs of `chess.engine.SimpleEngine` (tests use a stub). It takes
+    python-chess boards until card 10 (`search_position` converts, native DESIGN §9.3 B13)."""
 
     @property
     def id(self) -> Mapping[str, str]: ...
@@ -194,17 +197,19 @@ def popen_engine(path: str) -> Engine:
 
 
 def search_position(
-    engine: Engine, board: chess.Board, depth: int, multipv: int
+    engine: Engine, board: chesscore.Board, depth: int, multipv: int
 ) -> tuple[int, list[str]]:
-    """The eval for the side to move and the top `multipv` moves (UCI), best first."""
-    lines = engine.analyse(board, chess.engine.Limit(depth=depth), multipv=multipv)
+    """The eval for the side to move and the top `multipv` moves (UCI), best first. `board`
+    with its move stack (the engine sees the moves that led to it)."""
+    position = board_from_native(board)  # bridge: removed by card 10
+    lines = engine.analyse(position, chess.engine.Limit(depth=depth), multipv=multipv)
     if isinstance(lines, Mapping):
         lines = [lines]
     score = lines[0]["score"].relative.score(mate_score=MATE_SCORE_CP)
     return int(score), [line["pv"][0].uci() for line in lines if line.get("pv")]
 
 
-def search_eval(engine: Engine, board: chess.Board, depth: int) -> PositionEval:
+def search_eval(engine: Engine, board: chesscore.Board, depth: int) -> PositionEval:
     """One multipv-1 search of `board`, from White's side."""
     score, top = search_position(engine, board, depth, 1)
     return white_eval(board, score, top[0] if top else None)
@@ -244,7 +249,7 @@ def analyze_game(
     start_ply = scored_from_ply(game)
     top_depth = min(depth, TOP_MOVES_DEPTH)
 
-    def evaluate(board: chess.Board) -> PositionEval:
+    def evaluate(board: chesscore.Board) -> PositionEval:
         key = position_key(board)
         known = memo.get(key) if memo is not None else None
         if known is not None:
@@ -254,14 +259,14 @@ def analyze_game(
             memo.put(key, value)
         return value
 
-    board = chess.Board()
+    board = chesscore.Board()
     before = evaluate(board)
     evals = [before.white_cp]
     plies = []
     for ply, move in enumerate(game.moves, start=1):
         if cancel is not None and cancel.is_set():
             raise FetchCancelled
-        mover = 1 if board.turn == chess.WHITE else -1
+        mover = 1 if board.turn == chesscore.WHITE else -1
         board.push(move)
         after = evaluate(board)
         evals.append(after.white_cp)
@@ -482,8 +487,8 @@ def analyze_games(
             close_engine(engine)
 
 
-def _positions(game: Game) -> list[chess.Board]:
-    board = chess.Board()
+def _positions(game: Game) -> list[chesscore.Board]:
+    board = chesscore.Board()
     boards = [board.copy(stack=False)]
     for move in game.moves:
         board.push(move)

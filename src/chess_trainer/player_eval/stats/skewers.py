@@ -11,40 +11,39 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator, Sequence
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.stats.tactics import GameTactics, tally_tactic
 
 PIECE_VALUES = {
-    chess.PAWN: 1,
-    chess.KNIGHT: 3,
-    chess.BISHOP: 3,
-    chess.ROOK: 5,
-    chess.QUEEN: 9,
-    chess.KING: 1000,  # always forced to move, so it outranks any back piece
+    chesscore.PAWN: 1,
+    chesscore.KNIGHT: 3,
+    chesscore.BISHOP: 3,
+    chesscore.ROOK: 5,
+    chesscore.QUEEN: 9,
+    chesscore.KING: 1000,  # always forced to move, so it outranks any back piece
 }
 
 DIAGONAL_DIRECTIONS = ((1, 1), (1, -1), (-1, 1), (-1, -1))
 ORTHOGONAL_DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1))
 SLIDING_PIECE_DIRECTIONS = {
-    chess.BISHOP: DIAGONAL_DIRECTIONS,
-    chess.ROOK: ORTHOGONAL_DIRECTIONS,
-    chess.QUEEN: DIAGONAL_DIRECTIONS + ORTHOGONAL_DIRECTIONS,
+    chesscore.BISHOP: DIAGONAL_DIRECTIONS,
+    chesscore.ROOK: ORTHOGONAL_DIRECTIONS,
+    chesscore.QUEEN: DIAGONAL_DIRECTIONS + ORTHOGONAL_DIRECTIONS,
 }
 
 
-def _squares_along_ray(square: chess.Square, file_delta: int, rank_delta: int) -> Iterator[int]:
-    file_index = chess.square_file(square)
-    rank_index = chess.square_rank(square)
+def _squares_along_ray(square: chesscore.Square, file_delta: int, rank_delta: int) -> Iterator[int]:
+    file_index = chesscore.square_file(square)
+    rank_index = chesscore.square_rank(square)
     while True:
         file_index += file_delta
         rank_index += rank_delta
         if not (0 <= file_index <= 7 and 0 <= rank_index <= 7):
             return
-        yield chess.square(file_index, rank_index)
+        yield chesscore.square(file_index, rank_index)
 
 
-def skewered_piece_type(board: chess.Board, move: chess.Move) -> chess.PieceType | None:
+def skewered_piece_type(board: chesscore.Board, move: chesscore.Move) -> chesscore.PieceType | None:
     """The moving piece's type if `move` (legal in `board`) creates a skewer, else `None`.
     Leaves `board` unchanged. Only bishops, rooks and queens can skewer."""
     piece = board.piece_at(move.from_square)
@@ -56,9 +55,12 @@ def skewered_piece_type(board: chess.Board, move: chess.Move) -> chess.PieceType
 
     board.push(move)
     try:
+        occupied = board.occupied  # read once: only occupied squares are looked at
         for file_delta, rank_delta in directions:
             front_piece = None
             for square in _squares_along_ray(move.to_square, file_delta, rank_delta):
+                if not occupied >> square & 1:
+                    continue
                 occupant = board.piece_at(square)
                 if occupant is None:
                     continue
@@ -72,7 +74,7 @@ def skewered_piece_type(board: chess.Board, move: chess.Move) -> chess.PieceType
                 # the second occupied square: the possible target behind the front piece
                 if (
                     occupant.color != piece.color
-                    and occupant.piece_type != chess.KING
+                    and occupant.piece_type != chesscore.KING
                     and PIECE_VALUES[front_piece.piece_type] >= PIECE_VALUES[occupant.piece_type]
                 ):
                     return piece.piece_type

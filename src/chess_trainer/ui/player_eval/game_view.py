@@ -42,7 +42,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 
-import chess
 from PySide6.QtCore import QObject, QRect, QSize, Qt, Signal, Slot
 from PySide6.QtGui import QIcon, QKeySequence, QResizeEvent
 from PySide6.QtWidgets import (
@@ -59,7 +58,6 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import moves_to_native
 from chess_trainer.analysis import from_eval_game
 from chess_trainer.clock import Clock
 from chess_trainer.i18n import tr, tr_key
@@ -322,7 +320,7 @@ class GameView(QWidget):
         self._book: Opening | None = None
         self._book_plies = 0
         """How many plies of the game follow `_book`."""
-        self._book_missed: tuple[chess.Move, ...] = ()
+        self._book_missed: tuple[chesscore.Move, ...] = ()
         """The book's moves where the player's move left it (shown after that move)."""
         self._eval_signals = _EvalSignals(self)
         self._eval_signals.updated.connect(self._on_eval_update)
@@ -510,7 +508,7 @@ class GameView(QWidget):
         history = MoveHistory(chesscore.Board())
         sans = []
         board = chesscore.Board()
-        for move in moves_to_native(game.moves):  # bridge: removed by card 07b
+        for move in game.moves:
             sans.append(board.san(move))
             board.push(move)
             history.push(move)
@@ -800,7 +798,7 @@ class GameView(QWidget):
     def _show_book_tip(self) -> None:
         if self._book_choices:
             self.book_box.setToolTip(tr("player_eval.game.book_tip"))
-        elif self._player_color() == chess.BLACK:
+        elif self._player_color() == chesscore.BLACK:
             self.book_box.setToolTip(tr("player_eval.game.no_book_black"))
         else:
             self.book_box.setToolTip(tr("player_eval.game.no_book_white"))
@@ -817,7 +815,7 @@ class GameView(QWidget):
             if self._book is not None and ply == self._book_plies + 1
             else []
         )
-        arrows: list[tuple[chess.Square, chess.Square, AnnotationColor]] = []
+        arrows: list[tuple[chesscore.Square, chesscore.Square, AnnotationColor]] = []
         if review is not None and review.kind in ERRORS:
             own_miss = review.kind is MoveKind.MISS and review.color == self._player_color()
             if review.reply_uci is not None and not own_miss:
@@ -842,11 +840,11 @@ class GameView(QWidget):
 
     # -- display ----------------------------------------------------------------------------
 
-    def _orientation(self) -> chess.Color:
+    def _orientation(self) -> chesscore.Color:
         color = self._player_color()
-        return chess.WHITE if color is None else color
+        return chesscore.WHITE if color is None else color
 
-    def _player_color(self) -> chess.Color | None:
+    def _player_color(self) -> chesscore.Color | None:
         """The player's colour in the game; `None` if they did not play it."""
         game, player = self._game, self._player
         if game is None or player is None:
@@ -868,7 +866,9 @@ class GameView(QWidget):
                 label.setText("")
             return
         mine = self._orientation()
-        own, other = (game.white, game.black) if mine == chess.WHITE else (game.black, game.white)
+        own, other = (
+            (game.white, game.black) if mine == chesscore.WHITE else (game.black, game.white)
+        )
         self.top_label.setText(self._side(other, player))
         self.bottom_label.setText(self._side(own, player))
         white, black = self._name(game.white, player), self._name(game.black, player)
@@ -882,7 +882,7 @@ class GameView(QWidget):
                 date=format_moment(game.end_time, offset),
             )
         )
-        outcome = game.outcome if mine == chess.WHITE else game.outcome.flipped()
+        outcome = game.outcome if mine == chesscore.WHITE else game.outcome.flipped()
         self.result_label.setText(
             tr(
                 "player_eval.game.result",
@@ -931,6 +931,8 @@ class GameView(QWidget):
             self.panel_scroll.verticalScrollBar().setValue(0)
 
 
-def _arrow(uci: str, color: AnnotationColor) -> tuple[chess.Square, chess.Square, AnnotationColor]:
-    move = chess.Move.from_uci(uci)
+def _arrow(
+    uci: str, color: AnnotationColor
+) -> tuple[chesscore.Square, chesscore.Square, AnnotationColor]:
+    move = chesscore.Move.from_uci(uci)
     return move.from_square, move.to_square, color

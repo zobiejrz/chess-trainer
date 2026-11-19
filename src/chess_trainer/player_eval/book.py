@@ -14,31 +14,28 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-import chess
-
-from chess_trainer._chess_bridge import moves_from_native
+from chess_trainer import chesscore
 from chess_trainer.openings.training import line_start
 from chess_trainer.setfile import PuzzleSet
 
-BookGraph = Mapping[str, frozenset[chess.Move]]
+BookGraph = Mapping[str, frozenset[chesscore.Move]]
 """The moves an opening's lines play, by position (EPD)."""
 
 
 def book_graph(puzzle_set: PuzzleSet) -> BookGraph:
     """Every position of the set's lines with the moves (both sides') played there."""
-    moves: dict[str, set[chess.Move]] = {}
+    moves: dict[str, set[chesscore.Move]] = {}
     for puzzle in puzzle_set.puzzles:
         board, line = line_start(puzzle)
-        played = moves_from_native(line)  # bridge: removed by card 07b
-        for move, as_played in zip(line, played, strict=True):
-            moves.setdefault(board.epd(), set()).add(as_played)
+        for move in line:
+            moves.setdefault(board.epd(), set()).add(move)
             board.push(move)
     return {position: frozenset(played) for position, played in moves.items()}
 
 
-def book_length(moves: Sequence[chess.Move], graph: BookGraph) -> int:
+def book_length(moves: Sequence[chesscore.Move], graph: BookGraph) -> int:
     """How many plies from the initial position follow the graph (0: the first move does not)."""
-    board = chess.Board()
+    board = chesscore.Board()
     for ply, move in enumerate(moves):
         if move not in graph.get(board.epd(), frozenset()):
             return ply
@@ -47,14 +44,14 @@ def book_length(moves: Sequence[chess.Move], graph: BookGraph) -> int:
 
 
 def missed_book_moves(
-    moves: Sequence[chess.Move], graph: BookGraph, player: chess.Color
-) -> frozenset[chess.Move]:
+    moves: Sequence[chesscore.Move], graph: BookGraph, player: chesscore.Color
+) -> frozenset[chesscore.Move]:
     """The graph's moves in the position where `player`'s move left the book; none when the
     game follows the book to its end or the opponent leaves it."""
     plies = book_length(moves, graph)
     if plies == len(moves):
         return frozenset()
-    board = chess.Board()
+    board = chesscore.Board()
     for move in moves[:plies]:
         board.push(move)
     if board.turn != player:

@@ -11,7 +11,9 @@ without limit. SPEC.md §15.4.
 - `KnownResults` keeps the deepest result per position for the run of the app.
 
 Results arrive through callbacks from worker threads; the caller hands them to its own thread.
-Nothing here imports Qt.
+Nothing here imports Qt. The tree's boards stay python-chess until the tree moves over (card 09);
+the quick pass converts each position once for the native `player_eval` functions (bridge B15,
+native DESIGN §9.3). The live search hands its board to the engine as it is (card 10).
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ from typing import Any, Protocol
 import chess
 import chess.engine
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_to_native, moves_to_native
 from chess_trainer.analysis.tree import AnalysisTree
 from chess_trainer.engines import process
 from chess_trainer.player_eval.engine_pass import EngineError, search_eval, split_threads
@@ -39,6 +43,8 @@ _log = logging.getLogger(__name__)
 QUICK_DEPTH = 12
 LIVE_HASH_MB = 128
 MAX_LINES = 5
+_MAX_COUNTER = 2**64 - 1
+"""The core's largest move counter (native DESIGN §11.6)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,15 +104,28 @@ class KnownResults:
         return len(self._items)
 
 
-def quick_pass_boards(tree: AnalysisTree, known: KnownResults) -> list[chess.Board]:
+def _native_board(board: chess.Board) -> chesscore.Board:
+    """A tree board as the core's, with its move stack, so the engine still sees the moves that
+    led to it (bridge B15, until card 09). Move counters the core refuses (above 2^64 - 1, native
+    DESIGN §2) are reset to 0/1 first, as for the board (B8)."""
+    root = board.root()
+    if max(root.halfmove_clock, root.fullmove_number) > _MAX_COUNTER:
+        root.halfmove_clock, root.fullmove_number = 0, 1
+    native = board_to_native(root)  # bridge: removed by card 09
+    for move in moves_to_native(board.move_stack):  # bridge: removed by card 09
+        native.push(move)
+    return native
+
+
+def quick_pass_boards(tree: AnalysisTree, known: KnownResults) -> list[chesscore.Board]:
     """The positions of `tree` the quick pass searches: the main line from the root, then the
     variations depth first; each position once, none that is known or finished."""
     seen: set[str] = set()
-    boards: list[chess.Board] = []
+    boards: list[chesscore.Board] = []
     main = [tree.game, *tree.game.mainline()]
     others = (node for node in tree.nodes() if not node.is_mainline())
     for node in (*main, *others):
-        board = node.board()
+        board = _native_board(node.board())  # bridge: removed by card 09
         key = position_key(board)
         if key in seen or known.get(key) is not None or terminal_eval(board) is not None:
             continue
@@ -121,7 +140,7 @@ class QuickPass:
 
     def __init__(
         self,
-        boards: Sequence[chess.Board],
+        boards: Sequence[chesscore.Board],
         path: str,
         threads: int,
         engines: int,
@@ -166,7 +185,7 @@ class QuickPass:
             thread.join(timeout)
         return not any(thread.is_alive() for thread in self._threads)
 
-    def _take(self) -> chess.Board | None:
+    def _take(self) -> chesscore.Board | None:
         with self._lock:
             if self._cancel.is_set() or self._next >= len(self._boards):
                 return None

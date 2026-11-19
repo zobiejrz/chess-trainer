@@ -7,9 +7,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import Instant
 from chess_trainer.player_eval.cache.game_store import (
     Coverage,
@@ -49,10 +49,10 @@ def ms(year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: 
     return int(datetime(year, month, day, hour, minute, second, tzinfo=UTC).timestamp()) * 1000
 
 
-def random_moves(seed: int, plies: int) -> tuple[chess.Move, ...]:
+def random_moves(seed: int, plies: int) -> tuple[chesscore.Move, ...]:
     rng = random.Random(seed)
-    board = chess.Board()
-    moves: list[chess.Move] = []
+    board = chesscore.Board()
+    moves: list[chesscore.Move] = []
     while len(moves) < plies and not board.is_game_over():
         move = rng.choice(sorted(board.legal_moves, key=lambda m: m.uci()))
         board.push(move)
@@ -143,7 +143,7 @@ def test_unencodable_month_files_are_refused(games: tuple[Game, ...]) -> None:
 
 def test_illegal_move_is_refused() -> None:
     game = make_game("a", ms(2024, 5, 1))
-    bad = dataclasses.replace(game, moves=(chess.Move.from_uci("e2e5"),), clocks=())
+    bad = dataclasses.replace(game, moves=(chesscore.Move.from_uci("e2e5"),), clocks=())
     with pytest.raises(GameFileError, match="illegal"):
         dumps(MonthFile(Platform.LICHESS, "me", Month(2024, 5), (bad,)))
 

@@ -1,8 +1,8 @@
 from datetime import UTC, date, datetime
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.player_eval.models import (
     Account,
@@ -37,7 +37,7 @@ def make_game(**changes: object) -> Game:
         "rated": True,
         "end_time": 1_700_000_000_000,
         "opening": Opening("King's Pawn Game", "C20", 2),
-        "moves": (chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")),
+        "moves": (chesscore.Move.from_uci("e2e4"), chesscore.Move.from_uci("e7e5")),
         "clocks": (18000, None),
     }
     values.update(changes)
@@ -46,7 +46,7 @@ def make_game(**changes: object) -> Game:
 
 def test_outcome_is_from_the_players_side() -> None:
     game = make_game()
-    assert game.color_of(ME) == chess.WHITE  # usernames compare case-insensitively
+    assert game.color_of(ME) == chesscore.WHITE  # usernames compare case-insensitively
     assert game.outcome_for(ME) is Outcome.WIN
     swapped = make_game(white=Side("Other", 1600, "resigned"), black=Side("MYNAME", 1500, "win"))
     assert swapped.outcome_for(ME) is Outcome.LOSS

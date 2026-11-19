@@ -1,7 +1,8 @@
 """Downloaded games: the `.wpgames` month file, coverage bookkeeping, queries. SPEC.md §13.4-§13.5.
 
 The file reuses the `.wpset` container (§3.1), primitives (§3.2) and move indices (§3.6) from
-`setfile`; only the payload layout is its own. One file per `(platform, player, UTC month)`;
+`setfile` (a game's moves are encoded and decoded in one native call, native DESIGN §10.4);
+only the payload layout is its own. One file per `(platform, player, UTC month)`;
 `coverage.json` beside them records which time range is known to be complete.
 
 Everything here is a disposable cache: an unreadable file is logged and deleted, and the
@@ -20,7 +21,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import moves_from_native, moves_to_native
 from chess_trainer.clock import Instant
 from chess_trainer.player_eval.models import (
     Account,
@@ -36,9 +36,8 @@ from chess_trainer.player_eval.models import (
     day_bounds_ms,
 )
 from chess_trainer.player_eval.storage import write_bytes_atomic, write_text_atomic
-from chess_trainer.setfile import SetFileError, compress, decode_move, decompress
+from chess_trainer.setfile import SetFileError, compress, decompress
 from chess_trainer.setfile.binary import Reader, write_str, write_varint
-from chess_trainer.setfile.moves import encode_move
 from chess_trainer.settings import AppPaths
 
 _log = logging.getLogger(__name__)
@@ -178,10 +177,10 @@ def encode_game(game: Game) -> bytes:
     write_str(out, game.opening.name)
     write_varint(out, game.opening.book_ply)
     write_varint(out, len(game.moves))
-    board = chesscore.Board()
-    for move in moves_to_native(game.moves):  # bridge: removed by card 07b
-        out.append(encode_move(board, move))
-        board.push(move)
+    try:
+        out += chesscore.encode_game_moves([move.packed for move in game.moves])
+    except chesscore.SetRecordError as exc:
+        raise SetFileError(str(exc)) from None
     out.append(1 if game.clocks else 0)
     for clock in game.clocks:
         write_varint(out, 0 if clock is None else clock + 1)
@@ -283,13 +282,14 @@ def _read_game(reader: Reader, platform: Platform) -> Game:
     ply_count = reader.varint()
     if ply_count > MAX_PLIES:
         raise GameFileError(f"more than {MAX_PLIES} plies")
-    board = chesscore.Board()
-    native = []
-    for _ in range(ply_count):
-        move = decode_move(board, reader.u8())
-        board.push(move)
-        native.append(move)
-    moves = moves_from_native(native)  # bridge: removed by card 07b
+    available = min(ply_count, reader.remaining)
+    try:
+        packed = chesscore.decode_game_moves(reader.take(available))
+    except chesscore.SetRecordError as exc:
+        raise SetFileError(str(exc)) from None
+    if available < ply_count:
+        reader.u8()  # the end of data, at the offset a byte-by-byte read reports
+    moves = tuple(map(chesscore.Move.from_packed, packed))
     clocks: list[int | None] = []
     if _flag(reader, "has_clocks"):
         for _ in range(ply_count):

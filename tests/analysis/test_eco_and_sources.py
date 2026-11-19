@@ -71,7 +71,7 @@ def test_a_downloaded_game_keeps_its_details_and_clocks() -> None:
         True,
         int(end.timestamp() * 1000),
         Opening("Sicilian Defense", "B20", 2),
-        tuple(moves("e2e4", "c7c5")),
+        tuple(native_moves("e2e4", "c7c5")),
         (17900, None),
     )
     opened = from_eval_game(game, 1, chess.BLACK, utc_offset_s=3600)

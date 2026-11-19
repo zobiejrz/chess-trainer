@@ -10,8 +10,7 @@ from collections import Counter
 from collections.abc import Sequence
 from typing import Any
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.models import Game, Outcome, ReportCriteria
 from chess_trainer.player_eval.report_schema import SectionJson
 from chess_trainer.player_eval.stats.advantage import (
@@ -47,7 +46,7 @@ from chess_trainer.player_eval.stats.tactics import (
 
 ENGINE_SECTIONS = ("opening_quality", "forks", "skewers", "advantage", "mistakes_by_phase")
 MIN_ANALYSED_GAMES = 1
-PIECES = tuple(chess.piece_name(p) for p in chess.PIECE_TYPES)
+PIECES = tuple(chesscore.piece_name(p) for p in chesscore.PIECE_TYPES)
 
 
 def build_engine_sections(

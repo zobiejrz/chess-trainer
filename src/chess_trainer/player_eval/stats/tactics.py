@@ -12,8 +12,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.player_eval.cache.analysis_store import GameAnalysis
 from chess_trainer.player_eval.models import Account, Game, Platform
 from chess_trainer.player_eval.stats.move_quality import (
@@ -23,7 +22,7 @@ from chess_trainer.player_eval.stats.move_quality import (
 from chess_trainer.player_eval.stats.stats import Color, opening_phase_end_ply, player_color
 
 Analyses = Mapping[tuple[Platform, str], GameAnalysis]
-Detector = Callable[[chess.Board, chess.Move], chess.PieceType | None]
+Detector = Callable[[chesscore.Board, chesscore.Move], chesscore.PieceType | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,11 +30,11 @@ class PlyResult:
     ply: int
     """1-based."""
     color: Color
-    move: chess.Move
+    move: chesscore.Move
     classification: str
     win_percent_loss: float
     accuracy: float
-    top_moves: tuple[chess.Move, ...]
+    top_moves: tuple[chesscore.Move, ...]
     """The engine's best moves in the position before this ply, best first."""
 
 
@@ -52,7 +51,7 @@ def ply_results(game: Game, analysis: GameAnalysis) -> list[PlyResult]:
                 classification=ply.move_class,
                 win_percent_loss=win_percent_loss,
                 accuracy=move_accuracy(win_percent_loss),
-                top_moves=tuple(chess.Move.from_uci(uci) for uci in ply.top_uci),
+                top_moves=tuple(chesscore.Move.from_uci(uci) for uci in ply.top_uci),
             )
         )
     return results
@@ -114,7 +113,7 @@ def tally_tactic(
 
     for game_data in games_analysis:
         analysis_by_ply = {entry.ply: entry for entry in game_data.ply_analysis}
-        board = chess.Board()
+        board = chesscore.Board()
 
         for ply_index, move in enumerate(game_data.game.moves):
             entry = analysis_by_ply.get(ply_index + 1)
@@ -127,14 +126,14 @@ def tally_tactic(
             is_good_move = entry.classification in GOOD_CLASSIFICATIONS
 
             if played_piece is not None and is_good_move:
-                found[chess.piece_name(played_piece)] += 1
+                found[chesscore.piece_name(played_piece)] += 1
             elif played_piece is None and not is_good_move:
                 for candidate in entry.top_moves:
                     if not board.is_legal(candidate):
                         continue  # a damaged cache row; the engine only proposes legal moves
                     candidate_piece = detect_piece_type(board, candidate)
                     if candidate_piece is not None:
-                        missed[chess.piece_name(candidate_piece)] += 1
+                        missed[chesscore.piece_name(candidate_piece)] += 1
                         break
 
             board.push(move)

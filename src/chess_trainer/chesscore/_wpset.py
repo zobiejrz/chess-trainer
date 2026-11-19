@@ -1,7 +1,8 @@
 """The `.wpset` record codec (native DESIGN §11.12): the records of a payload decoded, or the
 lines of records encoded, in one native call with the GIL released (invariant 6). Positions
 cross as `Board.from_raw`'s 14 integers, moves as `from | to << 6 | promotion << 12 |
-drop << 15`; a failed check is a `SetRecordError` with the message `setfile` reports."""
+drop << 15`; a failed check is a `SetRecordError` with the message `setfile` reports. The same
+move indices encode a `.wpgames` record's moves (SPEC §13.4), one call per game."""
 
 from __future__ import annotations
 
@@ -62,5 +63,26 @@ def encode_set_lines(lines: Sequence[tuple[Sequence[int], int, Sequence[int]]]) 
     `SetRecordError` at the first failed check."""
     try:
         return _native(_chesscore.encode_set_lines, lines)
+    except _chesscore.RecordError as error:
+        raise _error(error) from None
+
+
+def encode_game_moves(moves: Sequence[int]) -> bytes:
+    """The move indices (SPEC §3.6) of a game from the initial position, one byte per ply, as
+    a `.wpgames` record stores them (SPEC §13.4), from its moves as `Move.packed`. Raises
+    `SetRecordError` (`puzzle` None, `ply` 0 for the game's first move) at the first illegal
+    move, with `setfile`'s message."""
+    try:
+        return _native(_chesscore.encode_game_moves, moves)
+    except _chesscore.RecordError as error:
+        raise _error(error) from None
+
+
+def decode_game_moves(indices: bytes) -> list[int]:
+    """The moves, as `Move.packed`, of a game from the initial position whose move indices
+    (SPEC §3.6) are `indices`. Raises `SetRecordError` at the first index out of range, with
+    `setfile`'s message."""
+    try:
+        return _native(_chesscore.decode_game_moves, indices)
     except _chesscore.RecordError as error:
         raise _error(error) from None

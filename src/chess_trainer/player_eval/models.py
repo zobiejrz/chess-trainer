@@ -12,8 +12,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.clock import Clock, check_rollover_hour
 
 MIN_LAST_GAMES = 10
@@ -145,7 +144,7 @@ class Game:
     end_time: int
     """UTC epoch ms."""
     opening: Opening
-    moves: tuple[chess.Move, ...]
+    moves: tuple[chesscore.Move, ...]
     clocks: tuple[int | None, ...]
     """Remaining centiseconds after each ply, `None` where missing; empty: no clock data."""
 
@@ -163,21 +162,21 @@ class Game:
     def key(self) -> tuple[Platform, str]:
         return self.platform, self.id
 
-    def color_of(self, player: Account) -> chess.Color:
+    def color_of(self, player: Account) -> chesscore.Color:
         """The colour `player` had; `ValueError` if they did not play this game."""
         if player.platform is self.platform:
             name = player.username.casefold()
             if self.white.name.casefold() == name:
-                return chess.WHITE
+                return chesscore.WHITE
             if self.black.name.casefold() == name:
-                return chess.BLACK
+                return chesscore.BLACK
         raise ValueError(f"{player.username} did not play game {self.id}")
 
     def outcome_for(self, player: Account) -> Outcome:
-        return self.outcome if self.color_of(player) == chess.WHITE else self.outcome.flipped()
+        return self.outcome if self.color_of(player) == chesscore.WHITE else self.outcome.flipped()
 
     def opponent_of(self, player: Account) -> Side:
-        return self.black if self.color_of(player) == chess.WHITE else self.white
+        return self.black if self.color_of(player) == chesscore.WHITE else self.white
 
 
 class WindowKind(StrEnum):

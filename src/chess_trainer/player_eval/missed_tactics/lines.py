@@ -20,7 +20,8 @@ from typing import Any, Protocol
 import chess
 import chess.engine
 
-from chess_trainer._chess_bridge import board_to_native, move_to_native, moves_to_native
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_from_native, move_to_native
 from chess_trainer.player_eval.cache.analysis_store import MATE_SCORE_CP
 from chess_trainer.player_eval.http import FetchCancelled
 from chess_trainer.player_eval.live_eval import MATE_THRESHOLD
@@ -72,7 +73,8 @@ class PuzzleKind(StrEnum):
 
 class PuzzleEngine(Protocol):
     """What line extraction needs of `chess.engine.SimpleEngine` (tests use a stub). `game`
-    changes per candidate, which makes python-chess send `ucinewgame`."""
+    changes per candidate, which makes python-chess send `ucinewgame`. It takes python-chess
+    boards until card 10 (`Searcher.search` converts, native DESIGN §9.3 B13)."""
 
     def configure(self, options: Mapping[str, Any]) -> None: ...
 
@@ -90,7 +92,7 @@ class PuzzleEngine(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class SearchLine:
-    move: chess.Move
+    move: chesscore.Move
     score: int
     """For the side to move: centipawns, a mate in n as `MATE_SCORE_CP - n`, being mated in n
     as `-(MATE_SCORE_CP - n)`."""
@@ -120,20 +122,23 @@ class Searcher:
         self.game = object()
 
     def search(
-        self, board: chess.Board, multipv: int, depth: int | None = None
+        self, board: chesscore.Board, multipv: int, depth: int | None = None
     ) -> list[SearchLine]:
+        """`board` with its move stack (the engine sees the moves that led to it)."""
         if self.cancel is not None and self.cancel.is_set():
             raise FetchCancelled
         self.searches += 1
         limit = chess.engine.Limit(depth=depth or self.depth, nodes=MAX_NODES)
-        result = self.engine.analyse(board, limit, multipv=multipv, game=self.game)
+        position = board_from_native(board)  # bridge: removed by card 10
+        result = self.engine.analyse(position, limit, multipv=multipv, game=self.game)
         infos = [result] if isinstance(result, Mapping) else list(result)
         lines = []
         for info in infos:
             pv = info.get("pv")
             score = info.get("score")
             if pv and score is not None:
-                lines.append(SearchLine(pv[0], int(score.relative.score(mate_score=MATE_SCORE_CP))))
+                move = move_to_native(pv[0])  # bridge: removed by card 10
+                lines.append(SearchLine(move, int(score.relative.score(mate_score=MATE_SCORE_CP))))
         if not lines:
             raise chess.engine.EngineError(f"no move for {board.fen()}")
         return lines
@@ -161,7 +166,7 @@ def is_unique(lines: Sequence[SearchLine], gap: float | None = None) -> bool:
     return win_percent(best) - win_percent(second) >= (UNIQUE_WIN_GAP if gap is None else gap)
 
 
-def material(board: chess.Board, color: chess.Color) -> int:
+def material(board: chesscore.Board, color: chesscore.Color) -> int:
     """`color`'s material minus the opponent's, in pawns."""
     return sum(
         value * (len(board.pieces(piece, color)) - len(board.pieces(piece, not color)))
@@ -169,7 +174,7 @@ def material(board: chess.Board, color: chess.Color) -> int:
     )
 
 
-def net_gain(start: chess.Board, board: chess.Board, color: chess.Color) -> int:
+def net_gain(start: chesscore.Board, board: chesscore.Board, color: chesscore.Color) -> int:
     """What `color` has won since `start` (in pawns), less the most the opponent (to move in
     `board`) can take back at once by exchanging on one of `color`'s pieces. From before the
     setup move, so taking back what the setup move took wins nothing."""
@@ -178,7 +183,7 @@ def net_gain(start: chess.Board, board: chess.Board, color: chess.Color) -> int:
         (
             exchange_gain(board, square)
             for piece in PIECE_VALUES
-            if piece != chess.KING
+            if piece != chesscore.KING
             for square in board.pieces(piece, color)
         ),
         default=0,
@@ -186,11 +191,11 @@ def net_gain(start: chess.Board, board: chess.Board, color: chess.Color) -> int:
     return gained - exposed
 
 
-def is_drawn(board: chess.Board) -> bool:
+def is_drawn(board: chesscore.Board) -> bool:
     return board.is_stalemate() or board.is_insufficient_material() or board.is_repetition(3)
 
 
-def is_plain_recapture(candidate: Candidate, line: Sequence[chess.Move]) -> bool:
+def is_plain_recapture(candidate: Candidate, line: Sequence[chesscore.Move]) -> bool:
     """A one-move line that takes back on the square where the setup move just captured —
     unless the move played took back there too (with another piece): then which piece takes
     back is the point."""
@@ -228,7 +233,7 @@ def extract_puzzle(searcher: Searcher, candidate: Candidate) -> ExtractedPuzzle 
     )
 
     board = start.copy()
-    line: list[chess.Move] = []
+    line: list[chesscore.Move] = []
     lines = first
     kind: PuzzleKind | None = None
     for user_move in range(MAX_USER_MOVES):
@@ -273,9 +278,5 @@ def extract_puzzle(searcher: Searcher, candidate: Candidate) -> ExtractedPuzzle 
             line.pop()
     if kind is None or (kind is not PuzzleKind.MATE and is_plain_recapture(candidate, line)):
         return None
-    puzzle = Puzzle(  # bridge: removed by card 07b
-        normalize_board(board_to_native(candidate.position)),
-        move_to_native(candidate.setup_move),
-        moves_to_native(line),
-    )
+    puzzle = Puzzle(normalize_board(candidate.position), candidate.setup_move, tuple(line))
     return ExtractedPuzzle(candidate, puzzle, kind)

@@ -14,9 +14,10 @@ import re
 from collections.abc import Generator, Mapping
 from typing import Any
 
-import chess
 import chess.pgn
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import move_to_native
 from chess_trainer.player_eval.adapters.base import (
     AccountError,
     AccountProblem,
@@ -300,18 +301,18 @@ def _parse(raw: Mapping[str, Any], account: Account, game_id: str | None) -> Gam
         raise Malformed
 
     initial = raw.get("initial_setup")
-    if isinstance(initial, str) and initial and initial != chess.STARTING_FEN:
+    if isinstance(initial, str) and initial and initial != chesscore.STARTING_FEN:
         raise _Exclude(ExclusionReason.START_POSITION)
     pgn = chess.pgn.read_game(io.StringIO(text(raw["pgn"])))
     if pgn is None or pgn.errors:
         raise _Exclude(ExclusionReason.BAD_MOVES)
-    if pgn.headers.get("SetUp") == "1" or pgn.headers.get("FEN", chess.STARTING_FEN) != (
-        chess.STARTING_FEN
+    if pgn.headers.get("SetUp") == "1" or pgn.headers.get("FEN", chesscore.STARTING_FEN) != (
+        chesscore.STARTING_FEN
     ):
         raise _Exclude(ExclusionReason.START_POSITION)
     moves, clocks = [], []
     for node in pgn.mainline():
-        moves.append(node.move)
+        moves.append(move_to_native(node.move))  # bridge: removed by card 09
         seconds = node.clock()
         clocks.append(None if seconds is None else round(seconds * 100))
 

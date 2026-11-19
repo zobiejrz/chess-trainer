@@ -2,13 +2,11 @@
 
 import uuid
 
-import chess
-
 from chess_trainer import chesscore
 from chess_trainer.player_eval.book import book_graph, book_length, missed_book_moves
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 
 
 def line(*ucis: str) -> Puzzle:
@@ -32,8 +30,8 @@ def opening(side: str, *lines: Puzzle) -> PuzzleSet:
     )
 
 
-def game(*sans: str) -> list[chess.Move]:
-    board = chess.Board()
+def game(*sans: str) -> list[chesscore.Move]:
+    board = chesscore.Board()
     return [board.push_san(san) for san in sans]
 
 
@@ -56,7 +54,7 @@ def test_the_book_follows_both_sides_moves_until_the_first_other_move() -> None:
 
 def test_a_white_line_includes_its_first_move() -> None:
     graph = book_graph(opening("white", line("d2d4", "d7d5", "c2c4")))
-    assert M("d2d4") in graph[chess.Board().epd()]
+    assert M("d2d4") in graph[chesscore.Board().epd()]
     assert book_length(game("d4", "d5", "c4"), graph) == 3
 
 
@@ -83,15 +81,15 @@ def test_positions_meet_by_transposition() -> None:
 def test_the_book_moves_the_player_missed() -> None:
     graph = book_graph(RUY)
     # White (the player) leaves the book with 3. Bc4: the book plays 3. Bb5 there
-    assert missed_book_moves(game("e4", "e5", "Nf3", "Nc6", "Bc4"), graph, chess.WHITE) == {
+    assert missed_book_moves(game("e4", "e5", "Nf3", "Nc6", "Bc4"), graph, chesscore.WHITE) == {
         M("f1b5")
     }
     # the opponent leaves it: nothing missed
-    assert missed_book_moves(game("e4", "e5", "Nf3", "Nf6"), graph, chess.WHITE) == frozenset()
+    assert missed_book_moves(game("e4", "e5", "Nf3", "Nf6"), graph, chesscore.WHITE) == frozenset()
     # the game follows it to its end: nothing missed
-    assert missed_book_moves(game("e4", "e5"), graph, chess.WHITE) == frozenset()
+    assert missed_book_moves(game("e4", "e5"), graph, chesscore.WHITE) == frozenset()
     # the player's first move: what the book opens with
-    assert missed_book_moves(game("d4"), graph, chess.WHITE) == {M("e2e4")}
+    assert missed_book_moves(game("d4"), graph, chesscore.WHITE) == {M("e2e4")}
     # the book's moves where it branches
     two = book_graph(opening("black", line("e2e4", "c7c5"), line("e2e4", "c7c6")))
-    assert missed_book_moves(game("e4", "e5"), two, chess.BLACK) == {M("c7c5"), M("c7c6")}
+    assert missed_book_moves(game("e4", "e5"), two, chesscore.BLACK) == {M("c7c5"), M("c7c6")}

@@ -151,7 +151,9 @@ from chess_trainer.chesscore._types import (
 from chess_trainer.chesscore._wpset import (
     DecodedRecord,
     SetRecordError,
+    decode_game_moves,
     decode_set_records,
+    encode_game_moves,
     encode_set_lines,
 )
 
@@ -271,7 +273,9 @@ __all__ = [
     "SquareSet",
     "Status",
     "build_id",
+    "decode_game_moves",
     "decode_set_records",
+    "encode_game_moves",
     "encode_set_lines",
     "flip_anti_diagonal",
     "flip_diagonal",

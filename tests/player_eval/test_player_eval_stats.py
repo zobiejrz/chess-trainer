@@ -2,9 +2,9 @@ import json
 import math
 from collections import Counter
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.player_eval.models import (
     Account,
     Game,
@@ -130,10 +130,10 @@ def game(
 ) -> Game:
     me, other = Side("Me", rating, ""), Side("Rival", opp, "")
     moves = (
-        chess.Move.from_uci("g1f3"),
-        chess.Move.from_uci("g8f6"),
-        chess.Move.from_uci("f3g1"),
-        chess.Move.from_uci("f6g8"),
+        chesscore.Move.from_uci("g1f3"),
+        chesscore.Move.from_uci("g8f6"),
+        chesscore.Move.from_uci("f3g1"),
+        chesscore.Move.from_uci("f6g8"),
     )[:plies]
     return Game(
         id=game_id,
