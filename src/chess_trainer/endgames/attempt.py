@@ -16,8 +16,7 @@ import enum
 from collections.abc import Callable
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.endgames.judge import (
     Check,
     GameEnd,
@@ -61,10 +60,10 @@ class Serving:
     result the user plays for, the opponent's seed, the mode and the ratings."""
 
     position_id: bytes
-    board: chess.Board
+    board: chesscore.Board
     """As served (oriented, no move stack); never changed: `Attempt` plays on a copy."""
     target: Target
-    user_color: chess.Color
+    user_color: chesscore.Color
     orientation: int
     seed: int
     mode: Mode
@@ -195,12 +194,12 @@ class Attempt:
     # --- state -------------------------------------------------------------------------------
 
     @property
-    def board(self) -> chess.Board:
+    def board(self) -> chesscore.Board:
         """A copy of the game (with its moves since the start)."""
         return self._board.copy()
 
     @property
-    def user_color(self) -> chess.Color:
+    def user_color(self) -> chesscore.Color:
         return self.serving.user_color
 
     @property
@@ -293,7 +292,7 @@ class Attempt:
         self._pending = TurnRequest(self._board.copy(), self.user_color, self.target, start=True)
         return self._pending
 
-    def play(self, move: chess.Move) -> TurnRequest | None:
+    def play(self, move: chesscore.Move) -> TurnRequest | None:
         """The user plays `move`: the request for the turn, or None when the move ends the game
         (then decided at once)."""
         if self.phase is not Phase.USER_TO_MOVE or self._board.turn != self.user_color:
@@ -302,7 +301,7 @@ class Attempt:
             raise AttemptError(f"illegal move {move.uci()}")
         self._snapshots.append(_Snapshot(len(self._board.move_stack), self._before, self._chance))
         self._progress_move = self._board.is_capture(move) or (
-            self._board.piece_type_at(move.from_square) == chess.PAWN
+            self._board.piece_type_at(move.from_square) == chesscore.PAWN
         )
         self._board.push(move)
         if self._decision is None:
@@ -407,7 +406,7 @@ class Attempt:
 
     # --- the user's other actions ----------------------------------------------------------------
 
-    def hint(self) -> chess.Move | None:
+    def hint(self) -> chesscore.Move | None:
         """The judge's best move in the position the user faces (level 1 shows its piece, level
         2 the move). Before the decision the first hint fails the attempt (§12.10). None while
         no hint can be given (no check yet, a turn running, the game over)."""
@@ -447,7 +446,7 @@ class Attempt:
         if not self.failed or self._pending is not None or not self._snapshots:
             return False
         snapshot = self._snapshots.pop()
-        while len(self._board.move_stack) > snapshot.ply:
+        for _ in range(len(self._board.move_stack) - snapshot.ply):
             self._board.pop()
         self._before, self._chance = snapshot.before, snapshot.chance
         self._game_end = None

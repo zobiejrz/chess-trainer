@@ -6,9 +6,9 @@ import json
 import sys
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.engines import EngineProblem, Evaluation, ProblemKind
 from chess_trainer.engines.stockfish import JudgeConfig, StockfishJudge, start_judge
 
@@ -39,10 +39,10 @@ def test_the_judge_is_configured_and_checks_within_the_node_budget(
     assert isinstance(started, StockfishJudge)
     try:
         assert started.name == "Fakefish 17"
-        found = started.evaluate(chess.Board())
+        found = started.evaluate(chesscore.Board())
     finally:
         started.close()
-    assert found == Evaluation(cp=37, best=chess.Move.from_uci("a2a3"))
+    assert found == Evaluation(cp=37, best=chesscore.Move.from_uci("a2a3"))
     log = events(tmp_path)
     options = {e["setoption"]: e["value"] for e in log if "setoption" in e}
     assert options == {"Threads": "3", "Hash": "128", "SyzygyPath": str(tmp_path / "tb")}
@@ -63,7 +63,7 @@ def test_a_mate_score_is_a_mate_from_the_side_to_move(
 ) -> None:
     started = judge(monkeypatch, tmp_path, "mate")
     assert isinstance(started, StockfishJudge)
-    board = chess.Board()
+    board = chesscore.Board()
     board.push_uci("e2e4")  # black to move: the relative score is black's
     try:
         found = started.evaluate(board)
@@ -77,7 +77,7 @@ def test_a_crash_while_checking_is_a_problem(
 ) -> None:
     started = judge(monkeypatch, tmp_path, "crash_on_go")
     assert isinstance(started, StockfishJudge)
-    found = started.evaluate(chess.Board())
+    found = started.evaluate(chesscore.Board())
     started.close()
     assert isinstance(found, EngineProblem) and found.kind is ProblemKind.CRASHED
 
@@ -86,7 +86,7 @@ def test_a_hung_check_times_out(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     monkeypatch.setattr("chess_trainer.engines.stockfish.CHECK_TIMEOUT_S", 0.5)
     started = judge(monkeypatch, tmp_path, "hang_on_go")
     assert isinstance(started, StockfishJudge)
-    found = started.evaluate(chess.Board())
+    found = started.evaluate(chesscore.Board())
     started.close()
     assert isinstance(found, EngineProblem) and found.kind is ProblemKind.TIMEOUT
 

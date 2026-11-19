@@ -15,8 +15,7 @@ import enum
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.endgames.judge import Check, PositionJudge, Standing, standing, vetoed
 from chess_trainer.endgames.pool import Target
 from chess_trainer.engines import EngineProblem, MaiaEngine, MaiaReply
@@ -26,7 +25,7 @@ OPPONENT_ELO = 2400
 MAX_VETOES = 8
 
 
-def chance_of(reply: MaiaReply, move: chess.Move, target: Target) -> int | None:
+def chance_of(reply: MaiaReply, move: chesscore.Move, target: Target) -> int | None:
     """The user's chance in permille after the opponent's `move`, from that move's candidate
     line (§12.8): the line's WDL is the opponent's view, so the user's chance is its loss
     (win target) or draw + loss (draw target). None when `move` has no line."""
@@ -52,7 +51,7 @@ class OpponentReply:
     """The opponent's move, its check (the user's view: the position the user now faces), the
     user's chance read from it (None without a line), and how it was found."""
 
-    move: chess.Move
+    move: chesscore.Move
     check: Check
     chance: int | None
     vetoes: int
@@ -71,22 +70,22 @@ class ReplySearch:
         last resort."""
         self.standing: Standing = standing(before)
         self.vetoes = 0
-        self.chosen: tuple[chess.Move, Check, Source] | None = None
+        self.chosen: tuple[chesscore.Move, Check, Source] | None = None
         self._best = before.best
-        self._checks: dict[chess.Move, Check] = {}
-        self._candidates: tuple[chess.Move, ...] = ()
-        self._pending: tuple[chess.Move, Source] | None = None
+        self._checks: dict[chesscore.Move, Check] = {}
+        self._candidates: tuple[chesscore.Move, ...] = ()
+        self._pending: tuple[chesscore.Move, Source] | None = None
 
     @property
     def needs_sample(self) -> bool:
         return self.chosen is None and self._pending is None and self.vetoes < MAX_VETOES
 
     @property
-    def wanted(self) -> chess.Move | None:
+    def wanted(self) -> chesscore.Move | None:
         """The move to check next, or None (a sample is needed, or the move is chosen)."""
         return None if self._pending is None else self._pending[0]
 
-    def sample(self, move: chess.Move, candidates: Sequence[chess.Move]) -> None:
+    def sample(self, move: chesscore.Move, candidates: Sequence[chesscore.Move]) -> None:
         """A sampled move and the candidate moves in policy order (the fallback's order)."""
         if not self.needs_sample:
             raise RuntimeError("no sample is needed")
@@ -97,7 +96,7 @@ class ReplySearch:
         else:
             self._pending = (move, Source.SAMPLED)
 
-    def checked(self, move: chess.Move, check: Check) -> None:
+    def checked(self, move: chesscore.Move, check: Check) -> None:
         if self._pending is None or self._pending[0] != move:
             raise RuntimeError(f"{move.uci()} was not asked for")
         source = self._pending[1]
@@ -127,8 +126,8 @@ class ReplySearch:
 
 
 def choose_reply(
-    board: chess.Board,
-    user: chess.Color,
+    board: chesscore.Board,
+    user: chesscore.Color,
     target: Target,
     before: Check,
     maia: MaiaEngine,

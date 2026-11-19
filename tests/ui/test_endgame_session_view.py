@@ -12,7 +12,6 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
-import chess
 import pytest
 from fakes import FakeJudge, FakeMaiaLauncher
 from PySide6.QtCore import QEvent, QPointF, Qt
@@ -20,6 +19,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.analysis import Opened
 from chess_trainer.clock import ManualClock
 from chess_trainer.endgames.attempt import Phase
@@ -40,7 +40,7 @@ from chess_trainer.ui.endgame_session_view import (
 from chess_trainer.ui.endgame_view import PoolSource
 from chess_trainer.ui.sound import Sound, SoundService
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 KQK = "k7/8/1K6/8/8/8/8/6Q1 w - - 0 1"
 """White to play and win (Qg8# is mate in one)."""
 KPK = "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"
@@ -52,7 +52,7 @@ NOW = datetime.datetime(2026, 11, 7, 12, tzinfo=datetime.UTC)
 
 def write_pool(path: Path, *positions: tuple[str, Target, int]) -> Path:
     records = [
-        PoolPosition(chess.Board(fen), Task(target, chess.WHITE), rating, "Q8ku5wgM", 40)
+        PoolPosition(chesscore.Board(fen), Task(target, chesscore.WHITE), rating, "Q8ku5wgM", 40)
         for fen, target, rating in positions
     ]
     path.write_bytes(
@@ -76,8 +76,8 @@ class UserView:
         self.score = 0
         self.mate: int | None = None
 
-    def __call__(self, board: chess.Board) -> Evaluation:
-        sign = 1 if board.turn == chess.WHITE else -1
+    def __call__(self, board: chesscore.Board) -> Evaluation:
+        sign = 1 if board.turn == chesscore.WHITE else -1
         best = min(board.legal_moves, key=lambda m: m.uci())
         if self.mate is not None:
             return Evaluation(mate=sign * self.mate, best=best)
@@ -138,7 +138,7 @@ def harness(qtbot: QtBot, tmp_path: Path) -> Iterator[Harness]:
     found.store.close()
 
 
-def click(view: EndgameSessionView, square: chess.Square) -> None:
+def click(view: EndgameSessionView, square: chesscore.Square) -> None:
     board = view.board
     pos = QPointF(board.square_rect(square).center())
     for kind, buttons in (
@@ -221,7 +221,7 @@ def test_a_position_shows_its_task_rating_and_waits_for_the_users_move(harness: 
     assert view.status_label.text() == "Your move"
     assert not view.held_label.isVisible()
     assert view.board.is_interactive()
-    assert view.board.orientation() == chess.WHITE
+    assert view.board.orientation() == chesscore.WHITE
     assert harness.launcher.seeds == [view.attempt.serving.seed]  # type: ignore[union-attr]
 
 
@@ -302,7 +302,7 @@ def test_a_hint_fails_the_attempt_then_shows_the_move(harness: Harness) -> None:
     view.hint_button.click()
     (row,) = harness.store.endgame_attempts()
     assert (row.outcome, row.reason) == (Outcome.FAILURE, Reason.HINT)
-    best = min(chess.Board(KQK).legal_moves, key=lambda m: m.uci())
+    best = min(chesscore.Board(KQK).legal_moves, key=lambda m: m.uci())
     annotations = view.board.annotations()
     assert annotations.highlights == {best.from_square: AnnotationColor.YELLOW}
     view.hint_button.click()
@@ -370,7 +370,7 @@ def test_open_in_analysis_board_names_the_lichess_game(harness: Harness) -> None
     assert opened.game.headers["Site"] == "https://lichess.org/Q8ku5wgM"
     assert opened.game.headers["Event"] == "Rated endgame"
     assert opened.name == "Endgame 1000"
-    assert len(opened.node) == 2 and opened.orientation == chess.WHITE
+    assert len(opened.node) == 2 and opened.orientation == chesscore.WHITE
 
 
 # --- failures --------------------------------------------------------------------------------

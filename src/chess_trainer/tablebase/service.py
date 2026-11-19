@@ -4,9 +4,13 @@ Results are always from the point of view of the side to move. Positions the tab
 judge (castling rights, a needed table missing, an invalid board) come back as `Unsupported`;
 callers never see python-chess's `MissingTableError`.
 
+Boards in and moves out are the native core's; the probing is still python-chess's, so every
+public method converts the caller's position once (bridge B11, native DESIGN §9.3, until card 08
+replaces `chess.syzygy`).
+
 Thread safety: python-chess probes are thread-safe on distinct board objects, but `probe_dtz`
 pushes and pops moves on its argument, so every public method works on a private copy of the
-caller's board. The service holds no other mutable state.
+caller's board (the conversion). The service holds no other mutable state.
 """
 
 from __future__ import annotations
@@ -21,6 +25,9 @@ from types import TracebackType
 
 import chess
 import chess.syzygy
+
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_from_native, move_to_native
 
 _WDL_SUFFIX = ".rtbw"
 _DTZ_SUFFIX = ".rtbz"
@@ -64,7 +71,7 @@ class MoveEval:
     is `DRAW`. Smaller `dtz` is always preferable: a faster win, or a longer resistance.
     """
 
-    move: chess.Move
+    move: chesscore.Move
     result: Result
     dtz: int
 
@@ -86,6 +93,12 @@ def _judge(dtz: int, halfmove_clock: int) -> Result:
 
 def _has_legal_move(board: chess.Board) -> bool:
     return any(True for _ in board.generate_legal_moves())
+
+
+def _work(board: chesscore.Board) -> chess.Board:
+    """A private python-chess copy of `board`'s position, without its move stack (no probe
+    reads the history)."""
+    return board_from_native(board.copy(stack=False))  # bridge: removed by card 08
 
 
 class TablebaseService:
@@ -123,8 +136,11 @@ class TablebaseService:
 
     # --- support --------------------------------------------------------------------------
 
-    def unsupported(self, board: chess.Board) -> Unsupported | None:
+    def unsupported(self, board: chesscore.Board) -> Unsupported | None:
         """Why `board` cannot be judged, or None if it can (§12.3)."""
+        return self._unsupported(_work(board))
+
+    def _unsupported(self, board: chess.Board) -> Unsupported | None:
         if not board.is_valid():
             return Unsupported(UnsupportedReason.INVALID_POSITION)
         if board.castling_rights:
@@ -136,44 +152,44 @@ class TablebaseService:
             return Unsupported(UnsupportedReason.MISSING_TABLES, ", ".join(sorted(missing)))
         return None
 
-    def supports(self, board: chess.Board) -> bool:
+    def supports(self, board: chesscore.Board) -> bool:
         """No castling rights and every table the position needs (captures, promotions)."""
         return self.unsupported(board) is None
 
     # --- single positions -----------------------------------------------------------------
 
-    def probe_wdl(self, board: chess.Board) -> int | Unsupported:
+    def probe_wdl(self, board: chesscore.Board) -> int | Unsupported:
         """Raw Syzygy WDL for the side to move: -2 loss, -1 blessed loss, 0, 1 cursed, 2 win.
 
         Like the tables themselves it ignores the halfmove clock.
         """
-        if (problem := self.unsupported(board)) is not None:
+        work = _work(board)
+        if (problem := self._unsupported(work)) is not None:
             return problem
-        work = board.copy(stack=False)
         if not _has_legal_move(work):
             return -2 if work.is_check() else 0
         if work.is_insufficient_material():
             return 0
         return self._guard(lambda: self._tablebase.probe_wdl(work))
 
-    def probe_dtz(self, board: chess.Board) -> int | Unsupported:
+    def probe_dtz(self, board: chesscore.Board) -> int | Unsupported:
         """Raw Syzygy DTZ for the side to move, signed like python-chess (0 when drawn or over)."""
-        if (problem := self.unsupported(board)) is not None:
+        work = _work(board)
+        if (problem := self._unsupported(work)) is not None:
             return problem
-        work = board.copy(stack=False)
         if not _has_legal_move(work) or work.is_insufficient_material():
             return 0
         return self._guard(lambda: self._tablebase.probe_dtz(work))
 
-    def result(self, board: chess.Board) -> Result | Unsupported:
+    def result(self, board: chesscore.Board) -> Result | Unsupported:
         """The result for the side to move under the 50-move rule (§12.5).
 
         A cursed win or blessed loss is a draw, and so is a win or loss whose DTZ plus the
         halfmove clock exceeds 100 plies.
         """
-        if (problem := self.unsupported(board)) is not None:
+        work = _work(board)
+        if (problem := self._unsupported(work)) is not None:
             return problem
-        work = board.copy(stack=False)
         if not _has_legal_move(work):
             return Result.LOSS if work.is_check() else Result.DRAW
         if work.is_insufficient_material():
@@ -185,13 +201,14 @@ class TablebaseService:
 
     # --- moves ----------------------------------------------------------------------------
 
-    def classify_moves(self, board: chess.Board) -> list[MoveEval] | Unsupported:
+    def classify_moves(self, board: chesscore.Board) -> list[MoveEval] | Unsupported:
         """Every legal move with its result for the mover, in `board.legal_moves` order."""
-        if (problem := self.unsupported(board)) is not None:
+        work = _work(board)
+        if (problem := self._unsupported(work)) is not None:
             return problem
-        return self._guard(lambda: self._classify(board.copy(stack=False)))
+        return self._guard(lambda: self._classify(work))
 
-    def result_preserving_moves(self, board: chess.Board) -> list[chess.Move] | Unsupported:
+    def result_preserving_moves(self, board: chesscore.Board) -> list[chesscore.Move] | Unsupported:
         """The moves that keep the mover's result: those achieving the best result (§12.5).
 
         This equals `result(board)` except where DTZ rounding puts a win exactly on the
@@ -225,17 +242,18 @@ class TablebaseService:
 
     def _judge_move(self, child: chess.Board, move: chess.Move) -> MoveEval:
         """Judge `move` from the position `child` it led to (the opponent to move)."""
+        native = move_to_native(move)  # bridge: removed by card 08
         if not _has_legal_move(child):
             mate = child.is_check()
-            return MoveEval(move, Result.WIN if mate else Result.DRAW, 1 if mate else 0)
+            return MoveEval(native, Result.WIN if mate else Result.DRAW, 1 if mate else 0)
         if child.is_insufficient_material():
-            return MoveEval(move, Result.DRAW, 0)
+            return MoveEval(native, Result.DRAW, 0)
         dtz = self._tablebase.probe_dtz(child)
         result = _judge(dtz, child.halfmove_clock).opposite
         if dtz == 0:
-            return MoveEval(move, result, 0)
+            return MoveEval(native, result, 0)
         if child.halfmove_clock == 0:  # a zeroing move: the new phase starts right here
             size = 1 if abs(dtz) <= _FIFTY_MOVE_PLIES else _FIFTY_MOVE_PLIES + 1
         else:
             size = abs(dtz) + 1
-        return MoveEval(move, result, -size if dtz > 0 else size)
+        return MoveEval(native, result, -size if dtz > 0 else size)

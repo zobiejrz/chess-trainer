@@ -10,7 +10,6 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-import chess
 import pytest
 import zstandard
 
@@ -105,10 +104,10 @@ def test_entry_points_of_the_fixture() -> None:
     assert len(found) == 5
     assert stats["drop_castling"] == 1 and stats["drop_per_game_cap"] > 0
     for e in found:
-        board = chess.Board(e.fen)
+        board = chesscore.Board(e.fen)
         assert board.halfmove_clock == 0 and board.fullmove_number == 1
         assert not board.castling_rights and not board.is_check()
-        assert (e.ply % 2 == 0) == (board.turn == chess.WHITE)
+        assert (e.ply % 2 == 0) == (board.turn == chesscore.WHITE)
         assert e.key == hashlib.sha256(f"{e.game_id}:{e.ply}".encode("ascii")).digest()
 
 

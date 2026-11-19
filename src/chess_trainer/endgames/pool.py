@@ -19,9 +19,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import chess
-
-from chess_trainer._chess_bridge import board_from_native, board_to_native
+from chess_trainer import chesscore
 from chess_trainer.setfile import SetFileError, compress, decompress
 from chess_trainer.setfile.binary import Reader, write_str, write_varint
 from chess_trainer.setfile.position import encode_position, normalize_board, read_position
@@ -47,9 +45,9 @@ _STATE_EP_INVALID = 6
 _VALID_CODES = frozenset(range(1, 7)) | frozenset(range(9, 15))
 
 FLIP_FILES = 0b01
-"""Orientation bit 0: mirror the board left to right (`chess.flip_horizontal`)."""
+"""Orientation bit 0: mirror the board left to right (`chesscore.flip_horizontal`)."""
 SWAP_COLOURS = 0b10
-"""Orientation bit 1: python-chess `Board.mirror()`: flipped vertically, colours swapped."""
+"""Orientation bit 1: `Board.mirror()`: flipped vertically, colours swapped."""
 ORIENTATIONS = (0, 1, 2, 3)
 
 
@@ -69,17 +67,17 @@ class Task:
     """What the user does in a stored position: the target, and the colour they play."""
 
     target: Target
-    user_color: chess.Color
+    user_color: chesscore.Color
 
     @property
     def byte(self) -> int:
-        return int(self.target) | (0 if self.user_color == chess.WHITE else 2)
+        return int(self.target) | (0 if self.user_color == chesscore.WHITE else 2)
 
     @classmethod
     def from_byte(cls, value: int) -> Task:
         if value & ~_TASK_BITS:
             raise PoolFileError(f"task byte has unknown bits: {value:#04x}")
-        return cls(Target(value & 1), chess.BLACK if value & 2 else chess.WHITE)
+        return cls(Target(value & 1), chesscore.BLACK if value & 2 else chesscore.WHITE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +85,7 @@ class PoolPosition:
     """One record: the position as played, its task, its stored rating, and where it came from
     (the Lichess game id and the plies played before it)."""
 
-    board: chess.Board
+    board: chesscore.Board
     task: Task
     rating: int
     game_id: str
@@ -97,21 +95,20 @@ class PoolPosition:
     def position_id(self) -> bytes:
         return position_id(self.board, self.task)
 
-    def oriented(self, orientation: int) -> chess.Board:
+    def oriented(self, orientation: int) -> chesscore.Board:
         """The board as served in `orientation` (§12.6); the user plays `user_color(...)`."""
         return orient(self.board, orientation)
 
-    def user_color(self, orientation: int) -> chess.Color:
+    def user_color(self, orientation: int) -> chesscore.Color:
         return oriented_color(self.task.user_color, orientation)
 
 
 # --- identity, game ids, orientations ----------------------------------------------------------
 
 
-def position_id(board: chess.Board, task: Task) -> bytes:
+def position_id(board: chesscore.Board, task: Task) -> bytes:
     """The first 16 bytes of SHA-256(`WPEG-id` ‖ encoded position ‖ task byte) (SPEC §12.6)."""
-    native = board_to_native(board)  # bridge: removed by card 07b
-    return _id_of(encode_position(normalize_board(native)), task.byte)
+    return _id_of(encode_position(normalize_board(board)), task.byte)
 
 
 def _id_of(encoded: bytes, task_byte: int) -> bytes:
@@ -144,7 +141,7 @@ def _check_orientation(orientation: int) -> None:
         raise ValueError(f"orientation must be 0-3: {orientation}")
 
 
-def orient(board: chess.Board, orientation: int) -> chess.Board:
+def orient(board: chesscore.Board, orientation: int) -> chesscore.Board:
     """A copy of `board` in `orientation`: bit 0 flips the files, bit 1 swaps the colours.
 
     Both keep the result of the position; pool positions have no castling rights, so every
@@ -152,13 +149,13 @@ def orient(board: chess.Board, orientation: int) -> chess.Board:
     _check_orientation(orientation)
     result = board.copy(stack=False)
     if orientation & FLIP_FILES:
-        result = result.transform(chess.flip_horizontal)
+        result = result.transform(chesscore.flip_horizontal)
     if orientation & SWAP_COLOURS:
         result = result.mirror()
     return result
 
 
-def oriented_color(color: chess.Color, orientation: int) -> chess.Color:
+def oriented_color(color: chesscore.Color, orientation: int) -> chesscore.Color:
     """The colour that a side playing `color` in the stored position has after `orientation`."""
     _check_orientation(orientation)
     return not color if orientation & SWAP_COLOURS else color
@@ -213,7 +210,7 @@ def _check_band_shape(floor: int, width: int, count: int) -> None:
 
 def _encode_record(entry: PoolPosition) -> tuple[bytes, bytes]:
     """(record body, position id), validating the record as a reader would."""
-    board = normalize_board(board_to_native(entry.board))  # bridge: removed by card 07b
+    board = normalize_board(entry.board)
     if board.castling_rights:
         raise PoolFileError(f"position has castling rights: {board.fen()}")
     try:
@@ -379,7 +376,7 @@ class Pool:
         """Decode and fully validate record `index`; raises `PoolFileError` if it is invalid."""
         reader = Reader(self._payload, self._starts[index])
         try:
-            board = board_from_native(read_position(reader))  # bridge: removed by card 07b
+            board = read_position(reader)
         except PoolFileError:
             raise
         except SetFileError as exc:

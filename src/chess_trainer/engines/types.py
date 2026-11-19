@@ -2,7 +2,8 @@
 §5.4.
 
 Core code takes the Protocols; the real classes (`maia.MaiaProcess`, `stockfish.StockfishJudge`)
-wrap python-chess. Nothing here raises for an engine failure: every failure is an
+wrap python-chess's engine client (native DESIGN §9.3, B12, until card 10). Boards and moves are
+the native core's. Nothing here raises for an engine failure: every failure is an
 `EngineProblem` value, returned in place of the result.
 """
 
@@ -12,8 +13,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.tablebase.service import Result
 
 
@@ -50,7 +50,7 @@ class EngineProblem:
 class Candidate:
     """One of Maia-3's candidate moves (a MultiPV line)."""
 
-    move: chess.Move
+    move: chesscore.Move
     wdl: tuple[int, int, int]
     """Win, draw, loss in permille after the move, from the view of the side that moves."""
 
@@ -59,10 +59,10 @@ class Candidate:
 class MaiaReply:
     """One `go`: the sampled move and the candidate lines in policy order (DESIGN §5.1, §7)."""
 
-    move: chess.Move
+    move: chesscore.Move
     candidates: tuple[Candidate, ...]
 
-    def candidate(self, move: chess.Move) -> Candidate | None:
+    def candidate(self, move: chesscore.Move) -> Candidate | None:
         """The candidate line of `move`, if it is among them."""
         return next((c for c in self.candidates if c.move == move), None)
 
@@ -77,7 +77,7 @@ class Evaluation:
     """Moves to mate: positive for the side to move, negative against it."""
     tb: Result | None = None
     """The exact result; only the tablebase service sets it, never Stockfish."""
-    best: chess.Move | None = None
+    best: chesscore.Move | None = None
 
 
 class MaiaEngine(Protocol):
@@ -87,7 +87,7 @@ class MaiaEngine(Protocol):
         """Set `Temperature` 1.0, `SelfElo` and `OppoElo` (once per attempt)."""
         ...
 
-    def go(self, board: chess.Board) -> MaiaReply | EngineProblem:
+    def go(self, board: chesscore.Board) -> MaiaReply | EngineProblem:
         """The sampled move and the candidate lines for the side to move of `board`."""
         ...
 
@@ -105,7 +105,7 @@ class MaiaLauncher(Protocol):
 class Judge(Protocol):
     """The Stockfish judge of rated endgames (DESIGN §5.2)."""
 
-    def evaluate(self, board: chess.Board) -> Evaluation | EngineProblem:
+    def evaluate(self, board: chesscore.Board) -> Evaluation | EngineProblem:
         """One check of `board` within the node budget."""
         ...
 

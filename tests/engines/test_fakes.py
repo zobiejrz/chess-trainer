@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import chess
 from fakes import FakeJudge, FakeMaia, FakeMaiaLauncher, scripted
 
+from chess_trainer import chesscore
 from chess_trainer.engines import (
     EngineProblem,
     Evaluation,
@@ -15,7 +15,7 @@ from chess_trainer.engines import (
     ProblemKind,
 )
 
-START = chess.Board()
+START = chesscore.Board()
 SCRIPT = {
     START.epd(): scripted(
         ("e2e4", (400, 300, 300)),
@@ -47,11 +47,11 @@ def test_fake_maia_samples_the_scripted_candidates_by_seed() -> None:
         "d2d4",
         "g1f3",
     ]
-    assert reply.candidate(chess.Move.from_uci("g1f3")) is not None
+    assert reply.candidate(chesscore.Move.from_uci("g1f3")) is not None
 
 
 def test_an_unscripted_position_offers_every_legal_move_as_a_draw() -> None:
-    board = chess.Board("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")
+    board = chesscore.Board("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")
     reply = FakeMaia().go(board)
     assert isinstance(reply, MaiaReply) and len(reply.candidates) == board.legal_moves.count()
     assert {c.wdl for c in reply.candidates} == {(0, 1000, 0)}

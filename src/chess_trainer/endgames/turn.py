@@ -19,8 +19,7 @@ import logging
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.endgames.judge import Check, PositionJudge
 from chess_trainer.endgames.opponent import OPPONENT_ELO, OpponentReply, choose_reply
 from chess_trainer.endgames.pool import Target
@@ -42,8 +41,8 @@ class TurnRequest:
     """The engine work an attempt needs: the position after the user's move (or, `start`, the
     start position), with its move stack. The board is the worker's own copy."""
 
-    board: chess.Board
-    user: chess.Color
+    board: chesscore.Board
+    user: chesscore.Color
     target: Target
     start: bool = False
 

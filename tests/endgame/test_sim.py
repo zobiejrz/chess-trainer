@@ -6,9 +6,9 @@ from __future__ import annotations
 import random
 from collections.abc import Callable, Sequence
 
-import chess
 from fakes import FakeJudge
 
+from chess_trainer import chesscore
 from chess_trainer.endgames.judge import Check, PositionJudge
 from chess_trainer.endgames.pool import Target
 from chess_trainer.engines import Evaluation
@@ -23,7 +23,7 @@ START = "7k/8/8/8/8/8/8/R3K3 w - - 0 1"
 class Maia:
     """Uniform policies; the root WDL from `wdl` (side to move's view)."""
 
-    def __init__(self, wdl: Callable[[chess.Board], WDL]) -> None:
+    def __init__(self, wdl: Callable[[chesscore.Board], WDL]) -> None:
         self.wdl = wdl
         self.calls: list[tuple[int, int]] = []
 
@@ -33,7 +33,7 @@ class Maia:
         found = []
         for fen, self_elo, oppo_elo in zip(fens, self_elos, oppo_elos, strict=True):
             self.calls.append((self_elo, oppo_elo))
-            board = chess.Board(fen)
+            board = chesscore.Board(fen)
             moves = sorted(m.uci() for m in board.legal_moves)
             found.append((self.wdl(board), {m: 1 / len(moves) for m in moves}))
         return found
@@ -42,24 +42,24 @@ class Maia:
 class Judge:
     """In-process checks with a `FakeJudge` (score from the side to move's view)."""
 
-    def __init__(self, evaluate: Callable[[chess.Board], Evaluation]) -> None:
+    def __init__(self, evaluate: Callable[[chesscore.Board], Evaluation]) -> None:
         self.judge = PositionJudge(FakeJudge(evaluate))
 
     def checks(self, jobs: Sequence[Job]) -> list[Check]:
         found = []
         for fen, user in jobs:
-            check = self.judge.check(chess.Board(fen), user)
+            check = self.judge.check(chesscore.Board(fen), user)
             assert isinstance(check, Check)
             found.append(check)
         return found
 
 
-def white_up(cp: int) -> Callable[[chess.Board], Evaluation]:
-    return lambda board: Evaluation(cp=cp if board.turn == chess.WHITE else -cp)
+def white_up(cp: int) -> Callable[[chesscore.Board], Evaluation]:
+    return lambda board: Evaluation(cp=cp if board.turn == chesscore.WHITE else -cp)
 
 
 def attempt(target: Target = Target.WIN, seed: int = 1) -> Attempt:
-    return Attempt(0, target, 1500, chess.Board(START), random.Random(seed))
+    return Attempt(0, target, 1500, chesscore.Board(START), random.Random(seed))
 
 
 def test_a_high_chance_completes_after_the_first_move_and_succeeds() -> None:
@@ -73,9 +73,9 @@ def test_a_high_chance_completes_after_the_first_move_and_succeeds() -> None:
 
 
 def test_a_move_into_a_lost_position_fails_as_a_mistake() -> None:
-    def evaluate(board: chess.Board) -> Evaluation:
+    def evaluate(board: chesscore.Board) -> Evaluation:
         user = 500 if board.fen() == START else -500  # every move loses the win
-        return Evaluation(cp=user if board.turn == chess.WHITE else -user)
+        return Evaluation(cp=user if board.turn == chesscore.WHITE else -user)
 
     run = attempt()
     run_attempts([run], Maia(lambda board: (0.5, 0.3, 0.2)), Judge(evaluate))

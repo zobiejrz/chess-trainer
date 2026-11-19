@@ -16,8 +16,7 @@ import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.engines import Candidate, EngineProblem, Evaluation, MaiaReply, ProblemKind
 
 DRAW_WDL = (0, 1000, 0)
@@ -40,17 +39,17 @@ class Scripted:
 
 def scripted(*lines: tuple[str, tuple[int, int, int]], weights: Sequence[float] = ()) -> Scripted:
     """`scripted(("e2e4", (400, 300, 300)), ("d2d4", (350, 300, 350)), weights=[3, 1])`."""
-    candidates = tuple(Candidate(chess.Move.from_uci(uci), wdl) for uci, wdl in lines)
+    candidates = tuple(Candidate(chesscore.Move.from_uci(uci), wdl) for uci, wdl in lines)
     return Scripted(candidates, tuple(weights) if weights else None)
 
 
-def lookup[T](table: Mapping[str, T], board: chess.Board) -> T | None:
+def lookup[T](table: Mapping[str, T], board: chesscore.Board) -> T | None:
     """`table`'s entry for `board`: by full FEN, else by EPD."""
     found = table.get(board.fen())
     return found if found is not None else table.get(board.epd())
 
 
-def unscripted(board: chess.Board) -> Scripted:
+def unscripted(board: chesscore.Board) -> Scripted:
     """Every legal move, sorted by UCI, each a draw."""
     moves = sorted(board.legal_moves, key=lambda m: m.uci())
     return Scripted(tuple(Candidate(m, DRAW_WDL) for m in moves))
@@ -64,7 +63,7 @@ class FakeMaia:
         script: Mapping[str, Scripted] | None = None,
         *,
         seed: int = 0,
-        fallback: Callable[[chess.Board], Scripted] = unscripted,
+        fallback: Callable[[chesscore.Board], Scripted] = unscripted,
         problem: EngineProblem | None = None,
         fail_after: int | None = None,
     ) -> None:
@@ -85,7 +84,7 @@ class FakeMaia:
         self.configured.append((self_elo, oppo_elo))
         return None
 
-    def go(self, board: chess.Board) -> MaiaReply | EngineProblem:
+    def go(self, board: chesscore.Board) -> MaiaReply | EngineProblem:
         if self.closed:
             return EngineProblem(ProblemKind.CRASHED, "closed")
         failing = self.fail_after is None or len(self.positions) >= self.fail_after
@@ -126,7 +125,7 @@ class FakeJudge:
 
     def __init__(
         self,
-        evaluate: Callable[[chess.Board], Evaluation] | Mapping[str, Evaluation] | None = None,
+        evaluate: Callable[[chesscore.Board], Evaluation] | Mapping[str, Evaluation] | None = None,
         *,
         default: Evaluation = LEVEL,
         problem: EngineProblem | None = None,
@@ -139,7 +138,7 @@ class FakeJudge:
         self.positions: list[str] = []
         self.closed = False
 
-    def evaluate(self, board: chess.Board) -> Evaluation | EngineProblem:
+    def evaluate(self, board: chesscore.Board) -> Evaluation | EngineProblem:
         failing = self.fail_after is None or len(self.positions) >= self.fail_after
         self.positions.append(board.fen())
         if self.problem is not None and failing:

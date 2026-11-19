@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import chess
 import pytest
 from fakes import FakeJudge, FakeMaia, scripted
 
+from chess_trainer import chesscore
 from chess_trainer.endgames.judge import Check, PositionJudge
 from chess_trainer.endgames.opponent import (
     MAX_VETOES,
@@ -21,14 +21,14 @@ from chess_trainer.endgames.opponent import (
 from chess_trainer.endgames.pool import Target
 from chess_trainer.engines import Candidate, EngineProblem, Evaluation, MaiaReply, ProblemKind
 
-BOARD = chess.Board("4k3/8/8/8/8/8/4P3/4K3 b - - 0 1")
+BOARD = chesscore.Board("4k3/8/8/8/8/8/4P3/4K3 b - - 0 1")
 """Black (the opponent) to move; the user plays White."""
-USER = chess.WHITE
-KD8, KF8, KE7, KF7 = (chess.Move.from_uci(u) for u in ("e8d8", "e8f8", "e8e7", "e8f7"))
+USER = chesscore.WHITE
+KD8, KF8, KE7, KF7 = (chesscore.Move.from_uci(u) for u in ("e8d8", "e8f8", "e8e7", "e8f7"))
 TWO_MOVES = scripted(("e8d8", (0, 1000, 0)), ("e8f8", (0, 1000, 0)))
 
 
-def judge_of(scores: Mapping[chess.Move, int]) -> PositionJudge:
+def judge_of(scores: Mapping[chesscore.Move, int]) -> PositionJudge:
     """A judge scoring each opponent move (White to move after it: the user's view)."""
     return PositionJudge(FakeJudge(lambda board: Evaluation(cp=scores[board.peek()])))
 
@@ -75,7 +75,7 @@ def test_a_repeated_veto_needs_no_new_check() -> None:
     assert found.move == KF8 and found.vetoes >= 2 and judge.calls == 2
 
 
-def _samples(seed: int) -> list[chess.Move]:
+def _samples(seed: int) -> list[chesscore.Move]:
     """The first moves `FakeMaia` samples from `TWO_MOVES` with `seed`."""
     maia = FakeMaia({BOARD.epd(): TWO_MOVES}, seed=seed)
     found = [maia.go(BOARD) for _ in range(4)]

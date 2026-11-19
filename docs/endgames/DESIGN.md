@@ -288,18 +288,18 @@ writes the manifest.
 ### 5.4 Interfaces (Qt-free, `engines/types.py`)
 
 ```python
-class Candidate:      move: chess.Move; wdl: tuple[int, int, int]   # permille, mover's view
-class MaiaReply:      move: chess.Move; candidates: tuple[Candidate, ...]   # policy order
+class Candidate:      move: chesscore.Move; wdl: tuple[int, int, int]   # permille, mover's view
+class MaiaReply:      move: chesscore.Move; candidates: tuple[Candidate, ...]   # policy order
 class MaiaEngine(Protocol):                          # no method raises for an engine failure:
     def configure(self, self_elo: int, oppo_elo: int) -> EngineProblem | None   # it returns
-    def go(self, board: chess.Board) -> MaiaReply | EngineProblem              # the problem
+    def go(self, board: chesscore.Board) -> MaiaReply | EngineProblem          # the problem
     def close(self) -> None                         # kills the process after 2 s; never fails
 class MaiaLauncher(Protocol):
     def start(self, seed: int) -> MaiaEngine | EngineProblem   # validated, pinned flags
-class Evaluation:     cp: int | None; mate: int | None; tb: Result | None; best: chess.Move | None
+class Evaluation:     cp: int | None; mate: int | None; tb: Result | None; best: chesscore.Move | None
                       # side to move's view; tb only from the tablebase service
 class Judge(Protocol):
-    def evaluate(self, board: chess.Board) -> Evaluation | EngineProblem
+    def evaluate(self, board: chesscore.Board) -> Evaluation | EngineProblem
     def close(self) -> None
 class EngineProblem:  kind: ProblemKind; detail: str
                       # NOT_FOUND, NOT_EXECUTABLE, NOT_UCI, MISSING_OPTION, MODEL_NOT_CACHED,

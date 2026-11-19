@@ -11,9 +11,9 @@ import time
 import warnings
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.engines import EngineProblem, ProblemKind, process
 from chess_trainer.engines.maia import (
     MAIA_REVISION,
@@ -108,7 +108,7 @@ def test_go_returns_the_sampled_move_and_the_candidates_in_policy_order(
     engine = start(launcher(monkeypatch, tmp_path, "", pinned))
     try:
         assert engine.configure(2400, 1300) is None
-        board = chess.Board("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")
+        board = chesscore.Board("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")
         reply = engine.go(board)
     finally:
         engine.close()
@@ -124,10 +124,10 @@ def test_go_returns_the_sampled_move_and_the_candidates_in_policy_order(
 def test_the_same_seed_samples_the_same_moves(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pinned: Path
 ) -> None:
-    def moves(seed: int) -> list[chess.Move]:
+    def moves(seed: int) -> list[chesscore.Move]:
         engine = start(launcher(monkeypatch, tmp_path, "", pinned), seed)
         try:
-            replies = [engine.go(chess.Board()) for _ in range(5)]
+            replies = [engine.go(chesscore.Board()) for _ in range(5)]
         finally:
             engine.close()
         return [r.move for r in replies if not isinstance(r, EngineProblem)]
@@ -171,7 +171,7 @@ def test_closing_an_exited_process_is_quiet_and_quick(
         warnings.simplefilter("error", RuntimeWarning)
         started = launcher(monkeypatch, tmp_path, mode, pinned).start(1)
         if isinstance(started, MaiaProcess):
-            assert isinstance(started.go(chess.Board()), EngineProblem)
+            assert isinstance(started.go(chesscore.Board()), EngineProblem)
             started.close()
         gc.collect()
     assert time.monotonic() - begun < process.CLOSE_TIMEOUT_S
@@ -231,7 +231,7 @@ def test_a_crash_while_searching_is_a_problem(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, pinned: Path
 ) -> None:
     engine = start(launcher(monkeypatch, tmp_path, "crash_on_go", pinned))
-    reply = engine.go(chess.Board())
+    reply = engine.go(chesscore.Board())
     engine.close()
     assert isinstance(reply, EngineProblem) and reply.kind is ProblemKind.CRASHED
     assert "out of memory" in reply.detail
@@ -242,7 +242,7 @@ def test_a_hung_search_times_out(
 ) -> None:
     monkeypatch.setattr("chess_trainer.engines.maia.GO_TIMEOUT_S", 0.5)
     engine = start(launcher(monkeypatch, tmp_path, "hang_on_go", pinned))
-    reply = engine.go(chess.Board())
+    reply = engine.go(chesscore.Board())
     engine.close()  # killed: quit gets no answer
     assert isinstance(reply, EngineProblem) and reply.kind is ProblemKind.TIMEOUT
 
@@ -253,7 +253,7 @@ def test_a_closed_process_is_a_problem_not_an_exception(
     engine = start(launcher(monkeypatch, tmp_path, "", pinned))
     engine.close()
     engine.close()  # twice is fine
-    assert isinstance(engine.go(chess.Board()), EngineProblem)
+    assert isinstance(engine.go(chesscore.Board()), EngineProblem)
     assert isinstance(engine.configure(2400, 1000), EngineProblem)
 
 

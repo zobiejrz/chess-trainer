@@ -27,8 +27,7 @@ import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.clock import SystemClock
 from chess_trainer.endgames import rating as glicko
 from chess_trainer.endgames.attempt import Attempt, Phase, Serving
@@ -110,7 +109,7 @@ class Session:
         if problem is not None:
             raise SystemExit(f"Maia: {problem.kind}: {problem.detail}")
         attempt = Attempt(serving, _now_ms)
-        colour = "White" if serving.user_color == chess.WHITE else "Black"
+        colour = "White" if serving.user_color == chesscore.WHITE else "Black"
         task = "win" if serving.target is Target.WIN else "hold the draw"
         played_at = f"position {serving.position_rating}, you play {serving.user_rating}"
         print(f"\n=== {serving.mode.value}: {colour} to {task} ({played_at}) ===")
@@ -156,7 +155,7 @@ class Session:
             move = board.parse_san(text)
         except ValueError:
             try:
-                move = chess.Move.from_uci(text)
+                move = chesscore.Move.from_uci(text)
             except ValueError:
                 print("not a move or command")
                 return
@@ -239,11 +238,11 @@ def _score(score: int) -> str:
     return f"{score / 100:+.2f}"
 
 
-def _san(attempt: Attempt, move: chess.Move | None) -> str:
+def _san(attempt: Attempt, move: chesscore.Move | None) -> str:
     return "none" if move is None else attempt.board.san(move)
 
 
-def _print_reply(board: chess.Board, found: TurnResult, seconds: float) -> None:
+def _print_reply(board: chesscore.Board, found: TurnResult, seconds: float) -> None:
     reply = found.reply
     if reply is None:
         print(f"  ({found.judge_calls} checks, {seconds:.2f} s)")

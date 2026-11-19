@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.tablebase import (
     Result,
     TablebaseService,
@@ -30,11 +30,11 @@ def krvk_only(tmp_path: Path) -> TablebaseService:
 
 def test_supports_when_every_needed_table_exists(krvk_only: TablebaseService) -> None:
     assert krvk_only.tables == {"KRvK"}
-    assert krvk_only.supports(chess.Board(KRVK))
+    assert krvk_only.supports(chesscore.Board(KRVK))
 
 
 def test_missing_table_is_unsupported_not_an_exception(krvk_only: TablebaseService) -> None:
-    board = chess.Board(KQVK)
+    board = chesscore.Board(KQVK)
     assert not krvk_only.supports(board)
     problem = krvk_only.unsupported(board)
     assert problem == Unsupported(UnsupportedReason.MISSING_TABLES, "KQvK")
@@ -50,7 +50,7 @@ def test_missing_table_is_unsupported_not_an_exception(krvk_only: TablebaseServi
 
 def test_a_table_reachable_by_promotion_is_needed(krvk_only: TablebaseService) -> None:
     # KPvK itself is missing, and so would be KQvK, KRvK, KBvK, KNvK behind its promotions.
-    problem = krvk_only.unsupported(chess.Board(KPVK))
+    problem = krvk_only.unsupported(chesscore.Board(KPVK))
     assert isinstance(problem, Unsupported)
     assert problem.reason is UnsupportedReason.MISSING_TABLES
     assert "KPvK" in problem.detail
@@ -60,27 +60,27 @@ def test_a_table_reachable_by_promotion_is_needed(krvk_only: TablebaseService) -
 def test_a_table_needs_both_files(tmp_path: Path) -> None:
     service = TablebaseService(make_dir(tmp_path, "KRvK.rtbw"))
     assert service.tables == frozenset()
-    assert not service.supports(chess.Board(KRVK))
+    assert not service.supports(chesscore.Board(KRVK))
 
 
 def test_castling_rights_are_unsupported(krvk_only: TablebaseService) -> None:
-    board = chess.Board("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1")
+    board = chesscore.Board("4k3/8/8/8/8/8/8/R3K3 w Q - 0 1")
     assert krvk_only.unsupported(board) == Unsupported(UnsupportedReason.CASTLING_RIGHTS)
 
 
 def test_invalid_positions_are_unsupported(krvk_only: TablebaseService) -> None:
-    no_black_king = chess.Board("8/8/8/8/8/8/8/K6R w - - 0 1")
+    no_black_king = chesscore.Board("8/8/8/8/8/8/8/K6R w - - 0 1")
     assert krvk_only.unsupported(no_black_king) == Unsupported(UnsupportedReason.INVALID_POSITION)
 
 
 def test_too_many_pieces_are_unsupported(krvk_only: TablebaseService) -> None:
-    assert not krvk_only.supports(chess.Board())
+    assert not krvk_only.supports(chesscore.Board())
 
 
 def test_insufficient_material_needs_no_table(tmp_path: Path) -> None:
     service = TablebaseService(tmp_path)
     for fen in ("8/8/8/8/8/2k5/8/K1B5 w - - 0 1", "8/8/8/8/8/2k5/8/K1N5 b - - 0 1"):
-        board = chess.Board(fen)
+        board = chesscore.Board(fen)
         assert service.supports(board)
         assert service.result(board) is Result.DRAW
         assert service.probe_wdl(board) == 0

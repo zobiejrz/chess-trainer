@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import chess
 import pytest
 import zstandard
 
@@ -55,7 +54,7 @@ def entry(
     game: str = "Q8ku5wgM",
     ply: int = 40,
 ) -> PoolPosition:
-    board = chess.Board(fen)
+    board = chesscore.Board(fen)
     return PoolPosition(board, Task(target, board.turn), rating, game, ply)
 
 
@@ -77,11 +76,11 @@ def payload_of(positions: list[PoolPosition], **metadata: str) -> bytes:
 
 
 def test_spec_vectors() -> None:
-    board = chess.Board(KPK)
+    board = chesscore.Board(KPK)
     assert encode_position(chesscore.Board(KPK)) == bytes.fromhex(KPK_POSITION)
-    assert position_id(board, Task(Target.WIN, chess.WHITE)).hex() == KPK_WIN_WHITE_ID
-    black = chess.Board(KPK.replace(" w ", " b "))
-    assert position_id(black, Task(Target.DRAW, chess.BLACK)).hex() == KPK_BLACK_DRAW_ID
+    assert position_id(board, Task(Target.WIN, chesscore.WHITE)).hex() == KPK_WIN_WHITE_ID
+    black = chesscore.Board(KPK.replace(" w ", " b "))
+    assert position_id(black, Task(Target.DRAW, chesscore.BLACK)).hex() == KPK_BLACK_DRAW_ID
     assert payload_of([entry()], license="CC0-1.0") == bytes.fromhex(ONE_RECORD_PAYLOAD)
 
 
@@ -113,10 +112,10 @@ def test_game_id_beyond_62_to_the_8_is_rejected() -> None:
 
 
 def test_task_byte() -> None:
-    assert Task(Target.WIN, chess.WHITE).byte == 0
-    assert Task(Target.DRAW, chess.WHITE).byte == 1
-    assert Task(Target.WIN, chess.BLACK).byte == 2
-    assert Task(Target.DRAW, chess.BLACK).byte == 3
+    assert Task(Target.WIN, chesscore.WHITE).byte == 0
+    assert Task(Target.DRAW, chesscore.WHITE).byte == 1
+    assert Task(Target.WIN, chesscore.BLACK).byte == 2
+    assert Task(Target.DRAW, chesscore.BLACK).byte == 3
     for value in range(4):
         assert Task.from_byte(value).byte == value
     with pytest.raises(PoolFileError):
@@ -184,7 +183,7 @@ def test_minor_versions_and_extensions_are_accepted() -> None:
     payload[record_at] = 23
     payload += b"\xaa\xbb"
     pool = Pool(bytes(payload))
-    assert pool.position(0).board == chess.Board(KPK)
+    assert pool.position(0).board == chesscore.Board(KPK)
 
 
 def test_read_pool_and_load_pool(tmp_path: Path) -> None:
@@ -203,14 +202,14 @@ def test_read_pool_and_load_pool(tmp_path: Path) -> None:
 def test_en_passant_survives() -> None:
     pool = Pool(payload_of(sample()))
     boards = [pool.position(i).board for i in range(len(pool))]
-    assert any(b.ep_square == chess.D3 for b in boards)
+    assert any(b.ep_square == chesscore.D3 for b in boards)
 
 
 # --- orientations -------------------------------------------------------------------------------
 
 
 def test_orientations() -> None:
-    board = chess.Board("8/5k2/8/8/8/2K5/2R5/8 w - - 0 1")
+    board = chesscore.Board("8/5k2/8/8/8/2K5/2R5/8 w - - 0 1")
     assert orient(board, 0) == board
     assert orient(board, 1).fen() == "8/2k5/8/8/8/5K2/5R2/8 w - - 0 1"
     assert orient(board, 2).fen() == "8/2r5/2k5/8/8/8/5K2/8 b - - 0 1"
@@ -218,7 +217,7 @@ def test_orientations() -> None:
     assert orient(board, 3) == orient(orient(board, 1), 2)
     for orientation in range(4):
         assert orient(orient(board, orientation), orientation) == board
-    assert [oriented_color(chess.WHITE, o) for o in range(4)] == [True, True, False, False]
+    assert [oriented_color(chesscore.WHITE, o) for o in range(4)] == [True, True, False, False]
     with pytest.raises(ValueError):
         orient(board, 4)
 
@@ -226,11 +225,13 @@ def test_orientations() -> None:
 def test_orientations_of_en_passant_and_user_colour() -> None:
     position = entry("8/8/4k3/8/2pP4/8/8/4K3 b - d3 0 1", 600, Target.DRAW)
     flipped = position.oriented(1)
-    assert flipped.ep_square == chess.E3 and flipped.is_valid()
+    assert flipped.ep_square == chesscore.E3 and flipped.is_valid()
     swapped = position.oriented(2)
-    assert swapped.turn == chess.WHITE and swapped.ep_square == chess.D6 and swapped.is_valid()
-    assert position.user_color(0) == chess.BLACK
-    assert position.user_color(3) == chess.WHITE
+    assert (
+        swapped.turn == chesscore.WHITE and swapped.ep_square == chesscore.D6 and swapped.is_valid()
+    )
+    assert position.user_color(0) == chesscore.BLACK
+    assert position.user_color(3) == chesscore.WHITE
 
 
 # --- the writer refuses -------------------------------------------------------------------------

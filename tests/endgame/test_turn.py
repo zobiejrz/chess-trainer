@@ -8,10 +8,10 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import chess
 import pytest
 from fakes import FakeJudge, FakeMaia, FakeMaiaLauncher, scripted
 
+from chess_trainer import chesscore
 from chess_trainer.endgames.attempt import Attempt, Phase, Serving
 from chess_trainer.endgames.judge import Check, PositionJudge
 from chess_trainer.endgames.opponent import OPPONENT_ELO, OpponentReply, Source
@@ -21,13 +21,13 @@ from chess_trainer.engines import EngineProblem, Evaluation, ProblemKind
 from chess_trainer.storage.endgame_attempts import Mode
 
 SMALL_POOL = Path(__file__).resolve().parents[1] / "data" / "endgame_pool" / "small.wpend"
-START = chess.Board("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")
-E3 = chess.Move.from_uci("e2e3")
-KD8 = chess.Move.from_uci("e8d8")
+START = chesscore.Board("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1")
+E3 = chesscore.Move.from_uci("e2e3")
+KD8 = chesscore.Move.from_uci("e8d8")
 PROBLEM = EngineProblem(ProblemKind.CRASHED, "gone")
 
 
-def after(move: chess.Move) -> chess.Board:
+def after(move: chesscore.Move) -> chesscore.Board:
     board = START.copy()
     board.push(move)
     return board
@@ -46,15 +46,15 @@ def executor() -> Iterator[ThreadPoolExecutor]:
 def test_the_start_with_the_user_to_move_is_one_check() -> None:
     judge = PositionJudge(FakeJudge(default=Evaluation(cp=320)))
     maia = FakeMaia()
-    request = TurnRequest(START.copy(), chess.WHITE, Target.WIN, start=True)
+    request = TurnRequest(START.copy(), chesscore.WHITE, Target.WIN, start=True)
     assert run_turn(request, judge, maia) == TurnResult(0, None, None, Check(320), 1)
     assert maia.positions == []
 
 
 def test_a_turn_judges_the_move_and_chooses_the_reply(executor: ThreadPoolExecutor) -> None:
-    engine = FakeJudge(lambda b: Evaluation(cp=250 if b.turn == chess.BLACK else -260))
+    engine = FakeJudge(lambda b: Evaluation(cp=250 if b.turn == chesscore.BLACK else -260))
     maia = FakeMaia(SCRIPT)
-    request = TurnRequest(AFTER_E3.copy(), chess.WHITE, Target.WIN)
+    request = TurnRequest(AFTER_E3.copy(), chesscore.WHITE, Target.WIN)
     found = run_turn(request, PositionJudge(engine), maia, executor)
     assert found == TurnResult(
         1, Check(-250), OpponentReply(KD8, Check(-260), 600, 0, Source.SAMPLED), Check(-260), 2
@@ -65,7 +65,7 @@ def test_a_turn_judges_the_move_and_chooses_the_reply(executor: ThreadPoolExecut
 
 def test_a_turn_runs_without_an_executor_too() -> None:
     judge = PositionJudge(FakeJudge())
-    request = TurnRequest(AFTER_E3.copy(), chess.WHITE, Target.DRAW)
+    request = TurnRequest(AFTER_E3.copy(), chesscore.WHITE, Target.DRAW)
     found = run_turn(request, judge, FakeMaia(SCRIPT))
     assert isinstance(found, TurnResult)
     assert found.reply is not None and found.reply.chance == 900
@@ -74,14 +74,14 @@ def test_a_turn_runs_without_an_executor_too() -> None:
 def test_a_start_with_the_opponent_to_move_brings_its_reply(
     executor: ThreadPoolExecutor,
 ) -> None:
-    request = TurnRequest(AFTER_E3.copy(), chess.WHITE, Target.WIN, start=True)
+    request = TurnRequest(AFTER_E3.copy(), chesscore.WHITE, Target.WIN, start=True)
     found = run_turn(request, PositionJudge(FakeJudge()), FakeMaia(SCRIPT), executor)
     assert isinstance(found, TurnResult)
     assert found.after_move is None and found.reply is not None and found.reply.move == KD8
 
 
 def test_engine_problems_end_the_turn(executor: ThreadPoolExecutor) -> None:
-    request = TurnRequest(AFTER_E3.copy(), chess.WHITE, Target.WIN)
+    request = TurnRequest(AFTER_E3.copy(), chesscore.WHITE, Target.WIN)
     broken = PositionJudge(FakeJudge(problem=PROBLEM))
     assert run_turn(request, broken, FakeMaia(SCRIPT), executor) == PROBLEM
     judge = PositionJudge(FakeJudge())
@@ -97,7 +97,7 @@ def test_begin_starts_a_process_with_the_seed_and_configures_it() -> None:
     assert engines.begin(17, 1450) is None
     assert launcher.seeds == [17]
     assert launcher.started[0].configured == [(OPPONENT_ELO, 1450)]
-    request = TurnRequest(AFTER_E3.copy(), chess.WHITE, Target.WIN)
+    request = TurnRequest(AFTER_E3.copy(), chesscore.WHITE, Target.WIN)
     found = engines.turn(request)
     assert isinstance(found, TurnResult) and found.reply is not None
     engines.close()
@@ -140,7 +140,7 @@ def eventually(condition: Callable[[], bool], timeout_s: float = 5.0) -> bool:
 def test_problems_starting_or_using_maia_are_returned() -> None:
     engines = SessionEngines(FakeJudge(), FakeMaiaLauncher(problem=PROBLEM))
     assert engines.begin(1, 1000) == PROBLEM
-    request = TurnRequest(AFTER_E3.copy(), chess.WHITE, Target.WIN)
+    request = TurnRequest(AFTER_E3.copy(), chesscore.WHITE, Target.WIN)
     no_attempt = engines.turn(request)
     assert isinstance(no_attempt, EngineProblem)
     engines.close()
@@ -151,7 +151,7 @@ def test_a_failed_turn_closes_the_process() -> None:
     judge = FakeJudge(problem=PROBLEM)
     engines = SessionEngines(judge, launcher)
     engines.begin(1, 1000)
-    assert engines.turn(TurnRequest(AFTER_E3.copy(), chess.WHITE, Target.WIN)) == PROBLEM
+    assert engines.turn(TurnRequest(AFTER_E3.copy(), chesscore.WHITE, Target.WIN)) == PROBLEM
     assert launcher.started[0].closed
     engines.close()
     assert judge.closed

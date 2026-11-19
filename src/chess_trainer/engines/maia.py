@@ -7,6 +7,10 @@ completes the UCI handshake with the options the opponent needs, answers `isread
 checkpoint its stderr names has the pinned SHA-256 (hashed once per path and modification
 time in a run). A checkpoint missing from the Hugging Face cache makes the process exit while
 resolving it: `MODEL_NOT_CACHED`.
+
+Boards in and moves out are the native core's; the UCI client is still python-chess's, so each
+`go` converts the board with its move stack and the moves back (bridge B12, native DESIGN §9.3,
+until card 10).
 """
 
 from __future__ import annotations
@@ -21,9 +25,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import chess
 import chess.engine
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_from_native, move_to_native
 from chess_trainer.engines import process
 from chess_trainer.engines.types import (
     Candidate,
@@ -208,12 +213,14 @@ class MaiaProcess:
             return self._engine.problem(exc, "configuring")
         return None
 
-    def go(self, board: chess.Board) -> MaiaReply | EngineProblem:
+    def go(self, board: chesscore.Board) -> MaiaReply | EngineProblem:
+        position = board_from_native(board)  # bridge: removed by card 10
+
         async def search(
             protocol: chess.engine.UciProtocol,
         ) -> tuple[chess.engine.BestMove, list[chess.engine.InfoDict]]:
             limit = chess.engine.Limit(depth=1)
-            analysis = await protocol.analysis(board, limit, multipv=MULTIPV)
+            analysis = await protocol.analysis(position, limit, multipv=MULTIPV)
             best = await analysis.wait()
             return best, [info.copy() for info in analysis.multipv]
 
@@ -223,7 +230,7 @@ class MaiaProcess:
             return self._engine.problem(exc, "searching")
         if best.move is None:
             return EngineProblem(ProblemKind.CRASHED, f"no move in {board.fen()}")
-        return MaiaReply(best.move, candidates(lines))
+        return MaiaReply(move_to_native(best.move), candidates(lines))  # bridge: removed by card 10
 
     def close(self) -> None:
         self._engine.close()
@@ -237,7 +244,8 @@ def candidates(lines: Sequence[chess.engine.InfoDict]) -> tuple[Candidate, ...]:
         if not pv or wdl is None:
             continue
         relative = wdl.relative
-        found.append(Candidate(pv[0], (relative.wins, relative.draws, relative.losses)))
+        move = move_to_native(pv[0])  # bridge: removed by card 10
+        found.append(Candidate(move, (relative.wins, relative.draws, relative.losses)))
     return tuple(found)
 
 

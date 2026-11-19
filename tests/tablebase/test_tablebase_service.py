@@ -7,9 +7,9 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.tablebase import MoveEval, Result, TablebaseService, Unsupported
 
 DEV_CACHE = Path(__file__).resolve().parents[2] / "data" / "syzygy"
@@ -25,11 +25,11 @@ def tb() -> Iterator[TablebaseService]:
 
 
 @pytest.fixture
-def load(tb: TablebaseService) -> Callable[[str], chess.Board]:
+def load(tb: TablebaseService) -> Callable[[str], chesscore.Board]:
     """Builds the board for a FEN; skips the test if the dev cache lacks a table it needs."""
 
-    def make(fen: str) -> chess.Board:
-        board = chess.Board(fen)
+    def make(fen: str) -> chesscore.Board:
+        board = chesscore.Board(fen)
         problem = tb.unsupported(board)
         if isinstance(problem, Unsupported):
             pytest.skip(f"dev cache incomplete for {fen}: {problem.detail}")
@@ -38,26 +38,26 @@ def load(tb: TablebaseService) -> Callable[[str], chess.Board]:
     return make
 
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 
-Loader = Callable[[str], chess.Board]
+Loader = Callable[[str], chesscore.Board]
 
 KBN_LONGEST = "8/8/k7/8/8/2B5/N7/7K b - - 0 1"  # black to move, DTZ -63
 
 
-def evals(tb: TablebaseService, board: chess.Board) -> list[MoveEval]:
+def evals(tb: TablebaseService, board: chesscore.Board) -> list[MoveEval]:
     moves = tb.classify_moves(board)
     assert not isinstance(moves, Unsupported)
     return moves
 
 
-def preserving(tb: TablebaseService, board: chess.Board) -> list[chess.Move]:
+def preserving(tb: TablebaseService, board: chesscore.Board) -> list[chesscore.Move]:
     moves = tb.result_preserving_moves(board)
     assert not isinstance(moves, Unsupported)
     return moves
 
 
-def result_of(tb: TablebaseService, board: chess.Board) -> Result:
+def result_of(tb: TablebaseService, board: chesscore.Board) -> Result:
     outcome = tb.result(board)
     assert isinstance(outcome, Result)
     return outcome
@@ -251,4 +251,4 @@ def test_concurrent_use_matches_sequential_use(tb: TablebaseService, load: Loade
     for index, outcome in enumerate(results):
         assert outcome == expected[index % len(boards)]
     # The caller's boards were not touched.
-    assert [b.fen() for b in boards] == [chess.Board(fen).fen() for fen in fens]
+    assert [b.fen() for b in boards] == [chesscore.Board(fen).fen() for fen in fens]

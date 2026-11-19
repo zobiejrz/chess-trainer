@@ -3,6 +3,10 @@
 One process per session: `Threads`, `Hash` and (with tables) `SyzygyPath` from the settings,
 every check limited to the node budget. Evaluations are from the side to move's view; `tb` is
 never set here (only the tablebase service gives exact results).
+
+Boards in and moves out are the native core's; the UCI client is still python-chess's, so each
+check converts the board with its move stack (Stockfish sees the game's repetitions) and the best
+move back (bridge B12, native DESIGN §9.3, until card 10).
 """
 
 from __future__ import annotations
@@ -11,9 +15,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import chess
 import chess.engine
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_from_native, move_to_native
 from chess_trainer.engines import process
 from chess_trainer.engines.types import EngineProblem, Evaluation
 
@@ -51,12 +56,13 @@ class StockfishJudge:
         """The engine's `id name`."""
         return self._engine.name
 
-    def evaluate(self, board: chess.Board) -> Evaluation | EngineProblem:
+    def evaluate(self, board: chesscore.Board) -> Evaluation | EngineProblem:
         limit = self._limit
+        position = board_from_native(board)  # bridge: removed by card 10
 
         async def check(protocol: chess.engine.UciProtocol) -> chess.engine.InfoDict:
             info = chess.engine.INFO_SCORE | chess.engine.INFO_PV
-            return await protocol.analyse(board, limit, info=info)
+            return await protocol.analyse(position, limit, info=info)
 
         try:
             found = self._engine.call(check, CHECK_TIMEOUT_S)
@@ -71,7 +77,7 @@ class StockfishJudge:
 def evaluation(info: chess.engine.InfoDict) -> Evaluation:
     """An analysis result as an `Evaluation` (side to move's view)."""
     pv = info.get("pv")
-    best = pv[0] if pv else None
+    best = move_to_native(pv[0]) if pv else None  # bridge: removed by card 10
     score = info.get("score")
     if score is None:
         return Evaluation(best=best)

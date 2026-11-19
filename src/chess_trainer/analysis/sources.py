@@ -1,7 +1,8 @@
 """What "Open in analysis board" hands the analysis page. SPEC.md §15.6.
 
-Nothing here imports Qt. `from_line` takes the solving view's native line and builds the
-`chess.pgn` game from it (bridge B9, native DESIGN §9.3, until the game tree moves over).
+Nothing here imports Qt. `from_line` and `from_endgame` take the solving view's and the endgame
+session's native lines and build the `chess.pgn` game from them (bridge B9, native DESIGN §9.3,
+until the game tree moves over).
 """
 
 from __future__ import annotations
@@ -76,8 +77,8 @@ LICHESS_GAME = "https://lichess.org/{game_id}"
 
 
 def from_endgame(
-    start: chess.Board,
-    moves: Sequence[chess.Move],
+    start: chesscore.Board,
+    moves: Sequence[chesscore.Move],
     orientation: chess.Color,
     game_id: str,
     name: str,
@@ -85,7 +86,12 @@ def from_endgame(
     """A rated-endgame attempt's position as presented and the moves played, the last shown;
     `Site` the Lichess game it was mined from."""
     headers = {"Event": ENDGAME_EVENT, "Site": LICHESS_GAME.format(game_id=game_id)}
-    return Opened(line_game(start, moves, headers), (0,) * len(moves), orientation, name)
+    game = line_game(
+        board_from_native(start),  # bridge: removed by card 09
+        moves_from_native(moves),  # bridge: removed by card 09
+        headers,
+    )
+    return Opened(game, (0,) * len(moves), orientation, name)
 
 
 RESULTS = {Outcome.WIN: "1-0", Outcome.LOSS: "0-1", Outcome.DRAW: "1/2-1/2"}

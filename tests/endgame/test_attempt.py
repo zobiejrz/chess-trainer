@@ -6,9 +6,9 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.endgames.attempt import (
     HOLD_MOVES,
     STALL_FAIL,
@@ -40,7 +40,7 @@ ROOK_ENDING = "7k/8/8/8/8/8/8/R3K3 w - - 0 1"
 """KR v K, White (the user) to move: plenty of quiet moves."""
 PID = bytes(range(16))
 GOOD = Check(500)
-BEST = chess.Move.from_uci("a1a7")
+BEST = chesscore.Move.from_uci("a1a7")
 START = Check(500, best=BEST)
 
 
@@ -59,11 +59,11 @@ def serving(
     fen: str = ROOK_ENDING,
     *,
     target: Target = Target.WIN,
-    user: chess.Color = chess.WHITE,
+    user: chesscore.Color = chesscore.WHITE,
     mode: Mode = Mode.NORMAL,
     threshold: int = 85,
 ) -> Serving:
-    return Serving(PID, chess.Board(fen), target, user, 1, 1234, mode, 1500, 1480, threshold)
+    return Serving(PID, chesscore.Board(fen), target, user, 1, 1234, mode, 1500, 1480, threshold)
 
 
 def started(s: Serving | None = None, check: Check = START) -> Attempt:
@@ -78,22 +78,22 @@ def phase(attempt: Attempt) -> Phase:
     return attempt.phase
 
 
-def quiet_moves(board: chess.Board) -> list[chess.Move]:
+def quiet_moves(board: chesscore.Board) -> list[chesscore.Move]:
     """Legal moves that neither capture, nor move a pawn, nor end the game, nor repeat."""
     seen = _positions(board)
     found = []
     for move in board.legal_moves:
-        if board.is_capture(move) or board.piece_type_at(move.from_square) == chess.PAWN:
+        if board.is_capture(move) or board.piece_type_at(move.from_square) == chesscore.PAWN:
             continue
         board.push(move)
-        quiet = board.legal_moves.count() and game_end(board, chess.WHITE) is None
+        quiet = board.legal_moves.count() and game_end(board, chesscore.WHITE) is None
         if quiet and board.epd() not in seen:
             found.append(move)
         board.pop()
     return sorted(found, key=lambda m: m.uci())
 
 
-def _positions(board: chess.Board) -> set[str]:
+def _positions(board: chesscore.Board) -> set[str]:
     work = board.copy()
     found = {work.epd()}
     while work.move_stack:
@@ -107,8 +107,8 @@ def turn(
     after: Check = GOOD,
     chance: int | None = 500,
     *,
-    move: chess.Move | None = None,
-    reply: chess.Move | None = None,
+    move: chesscore.Move | None = None,
+    reply: chesscore.Move | None = None,
     position: Check = START,
 ) -> None:
     """One user move and the opponent's reply, with synthetic checks."""
@@ -129,10 +129,10 @@ def test_an_attempt_starts_with_the_start_positions_check() -> None:
     attempt = Attempt(serving(), Ticks())
     assert attempt.phase is Phase.STARTING
     request = attempt.start()
-    assert request.start and request.ply == 0 and request.user == chess.WHITE
+    assert request.start and request.ply == 0 and request.user == chesscore.WHITE
     assert attempt.phase is Phase.STARTING  # until the start's check arrives
     with pytest.raises(AttemptError):
-        attempt.play(chess.Move.from_uci("a1a2"))
+        attempt.play(chesscore.Move.from_uci("a1a2"))
     attempt.apply(TurnResult(0, None, None, GOOD))
     assert phase(attempt) is Phase.USER_TO_MOVE
     assert attempt.check == GOOD and attempt.chance is None
@@ -141,9 +141,9 @@ def test_an_attempt_starts_with_the_start_positions_check() -> None:
 
 
 def test_when_the_opponent_moves_first_its_reply_comes_with_the_start_but_no_reading() -> None:
-    attempt = Attempt(serving(user=chess.BLACK), Ticks())
+    attempt = Attempt(serving(user=chesscore.BLACK), Ticks())
     request = attempt.start()
-    reply = chess.Move.from_uci("a1a2")
+    reply = chesscore.Move.from_uci("a1a2")
     attempt.apply(
         TurnResult(request.ply, None, OpponentReply(reply, GOOD, 990, 0, Source.SAMPLED), GOOD)
     )
@@ -155,13 +155,13 @@ def test_when_the_opponent_moves_first_its_reply_comes_with_the_start_but_no_rea
 def test_turns_are_refused_out_of_order() -> None:
     attempt = started()
     with pytest.raises(AttemptError):
-        attempt.play(chess.Move.from_uci("h8g8"))  # not the user's piece: illegal
-    request = attempt.play(chess.Move.from_uci("a1a2"))
+        attempt.play(chesscore.Move.from_uci("h8g8"))  # not the user's piece: illegal
+    request = attempt.play(chesscore.Move.from_uci("a1a2"))
     assert request is not None
     with pytest.raises(AttemptError):
         attempt.apply(TurnResult(request.ply + 1, GOOD, None, GOOD))
     with pytest.raises(AttemptError):
-        attempt.play(chess.Move.from_uci("e1e2"))
+        attempt.play(chesscore.Move.from_uci("e1e2"))
 
 
 # --- completion and the decision ---------------------------------------------------------------
@@ -250,7 +250,7 @@ def test_a_hint_after_completion_fails() -> None:
 
 def test_a_mating_move_ends_and_decides_the_attempt_at_once() -> None:
     attempt = started(serving("6k1/8/6K1/8/8/8/8/R7 w - - 0 1"))
-    assert attempt.play(chess.Move.from_uci("a1a8")) is None
+    assert attempt.play(chesscore.Move.from_uci("a1a8")) is None
     assert attempt.phase is Phase.GAME_OVER
     assert attempt.decision is not None
     assert (
@@ -263,18 +263,18 @@ def test_a_success_keeps_the_way_completion_was_reached() -> None:
     turn(
         attempt,
         after=Check(MATE_SCORE - 3, mate=3),
-        move=chess.Move.from_uci("a2a3"),
-        reply=chess.Move.from_uci("g8h8"),
+        move=chesscore.Move.from_uci("a2a3"),
+        reply=chesscore.Move.from_uci("g8h8"),
         chance=None,
     )
     assert attempt.completed is Reason.MATE
-    attempt.play(chess.Move.from_uci("a3a8"))
+    attempt.play(chesscore.Move.from_uci("a3a8"))
     assert attempt.decision is not None and attempt.decision.reason is Reason.MATE
 
 
 def test_a_stalemate_fails_a_win_target_as_drawn_but_holds_a_draw_target() -> None:
     fen = "7k/8/6K1/8/8/8/8/5Q2 w - - 0 1"
-    stalemate = chess.Move.from_uci("f1f7")
+    stalemate = chesscore.Move.from_uci("f1f7")
     attack = started(serving(fen))
     attack.play(stalemate)
     assert attack.decision is not None and attack.decision.reason is Reason.DRAWN
@@ -287,8 +287,8 @@ def test_a_stalemate_fails_a_win_target_as_drawn_but_holds_a_draw_target() -> No
 
 def test_a_repetition_by_the_opponent_ends_the_game() -> None:
     attempt = started(serving(target=Target.DRAW), Check(0))
-    rook = [chess.Move.from_uci(u) for u in ("a1a2", "a2a1")]
-    king = [chess.Move.from_uci(u) for u in ("h8g8", "g8h8")]
+    rook = [chesscore.Move.from_uci(u) for u in ("a1a2", "a2a1")]
+    king = [chesscore.Move.from_uci(u) for u in ("h8g8", "g8h8")]
     for n in range(4):
         turn(attempt, after=Check(0), move=rook[n % 2], reply=king[n % 2], chance=200)
     end = attempt.game_end
@@ -302,8 +302,8 @@ def test_being_mated_fails_as_a_mistake() -> None:
     turn(
         attempt,
         after=Check(0),
-        move=chess.Move.from_uci("g1h1"),
-        reply=chess.Move.from_uci("a8a1"),
+        move=chesscore.Move.from_uci("g1h1"),
+        reply=chesscore.Move.from_uci("a8a1"),
         chance=None,
     )
     end = attempt.game_end
@@ -337,7 +337,7 @@ def test_a_new_best_chance_a_capture_or_a_pawn_move_is_progress() -> None:
     assert attempt.moves_without_progress == 0
     turn(attempt, chance=300)
     assert attempt.moves_without_progress == 1
-    turn(attempt, chance=None, move=chess.Move.from_uci("a2a3"))
+    turn(attempt, chance=None, move=chesscore.Move.from_uci("a2a3"))
     assert attempt.moves_without_progress == 0
     turn(attempt, chance=None)  # no reading: the last stands, no progress
     assert attempt.moves_without_progress == 1
@@ -380,7 +380,7 @@ def test_no_take_back_before_a_failure() -> None:
 
 def test_a_take_back_reopens_a_game_that_ended_after_the_failure() -> None:
     attempt = started(serving("7k/8/6K1/8/8/8/8/5Q2 w - - 0 1"))
-    attempt.play(chess.Move.from_uci("f1f7"))  # stalemate: drawn
+    attempt.play(chesscore.Move.from_uci("f1f7"))  # stalemate: drawn
     assert attempt.phase is Phase.GAME_OVER and attempt.failed
     assert attempt.take_back()
     assert phase(attempt) is Phase.USER_TO_MOVE and attempt.game_end is None

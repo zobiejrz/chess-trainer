@@ -13,8 +13,7 @@ from __future__ import annotations
 import enum
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.endgames.pool import Target
 from chess_trainer.engines import EngineProblem, Evaluation, Judge, ProblemKind
 from chess_trainer.tablebase.service import MoveEval, Result, TablebaseService, Unsupported
@@ -54,7 +53,7 @@ class Check:
     """The exact result for the user: from the tablebase service, or a game that is over."""
     mate: int | None = None
     """Plies to mate from Stockfish: positive when the user mates, negative when mated."""
-    best: chess.Move | None = None
+    best: chesscore.Move | None = None
 
     @property
     def shows_win(self) -> bool:
@@ -81,7 +80,7 @@ class GameEnd:
     result: Result
 
 
-def game_end(board: chess.Board, user: chess.Color) -> GameEnd | None:
+def game_end(board: chesscore.Board, user: chesscore.Color) -> GameEnd | None:
     """The end of the game at `board`, or None. Repetition needs `board`'s move stack."""
     if board.is_checkmate():
         return GameEnd(Ending.CHECKMATE, Result.LOSS if board.turn == user else Result.WIN)
@@ -184,7 +183,7 @@ def from_evaluation(evaluation: Evaluation, user_to_move: bool) -> Check | Engin
     return Check(sign * evaluation.cp, best=evaluation.best)
 
 
-def best_tablebase_move(moves: list[MoveEval]) -> chess.Move | None:
+def best_tablebase_move(moves: list[MoveEval]) -> chesscore.Move | None:
     """The result-preserving move with the smallest `dtz` (fastest win, longest resistance)."""
     if not moves:
         return None
@@ -204,7 +203,7 @@ class PositionJudge:
         self.calls = 0
         """Engine checks made (tablebase and game-over checks excluded)."""
 
-    def check(self, board: chess.Board, user: chess.Color) -> Check | EngineProblem:
+    def check(self, board: chesscore.Board, user: chesscore.Color) -> Check | EngineProblem:
         """The check of `board` (with its move stack, for repetitions) from `user`'s view."""
         end = game_end(board, user)
         if end is not None:
@@ -219,16 +218,20 @@ class PositionJudge:
         return from_evaluation(evaluation, board.turn == user)
 
     def check_move(
-        self, board: chess.Board, move: chess.Move, user: chess.Color
+        self, board: chesscore.Board, move: chesscore.Move, user: chesscore.Color
     ) -> Check | EngineProblem:
         """The check of the position after `move` (`board` is not changed)."""
         child = board.copy()
         child.push(move)
         return self.check(child, user)
 
-    def _exact(self, board: chess.Board, user: chess.Color) -> Check | None:
+    def _exact(self, board: chesscore.Board, user: chesscore.Color) -> Check | None:
         tables = self.tables
-        if tables is None or chess.popcount(board.occupied) > TB_PIECES or board.castling_rights:
+        if (
+            tables is None
+            or chesscore.popcount(board.occupied) > TB_PIECES
+            or board.castling_rights
+        ):
             return None
         result = tables.result(board)
         moves = tables.classify_moves(board)

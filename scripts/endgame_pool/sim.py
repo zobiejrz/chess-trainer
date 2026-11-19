@@ -24,8 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.endgames.attempt import DEFAULT_THRESHOLD, Serving
 from chess_trainer.endgames.attempt import Attempt as Rules
 from chess_trainer.endgames.judge import Check, PositionJudge, game_end, terminal_check
@@ -44,7 +43,7 @@ JUDGE_NODES = DEFAULT_JUDGE_NODES
 JUDGE_HASH_MB = 64
 PERMILLE = 1000
 
-Job = tuple[str, chess.Color]
+Job = tuple[str, chesscore.Color]
 """A position to check (FEN) and the user's colour."""
 
 _judge: PositionJudge | None = None
@@ -62,7 +61,7 @@ def _init(path: str, syzygy: str | None, nodes: int) -> None:
 def _check(job: Job) -> Check:
     assert _judge is not None
     fen, user = job
-    found = _judge.check(chess.Board(fen), user)
+    found = _judge.check(chesscore.Board(fen), user)
     if isinstance(found, EngineProblem):
         raise RuntimeError(f"judge failed on {fen}: {found.kind}: {found.detail}")
     return found
@@ -105,7 +104,7 @@ class Attempt:
     position: int
     target: Target
     rating: int
-    board: chess.Board
+    board: chesscore.Board
     rng: random.Random
     rules: Rules | None = None
     timed_out: bool = False
@@ -113,7 +112,7 @@ class Attempt:
     after: Check | None = None
     """The check after the user's pending move: the opponent's standing."""
     policy: Policy = field(default_factory=dict)
-    candidates: tuple[chess.Move, ...] = ()
+    candidates: tuple[chesscore.Move, ...] = ()
     search: ReplySearch | None = None
     reply: OpponentReply | None = None
     """The opponent's chosen move, waiting for the user's chance."""
@@ -161,15 +160,15 @@ def _no_clock() -> int:
     return 0
 
 
-def _sample(policy: Policy, rng: random.Random) -> chess.Move:
+def _sample(policy: Policy, rng: random.Random) -> chesscore.Move:
     moves = sorted(policy)
-    return chess.Move.from_uci(rng.choices(moves, weights=[policy[m] for m in moves])[0])
+    return chesscore.Move.from_uci(rng.choices(moves, weights=[policy[m] for m in moves])[0])
 
 
-def _top(policy: Policy) -> tuple[chess.Move, ...]:
+def _top(policy: Policy) -> tuple[chesscore.Move, ...]:
     """The candidate lines' moves: the top `MULTIPV` of the policy, in policy order."""
     ordered = sorted(policy, key=lambda m: (-policy[m], m))
-    return tuple(chess.Move.from_uci(m) for m in ordered[:MULTIPV])
+    return tuple(chesscore.Move.from_uci(m) for m in ordered[:MULTIPV])
 
 
 def _chance(wdl: WDL, target: Target) -> int:
@@ -259,7 +258,7 @@ def _opponent_turn(attempts: list[Attempt], maia: Policies, judge: Checker) -> N
         attempt.search = ReplySearch(attempt.after)
     pending = list(attempts)
     while pending:
-        batched: list[tuple[Attempt, chess.Move, Job]] = []
+        batched: list[tuple[Attempt, chesscore.Move, Job]] = []
         for attempt in pending:
             search, request = attempt.search, attempt.request
             assert search is not None and request is not None

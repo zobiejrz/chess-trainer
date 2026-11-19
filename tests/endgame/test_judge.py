@@ -3,10 +3,10 @@ DESIGN §6, §8)."""
 
 from __future__ import annotations
 
-import chess
 import pytest
 from fakes import FakeJudge
 
+from chess_trainer import chesscore
 from chess_trainer.endgames.judge import (
     DRAW_LINE,
     MATE_SCORE,
@@ -139,40 +139,40 @@ def test_chance_reached_compares_permille_with_a_percent_threshold() -> None:
 
 
 def test_checkmate_is_a_win_for_the_mating_side() -> None:
-    board = chess.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")
-    assert game_end(board, chess.WHITE) == GameEnd(Ending.CHECKMATE, WIN)
-    assert game_end(board, chess.BLACK) == GameEnd(Ending.CHECKMATE, LOSS)
+    board = chesscore.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")
+    assert game_end(board, chesscore.WHITE) == GameEnd(Ending.CHECKMATE, WIN)
+    assert game_end(board, chesscore.BLACK) == GameEnd(Ending.CHECKMATE, LOSS)
 
 
 def test_stalemate_and_insufficient_material_are_draws() -> None:
-    stalemate = chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
-    assert game_end(stalemate, chess.WHITE) == GameEnd(Ending.STALEMATE, DRAW)
-    bare = chess.Board("7k/8/6K1/8/8/8/8/8 b - - 0 1")
-    assert game_end(bare, chess.WHITE) == GameEnd(Ending.INSUFFICIENT_MATERIAL, DRAW)
+    stalemate = chesscore.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
+    assert game_end(stalemate, chesscore.WHITE) == GameEnd(Ending.STALEMATE, DRAW)
+    bare = chesscore.Board("7k/8/6K1/8/8/8/8/8 b - - 0 1")
+    assert game_end(bare, chesscore.WHITE) == GameEnd(Ending.INSUFFICIENT_MATERIAL, DRAW)
 
 
 def test_threefold_repetition_ends_the_game_without_a_claim() -> None:
-    board = chess.Board("7k/8/6K1/8/8/8/8/R7 w - - 0 1")
-    shuffle = [chess.Move.from_uci(u) for u in ("a1a2", "h8g8", "a2a1", "g8h8")]
+    board = chesscore.Board("7k/8/6K1/8/8/8/8/R7 w - - 0 1")
+    shuffle = [chesscore.Move.from_uci(u) for u in ("a1a2", "h8g8", "a2a1", "g8h8")]
     for move in shuffle:
         board.push(move)
-        assert game_end(board, chess.WHITE) is None
+        assert game_end(board, chesscore.WHITE) is None
     for move in shuffle:
         board.push(move)
-    assert game_end(board, chess.WHITE) == GameEnd(Ending.REPETITION, DRAW)
+    assert game_end(board, chesscore.WHITE) == GameEnd(Ending.REPETITION, DRAW)
 
 
 def test_the_fifty_move_rule_ends_the_game_at_100_plies() -> None:
-    board = chess.Board("7k/8/6K1/8/8/8/8/R7 w - - 99 80")
-    assert game_end(board, chess.WHITE) is None
-    board.push(chess.Move.from_uci("a1a2"))
-    assert game_end(board, chess.WHITE) == GameEnd(Ending.FIFTY_MOVES, DRAW)
+    board = chesscore.Board("7k/8/6K1/8/8/8/8/R7 w - - 99 80")
+    assert game_end(board, chesscore.WHITE) is None
+    board.push(chesscore.Move.from_uci("a1a2"))
+    assert game_end(board, chesscore.WHITE) == GameEnd(Ending.FIFTY_MOVES, DRAW)
 
 
 def test_a_mate_on_the_hundredth_ply_is_a_mate() -> None:
-    board = chess.Board("7k/8/6K1/8/8/8/8/R7 w - - 99 80")
-    board.push(chess.Move.from_uci("a1a8"))
-    assert game_end(board, chess.WHITE) == GameEnd(Ending.CHECKMATE, WIN)
+    board = chesscore.Board("7k/8/6K1/8/8/8/8/R7 w - - 99 80")
+    board.push(chesscore.Move.from_uci("a1a8"))
+    assert game_end(board, chesscore.WHITE) == GameEnd(Ending.CHECKMATE, WIN)
 
 
 def test_a_draw_reaches_a_draw_target_but_not_a_win_target() -> None:
@@ -195,7 +195,7 @@ def test_mates_count_in_plies() -> None:
 
 
 def test_an_evaluation_is_turned_to_the_users_view() -> None:
-    best = chess.Move.from_uci("e2e4")
+    best = chesscore.Move.from_uci("e2e4")
     assert from_evaluation(Evaluation(cp=120, best=best), True) == Check(120, best=best)
     assert from_evaluation(Evaluation(cp=120), False) == Check(-120)
     assert from_evaluation(Evaluation(mate=2), True) == Check(MATE_SCORE - 3, mate=3)
@@ -206,19 +206,19 @@ def test_an_evaluation_is_turned_to_the_users_view() -> None:
 
 
 def test_the_judge_checks_with_stockfish_from_the_users_view() -> None:
-    board = chess.Board("4k3/8/8/8/8/8/4P3/4K2R b - - 0 1")
+    board = chesscore.Board("4k3/8/8/8/8/8/4P3/4K2R b - - 0 1")
     engine = FakeJudge({board.epd(): Evaluation(cp=-500)})
     judge = PositionJudge(engine)
-    assert judge.check(board, chess.WHITE) == Check(500)
-    assert judge.check(board, chess.BLACK) == Check(-500)
+    assert judge.check(board, chesscore.WHITE) == Check(500)
+    assert judge.check(board, chesscore.BLACK) == Check(-500)
     assert judge.calls == 2
 
 
 def test_a_game_over_position_is_not_sent_to_the_engine() -> None:
     engine = FakeJudge()
     judge = PositionJudge(engine)
-    board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1")
-    check = judge.check_move(board, chess.Move.from_uci("f7g7"), chess.WHITE)
+    board = chesscore.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1")
+    check = judge.check_move(board, chesscore.Move.from_uci("f7g7"), chesscore.WHITE)
     assert check == Check(MATE_SCORE, tb=WIN)
     assert engine.positions == [] and judge.calls == 0
     assert len(board.move_stack) == 0
@@ -227,11 +227,11 @@ def test_a_game_over_position_is_not_sent_to_the_engine() -> None:
 def test_an_engine_problem_is_returned() -> None:
     problem = EngineProblem(ProblemKind.TIMEOUT, "slow")
     judge = PositionJudge(FakeJudge(problem=problem))
-    assert judge.check(chess.Board(), chess.WHITE) == problem
+    assert judge.check(chesscore.Board(), chesscore.WHITE) == problem
 
 
 def test_the_best_tablebase_move_keeps_the_result_fastest() -> None:
-    a, b, c = (chess.Move.from_uci(u) for u in ("a1a2", "b1b2", "c1c2"))
+    a, b, c = (chesscore.Move.from_uci(u) for u in ("a1a2", "b1b2", "c1c2"))
     moves = [MoveEval(a, DRAW, 0), MoveEval(b, WIN, 9), MoveEval(c, WIN, 3)]
     assert best_tablebase_move(moves) == c
     losing = [MoveEval(a, LOSS, -4), MoveEval(b, LOSS, -12)]
@@ -242,22 +242,22 @@ def test_the_best_tablebase_move_keeps_the_result_fastest() -> None:
 def test_five_pieces_are_judged_exactly_with_the_tables(tb: TablebaseService) -> None:
     engine = FakeJudge(default=Evaluation(cp=-999))
     judge = PositionJudge(engine, tb)
-    board = chess.Board("8/8/8/8/8/2k5/8/KQ6 w - - 0 1")  # KQvK: a win for White
-    check = judge.check(board, chess.WHITE)
+    board = chesscore.Board("8/8/8/8/8/2k5/8/KQ6 w - - 0 1")  # KQvK: a win for White
+    check = judge.check(board, chesscore.WHITE)
     assert isinstance(check, Check)
     assert check.tb is WIN and check.score == MATE_SCORE and check.best is not None
     assert board.is_legal(check.best)
-    assert judge.check(board, chess.BLACK) == Check(-MATE_SCORE, tb=LOSS, best=check.best)
+    assert judge.check(board, chesscore.BLACK) == Check(-MATE_SCORE, tb=LOSS, best=check.best)
     assert engine.positions == []
-    many = chess.Board("4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1")
-    assert judge.check(many, chess.WHITE) == Check(-999)  # Stockfish, the user to move
+    many = chesscore.Board("4k3/pppp4/8/8/8/8/PPPP4/4K3 w - - 0 1")
+    assert judge.check(many, chesscore.WHITE) == Check(-999)  # Stockfish, the user to move
 
 
 def test_the_halfmove_clock_counts_in_exact_judging(tb: TablebaseService) -> None:
     judge = PositionJudge(FakeJudge(), tb)
-    board = chess.Board("8/8/8/8/8/2k5/8/KR6 w - - 0 1")  # KRvK: a win, but not in 0 plies
-    early = judge.check(board, chess.WHITE)
+    board = chesscore.Board("8/8/8/8/8/2k5/8/KR6 w - - 0 1")  # KRvK: a win, but not in 0 plies
+    early = judge.check(board, chesscore.WHITE)
     assert isinstance(early, Check) and early.tb is WIN
     board.halfmove_clock = 99
-    late = judge.check(board, chess.WHITE)
+    late = judge.check(board, chesscore.WHITE)
     assert isinstance(late, Check) and late.tb is DRAW

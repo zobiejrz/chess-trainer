@@ -25,7 +25,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-import chess
 from PySide6.QtCore import (
     QElapsedTimer,
     QObject,
@@ -61,7 +60,6 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import board_to_native, move_from_native, move_to_native
 from chess_trainer.analysis import from_endgame
 from chess_trainer.clock import Clock
 from chess_trainer.endgames import rating as glicko
@@ -133,10 +131,10 @@ OUTCOMES = {
     Outcome.FAILURE: tr_key("endgames.outcome.failure"),
 }
 TASKS = {
-    (Target.WIN, chess.WHITE): tr_key("endgames.session.task_win_white"),
-    (Target.WIN, chess.BLACK): tr_key("endgames.session.task_win_black"),
-    (Target.DRAW, chess.WHITE): tr_key("endgames.session.task_draw_white"),
-    (Target.DRAW, chess.BLACK): tr_key("endgames.session.task_draw_black"),
+    (Target.WIN, chesscore.WHITE): tr_key("endgames.session.task_win_white"),
+    (Target.WIN, chesscore.BLACK): tr_key("endgames.session.task_win_black"),
+    (Target.DRAW, chesscore.WHITE): tr_key("endgames.session.task_draw_white"),
+    (Target.DRAW, chesscore.BLACK): tr_key("endgames.session.task_draw_black"),
 }
 MISTAKES = {
     (Target.WIN, False): tr_key("endgames.session.mistake_win"),
@@ -687,8 +685,7 @@ class EndgameSessionView(QWidget):
         self._hint_level = 0
         self._prepared = False
         attempt = self.attempt = Attempt(serving, self._monotonic_ms)
-        widget_board = board_to_native(attempt.board)  # bridge: removed by card 07b
-        self.board.set_board(widget_board, orientation=serving.user_color)
+        self.board.set_board(attempt.board, orientation=serving.user_color)
         self.board.set_interactive(False)
         self.pages.setCurrentIndex(self._page_index(Page.PLAY))
         request = attempt.start()
@@ -717,22 +714,19 @@ class EndgameSessionView(QWidget):
 
     # --- the user's moves ---------------------------------------------------------------------
 
-    def _on_user_move(self, played: chesscore.Move) -> None:
+    def _on_user_move(self, move: chesscore.Move) -> None:
         attempt = self.attempt
         if attempt is None or attempt.phase is not Phase.USER_TO_MOVE:
             return
-        move = move_from_native(played)  # bridge: removed by card 07b
         before = attempt.board
         was_decided = attempt.decision is not None
         try:
             request = attempt.play(move)
         except AttemptError as exc:  # the board offered a move the attempt refuses: a bug
             _log.error("endgame move refused: %s", exc)
-            widget_board = board_to_native(attempt.board)  # bridge: removed by card 07b
-            self.board.set_board(widget_board, orientation=attempt.user_color)
+            self.board.set_board(attempt.board, orientation=attempt.user_color)
             return
-        played_on = board_to_native(before)  # bridge: removed by card 07b
-        self._sounds.play(move_sound(played_on, played))
+        self._sounds.play(move_sound(before, move))
         self._hint_level = 0
         self.board.clear_annotations()
         self.board.clear_marks()
@@ -785,10 +779,8 @@ class EndgameSessionView(QWidget):
             self.board.set_mark(before.peek().to_square, SquareMark.WRONG)
             self._sounds.play(Sound.WRONG)
         if result.reply is not None:
-            reply = move_to_native(result.reply.move)  # bridge: removed by card 07b
-            played_on = board_to_native(before)  # bridge: removed by card 07b
-            self._sounds.play(move_sound(played_on, reply))
-            self.board.play_move(reply)
+            self._sounds.play(move_sound(before, result.reply.move))
+            self.board.play_move(result.reply.move)
         if attempt.decision is not None and not was_decided:
             self._decided()
         self._your_move()
@@ -890,8 +882,7 @@ class EndgameSessionView(QWidget):
             return
         self._last_after = None
         self._hint_level = 0
-        widget_board = board_to_native(attempt.board)  # bridge: removed by card 07b
-        self.board.set_board(widget_board, orientation=attempt.user_color)
+        self.board.set_board(attempt.board, orientation=attempt.user_color)
         self._your_move()
 
     def next_position(self) -> None:
