@@ -124,12 +124,7 @@ def test_loading_games(case: dict[str, Any]) -> None:
         return
     loaded = files.load_game(case["text"], case["offset"])
     assert loaded.dropped == case["dropped"]
-    if "pgn_error" in case:  # accepted, then refused when the board is built (native DESIGN §5.6)
-        with pytest.raises(ValueError) as refused:
-            AnalysisTree(loaded.game).pgn()
-        assert [type(refused.value).__name__, str(refused.value)] == case["pgn_error"]
-    else:
-        assert AnalysisTree(loaded.game).pgn() == case["pgn"]
+    assert AnalysisTree(loaded.game).pgn() == case["pgn"]
 
 
 @pytest.mark.parametrize("case", APP["load"]["fen_game"], ids=lambda c: repr(c["text"])[:50])

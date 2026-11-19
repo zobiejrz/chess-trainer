@@ -346,6 +346,30 @@ def test_opening_a_file_picks_one_of_its_games(
     assert page.file == "one.pgn" and "not standard chess" in dialogs.errors[-1]
 
 
+def test_a_padded_standard_variant_opens_from_a_file_and_a_paste(
+    qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan
+) -> None:
+    """`[Variant " Standard "]` is standard chess (§15.1): it opens, and is saved as read."""
+    text = '[Event "?"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n[White "?"]\n'
+    text += '[Black "?"]\n[Result "*"]\n[Variant " Standard "]\n\n1. e4 e5 *\n'
+    page, dialogs, _ = make_page(qtbot, tmp_path, pieces)
+    path = tmp_path / "padded.pgn"
+    path.write_text(text, encoding="utf-8")
+    dialogs.files = [path]
+    page.open_file()
+    assert dialogs.errors == [] and page.file == "padded.pgn" and not page.tree.changed
+    assert [m.uci() for m in page.tree.game.mainline_moves()] == ["e2e4", "e7e5"]
+    assert not page.status_label.isVisible()
+    assert page.save()
+    assert path.read_text(encoding="utf-8") == text
+    QGuiApplication.clipboard().setText(text)
+    page.paste()
+    assert page.file is None and page.tree.changed and not page.status_label.isVisible()
+    assert page.path == () and page.tree.board(()) == chess.Board()
+    page.copy_line((0, 0))
+    assert QGuiApplication.clipboard().text() == text
+
+
 def test_unsaved_changes_are_asked_about(
     qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan
 ) -> None:

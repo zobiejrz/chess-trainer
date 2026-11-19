@@ -547,10 +547,22 @@
     "text": "[Variant \"Crazyhouse\"]\n[FEN \"8/8/8/8/8/8/8/8 w - - 0 1\"]\n\n*"
    },
    {
-    "dropped": true,
+    "dropped": false,
     "offset": 0,
-    "pgn_error": ["ValueError","unsupported variant:  Standard "],
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[Variant \" Standard \"]\n\n1. e4 *\n",
     "text": "[Variant \" Standard \"]\n\n1. e4 *"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[Variant \"\"]\n\n1. e4 *\n",
+    "text": "[Variant \"\"]\n\n1. e4 *"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[Variant \"ſtandard\"]\n\n1. e4 *\n",
+    "text": "[Variant \"ſtandard\"]\n\n1. e4 *"
    },
    {
     "dropped": false,

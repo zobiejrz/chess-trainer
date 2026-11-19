@@ -113,7 +113,7 @@ exact file lists, §A.2 the card of every file).
 | Card | Status | Commit | Notes for later cards |
 |---|---|---|---|
 | 01 | done | 462b4de | No Rust toolchain on the reference machine (`cargo`, `rustc`, `rustup` absent; gcc 15.2 present): card 04 stops and asks. No python-chess object is pickled anywhere; the decoded-set cache is JSON of python-chess's *internal* board fields (§5.4). python-chess's own error messages reach the UI (§5.4 row 13): card 02 must pin them. `legal_moves` order is specified (SPEC §12.3) and must be pinned too. |
-| 02 | done | (this change) | Golden fixtures and tests in `tests/chesscore/` (§5.6), generator `scripts/generate_chess_golden.py` (card 11 deletes it): every later card runs `--check` (≈ 30 s) and the tests. Card 05 adds `Implementation("chesscore", "chess_trainer.chesscore")` to `tests/chesscore/conftest.py` (pgn/svg/syzygy tests skip until 09/08) and reproduces the observed `legal_moves` order, in check and out (§5.6); the tests also use `Board(None)`, `fen(en_passant="fen")`, `ply()`, `promoted` and `BB_*_ATTACKS[sq][0]` (§5.6). `test_golden_app.py` must pass unchanged on every card. H22 left to card 10 (§5.6). Found and pinned, not fixed: `[Variant " Standard "]` lets a `ValueError` reach the analysis page (§5.6); python-chess's raw `probe_dtz` on a mate is −1 where SPEC §12.3 says DTZ 0 (the service's own value, which is right). +1,038 default tests (12.2 s), +12 slow (52 s). |
+| 02 | done | 7dad0c5 | Golden fixtures and tests in `tests/chesscore/` (§5.6), generator `scripts/generate_chess_golden.py` (card 11 deletes it): every later card runs `--check` (≈ 30 s) and the tests. Card 05 adds `Implementation("chesscore", "chess_trainer.chesscore")` to `tests/chesscore/conftest.py` (pgn/svg/syzygy tests skip until 09/08) and reproduces the observed `legal_moves` order, in check and out (§5.6); the tests also use `Board(None)`, `fen(en_passant="fen")`, `ply()`, `promoted` and `BB_*_ATTACKS[sq][0]` (§5.6). `test_golden_app.py` must pass unchanged on every card. H22 left to card 10 (§5.6). Found and pinned: `[Variant " Standard "]` let a `ValueError` reach the analysis page, fixed after this card with its pin changed (§5.6); not fixed: python-chess's raw `probe_dtz` on a mate is −1 where SPEC §12.3 says DTZ 0 (the service's own value, which is right). +1,038 default tests (12.2 s), +12 slow (52 s). |
 | 03 | not started | — | |
 | 04 | not started | — | |
 | 05 | not started | — | |
@@ -547,14 +547,22 @@ Syzygy:
   "python-chess conventions" wording is loose there (reported; neither changed).
 - KvK probes as 0/0 with no table; `all_dependencies(["KQvK"])` includes `KQvK` itself.
 
-**App bug found, pinned as is** (for the user to decide; card 09 owns this code):
-- `[Variant " Standard "]` passes `analysis/files.load_game`'s variant check, which strips and
-  casefolds the name.
-- python-chess refuses the padded name when it builds the board: `load_game` returns
-  `dropped=True`, then `game.board()` and `AnalysisTree.pgn()` raise `ValueError: unsupported
-  variant:  Standard `.
-- The page's `_load` therefore lets an exception from untrusted input reach the UI.
-  `app.json` records it as `pgn_error`.
+**App bug found, then fixed: the one pin changed on purpose** (between cards 02 and 03):
+- Card 02 found that `[Variant " Standard "]` passed `analysis/files.load_game`'s variant check,
+  which strips and casefolds the name. python-chess ignores only case in the name, so it refused
+  the header when it built the board. `load_game` returned `dropped=True`, then `game.board()`
+  and `AnalysisTree.pgn()` raised `ValueError: unsupported variant:  Standard `: an exception from
+  untrusted input reached the page. `[Variant ""]` and casefold-only spellings (`ſtandard`) did
+  the same.
+- The fix: every spelling the check accepts (`analysis.tree.is_standard`) opens as standard chess,
+  not dropped, and is written back as read. `app.json` now pins `[Variant " Standard "]`,
+  `[Variant ""]` and `[Variant "ſtandard"]` that way, in place of the old `pgn_error` entry.
+- It adds python-chess use that card 01's inventory (§A) predates, all in `analysis/tree.py`:
+  `AnalysisGame` subclasses `pgn.Game` with a `pgn.Headers` subclass overriding `variant()`, and
+  `read_game` passes `Visitor=lambda: pgn.GameBuilder(Game=AnalysisGame)`. `analysis/files.py`
+  and `analysis/sources.py` use them. Card 09 removes all three.
+- Card 09's PGN reader and game tree must reproduce this. Keep the `Variant` value as written;
+  build every accepted spelling as standard chess; record no error for it.
 
 **H22 is left to card 10**, because `tests/engines/fake_uci.py` does not make it
 straightforward, and changing that existing helper was out of scope:

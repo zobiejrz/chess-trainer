@@ -16,7 +16,7 @@ from pathlib import Path
 import chess
 import chess.pgn
 
-from chess_trainer.analysis.tree import NodePath
+from chess_trainer.analysis.tree import NodePath, is_standard, read_game
 from chess_trainer.player_eval.storage import write_text_atomic
 
 MAX_FILE_BYTES = 16 * 1024 * 1024
@@ -25,7 +25,6 @@ MAX_NAME_CHARS = 100
 AUTOSAVE_PGN = ".autosave.pgn"
 AUTOSAVE_STATE = ".autosave.json"
 AUTOSAVE_VERSION = 1
-STANDARD_VARIANTS = frozenset({"", "standard", "chess", "from position"})
 
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVED = frozenset(
@@ -104,13 +103,12 @@ def load_game(text: str, offset: int = 0) -> LoadedGame:
     stream = io.StringIO(text)
     stream.seek(offset)
     try:
-        game = chess.pgn.read_game(stream)
+        game = read_game(stream)
     except Exception as exc:  # python-chess records errors, but a bug must not reach the UI
         raise PgnError(str(exc)) from exc
     if game is None:
         raise PgnError("no game found")
-    variant = game.headers.get("Variant", "").strip().casefold()
-    if variant not in STANDARD_VARIANTS:
+    if not is_standard(game.headers.get("Variant", "")):
         raise PgnError(f"not standard chess ({game.headers['Variant']})")
     if "FEN" in game.headers:
         try:

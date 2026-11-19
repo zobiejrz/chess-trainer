@@ -12,7 +12,7 @@ from dataclasses import dataclass
 import chess
 import chess.pgn
 
-from chess_trainer.analysis.tree import NodePath
+from chess_trainer.analysis.tree import AnalysisGame, NodePath
 from chess_trainer.player_eval.models import Game, Outcome
 
 
@@ -32,7 +32,7 @@ def line_game(
 ) -> chess.pgn.Game:
     """A game of `moves` from `start` (with `FEN` and `SetUp` unless it is the initial
     position)."""
-    game = chess.pgn.Game()
+    game = AnalysisGame()
     board = start.copy(stack=False)
     if board != chess.Board():
         game.setup(board)

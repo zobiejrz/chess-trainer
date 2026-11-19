@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from typing import TextIO
 
 import chess
 import chess.pgn
@@ -69,6 +70,40 @@ INFO_HEADERS = (
 )
 """The headers the game-info dialog edits (§15.2)."""
 UNKNOWN_VALUES = frozenset({"?", "????.??.??"})
+
+
+STANDARD_VARIANTS = frozenset({"", "standard", "chess", "from position"})
+
+
+def is_standard(variant: str) -> bool:
+    """A `Variant` header's value names standard chess (§15.1): empty, `Standard`, `Chess` or
+    `From Position`, ignoring case and surrounding whitespace."""
+    return variant.strip().casefold() in STANDARD_VARIANTS
+
+
+class _Headers(chess.pgn.Headers):
+    """Headers that build every standard `Variant` (`is_standard`) as standard chess, its value
+    kept as written. python-chess ignores only case in the name and raises for the other
+    spellings (`[Variant " Standard "]`, `[Variant ""]`) whenever it builds a board."""
+
+    def variant(self) -> type[chess.Board]:
+        return chess.Board if is_standard(self.get("Variant", "")) else super().variant()
+
+
+class AnalysisGame(chess.pgn.Game):
+    """A game whose headers are `_Headers`: every game read from a text (`read_game`), and
+    `line_game`'s, which copies the tree's headers for "Copy PGN from here"."""
+
+    def __init__(
+        self, headers: Mapping[str, str] | Iterable[tuple[str, str]] | None = None
+    ) -> None:
+        super().__init__(headers)
+        self.headers = _Headers(self.headers)
+
+
+def read_game(stream: TextIO) -> AnalysisGame | None:
+    """The next game of `stream` (python-chess's reader); `None` at the end."""
+    return chess.pgn.read_game(stream, Visitor=lambda: chess.pgn.GameBuilder(Game=AnalysisGame))
 
 
 def header_value(headers: Mapping[str, str], key: str) -> str:
@@ -329,7 +364,7 @@ class AnalysisTree:
             return None
         text, path = source.pop()
         target.append((self.pgn(), shown))
-        game = chess.pgn.read_game(io.StringIO(text))
+        game = read_game(io.StringIO(text))
         assert game is not None
         self.game = game
         self.changed = True

@@ -1771,6 +1771,8 @@ APP_LOAD_TEXTS: list[tuple[str, int]] = [
     ('[Variant "Chess960"]\n\n1. e4 *', 0),
     ('[Variant "Crazyhouse"]\n[FEN "8/8/8/8/8/8/8/8 w - - 0 1"]\n\n*', 0),
     ('[Variant " Standard "]\n\n1. e4 *', 0),
+    ('[Variant ""]\n\n1. e4 *', 0),
+    ('[Variant "\u017ftandard"]\n\n1. e4 *', 0),
     ('[Variant "from position"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 *', 0),
     ('[Variant "CHESS"]\n\n1. e4 *', 0),
     ("1. e4 e5 2. Qxe7 Nc6 *", 0),
@@ -1827,12 +1829,8 @@ def app_load() -> dict[str, Json]:
         except files.PgnError as exc:
             loads_.append({"text": text, "offset": offset, "error": str(exc)})
         else:
-            entry = {"text": text, "offset": offset, "dropped": loaded.dropped}
-            try:
-                entry["pgn"] = AnalysisTree(loaded.game).pgn()
-            except ValueError as exc:  # [Variant " Standard "]: accepted, then refused (§5.6)
-                entry["pgn_error"] = error(exc)
-            loads_.append(entry)
+            pgn = AnalysisTree(loaded.game).pgn()
+            loads_.append({"text": text, "offset": offset, "dropped": loaded.dropped, "pgn": pgn})
     fen_games = []
     for text in FEN_GAME_TEXTS:
         game = files.fen_game(text)

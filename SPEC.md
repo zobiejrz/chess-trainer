@@ -3914,8 +3914,9 @@ graph, move review or book).
   clipboard.
 - **Reading** (files and pastes are untrusted, CLAUDE.md: any failure is a reported problem,
   never an exception): bytes decoded as UTF-8 (a BOM dropped), else as Latin-1; a file over
-  16 MiB is refused. A game is refused if its `Variant` is not standard chess (absent,
-  `Standard`, `Chess` or `From Position`, case-insensitively) or its `FEN` is invalid: it does
+  16 MiB is refused. A game is refused if its `Variant` is not standard chess (absent, empty,
+  `Standard`, `Chess` or `From Position`, ignoring case and surrounding whitespace; any of
+  these opens as standard chess and is written back as read) or its `FEN` is invalid: it does
   not parse, or is not a legal position (python-chess `Board.is_valid()`: e.g. a king missing,
   a pawn on the first or last rank, the side not to move in check), the same rule as a pasted
   FEN; the problem names the reason. A move that is not legal is left out with the rest of its

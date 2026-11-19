@@ -15,6 +15,7 @@ from chess_trainer.analysis import (
     file_name,
     file_stem,
     files,
+    line_game,
     list_games,
     load_game,
     looks_like_pgn,
@@ -54,6 +55,50 @@ def test_unusable_games_are_refused() -> None:
     with pytest.raises(PgnError, match="invalid FEN"):
         load_game('[FEN "nonsense"]\n[SetUp "1"]\n\n*')
     assert not load_game('[Variant "From Position"]\n\n1. e4 *').dropped
+
+
+ROSTER = (
+    '[Event "?"]\n[Site "?"]\n[Date "????.??.??"]\n[Round "?"]\n'
+    '[White "?"]\n[Black "?"]\n[Result "*"]\n'
+)
+ENDGAME = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+
+
+@pytest.mark.parametrize(
+    ("variant", "fen"),
+    [
+        (" Standard ", None),
+        ("Standard\t", None),
+        ("\u00a0chess", None),  # a no-break space
+        ("", None),
+        ("   ", None),
+        ("STANDARD", None),
+        (" From Position ", None),
+        (" from position ", ENDGAME),
+        ("\u017ftandard", None),  # a long s, which casefolds to s
+    ],
+)
+def test_every_standard_spelling_opens_as_standard_chess(
+    tmp_path: Path, variant: str, fen: str | None
+) -> None:
+    """A `Variant` the check accepts is standard chess wherever a board is built (the tree,
+    undo and redo, the autosave, a copied line), and is written back as read."""
+    headers = f'[Variant "{variant}"]\n' + (f'[FEN "{fen}"]\n[SetUp "1"]\n' if fen else "")
+    loaded = load_game(f"{headers}\n1. e4 *\n")
+    assert not loaded.dropped
+    tree = AnalysisTree(loaded.game)
+    start = chess.Board(fen) if fen else chess.Board()
+    assert tree.board(()) == start
+    assert tree.pgn() == f"{ROSTER}{headers}\n1. e4 *\n"
+    reply = next(iter(tree.board((0,)).legal_moves))
+    assert tree.play((0,), reply) == (0, 0)
+    assert tree.undo((0, 0)) == (0,) and tree.board((0,)).fullmove_number == 1
+    assert tree.redo((0,)) == (0, 0) and tree.board((0, 0)).fullmove_number == 2
+    write_autosave(tmp_path, tree.pgn(), AutosaveState(None, True, (0, 0), chess.WHITE))
+    found = read_autosave(tmp_path)
+    assert found is not None and found[0].board() == start
+    line = str(line_game(tree.board(()), tree.moves((0, 0)), tree.game.headers))
+    assert f'[Variant "{variant}"]\n' in line and "\n\n1. e4 " in line
 
 
 KINGLESS = '[FEN "4k3/8/8/8/8/8/8/R7 w - - 0 1"]\n[SetUp "1"]\n\n1. Ra8+ *\n'
