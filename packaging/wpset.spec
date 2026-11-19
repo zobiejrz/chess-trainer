@@ -14,6 +14,9 @@ SRC = ROOT / "src"
 a = Analysis(
     [str(SRC / "chess_trainer" / "setbuild" / "__main__.py")],
     pathex=[str(SRC)],
+    # the native chess core, built from rust/ by the install (SPEC §11); the set codec will
+    # use it (native DESIGN §4.1, card 06a)
+    hiddenimports=["chess_trainer._chesscore"],
     excludes=["tkinter", "PySide6", "shiboken6", "miniaudio"],
     noarchive=False,
 )

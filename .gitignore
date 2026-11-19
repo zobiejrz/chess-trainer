@@ -3,8 +3,10 @@ __pycache__/
 *.py[codz]
 *$py.class
 
-# C extensions
+# C extensions (and the native module chess_trainer._chesscore, built from rust/)
 *.so
+*.pyd
+*.dylib
 
 # Distribution / packaging
 .Python

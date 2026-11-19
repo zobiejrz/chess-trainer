@@ -1,0 +1,16 @@
+[package]
+name = "chesscore-py"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "_chesscore"
+crate-type = ["cdylib"]
+# The bindings are tested from Python (tests/chesscore); a Rust test binary of them would have
+# to link libpython, so `cargo test` builds none. The chess logic's tests are in `core`.
+test = false
+doctest = false
+
+[dependencies]
+pyo3 = "0.30.1"

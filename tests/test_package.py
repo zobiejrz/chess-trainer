@@ -11,6 +11,7 @@ CORE_PACKAGES = [
     "chess_trainer.about",
     "chess_trainer.analysis",
     "chess_trainer.audio",
+    "chess_trainer.chesscore",
     "chess_trainer.clock",
     "chess_trainer.endgames",
     "chess_trainer.engines",
@@ -124,6 +125,63 @@ def test_the_ui_reaches_the_network_only_through_the_store() -> None:
         if "tablebase.store" in p.read_text(encoding="utf-8") and "tablebase/" not in p.as_posix()
     ]
     assert sorted(users) == ["ui/settings_engines.py"]  # only the Engines tab downloads
+
+
+NATIVE_MODULE = "chess_trainer._chesscore"
+
+
+def _imports_native_module(node: ast.AST, package: tuple[str, ...]) -> bool:
+    """Whether `node` imports `chess_trainer._chesscore`, absolutely or relatively, from a
+    module in `package` (its package path, e.g. `("chess_trainer", "ui")`)."""
+    if isinstance(node, ast.Import):
+        names = [alias.name for alias in node.names]
+    elif isinstance(node, ast.ImportFrom):
+        base = list(package[: len(package) - node.level + 1]) if node.level else []
+        module = ".".join([*base, *([node.module] if node.module else [])])
+        names = [module, *(f"{module}.{alias.name}" for alias in node.names)]
+    else:
+        return False
+    return any(name == NATIVE_MODULE or name.startswith(f"{NATIVE_MODULE}.") for name in names)
+
+
+def test_only_the_facade_imports_the_native_module() -> None:
+    """App code, tests and scripts reach the compiled module only through the facade package
+    `chess_trainer.chesscore` (native DESIGN §8.2), which turns panics into exceptions."""
+    src = Path(chess_trainer.__file__).parent.parent
+    root = src.parent
+    offenders = []
+    for path in sorted(
+        [*src.rglob("*.py"), *(root / "tests").rglob("*.py"), *(root / "scripts").rglob("*.py")]
+    ):
+        relative = path.relative_to(src if path.is_relative_to(src) else root)
+        if relative.parts[:2] == ("chess_trainer", "chesscore"):
+            continue
+        package = relative.parts[:-1]
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        if any(_imports_native_module(node, package) for node in ast.walk(tree)):
+            offenders.append(relative.as_posix())
+    assert not offenders
+    # and the check sees the facade's own import
+    facade = src / "chess_trainer" / "chesscore" / "__init__.py"
+    tree = ast.parse(facade.read_text(encoding="utf-8"))
+    assert any(_imports_native_module(n, ("chess_trainer", "chesscore")) for n in ast.walk(tree))
+
+
+def test_the_native_module_import_check() -> None:
+    def imports(code: str, package: tuple[str, ...] = ("chess_trainer", "ui")) -> bool:
+        return any(_imports_native_module(n, package) for n in ast.walk(ast.parse(code)))
+
+    assert imports("import chess_trainer._chesscore")
+    assert imports("import chess_trainer._chesscore as native")
+    assert imports("from chess_trainer import _chesscore")
+    assert imports("from chess_trainer._chesscore import build_id")
+    assert imports("from .. import _chesscore")
+    assert imports("from .._chesscore import build_id")
+    assert imports("from . import _chesscore", ("chess_trainer",))
+    assert not imports("from chess_trainer import chesscore")
+    assert not imports("from chess_trainer.chesscore import build_id")
+    assert not imports("from . import _chesscore")  # chess_trainer.ui._chesscore
+    assert not imports("import chess_trainer._chesscore_notes")
 
 
 BUILD_TIME_MODULES = (

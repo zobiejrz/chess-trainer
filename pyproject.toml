@@ -1,5 +1,7 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+# Exact pins: the hook in hatch_build.py runs maturin to compile the native module
+# chess_trainer._chesscore from rust/ (native DESIGN §8.3); cargo comes from rustup.
+requires = ["hatchling==1.33.0", "maturin==1.16.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -20,6 +22,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "hatchling>=1.33",   # type-checks hatch_build.py
+    "maturin>=1.16,<2",  # rebuilds the native module in place (CLAUDE.md, native DESIGN §8.4)
     "mypy>=1.11",
     "pytest>=8.0",
     "pypdf>=4",          # reads the generated report PDFs back in tests
@@ -44,6 +48,13 @@ path = "src/chess_trainer/__init__.py"  # __version__ there is the app's only ve
 [tool.hatch.build.targets.wheel]
 packages = ["src/chess_trainer"]
 
+[tool.hatch.build.targets.wheel.hooks.custom]  # hatch_build.py: compiles chess_trainer._chesscore
+
+[tool.maturin]  # read by hatch_build.py and by `maturin develop` (native DESIGN §8.3, §8.4)
+manifest-path = "rust/py/Cargo.toml"
+module-name = "chess_trainer._chesscore"
+python-source = "src"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not slow"]
@@ -64,7 +75,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.14"
 strict = true
-files = ["src", "tests", "scripts"]
+files = ["src", "tests", "scripts", "hatch_build.py"]
 mypy_path = "src:scripts"
 exclude = ["^scripts/spikes/"]  # throwaway measurement scripts (docs/endgames/spike.md)
 

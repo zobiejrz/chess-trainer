@@ -18,6 +18,19 @@ macOS, Windows and Linux (Python 3.14, PySide6, python-chess) and ships with
 
 ## Running from source
 
+Part of the app is a compiled module written in Rust, which the install step
+builds. Before the first install you need:
+
+- Rust, installed with [rustup](https://rustup.rs). It downloads the Rust
+  version the project pins (in `rust-toolchain.toml`) the first time it's
+  needed.
+- A C compiler and linker: `gcc` or `clang` on Linux (on Debian/Ubuntu,
+  `sudo apt install build-essential`), the Xcode Command Line Tools on macOS
+  (`xcode-select --install`), or on Windows the Visual Studio Build Tools
+  with the "Desktop development with C++" workload.
+
+Then:
+
 ```bash
 python3.14 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
@@ -26,6 +39,10 @@ python3.14 -m venv .venv
 
 On Windows, use `py -3.14 -m venv .venv`, then `.venv\Scripts\pip` and
 `.venv\Scripts\python` instead.
+
+After changing anything in `rust/`, rebuild the module with
+`.venv/bin/maturin develop --skip-install --release` (or rerun the install
+step). [CLAUDE.md](CLAUDE.md) has the Rust checks.
 
 ## Using the board
 
@@ -217,7 +234,9 @@ The specs are in [`packaging/`](packaging):
 Use a 64-bit Python 3.14 from <https://www.python.org/downloads/>, or your
 Linux distribution's package. Build from a clean virtual environment with
 the `build` extra, which installs PyInstaller and Pillow. Pillow converts the
-PNG icon to `.icns` and `.ico`.
+PNG icon to `.icns` and `.ico`. The install step also compiles the app's Rust
+module, so the build machine needs Rust and a C compiler as well (see
+[Running from source](#running-from-source)).
 
 The `-c packaging/requirements-build.txt` in the install step pins every
 package, including the ones other packages pull in, to the versions the
@@ -342,6 +361,25 @@ from) `LIBRARIES` in `src/chess_trainer/about.py` and the library table in
 `THIRD_PARTY_NOTICES.md`, or, if builds don't bundle it, to the test's list of
 packages left out. Then build in a fresh virtual environment and check the
 About dialog.
+
+The Rust crates are pinned in `rust/Cargo.lock`, and the build hook builds
+exactly those versions. To update them:
+
+```bash
+cargo update --manifest-path rust/Cargo.toml
+cargo deny --manifest-path rust/Cargo.toml check licenses bans sources
+.venv/bin/maturin develop --skip-install --release
+.venv/bin/pytest tests/test_about.py tests/chesscore/test_native.py
+```
+
+`cargo deny` fails on a crate whose licence isn't on the list in
+`rust/deny.toml`; don't add one without deciding to. The About test names
+every crate built into the module whose version changed or that was added or
+dropped: update `CRATES` in `src/chess_trainer/about.py` and the crate table
+in `THIRD_PARTY_NOTICES.md`, or, for a crate that only runs while compiling,
+the test's `NOT_LINKED` list. The Rust toolchain itself is pinned in
+`rust-toolchain.toml`; a new version there also changes the "Rust standard
+library" row.
 
 ### Changing the icon
 

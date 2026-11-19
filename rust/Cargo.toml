@@ -1,0 +1,17 @@
+# The native chess core (native DESIGN §8.1): `core` is the chess logic without PyO3, `py` the
+# bindings that build the Python module `chess_trainer._chesscore`. The version stays 0.0.0 and
+# nothing reads it: `__version__` in src/chess_trainer/__init__.py is the app's only version
+# (native DESIGN §8.3; tests/chesscore/test_native.py checks it).
+
+[workspace]
+members = ["core", "py"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[profile.release]
+panic = "unwind"  # never "abort": a panic must stay catchable at the Python boundary
+debug = "line-tables-only"  # usable backtraces without full debug info

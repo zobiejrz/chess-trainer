@@ -6,8 +6,9 @@ and the bundled openings, the endgame pool's metadata, each piece set's manifest
 exists; sounds and the icon have no metadata container, so their credits are constants next to
 the files' `LICENSE.md`. Library licences are fixed SPDX expressions (package metadata is
 inconsistent, and a frozen build may not ship it); versions are read from the installed
-distributions when available. Credit texts are in the current language (§8.1); names, licences
-and sources are not translated.
+distributions when available. The Rust code compiled into the native module has no distribution
+metadata, so its versions are constants, checked against `rust/Cargo.lock` by a test. Credit
+texts are in the current language (§8.1); names, licences and sources are not translated.
 """
 
 from __future__ import annotations
@@ -109,6 +110,45 @@ LIBRARIES: tuple[_Library, ...] = (
 """Every library a build bundles (§11), the one list of them: `packaging/chess-trainer.spec`
 copies their distribution metadata, and a test checks it against the runtime packages pinned
 in `packaging/requirements-build.txt` and the table in `THIRD_PARTY_NOTICES.md`."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Crate:
+    name: str
+    crate: str | None
+    """The crate's name in `rust/Cargo.lock`; `None` for Rust's standard library."""
+    version: str
+    """The version built: locked in `rust/Cargo.lock`, or the toolchain's for the standard
+    library (a test checks both)."""
+    license: str
+    source: str
+
+
+CRATES: tuple[_Crate, ...] = (
+    _Crate(
+        "Rust standard library",
+        None,
+        "1.100.0",
+        "MIT OR Apache-2.0",
+        "https://github.com/rust-lang/rust",
+    ),
+    _Crate("PyO3", "pyo3", "0.30.1", "MIT OR Apache-2.0", "https://github.com/pyo3/pyo3"),
+    _Crate("pyo3-ffi", "pyo3-ffi", "0.30.1", "MIT OR Apache-2.0", "https://github.com/pyo3/pyo3"),
+    _Crate("libc", "libc", "0.2.191", "MIT OR Apache-2.0", "https://github.com/rust-lang/libc"),
+    _Crate(
+        "once_cell",
+        "once_cell",
+        "1.21.4",
+        "MIT OR Apache-2.0",
+        "https://github.com/matklad/once_cell",
+    ),
+)
+"""The Rust code compiled into the native module `chess_trainer._chesscore` (native DESIGN
+§8.3): the standard library and every crate in the module's normal dependency graph on the
+shipped targets. Proc-macro and build-only crates run while compiling and are not linked, so
+they are not listed (cargo-deny vets their licences too). Kept apart from `LIBRARIES`, whose
+entries are Python distributions with metadata the build copies; a test checks it against
+`rust/Cargo.lock`, the toolchain pin and the crate table in `THIRD_PARTY_NOTICES.md`."""
 
 
 @functools.cache
@@ -253,11 +293,17 @@ def asset_credits(
 
 
 def library_credits() -> list[Credit]:
-    """The libraries the app runs on, with their installed versions."""
-    return [
+    """The libraries the app runs on, with their installed versions, then the Rust code
+    compiled into its native module, with the versions it was built from."""
+    credits = [
         Credit(lib.name, _version(lib.distribution), lib.license, sources=(lib.source,))
         for lib in LIBRARIES
     ]
+    credits += [
+        Credit(crate.name, crate.version, crate.license, sources=(crate.source,))
+        for crate in CRATES
+    ]
+    return credits
 
 
 def external_credits() -> list[Credit]:

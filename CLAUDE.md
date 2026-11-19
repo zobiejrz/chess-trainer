@@ -1,7 +1,9 @@
 # CLAUDE.md
 
 Desktop chess trainer (Woodpecker-method puzzles, rated endgames, openings, player
-evaluation): Python 3.14, PySide6 (Qt Widgets), python-chess. Runs on macOS, Windows and Linux. UI should feel like
+evaluation): Python 3.14, PySide6 (Qt Widgets), python-chess, and a Rust extension module
+(PyO3) that replaces python-chess card by card ([docs/native/DESIGN.md](docs/native/DESIGN.md)).
+Runs on macOS, Windows and Linux. UI should feel like
 chess.com / lichess (board left, panel right, smooth animation).
 
 **[SPEC.md](SPEC.md) is the source of truth** for the `.wpset`, `.wpend` and `.wpsave`
@@ -13,12 +15,18 @@ let code and spec drift.
 ## Commands
 
 ```bash
-python3.14 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
+python3.14 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup (compiles rust/ too, see below)
 .venv/bin/python -m chess_trainer                         # run the app
 CHESS_TRAINER_DATA_ROOT=/tmp/device-b .venv/bin/python -m chess_trainer  # dev-only second "device" (SPEC §4.1)
 .venv/bin/pytest                                                 # tests (Qt runs offscreen)
 .venv/bin/ruff check . && .venv/bin/ruff format .                # lint + format
 .venv/bin/mypy                                                   # strict type check
+.venv/bin/python -m mypy.stubtest chess_trainer._chesscore --mypy-config-file pyproject.toml  # native stub check
+.venv/bin/maturin develop --skip-install --release               # rebuild the native module after editing rust/
+cargo fmt --manifest-path rust/Cargo.toml --all --check          # Rust format (cargo fmt … --all formats)
+cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings  # Rust lint
+cargo test --manifest-path rust/Cargo.toml --workspace           # Rust tests
+cargo deny --manifest-path rust/Cargo.toml check licenses bans sources  # crate licences + sources
 .venv/bin/wpset --help                                           # set builder CLI (SPEC §10)
 .venv/bin/python scripts/build_default_set.py                    # rebuild bundled default set (SPEC §10.4)
 .venv/bin/python scripts/build_hard_endgames_set.py             # rebuild bundled Hard Endgames Set (SPEC §10.5)
@@ -38,10 +46,30 @@ CHESS_TRAINER_DATA_ROOT=/tmp/device-b .venv/bin/python -m chess_trainer  # dev-o
 .venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec  # wpset CLI executable
 ```
 
-All four checks (pytest, ruff check, ruff format --check, mypy) must pass
-before a change is done. `pytest` skips `slow` tests; run `pytest -m slow` (minutes: save-file
-scale and merge runs) after changing save files, merging or the event log. On Windows the venv
-binaries are in `.venv\Scripts\`.
+All checks must pass before a change is done: pytest, ruff check, ruff format --check, mypy,
+stubtest, and the four cargo commands (fmt --check, clippy, test, deny). `pytest` skips `slow`
+tests; run `pytest -m slow` (minutes: save-file scale and merge runs) after changing save
+files, merging or the event log. On Windows the venv binaries are in `.venv\Scripts\`.
+
+**Native module.** `pip install -e` also compiles `chess_trainer._chesscore` from `rust/`: the
+hook in `hatch_build.py` runs maturin (native DESIGN §8). Every build machine needs:
+
+- **rustup** (https://rustup.rs), which installs the toolchain pinned in `rust-toolchain.toml`
+  with rustfmt and clippy on first use (a distribution's Rust package can't follow the pin).
+  rustup puts `cargo` in `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on Windows). The build
+  hook looks there when `cargo` is not on PATH; the `cargo` commands above need it on PATH
+  (`. "$HOME/.cargo/env"`).
+- **A C compiler and linker**: gcc or clang on Linux (`build-essential`); the Xcode Command
+  Line Tools on macOS (`xcode-select --install`); on Windows, the Visual Studio Build Tools
+  with "Desktop development with C++" (Rust's MSVC target links with it).
+- **cargo-deny** for the licence check: `cargo install --locked cargo-deny`.
+
+The `cargo` commands configure PyO3 from the `python3` on PATH (set `PYO3_PYTHON` to the
+venv's Python where there is none). After editing `rust/`, rebuild with `maturin develop`
+before running tests or the app: `tests/chesscore/test_native.py` fails on a stale module and
+names the command. The toolchain pin is exact; bumping it is a deliberate change that reruns
+clippy and fixes its new lints (native DESIGN §8.9). macOS and Windows builds are not verified
+yet.
 
 ## Layout
 
@@ -67,6 +95,10 @@ src/chess_trainer/
   openings/    opening files (.wpset + opening.* metadata), progress, stats, folders (SPEC §14)
   player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
   analysis/    analysis board: game tree + undo, PGN files + autosave, engine, opening names (SPEC §15)
+  chesscore/   facade over the native module, the only importer of `_chesscore`; every native call
+               goes through `_native`, which turns a Rust panic into `NativePanicError`
+               (native DESIGN §8.2)
+  _chesscore.pyi  stub of the compiled module `_chesscore.<EXT_SUFFIX>` (built, gitignored)
   about.py     asset/library credits for the About dialog (SPEC §8, §9.3)
   settings/    settings.json + platformdirs    (SPEC §4.1, §9.1)
   pieceset/    piece-set folders + manifests   (SPEC §9.2)
@@ -76,6 +108,12 @@ src/chess_trainer/
                piece sets, sounds, app icon,
                i18n/<code>.json language files (read via importlib.resources)
   app.py       QApplication bootstrap, logging, startup error dialog
+rust/          Cargo workspace of the native module (native DESIGN §8.1): core/ (crate `chesscore`,
+               the chess logic, no PyO3), py/ (crate `chesscore-py`: the PyO3 bindings, built as
+               chess_trainer._chesscore; build.rs embeds the source hash), Cargo.lock,
+               deny.toml (crate licence allowlist)
+rust-toolchain.toml  the pinned Rust toolchain (at the root: rustup reads it from the cwd up)
+hatch_build.py build hook: compiles the native module with maturin (native DESIGN §8.3)
 packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)
 scripts/       default-set and default-openings builders (openings/*.pgn), icon and
                goal-chime writers, board demo,
@@ -183,6 +221,11 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
 - **Strict solving**: only the encoded line is accepted. Don't add
   "alternative mate" acceptance or hints without a spec change.
 - UI widgets stay thin: they render state and forward input to core objects.
+- **The native module is reached only through its facade** `chess_trainer.chesscore`
+  (`tests/test_package.py` enforces it). Every native entry point is wrapped by the facade's
+  `_native`; release builds keep `panic = "unwind"`. Rust code never panics on input data (no
+  `unwrap`, `expect` or unchecked indexing in parsers) and long loops release the GIL (native
+  DESIGN §3, invariants 5 and 6).
 - **All UI text goes through `tr()`** (SPEC §8.1). Never write a user-facing
   string literal in `ui/` or `app.py`: add a namespaced key to
   `resources/i18n/en.json` and call `tr("ns.key", **params)` (`{placeholder}`
@@ -221,7 +264,12 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   from its metadata where it has some). A new runtime dependency gets a row
   in `about.LIBRARIES` (the build copies its metadata from there) and
   `THIRD_PARTY_NOTICES.md`, and a regenerated `packaging/requirements-build.txt`;
-  `tests/test_about.py` checks all three agree (SPEC §11).
+  `tests/test_about.py` checks all three agree (SPEC §11). A crate linked into the native module
+  (and the Rust standard library) is a row in `about.CRATES` and the notices' crate table
+  instead, with its version as locked: the test walks `rust/Cargo.lock` and names every crate
+  that is neither listed nor in its `NOT_LINKED` set (proc-macro and build-only crates).
+  `rust/deny.toml` allows only the permissive licences of native DESIGN invariant 4; any other
+  licence is the user's decision.
 - User-supplied files (sets, piece sets, save files) are untrusted: any failure to read
   or decode one must become a reported problem, never an exception that
   reaches the UI (SPEC §4.2, §9.2, §16.6).

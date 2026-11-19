@@ -1509,7 +1509,8 @@ included; it is disabled otherwise. Rated endgames have no pause.
   `.wpset` metadata of each bundled set and each bundled opening, §14.2, the endgame pool's
   metadata, §12.6, piece-set manifests, including installed user piece sets); the sounds and icon, which have none, use constants that
   match their `LICENSE.md`. Library versions are read from the installed
-  distributions. A separate list names the engines the app runs but does not ship (Stockfish,
+  distributions; the Rust standard library and the crates compiled into the native module
+  (§11), which have no distribution metadata, show the versions it is built from. A separate list names the engines the app runs but does not ship (Stockfish,
   GPL-3.0; Maia-3, AGPL-3.0, §12.5) and the data it downloads on request (the Syzygy
   tablebases, §12.13).
 - **Startup failure**: if the app cannot start (a damaged bundled set,
@@ -1946,7 +1947,21 @@ cross-compile, so each OS builds its own.
   (§4.1).
 - `wpset.spec`: the `wpset` CLI (§10) as a single console executable, without
   Qt.
+- Both specs bundle the native module `chess_trainer._chesscore` (below) as a hidden import.
 - Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`).
+- **Native module.** The package includes a compiled extension module,
+  `chess_trainer._chesscore`, built from the Rust workspace in `rust/` (crates `chesscore`
+  and `chesscore-py`, PyO3 bindings). hatchling stays the build backend: its build hook
+  (`hatch_build.py`) runs maturin (both pinned in `[build-system] requires`) with
+  `--locked`, so the crates are exactly those in `rust/Cargo.lock`. A wheel carries the
+  module with a `cp314-cp314-<platform>` tag; an editable install puts it into
+  `src/chess_trainer/`. `__version__` stays the only version; the Cargo workspace's is
+  `0.0.0` and unused. Building needs rustup (the toolchain `rust-toolchain.toml` pins) and a
+  C compiler; a missing `cargo` fails the build with one line naming rustup.
+  The Rust standard library and every crate linked into the module are credited in the About
+  dialog (§8) and `THIRD_PARTY_NOTICES.md`; proc-macro and build-only crates, which run only
+  while compiling, are not. Every crate the build uses, linked or not, must be under a
+  licence that `rust/deny.toml` allows (checked by `cargo deny`).
 - Builds install pinned versions: `pyproject.toml` keeps ranges (what the app supports, used
   by development installs), and `packaging/requirements-build.txt` pins every package of the
   runtime and the `build` extra, transitive ones included, with platform markers, so one file

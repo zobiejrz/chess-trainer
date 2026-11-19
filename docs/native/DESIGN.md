@@ -114,8 +114,8 @@ exact file lists, §A.2 the card of every file).
 |---|---|---|---|
 | 01 | done | 462b4de | No Rust toolchain on the reference machine (`cargo`, `rustc`, `rustup` absent; gcc 15.2 present): card 04 stops and asks. No python-chess object is pickled anywhere; the decoded-set cache is JSON of python-chess's *internal* board fields (§5.4). python-chess's own error messages reach the UI (§5.4 row 13): card 02 must pin them. `legal_moves` order is specified (SPEC §12.3) and must be pinned too. |
 | 02 | done | 7dad0c5 | Golden fixtures and tests in `tests/chesscore/` (§5.6), generator `scripts/generate_chess_golden.py` (card 11 deletes it): every later card runs `--check` (≈ 30 s) and the tests. Card 05 adds `Implementation("chesscore", "chess_trainer.chesscore")` to `tests/chesscore/conftest.py` (pgn/svg/syzygy tests skip until 09/08) and reproduces the observed `legal_moves` order, in check and out (§5.6); the tests also use `Board(None)`, `fen(en_passant="fen")`, `ply()`, `promoted` and `BB_*_ATTACKS[sq][0]` (§5.6). `test_golden_app.py` must pass unchanged on every card. H22 left to card 10 (§5.6). Found and pinned: `[Variant " Standard "]` let a `ValueError` reach the analysis page, fixed after this card with its pin changed (§5.6), landed separately as `3c243c0` (not a card); not fixed: python-chess's raw `probe_dtz` on a mate is −1 where SPEC §12.3 says DTZ 0 (the service's own value, which is right). +1,038 default tests (12.2 s), +12 slow (52 s). |
-| 03 | done | (this change) | Removed `resources/pieces/mpchess/` (12 SVGs, `manifest.json`, `LICENSE.md`; 14 files, 50.7 KB), its THIRD_PARTY_NOTICES.md row (and "Six further piece sets" there is now "Five") and its `BUNDLED` entry in `tests/pieceset/test_pieceset.py`. No app code: `PieceSetScan.resolve` already falls back to `cburnett`, the settings model accepts any valid id, the settings dialog selects the default without writing, and nothing rewrites `settings.json` (SPEC §8, §9.1 already say so); the About credit went with the manifest. SPEC names no piece set but cburnett (examples): unchanged. New tests: `tests/pieceset/test_pieceset.py` (a setting naming mpchess loads with no warning or problem and resolves to cburnett; a user folder `mpchess` loads as a user set) and `tests/test_app.py` (boards, settings dialog and preview show cburnett, About lists no MPChess, `settings.json` bytes unchanged; a user `mpchess` folder is used). **The one behavioural consequence besides the removal**: a user folder named `mpchess` was reported as a collision ("already used by a bundled piece set") and is now a user set the setting resolves to, which is how users get the set back. `git grep -i mpchess`: this file and those fallback tests only. +4 tests, −1 parametrized case (mpchess's licence file): 4,264 default tests pass. |
-| 04 | not started | — | |
+| 03 | done | 151f896 | Removed `resources/pieces/mpchess/` (12 SVGs, `manifest.json`, `LICENSE.md`; 14 files, 50.7 KB), its THIRD_PARTY_NOTICES.md row (and "Six further piece sets" there is now "Five") and its `BUNDLED` entry in `tests/pieceset/test_pieceset.py`. No app code: `PieceSetScan.resolve` already falls back to `cburnett`, the settings model accepts any valid id, the settings dialog selects the default without writing, and nothing rewrites `settings.json` (SPEC §8, §9.1 already say so); the About credit went with the manifest. SPEC names no piece set but cburnett (examples): unchanged. New tests: `tests/pieceset/test_pieceset.py` (a setting naming mpchess loads with no warning or problem and resolves to cburnett; a user folder `mpchess` loads as a user set) and `tests/test_app.py` (boards, settings dialog and preview show cburnett, About lists no MPChess, `settings.json` bytes unchanged; a user `mpchess` folder is used). **The one behavioural consequence besides the removal**: a user folder named `mpchess` was reported as a collision ("already used by a bundled piece set") and is now a user set the setting resolves to, which is how users get the set back. `git grep -i mpchess`: this file and those fallback tests only. +4 tests, −1 parametrized case (mpchess's licence file): 4,264 default tests pass. |
+| 04 | done | (this change) | Rust workspace `rust/` (`core` = crate `chesscore`, placeholder + 1 unit test; `py` = crate `chesscore-py`, cdylib `_chesscore` with `build_id()`, test-only `_panic_for_tests`, re-exported `PanicException`), `Cargo.lock` committed; facade `chess_trainer.chesscore` (`_native`, `NativePanicError`, `build_id`), imported by no app module; stub `_chesscore.pyi`; `hatch_build.py` (§8.3). Pins: Rust **1.100.0** (`rust-toolchain.toml`, exact, user's decision), **PyO3 0.30.1**, **maturin 1.16.0**, **hatchling 1.33.0** (`[build-system] requires`, exact); maturin and hatchling also in `dev`. **Deviations from §8 (all recorded there):** `rust-toolchain.toml` at the repo root, not in `rust/` (rustup reads it from the cwd up); crate rows are constants in `about.CRATES`, checked against `Cargo.lock`, not a list the module embeds; `py` doesn't depend on `core` yet (05 adds it); `py` has `test = false`; one crate-scoped cargo-deny exception the user approved, `target-lexicon` (Apache-2.0 WITH LLVM-exception, build-only, no About row, no precedent, §8.6). The maturin-in-hook design worked, no fallback. About/notices: Rust standard library, PyO3, pyo3-ffi, libc, once_cell. PyInstaller: both specs have `chess_trainer._chesscore` in `hiddenimports`; dist +5.72 MB (the 5.7 MB `.so` has line tables; 395 KB stripped, §10.7); frozen app launches; a probe loads the module. First `pip install -e ".[dev]"` in a fresh venv 20 s (Rust 6 s cold); incremental `maturin develop` 0.4 s. Windows/macOS hook paths unverified. **For 05–08**: add a function = Rust in `core`, binding in `py/src/lib.rs`, stub signature **and** `__all__` entry, facade wrapper via `_native`, rebuild (`maturin develop --skip-install --release`; `tests/chesscore/test_native.py` fails on a stale build); a new linked crate → `about.CRATES` + notices crate table, a build-only one → `NOT_LINKED` in `tests/test_about.py`; `cc` (08) is build-only. +10 default tests. |
 | 05 | not started | — | |
 | 06a | not started | — | |
 | 06b | not started | — | |
@@ -617,10 +617,12 @@ logging wrapper around `fake_uci.py`.
 - `packaging/chess-trainer.spec`: entry `src/chess_trainer/__main__.py`, `pathex` `src`;
   `datas` = `collect_data_files("chess_trainer")` (every resource, no `__pycache__`) plus
   `copy_metadata()` of every `about.LIBRARIES` distribution (the About dialog reads versions; a
-  missing one fails the build); `hiddenimports=["_cffi_backend"]` (miniaudio's compiled cffi
-  module); `excludes` `tkinter`, `zstandard._cffi` (12 MB duplicate backend), `PySide6.QtQml`,
-  `PySide6.QtQuick`; drops `PySide6/Qt/translations/` (~7 MB; the app has its own language
-  files); one-folder `COLLECT`, `console=False`, `upx=False`, `target_arch=None`; icon from
+  missing one fails the build); `hiddenimports=["_cffi_backend", "chess_trainer._chesscore"]`
+  (miniaudio's compiled cffi module; the native module, which no app module imports until card
+  05/06, enters the build as an `EXTENSION`, card 04); `excludes` `tkinter`, `zstandard._cffi`
+  (12 MB duplicate backend), `PySide6.QtQml`, `PySide6.QtQuick`; drops
+  `PySide6/Qt/translations/` (~7 MB; the app has its own language files); one-folder
+  `COLLECT`, `console=False`, `upx=False`, `target_arch=None`; icon from
   `resources/icons/app.png` (converted to `.ico`/`.icns` by Pillow on Windows/macOS, set at run
   time on Linux); Linux: copies `packaging/linux/install.sh`, `uninstall.sh` and the icon as
   `chess-trainer.png` next to the executable; macOS: `BUNDLE` → `Chess Trainer.app`, bundle id
@@ -628,7 +630,8 @@ logging wrapper around `fake_uci.py`.
   (`CFBundleDisplayName`, `CFBundleShortVersionString`, `CFBundleVersion`,
   `NSHighResolutionCapable`, `NSRequiresAquaSystemAppearance: False`,
   `LSApplicationCategoryType: public.app-category.board-games`).
-- `packaging/wpset.spec`: `setbuild/__main__.py`, one-file console executable, excludes
+- `packaging/wpset.spec`: `setbuild/__main__.py`, one-file console executable,
+  `hiddenimports=["chess_trainer._chesscore"]` (card 04, for 06a's codec), excludes
   `tkinter`, `PySide6`, `shiboken6`, `miniaudio`.
 - **Run-time code tied to PyInstaller**: `engines/process.py` restores the engines' environment
   in a frozen build (`sys.frozen`, `sys._MEIPASS`; `LD_LIBRARY_PATH` from `LD_LIBRARY_PATH_ORIG`;
@@ -673,10 +676,16 @@ pyinstaller-hooks-contrib (GPL-2.0 / Apache-2.0) — both leave with card 16; al
 macholib, pefile, pywin32-ctypes (MIT/BSD-style); mypy (MIT) with **pathspec (MPL-2.0)**, librt,
 ast_serialize (MIT); pytest, pytest-qt, ruff, uv, pypdf, Pygments, pluggy, iniconfig,
 typing_extensions (MIT/BSD/PSF). Leftovers in the reference venv that nothing requires at run
-time: defusedxml (PSF), six (MIT). Planned additions: maturin (MIT OR Apache-2.0, build-only),
-PyO3 (MIT OR Apache-2.0, compiled in), Fathom (MIT, compiled in), the `cc` crate (MIT OR
-Apache-2.0, build-only), Nuitka (Apache-2.0; its run-time support compiled into the binary is
-Apache-2.0 too).
+time: defusedxml (PSF), six (MIT). Added by card 04: maturin 1.16.0 (MIT OR Apache-2.0) and
+hatchling 1.33.0 (MIT), build-only; compiled into the native module: the Rust standard library
+1.100.0, PyO3 0.30.1, pyo3-ffi 0.30.1, libc 0.2.191, once_cell 1.21.4 (all MIT OR Apache-2.0;
+`about.CRATES`, §8.3); build-only crates, vetted by cargo-deny: pyo3-build-config,
+pyo3-macros, pyo3-macros-backend, proc-macro2, quote, syn, heck (MIT OR Apache-2.0),
+unicode-ident ((MIT OR Apache-2.0) AND Unicode-3.0), portable-atomic (Apache-2.0 OR MIT; only
+on targets without 64-bit atomics) and target-lexicon (**Apache-2.0 WITH LLVM-exception**,
+build-only, allowed by a crate-scoped cargo-deny exception the user approved, no About row,
+§8.6). Planned: Fathom (MIT, compiled in), the `cc` crate (MIT OR Apache-2.0, build-only),
+Nuitka (Apache-2.0; its run-time support compiled into the binary is Apache-2.0 too).
 
 Not shipped, run as the user's own executables: **Stockfish (GPL-3.0-or-later)** and **Maia-3
 (AGPL-3.0-only)**, both never bundled (SPEC §12.5). Syzygy tables: no licence stated, downloaded
@@ -711,7 +720,7 @@ the same cards edit it.
 | SPEC.md | §3.5, l. 248 | "the decoded board MUST satisfy python-chess `Board.is_valid()`" | 11 (list the validity rules card 02 pinned) |
 | SPEC.md | §3.6, l. 258–259 | "using python-chess numbering. Castling is the king's two-square move … as python-chess generates it" | 11 |
 | SPEC.md | §4.2, l. 456–461 | decoded-set cache: "promoted pieces … castling rights as a bitboard" (python-chess's internal fields, not named) | 06b if the cache format changes |
-| SPEC.md | §11, l. 1914–1960 | "Stand-alone builds are made with PyInstaller from the checked-in specs"; `chess-trainer.spec`, `wpset.spec`; the engine environment "from before PyInstaller pointed the library search path at the bundle" (`LD_LIBRARY_PATH_ORIG` …); "Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`)"; "such as PyInstaller's own dependencies" | 16 (04 adds the Rust build) |
+| SPEC.md | §11, l. 1914–1960 | "Stand-alone builds are made with PyInstaller from the checked-in specs"; `chess-trainer.spec`, `wpset.spec`; the engine environment "from before PyInstaller pointed the library search path at the bundle" (`LD_LIBRARY_PATH_ORIG` …); "Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`)"; "such as PyInstaller's own dependencies" | 16 (04 added the Rust build: done; "Both specs bundle the native module … as a hidden import" goes with the specs) |
 | SPEC.md | §12.3, l. 2024 | "(`chess.syzygy.all_dependencies`)" | 08 |
 | SPEC.md | §12.3, l. 2028 | "the raw Syzygy values (clock-blind, python-chess conventions)" | 08 |
 | SPEC.md | §12.3, l. 2041 | "python-chess documents DTZ as possibly off by one ply" | 08 |
@@ -724,7 +733,7 @@ the same cards edit it.
 | SPEC.md | §13.15, l. 3243–3244 | "in DejaVu Sans (from Matplotlib; fpdf2's built-in fonts are Latin-1 only)" | 15 |
 | SPEC.md | §15.1, l. 3919 | "(python-chess `Board.is_valid()`: e.g. a king missing, …)" | 11 |
 | SPEC.md | §15.2, l. 3937 | "The tree is a `chess.pgn.Game`" | 09 |
-| CLAUDE.md | intro, l. 4 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 (04 adds the Rust module) |
+| CLAUDE.md | intro, l. 4 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 (04 added the Rust module: done) |
 | CLAUDE.md | Commands, l. 35 | "# PyInstaller + Pillow, pinned" | 16 |
 | CLAUDE.md | Commands, l. 37–38 | "`.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec`", "… `wpset.spec`" | 16 |
 | CLAUDE.md | Layout, l. 79 | "packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)" | 16 |
@@ -733,11 +742,11 @@ the same cards edit it.
 | CLAUDE.md | Assets and licensing, l. 222 | "(the build copies its metadata from there)" (PyInstaller's `copy_metadata`) | 16 (keep true for Nuitka) |
 | CLAUDE.md | Code style, l. 235–236 | "python-chess conventions everywhere: square numbering a1 = 0 … h8 = 63, `chess.Move` / `chess.Board` as the in-memory types." | 11 |
 | README.md | intro, l. 10 | "(Python 3.14, PySide6, python-chess)" | 11 |
-| README.md | Running from source, l. 19–29 | setup commands (no Rust yet) | 04 (rustup + C compiler) |
+| README.md | Running from source, l. 19–29 | setup commands (no Rust yet) | 04 (rustup + C compiler: done) |
 | README.md | Building, l. 208–227 | "PyInstaller turns the app into a stand-alone program"; the `.spec` list; "installs PyInstaller and Pillow" | 16 |
 | README.md | macOS / Windows / Linux, l. 234–235, 255–256, 272–273 | `pyinstaller --noconfirm --clean packaging/…spec` | 16 |
 | README.md | Installing on Linux, l. 287– | install.sh next to the PyInstaller output | 16 (check paths) |
-| README.md | Updating the pinned versions, l. 328– | re-pin and `tests/test_about.py` | 04, 15, 16 (as their dependencies change) |
+| README.md | Updating the pinned versions, l. 328– | re-pin and `tests/test_about.py` | 04 (Rust crates and toolchain: done), 15, 16 (as their dependencies change) |
 | docs/endgames/DESIGN.md | §4.3, l. 152 | "(`chess.flip_horizontal`), bit 1 = colour swap (python-chess `Board.mirror()` …" | 11 |
 | docs/endgames/DESIGN.md | §5.1, l. 254 | "python-chess `analysis(…, multipv=10)` gives the …" | 10 |
 | docs/endgames/DESIGN.md | §5.4, l. 291–302 | Protocols typed `chess.Move` / `chess.Board` | 07b |
@@ -759,26 +768,37 @@ the same cards edit it.
 ### 8.1 Where things live
 
 ```
+rust-toolchain.toml          the exact stable toolchain, 1.100.0 (≥ 1.85, PyO3 0.30's MSRV;
+                             §8.9), profile minimal + rustfmt, clippy; at the repo root, not in
+                             rust/, because rustup looks for it from the current directory
+                             upwards and every command runs from the root with --manifest-path
+                             (card 04's deviation, accepted)
 rust/                        Cargo workspace (not a Python package)
-  Cargo.toml                 [workspace] members = ["core", "py"]; [workspace.package]
-                             version = "0.0.0", edition = "2024", publish = false
-  Cargo.lock                 committed (reproducible builds)
-  rust-toolchain.toml        pinned stable toolchain (≥ 1.85, PyO3 0.30's MSRV) + rustfmt, clippy
+  Cargo.toml                 [workspace] members = ["core", "py"], resolver = "3";
+                             [workspace.package] version = "0.0.0", edition = "2024",
+                             publish = false; [profile.release] panic = "unwind",
+                             debug = "line-tables-only"
+  Cargo.lock                 committed (reproducible builds; the hook builds it --locked)
   deny.toml                  cargo-deny: licence allowlist, no git or unknown sources
   core/                      crate `chesscore` (rlib, no PyO3): board, move generation,
                              FEN/SAN/UCI, the .wpset codec (06a), PGN (09), Syzygy (08);
                              unit tests and perft; `cargo test` needs no Python
     vendor/fathom/           card 08: Fathom at a pinned commit + its LICENSE (MIT)
     build.rs                 card 08: compiles Fathom with the `cc` crate
-  py/                        crate `chesscore-py` (cdylib, [lib] name = "_chesscore"): PyO3
-                             bindings only — argument conversion, GIL release, error mapping
+  py/                        crate `chesscore-py` (cdylib, [lib] name = "_chesscore",
+                             test = false): PyO3 bindings only — argument conversion, GIL
+                             release, error mapping; tested from Python (a Rust test binary
+                             would have to link libpython). Depends on `chesscore` from card 05
+                             (card 04 left the dependency out: cargo 1.100 warns on an unused one)
+    build.rs                 embeds the build id, a hash of the sources (§8.4)
 src/chess_trainer/
-  _chesscore.pyi             hand-written stub of the compiled module
+  _chesscore.pyi             hand-written stub of the compiled module (incl. its `__all__`)
   _chesscore.<EXT_SUFFIX>    the compiled module (built, gitignored: e.g.
                              _chesscore.cpython-314-x86_64-linux-gnu.so, .pyd on Windows)
-  chesscore/                 the facade package (core, Qt-free): __init__.py (board, moves,
-                             constants), and from later cards syzygy.py (08), pgn.py (09),
-                             engine.py (10, pure Python UCI client)
+  chesscore/                 the facade package (core, Qt-free): __init__.py (`_native`,
+                             `NativePanicError`, `build_id`; board, moves, constants from 05),
+                             and from later cards syzygy.py (08), pgn.py (09), engine.py (10,
+                             pure Python UCI client)
   _chess_bridge.py           temporary adapters (§9.3), from card 05 until card 11
   py.typed                   already present
 hatch_build.py               build hook (§8.3)
@@ -799,6 +819,14 @@ hatch_build.py               build hook (§8.3)
   re-exported by the module so the facade can name it) is caught there and raised as the caller's
   existing problem class (`SetFileError`, `PgnError`, `GameFileError`, …). Release builds keep
   `panic = "unwind"` (never `abort`), or a panic would kill the process instead.
+- **As built (card 04):** every facade function calls the native one through
+  `_native(function, *args)`, which turns `_chesscore.PanicException` into
+  `chesscore.NativePanicError(RuntimeError)` (message = the panic's, `__cause__` = the
+  `PanicException`). Callers that read untrusted input catch `NativePanicError` next to the
+  module's own error types and raise their problem class. The hidden, test-only
+  `_chesscore._panic_for_tests(message)` (wrapped as `chesscore._panic_for_tests`) proves the
+  path (`tests/chesscore/test_native.py`); the panic message also goes to stderr through Rust's
+  default panic hook.
 - Long native loops release the GIL (`Python::detach`, PyO3's name since 0.26 for the former
   `allow_threads`); bulk calls take and return bytes, ints and tuples (invariant 6).
 
@@ -819,7 +847,7 @@ no `attr`/file source), which would make Cargo.toml the version. So:
 
   ```toml
   [build-system]
-  requires = ["hatchling>=1.25", "maturin>=1.9,<2"]      # card 04 pins exact versions
+  requires = ["hatchling==1.33.0", "maturin==1.16.0"]   # card 04's exact pins
   build-backend = "hatchling.build"
 
   [tool.hatch.build.targets.wheel.hooks.custom]         # hatch_build.py
@@ -830,31 +858,62 @@ no `attr`/file source), which would make Cargo.toml the version. So:
   python-source = "src"
   ```
 
-  The hook's `initialize(version, build_data)` runs `maturin build --release --interpreter
-  <sys.executable> --out <tmp>` and takes `chess_trainer/_chesscore.*` out of the wheel maturin
-  wrote (maturin's own wheel is thrown away, so its version is irrelevant). For a normal wheel it
-  adds the file through `build_data["force_include"]` and sets `build_data["pure_python"] =
-  False`, `build_data["infer_tag"] = True` (a `cp314-cp314-<platform>` wheel). For an editable
-  install (`version == "editable"`) it copies the file into `src/chess_trainer/`, where the
-  editable `.pth` (which points at `src`) finds it. If `cargo` is missing the hook fails with one
-  line naming rustup and CLAUDE.md.
+  The hook's `initialize(version, build_data)` runs `maturin build --release --locked
+  --interpreter <sys.executable> --compatibility off --out <tmp>` (from the repo root, so
+  rustup reads `rust-toolchain.toml`; maturin from PATH, which pip and build put the isolated
+  environment's scripts on, else next to the interpreter) and takes
+  `chess_trainer/_chesscore<EXT_SUFFIX>` out of the wheel maturin wrote (maturin's own wheel is
+  thrown away, so its version is irrelevant; it also holds the Python sources and the stub,
+  which the hook ignores). `--locked` builds exactly `Cargo.lock`, which the About rows are
+  checked against; `--compatibility off` skips the manylinux audit of the throw-away wheel. For
+  a normal wheel it adds the file through `build_data["force_include"]` and sets
+  `build_data["pure_python"] = False`, `build_data["infer_tag"] = True` (a
+  `cp314-cp314-<platform>` wheel). Under pip, hatchling defines no metadata hooks, so pip
+  builds the wheel once while "preparing metadata" and reuses it: one maturin run per install.
+  For an editable install (`version == "editable"`) it copies the file into
+  `src/chess_trainer/` (a new file replacing the old, so a running app keeps its loaded copy),
+  where the editable `.pth` (which
+  points at `src`) finds it. If `cargo` is missing the hook fails with one line naming rustup
+  and CLAUDE.md (`raise SystemExit`); before that it looks in `$CARGO_HOME/bin` and
+  `~/.cargo/bin`, which a shell started from a desktop launcher often lacks, and puts that
+  directory on maturin's PATH. hatchling's inferred tag is `cp314-cp314-linux_x86_64` on Linux
+  (not manylinux). **Verified on Linux only; the Windows (`.pyd`) and macOS paths are written
+  but unverified** (card 16 builds on those).
 - **Cargo.toml version policy**: `version = "0.0.0"` and `publish = false`, never changed;
   nothing reads it. A test (card 04) asserts it stays `0.0.0` so nobody mistakes it for the app's
   version. Crates are internal; cargo-deny ignores private crates (`[licenses] private = { ignore
   = true }`).
 - `pip install -e ".[dev]"` therefore builds everything in one step (build isolation installs
   hatchling and maturin; `cargo`/`rustc` come from rustup). The About dialog keeps reading
-  `__version__` and `importlib.metadata` keeps agreeing; the native module's crates get their own
-  About rows from a list the module embeds at build time (card 04: e.g. `build.rs` reading
-  `Cargo.lock`, so `tests/test_about.py` can compare it with `about.LIBRARIES` and the notices
-  without running cargo).
-- `.gitignore` already ignores `*.so` and `target/`; card 04 adds `*.pyd` (Windows) and
-  `*.dylib`.
-- Card 04 verifies the hook with maturin reading a `[project]` table it does not own (`dynamic
-  = ["version"]` → maturin's throw-away wheel is `0.0.0`). If that combination misbehaves, the
-  fallback inside the same hook is `cargo build --release` with PyO3's extension-module linking,
-  copying the cdylib to `_chesscore<EXT_SUFFIX>`; that is a deviation to report (invariant 10),
-  since it bypasses maturin.
+  `__version__` and `importlib.metadata` keeps agreeing (checked: fresh venv and wheel both say
+  0.15.0).
+- **Crate rows (card 04, instead of a list the module embeds):** `about.CRATES`, a tuple of
+  `_Crate(name, crate, version, license, source)` kept apart from `about.LIBRARIES`, because
+  the PyInstaller spec runs `copy_metadata()` on every `LIBRARIES` entry and the About dialog
+  would read their versions from distribution metadata, which crates do not have. The
+  versions are constants. Reading them from the module would need the app to import it, which
+  card 04 forbids, and a constant is enough because `tests/test_about.py` checks it.
+  `library_credits()` returns the `LIBRARIES` rows, then the `CRATES` rows, with the version
+  as detail. The rule: **the Rust standard library (version = the toolchain pin) plus every
+  crate in the cdylib's normal, non-proc-macro dependency graph on the shipped targets**
+  (`cargo tree --manifest-path rust/Cargo.toml -p chesscore-py -e normal,no-proc-macro
+  --target all`; x86_64/aarch64 Linux, x86_64/aarch64 macOS and x86_64 Windows all give
+  `pyo3`, `pyo3-ffi`, `libc`, `once_cell`). Proc-macro and build-only crates run only while
+  compiling; cargo-deny vets them but the notices don't list them. `tests/test_about.py` walks
+  `rust/Cargo.lock` with tomllib (no cargo at test time) from `chesscore-py`: every reachable
+  registry crate must be in `CRATES` at its locked version or in the test's `NOT_LINKED` set
+  (each with why, like `LEFT_OUT` for Python packages). It also checks the std row against
+  `rust-toolchain.toml` and the notices' "| Crate | Licence | Source |" table by name, licence
+  and source. Card 08's `cc` is a build dependency and goes into `NOT_LINKED`; Fathom (vendored C,
+  linked) gets a `CRATES`-style row of its own (or a `LIBRARIES` row with
+  `distribution=None`), whichever card 08 finds simpler.
+- `.gitignore` already ignored `*.so` and `target/` (which covers `rust/target/`); card 04
+  added `*.pyd` (Windows) and `*.dylib`.
+- Card 04 verified the hook with maturin reading a `[project]` table it does not own (`dynamic
+  = ["version"]` → maturin's throw-away wheel is `chess_trainer-0.0.0-…`): no problem, so the
+  fallback (`cargo build --release` with PyO3's extension-module linking, copying the cdylib
+  to `_chesscore<EXT_SUFFIX>`) was not needed. maturin sets `PYO3_BUILD_EXTENSION_MODULE`
+  itself, so `chesscore-py` doesn't enable PyO3's `extension-module` feature.
 
 ### 8.4 Edit-and-rebuild loop
 
@@ -864,9 +923,17 @@ no `attr`/file source), which would make Cargo.toml the version. So:
   pytest/the app. Rerunning `.venv/bin/pip install -e ".[dev]"` also works (slower).
 - Tests and the app use the release profile (the chess core is hot in the slow tests); the
   release profile keeps `debug = "line-tables-only"` for usable backtraces.
-- A stale `.so` silently tests old Rust: card 04 adds a check (e.g. a build id the module
-  exposes, compared by `tests/test_package.py` with a hash of `rust/**`), failing with the rebuild
-  command.
+- A stale `.so` silently tests old Rust. Card 04's check: `rust/py/build.rs` embeds
+  `CHESSCORE_BUILD_ID`, a 64-bit FNV-1a hash (16 hex digits) over `Cargo.toml`, `Cargo.lock`
+  and every `.rs`, `.c` and `.h` under `rust/` outside `target` and hidden directories, in
+  byte order of their relative `/` paths. Each file contributes its path, a NUL, its length
+  (u64 LE) and its bytes. `_chesscore.build_id()` returns it, and
+  `tests/chesscore/test_native.py` computes the same hash from the checkout and fails with the
+  rebuild command. build.rs reruns when anything in `rust/` but `target/` changes. Measured:
+  after a one-line edit in `core` or `py`, `maturin develop --skip-install --release` takes
+  0.4 s; the first `pip install -e ".[dev]"` in a fresh venv takes 20 s with an empty target
+  directory and pip's cache warm (the Rust release build is 6 s of it); rerunning it in `.venv`
+  with the target directory warm takes 2 s.
 
 ### 8.5 Stubs and type checking
 
@@ -874,6 +941,10 @@ no `attr`/file source), which would make Cargo.toml the version. So:
   `src/chess_trainer/py.typed`; mypy reads the stub, the facade is ordinary typed Python.
 - Stub check (invariant 1): `.venv/bin/python -m mypy.stubtest chess_trainer._chesscore
   --mypy-config-file pyproject.toml` (an allowlist file in `rust/` only if PyO3 forces one).
+  None needed so far. PyO3 gives the module an `__all__` listing every export, private ones
+  included, so the stub declares it too.
+- `hatch_build.py` is type-checked too (`[tool.mypy] files`); hatchling is in the `dev`
+  extra for that.
 
 ### 8.6 Checks and where they run
 
@@ -891,15 +962,30 @@ cargo deny --manifest-path rust/Cargo.toml check licenses bans sources   # cargo
 `rust/deny.toml` allows exactly the licences of invariant 4: `MIT`, `Apache-2.0`,
 `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Zlib`, `Unicode-3.0` (and `Unicode-DFS-2016` if a crate
 still uses it), `CC0-1.0`; anything else (e.g. `Apache-2.0 WITH LLVM-exception`) is a decision
-for the user, not a quiet addition. Fathom is vendored C, not a crate: its `LICENSE` sits next to
-it, and its row is in `THIRD_PARTY_NOTICES.md` and `about.LIBRARIES` (card 08).
+for the user, not a quiet addition. As built (card 04): no crate uses `Unicode-DFS-2016`, so it
+is not on the list; `unused-allowed-license = "allow"` keeps the rest without warnings;
+`private = { ignore = true }`, `allow-wildcard-paths = true` (our path dependencies),
+crates.io as the only registry and no git sources.
+
+**The one exception (user's decision, 2026-11-18):** `target-lexicon` (0.13.6), licence
+`Apache-2.0 WITH LLVM-exception`, allowed for that crate only by a
+`[[licenses.exceptions]]` entry in `rust/deny.toml`; the global allowlist stays exactly the
+list above. Why: PyO3's `pyo3-build-config` always depends on it, so PyO3 can't be used
+without it. It is build-only: it runs while compiling and is not linked into the module, so
+by §8.3's crate-row rule it gets **no** About or notices row (it is in `tests/test_about.py`'s
+`NOT_LINKED`). It is **not a precedent**: any other crate that fails the allowlist, build-only
+or not, is again the user's decision.
+
+Fathom is vendored C, not a crate: its `LICENSE` sits next to it, and its row is in
+`THIRD_PARTY_NOTICES.md` and the About list (card 08; see §8.3 for where).
 
 ### 8.7 PyO3 and Python 3.14
 
 PyO3 0.25.0 (May 2025) first supported 3.14 betas; 0.27.0 (2025-10-19) is the first release
-tested against 3.14.0 final; the current release is **0.30.0 (2026-10-13), MSRV Rust 1.85**.
-Card 04 pins the latest `0.30.x`. No `abi3`: the app ships one interpreter, so a
-`cpython-314` build is simpler and allows the full API. PyO3 ≥ 0.28 declares modules
+tested against 3.14.0 final; the current release is **0.30.1 (2026-10-14), MSRV Rust 1.85**
+(0.30.0 never reached crates.io; 0.30.1 is the same code, says its changelog). Card 04 pins
+`pyo3 = "0.30.1"`. No `abi3`: the app ships one interpreter, so a `cpython-314` build is
+simpler and allows the full API. PyO3 ≥ 0.28 declares modules
 free-threading-compatible by default; we build for the regular (GIL) interpreter, but `#[pyclass]`
 types with interior mutability must still be `Sync` or marked `unsendable`.
 
@@ -922,9 +1008,22 @@ Fathom's no-atomics configuration); DTZ conventions vs python-chess's (card 02 f
   Xcode Command Line Tools, Windows Visual Studio Build Tools with "Desktop development with C++"
   (also what Rust's MSVC target links with).
 - maturin comes from pip (build requirement, `dev` extra).
-- **Reference machine (§10.1): `cargo`, `rustc` and `rustup` are absent** (not in `PATH`, no
-  `~/.cargo`, no `~/.rustup`); `cc`/`gcc` 15.2.0 is present (and a clang from a Swift
-  toolchain). Nothing was installed. Card 04 stops and asks before installing rustup.
+- The cargo commands of §8.6 configure PyO3 from the `python3` on PATH (`PYO3_PYTHON`
+  overrides it); the build hook and `maturin develop` pass the venv's interpreter themselves.
+- **Reference machine (§10.1)**: card 01 found no Rust toolchain. Before card 04 the user
+  installed rustup 1.29.3 with the stable toolchain (cargo and rustc 1.100.0, rustfmt,
+  clippy) and cargo-deny 0.21.0, all in `~/.cargo/bin`, which isn't on the PATH of every
+  shell (`. "$HOME/.cargo/env"`). gcc 15.2 is the C compiler and linker.
+- **The pin is exact** (`channel = "1.100.0"`, profile minimal, rustfmt + clippy; user's
+  decision, 2026-11-18). `cargo clippy -- -D warnings` gates every card, and a floating
+  `stable` would pick up new lints from `rustup update` and fail with no change in the repo.
+  rustup treats `1.100.0` and `stable` as different toolchains, so the reference machine now
+  has both: `stable` (1.5 GB, the default) and `1.100.0` (624 MB, fetched by rustup on card
+  04's first cargo call). The user may drop the duplicate with
+  `rustup default 1.100.0 && rustup toolchain uninstall stable`. **Bumping the pin is a
+  deliberate change**: rerun clippy and fix the new lints in that change, and update the
+  "Rust standard library" row in `about.CRATES` (`tests/test_about.py` checks it against the
+  pin).
 
 ## 9. Migration order (d)
 
@@ -1191,6 +1290,15 @@ PYZ archive of pure-Python modules, 12.6 MB compressed).
 | fpdf2 | 0.7 MB PYZ | stays |
 | **python-chess** | **0.28 MB** (PYZ, compressed) + metadata | its removal saves little size; it is about the licence |
 
+Card 04 (native module, built with the Rust toolchain of §8.9, at `151f896` + card 04): before
+(same tree with the module and stub moved away) **273,123,262 B**, after **278,843,131 B**
+(+5,719,869 B = `_chesscore.cpython-314-x86_64-linux-gnu.so` 5,719,136 B + `_chesscore.pyi`
+733 B, which `collect_data_files` picks up). The `.so` is 395 KB stripped: the rest is debug
+information (`debug = "line-tables-only"`, mostly the standard library's), worth stripping in
+card 16's build. The frozen app launches cleanly; a throw-away probe built from the same spec,
+loading the module only through `importlib`, imports it and catches a panic. The wpset
+executable contains it too.
+
 **Installed venv size of the matplotlib stack** (`.venv/lib/python3.14/site-packages`):
 matplotlib 36.6 MB, numpy 41.0 MB, numpy.libs 23.9 MB, kiwisolver 5.8 MB, contourpy 1.3 MB,
 pyparsing 1.1 MB, python-dateutil 0.7 MB, tzdata 0.5 MB, cycler 0.04 MB, dist-info 0.6 MB:
@@ -1211,6 +1319,13 @@ Card 02: `pytest` — 4,249 passed (3,211 + 1,038 golden), 313 deselected (6 min
 `pytest -m slow` — 313 passed (301 + 12 golden; 4 min 43 s); ruff, ruff format and mypy clean
 (398 files); `generate_chess_golden.py --check` up to date; launch smoke check (offscreen,
 fresh scratch data root, `timeout 12`) — ran until the timeout, no traceback.
+
+Card 04: `pytest` — 4,274 passed (+10), 313 deselected (6 min 59 s); `tests/chesscore` 1,044;
+ruff, ruff format and mypy clean (402 files); stubtest clean; `cargo fmt --check`, `clippy -D
+warnings`, `cargo test` (1 test) and `cargo deny check licenses bans sources` pass on the
+pinned 1.100.0; `generate_chess_golden.py --check` up to date; launch smoke check from source
+and from the PyInstaller dist — ran until the timeout, no traceback. `pytest -m slow` not run
+(no save-file, merge, event-log or set-cache change).
 
 ## A. Inventory tables
 

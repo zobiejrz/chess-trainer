@@ -1,11 +1,14 @@
 import platform
 import re
+import tomllib
 import uuid
 from pathlib import Path
+from typing import Any
 
 import chess
 
 from chess_trainer.about import (
+    CRATES,
     ENGINES,
     LIBRARIES,
     UNKNOWN_LICENSE,
@@ -105,18 +108,27 @@ def test_set_without_licence_metadata() -> None:
 
 def test_library_credits_have_versions_and_licences() -> None:
     credits = library_credits()
-    assert [c.name for c in credits] == [lib.name for lib in LIBRARIES]
+    assert [c.name for c in credits] == [lib.name for lib in LIBRARIES] + [
+        crate.name for crate in CRATES
+    ]
     python, *rest = credits
     assert python.detail == platform.python_version()
     chess_credit = next(c for c in credits if c.name == "python-chess")
     assert chess_credit.detail == chess.__version__
     assert chess_credit.license == "GPL-3.0-or-later"
     assert all(c.license and c.sources for c in rest)
+    # the native module's crates show the versions it was built from
+    crate_credits = credits[len(LIBRARIES) :]
+    assert [c.detail for c in crate_credits] == [crate.version for crate in CRATES]
+    pyo3 = next(c for c in crate_credits if c.name == "PyO3")
+    assert pyo3.license == "MIT OR Apache-2.0"
 
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD_PINS = ROOT / "packaging" / "requirements-build.txt"
 NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
+CARGO_LOCK = ROOT / "rust" / "Cargo.lock"
+TOOLCHAIN = ROOT / "rust-toolchain.toml"
 
 LEFT_OUT = {
     # PyInstaller and its dependencies: build tools, not part of the app
@@ -167,3 +179,87 @@ def test_notices_list_the_same_libraries() -> None:
     assert sorted(rows) == sorted(lib.source for lib in LIBRARIES)
     for lib in LIBRARIES:
         assert lib.license in rows[lib.source], lib.name
+
+
+NATIVE_MODULE_CRATE = "chesscore-py"
+"""The crate that builds `chess_trainer._chesscore` (`rust/py`)."""
+
+NOT_LINKED = {
+    # PyO3's macros and what they are built from: proc-macro crates, run by the compiler
+    "heck",
+    "proc-macro2",
+    "pyo3-macros",
+    "pyo3-macros-backend",
+    "quote",
+    "syn",
+    "unicode-ident",
+    # dependencies of PyO3's build scripts, run while compiling
+    "pyo3-build-config",
+    "target-lexicon",
+    # PyO3 uses it only on targets without 64-bit atomics, none of which is shipped
+    "portable-atomic",
+}
+"""Crates in the native module's locked dependency graph that are not linked into it, with
+why (`cargo tree -p chesscore-py -e normal,no-proc-macro --target all` lists the linked ones;
+native DESIGN §8.3)."""
+
+
+def _module_crates() -> set[tuple[str, str]]:
+    """`(name, version)` of every locked crate the native module's crate depends on, directly
+    or not, whatever the kind of dependency or target; our own crates left out."""
+    packages: list[dict[str, Any]] = tomllib.loads(CARGO_LOCK.read_text(encoding="utf-8"))[
+        "package"
+    ]
+    by_name: dict[str, list[dict[str, Any]]] = {}
+    for package in packages:
+        by_name.setdefault(package["name"], []).append(package)
+
+    def resolve(dependency: str) -> dict[str, Any]:
+        # "name", or "name version" (and a source) when several versions are locked
+        name, *rest = dependency.split()
+        [package] = [p for p in by_name[name] if not rest or p["version"] == rest[0]]
+        return package
+
+    [root] = by_name[NATIVE_MODULE_CRATE]
+    seen: dict[tuple[str, str], dict[str, Any]] = {}
+    pending = [root]
+    while pending:
+        for dependency in pending.pop().get("dependencies", []):
+            found = resolve(dependency)
+            key = (found["name"], found["version"])
+            if key not in seen:
+                seen[key] = found
+                pending.append(found)
+    return {key for key, package in seen.items() if "source" in package}  # registry crates
+
+
+def test_crates_are_the_ones_linked_into_the_native_module() -> None:
+    """A dependency change in `rust/` that adds or drops a crate fails here until `CRATES`
+    (and with it the About dialog and the notices) or `NOT_LINKED` says what happens to it;
+    a version bump fails until `CRATES` shows the locked version."""
+    locked = _module_crates()
+    listed = {(crate.crate, crate.version) for crate in CRATES if crate.crate is not None}
+    locked_names = {name for name, _ in locked}
+    listed_names = {name for name, _ in listed}
+    assert sorted(listed - locked) == [], "listed in CRATES but not locked at that version"
+    assert sorted(locked_names - listed_names - NOT_LINKED) == [], "neither listed nor NOT_LINKED"
+    assert sorted(NOT_LINKED - locked_names) == [], "NOT_LINKED but no longer locked"
+    assert not listed_names & NOT_LINKED
+    assert len(listed_names) == len(listed)  # one version of each
+
+
+def test_the_standard_library_is_the_pinned_toolchains() -> None:
+    [std] = [crate for crate in CRATES if crate.crate is None]
+    pin = tomllib.loads(TOOLCHAIN.read_text(encoding="utf-8"))["toolchain"]["channel"]
+    assert std.version == pin
+
+
+def test_notices_list_the_same_crates() -> None:
+    """The crate table of THIRD_PARTY_NOTICES.md has one row per entry of `CRATES`, by name,
+    with the same licence and source."""
+    text = NOTICES.read_text(encoding="utf-8")
+    table = text[text.index("| Crate | Licence | Source |") :].split("\n\n")[0]
+    rows = {row.split("|")[1].strip(): row for row in table.splitlines()[2:]}
+    assert list(rows) == [crate.name for crate in CRATES]
+    for crate in CRATES:
+        assert f"| {crate.license} | {crate.source} |" in rows[crate.name], crate.name

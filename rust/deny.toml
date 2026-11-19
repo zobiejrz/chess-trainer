@@ -1,0 +1,41 @@
+# cargo-deny (native DESIGN §8.6):
+#     cargo deny --manifest-path rust/Cargo.toml check licenses bans sources
+# Every crate in the graph, build-only and proc-macro crates included, must be under one of the
+# permissive licences of native DESIGN invariant 4 and come from crates.io. A crate that needs
+# any other licence is the user's decision, never a quiet addition here.
+
+[graph]
+all-features = false  # the features we build with, on every target (no `targets` filter)
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+]
+confidence-threshold = 0.93
+unused-allowed-license = "allow"  # the list is the policy, not what the graph uses today
+private = { ignore = true }  # our own crates (publish = false) have no licence field
+
+# Build-only: pulled in by PyO3's pyo3-build-config, runs while compiling and is not linked
+# into the module (so it has no About or notices row). Approved by the user on 2026-11-18 for
+# this crate only; it is no precedent for other crates or licences (native DESIGN §8.6).
+[[licenses.exceptions]]
+crate = "target-lexicon"
+allow = ["Apache-2.0 WITH LLVM-exception"]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true  # path dependencies between our own crates
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

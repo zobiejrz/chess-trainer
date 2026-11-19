@@ -133,6 +133,23 @@ About dialog lists them with their versions.
 Report PDFs embed the DejaVu Sans fonts that ship with Matplotlib (Bitstream Vera / DejaVu
 licence, free to embed and redistribute); no other font is bundled.
 
+## Rust code in the native module
+
+The compiled module `chess_trainer._chesscore`, built from `rust/` (SPEC §11), contains Rust's
+standard library and these crates; the About dialog lists them with the versions built. The
+list is every crate in the module's normal dependency graph on the shipped targets (Linux,
+macOS, Windows). Proc-macro and build-only crates, such as PyO3's macros, `syn` and
+`target-lexicon`, run only while compiling and are not part of the module; `cargo deny`
+(`rust/deny.toml`) checks their licences too.
+
+| Crate | Licence | Source |
+|---|---|---|
+| Rust standard library | MIT OR Apache-2.0 | https://github.com/rust-lang/rust |
+| PyO3 | MIT OR Apache-2.0 | https://github.com/pyo3/pyo3 |
+| pyo3-ffi | MIT OR Apache-2.0 | https://github.com/pyo3/pyo3 |
+| libc | MIT OR Apache-2.0 | https://github.com/rust-lang/libc |
+| once_cell | MIT OR Apache-2.0 | https://github.com/matklad/once_cell |
+
 ## Not included: engines the app runs
 
 Rated endgames (SPEC §12) run two chess engines that the user installs and chooses in

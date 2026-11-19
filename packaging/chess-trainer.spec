@@ -48,7 +48,12 @@ a = Analysis(
     [str(PACKAGE / "__main__.py")],
     pathex=[str(SRC)],
     datas=datas,
-    hiddenimports=["_cffi_backend"],  # miniaudio's compiled cffi module needs it at run time
+    hiddenimports=[
+        "_cffi_backend",  # miniaudio's compiled cffi module needs it at run time
+        # the native chess core, built from rust/ by the install (SPEC §11); bundled even while
+        # no app module imports it yet (native DESIGN §4.1, card 04)
+        "chess_trainer._chesscore",
+    ],
     # zstandard's cffi backend duplicates its C backend (12 MB); Qt's QML modules are unused.
     excludes=["tkinter", "zstandard._cffi", "PySide6.QtQml", "PySide6.QtQuick"],
     noarchive=False,
