@@ -58,6 +58,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_from_native, move_from_native, moves_to_native
 from chess_trainer.analysis import from_eval_game
 from chess_trainer.clock import Clock
 from chess_trainer.i18n import tr, tr_key
@@ -505,10 +507,10 @@ class GameView(QWidget):
     def show_game(self, game: Game, player: Account) -> None:
         """Show `game` from its first position, `player`'s side at the bottom."""
         self._game, self._player = game, player
-        history = MoveHistory(chess.Board())
+        history = MoveHistory(chesscore.Board())
         sans = []
-        board = chess.Board()
-        for move in game.moves:
+        board = chesscore.Board()
+        for move in moves_to_native(game.moves):  # bridge: removed by card 07b
             sans.append(board.san(move))
             board.push(move)
             history.push(move)
@@ -587,8 +589,9 @@ class GameView(QWidget):
         if self._evaluator is not None:
             self._evaluator.focus(ply)
         before = ply if ply < shown else ply - 1  # the ply before the move stepped over
-        moved = history.moves[before]
-        self._sounds.play(move_sound(history.board(before), moved))
+        moved = move_from_native(history.moves[before])  # bridge: removed by card 07b
+        played_on = board_from_native(history.board(before))  # bridge: removed by card 07b
+        self._sounds.play(move_sound(played_on, moved))
         history.go(ply)
         if abs(ply - shown) == 1:
             if ply < shown:
@@ -596,7 +599,8 @@ class GameView(QWidget):
             else:
                 self.board.play_move(moved, animate=True)
         else:
-            self.board.set_board(history.board(ply), orientation=self._orientation())
+            shown_board = board_from_native(history.board(ply))  # bridge: removed by card 07b
+            self.board.set_board(shown_board, orientation=self._orientation())
         self._update_nav()
 
     def go_to_first(self) -> None:

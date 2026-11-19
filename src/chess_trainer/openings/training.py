@@ -10,6 +10,7 @@ the opening's one hidden run alive (events need a current cycle, §5.4).
 
 from __future__ import annotations
 
+import functools
 import random
 import uuid
 from collections.abc import Iterable, Sequence
@@ -18,8 +19,7 @@ from datetime import date
 from enum import StrEnum
 from statistics import fmean
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR, Clock, Instant
 from chess_trainer.scheduling import CycleManager, Plan, default_strategy
 from chess_trainer.setfile import Puzzle, PuzzleSet
@@ -242,18 +242,30 @@ def combined_progress(progresses: Iterable[OpeningProgress]) -> OpeningProgress:
     return OpeningProgress(tuple(line for progress in progresses for line in progress.lines))
 
 
-def line_start(puzzle: Puzzle) -> tuple[chess.Board, list[chess.Move]]:
-    """Where the line starts and its moves: from the initial position when the pre-setup position
-    is one move after it (a White line, §14.1), else from the pre-setup position."""
-    moves = [puzzle.setup_move, *puzzle.solution]
-    position = puzzle.position
-    start = chess.Board()
+@functools.cache
+def _first_moves() -> dict[tuple[int, ...], chesscore.Move]:
+    """The pieces after each first move of the game (`to_raw()`'s eight piece and colour
+    bitboards: what `board_fen()` shows) to the first legal move that leaves them."""
+    start = chesscore.Board()
+    found: dict[tuple[int, ...], chesscore.Move] = {}
     for first in start.legal_moves:
         start.push(first)
-        same = start.board_fen() == position.board_fen() and start.turn == position.turn
+        found.setdefault(start.to_raw()[:8], first)
         start.pop()
-        if same:
-            return start, [first, *moves]
+    return found
+
+
+def line_start(puzzle: Puzzle) -> tuple[chesscore.Board, list[chesscore.Move]]:
+    """Where the line starts and its moves: from the initial position when the pre-setup position
+    is one move after it (a White line, §14.1), else from the pre-setup position. The first legal
+    move (in `legal_moves` order) whose position has the same pieces and side to move counts."""
+    moves = [puzzle.setup_move, *puzzle.solution]
+    position = puzzle.position
+    raw = position.to_raw()
+    if raw[9] == 0:  # Black to move, as after every first move
+        first = _first_moves().get(raw[:8])
+        if first is not None:
+            return chesscore.Board(), [first, *moves]
     return position.copy(stack=False), moves
 
 
@@ -274,7 +286,7 @@ class _ModeRecorder:
         self,
         shown_id: int,
         ply: int,
-        move: chess.Move | str,
+        move: chesscore.Move | str,
         correct: bool,
         *,
         solves: bool = False,

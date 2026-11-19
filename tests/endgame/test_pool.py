@@ -8,6 +8,7 @@ import chess
 import pytest
 import zstandard
 
+from chess_trainer import chesscore
 from chess_trainer.endgames.pool import (
     MAX_FILE_BYTES,
     Pool,
@@ -77,7 +78,7 @@ def payload_of(positions: list[PoolPosition], **metadata: str) -> bytes:
 
 def test_spec_vectors() -> None:
     board = chess.Board(KPK)
-    assert encode_position(board) == bytes.fromhex(KPK_POSITION)
+    assert encode_position(chesscore.Board(KPK)) == bytes.fromhex(KPK_POSITION)
     assert position_id(board, Task(Target.WIN, chess.WHITE)).hex() == KPK_WIN_WHITE_ID
     black = chess.Board(KPK.replace(" w ", " b "))
     assert position_id(black, Task(Target.DRAW, chess.BLACK)).hex() == KPK_BLACK_DRAW_ID
@@ -348,7 +349,7 @@ def test_records_with_invalid_positions_fail_when_served() -> None:
 
 
 def test_game_over_records_fail_when_served() -> None:
-    board = chess.Board("8/8/8/8/8/8/8/K6k w - - 0 1")  # insufficient material
+    board = chesscore.Board("8/8/8/8/8/8/8/K6k w - - 0 1")  # insufficient material
     pool = Pool(bytes(header([0] * 6 + [1] + [0] * 13) + record(encode_position(board).hex())))
     with pytest.raises(PoolFileError, match="game over"):
         pool.position(0)

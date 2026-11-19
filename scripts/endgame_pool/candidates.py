@@ -20,8 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.endgames.pool import encode_game_id
 from chess_trainer.setfile import SetFileError, decode_position
 from endgame_pool.common import read_jsonl_zst, write_jsonl_zst
@@ -46,7 +45,7 @@ class Candidate:
     r50: int
     crossings: int
 
-    def board(self) -> chess.Board:
+    def board(self) -> chesscore.Board:
         return decode_position(bytes.fromhex(self.position))
 
     def to_json(self) -> dict[str, object]:

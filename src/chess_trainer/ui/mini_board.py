@@ -11,6 +11,8 @@ import chess
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPixmap
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_from_native
 from chess_trainer.ui.pieces import PiecePixmaps
 from chess_trainer.ui.theme import BoardTheme
 
@@ -47,7 +49,7 @@ class MiniBoards:
 
     def pixmap(
         self,
-        board: chess.Board,
+        board: chesscore.Board,
         size: int,
         device_ratio: float = 1.0,
         orientation: chess.Color = chess.WHITE,
@@ -56,7 +58,8 @@ class MiniBoards:
         key = (board.board_fen(), size, device_ratio, orientation)
         cached = self._cache.get(key)
         if cached is None:
-            cached = self._cache[key] = self._render(board, size, device_ratio, orientation)
+            painted = board_from_native(board)  # bridge: removed by card 07a
+            cached = self._cache[key] = self._render(painted, size, device_ratio, orientation)
             self.renders += 1
         return cached
 

@@ -1,6 +1,6 @@
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setbuild.retro import NoSetupMoveError, synthesize_setup
 from chess_trainer.setfile import encode_position
 
@@ -17,7 +17,7 @@ from chess_trainer.setfile import encode_position
     ],
 )
 def test_setup_leads_to_position(fen: str) -> None:
-    position = chess.Board(fen)
+    position = chesscore.Board(fen)
     pre, move = synthesize_setup(position)
     assert pre.is_valid()
     assert pre.turn != position.turn
@@ -30,25 +30,27 @@ def test_setup_leads_to_position(fen: str) -> None:
 
 
 def test_en_passant_forces_the_double_push() -> None:
-    position = chess.Board("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3")
+    position = chesscore.Board("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3")
     _, move = synthesize_setup(position)
-    assert move == chess.Move.from_uci("f7f5")
+    assert move == chesscore.Move.from_uci("f7f5")
 
 
 def test_check_requires_a_checking_move() -> None:
-    position = chess.Board("4k3/8/8/8/8/8/8/4R1K1 b - - 0 1")
+    position = chesscore.Board("4k3/8/8/8/8/8/8/4R1K1 b - - 0 1")
     pre, move = synthesize_setup(position)
     assert pre.gives_check(move)
 
 
 def test_prefers_a_knight_move() -> None:
-    position = chess.Board("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4")
+    position = chesscore.Board(
+        "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4"
+    )
     pre, move = synthesize_setup(position)
-    assert pre.piece_type_at(move.from_square) == chess.KNIGHT
+    assert pre.piece_type_at(move.from_square) == chesscore.KNIGHT
 
 
 def test_avoids_leaving_the_mover_in_check_when_possible() -> None:
-    position = chess.Board("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1")
+    position = chesscore.Board("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1")
     pre, _ = synthesize_setup(position)
     assert not pre.is_check()
 
@@ -62,4 +64,4 @@ def test_avoids_leaving_the_mover_in_check_when_possible() -> None:
 )
 def test_impossible_positions(fen: str) -> None:
     with pytest.raises(NoSetupMoveError):
-        synthesize_setup(chess.Board(fen))
+        synthesize_setup(chesscore.Board(fen))

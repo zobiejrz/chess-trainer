@@ -10,8 +10,7 @@ from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.setfile.position import normalize_board
 from endgame_pool.common import (
     ELO_LIMITS,
@@ -138,9 +137,10 @@ def parse_movetext(movetext: str) -> tuple[list[str], list[int | None]]:
     return sans, clocks
 
 
-def majors_and_minors(board: chess.Board) -> int:
+def majors_and_minors(board: chesscore.Board) -> int:
     """Queens, rooks, bishops and knights of both sides (the Lichess Divider's endgame)."""
-    return chess.popcount(board.occupied & ~board.kings & ~board.pawns)
+    _, knights, bishops, rooks, queens = board.to_raw()[:5]  # one native call, not three
+    return chesscore.popcount(knights | bishops | rooks | queens)
 
 
 def entry_points(headers: dict[str, str], movetext: str, stats: Counter[str]) -> list[Entry]:
@@ -150,8 +150,8 @@ def entry_points(headers: dict[str, str], movetext: str, stats: Counter[str]) ->
     two with the smallest pick key (not the sampling key: that would put games with many entry
     points early in the sampling order)."""
     sans, clocks = parse_movetext(movetext)
-    board = chess.Board()
-    moves: list[chess.Move] = []
+    board = chesscore.Board()
+    moves: list[chesscore.Move] = []
     try:
         for san in sans:
             move = board.parse_san(san)
@@ -161,7 +161,7 @@ def entry_points(headers: dict[str, str], movetext: str, stats: Counter[str]) ->
         stats["drop_bad_san"] += 1
         return []
     gid = game_id(headers)
-    board = chess.Board()
+    board = chesscore.Board()
     in_endgame = False
     pending = False
     found: list[Entry] = []

@@ -20,9 +20,9 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.openings.folders import OpeningFolder, Pin, openings_to_json
 from chess_trainer.openings.training import read_progress
@@ -70,8 +70,8 @@ AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
 
 
 def puzzle(fen: str, setup: str, *solution: str) -> Puzzle:
-    moves = tuple(chess.Move.from_uci(m) for m in solution)
-    return Puzzle(chess.Board(fen), chess.Move.from_uci(setup), moves, 1500)
+    moves = tuple(chesscore.Move.from_uci(m) for m in solution)
+    return Puzzle(chesscore.Board(fen), chesscore.Move.from_uci(setup), moves, 1500)
 
 
 LINES = (

@@ -1,6 +1,6 @@
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.solving import (
@@ -11,7 +11,7 @@ from chess_trainer.solving import (
 )
 from chess_trainer.storage import EventStore, EventType
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 
 
 def test_a_review_solves_like_training_and_stores_nothing(

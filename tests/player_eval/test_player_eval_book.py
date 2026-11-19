@@ -4,6 +4,7 @@ import uuid
 
 import chess
 
+from chess_trainer import chesscore
 from chess_trainer.player_eval.book import book_graph, book_length, missed_book_moves
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 
@@ -13,8 +14,8 @@ M = chess.Move.from_uci
 def line(*ucis: str) -> Puzzle:
     """A line from the initial position: for White the first move is played before the pre-setup
     position (§14.1), for Black it is the setup move."""
-    board = chess.Board()
-    moves = [M(u) for u in ucis]
+    board = chesscore.Board()
+    moves = [chesscore.Move.from_uci(u) for u in ucis]
     if len(moves) % 2:  # White plays the last move: White's line
         board.push(moves.pop(0))
     return Puzzle(board, moves[0], tuple(moves[1:]))

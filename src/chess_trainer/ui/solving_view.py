@@ -79,6 +79,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import (
+    board_from_native,
+    move_from_native,
+    move_to_native,
+    moves_from_native,
+)
 from chess_trainer.clock import Clock
 from chess_trainer.i18n import format_day_month, tr, tr_key
 from chess_trainer.openings import (
@@ -141,6 +148,13 @@ _STYLE = f"""
 #review {{ font-size: 13px; font-weight: 700; color: #ffffff; background: {GREEN};
           padding: 6px 10px; border-radius: 6px; }}
 """
+
+
+def _move_sound(board: chesscore.Board, move: chesscore.Move) -> Sound:
+    """`move_sound` of a move on a solver's board."""
+    widget_board = board_from_native(board)  # bridge: removed by card 07a
+    widget_move = move_from_native(move)  # bridge: removed by card 07a
+    return move_sound(widget_board, widget_move)
 
 
 class Tone(StrEnum):
@@ -798,7 +812,8 @@ class SolvingView(QWidget):
                 self.line_combo.setCurrentIndex(self._line_rows[solver.puzzle_index])
         assert solver is not None
         self._show_location()
-        self.board.set_board(solver.board(), orientation=solver.user_side)
+        board = board_from_native(solver.board())  # bridge: removed by card 07a
+        self.board.set_board(board, orientation=solver.user_side)
         self._set_interactive(False)
         white = solver.user_side == chess.WHITE
         side = tr_key("solving.you_play_white") if white else tr_key("solving.you_play_black")
@@ -874,10 +889,10 @@ class SolvingView(QWidget):
         if move is None:  # the user moves first (§14.8)
             self._setup_shown()
             return
-        self._sounds.play(move_sound(solver.board(), move))
+        self._sounds.play(_move_sound(solver.board(), move))
         self._after_animation = self._setup_shown
         self._record_shown(move)
-        self.board.play_move(move)
+        self.board.play_move(move_from_native(move))  # bridge: removed by card 07a
 
     def _setup_shown(self) -> None:
         solver = self._solver
@@ -895,10 +910,11 @@ class SolvingView(QWidget):
         self._show_your_move()
         self.board.execute_premove()  # last: it may be judged at once
 
-    def _on_user_move(self, move: chess.Move) -> None:
+    def _on_user_move(self, played: chess.Move) -> None:
         solver = self._solver
         if solver is None or solver.phase is not SolvePhase.USER_TO_MOVE:
             return  # not expected: the board only accepts input on the user's turn
+        move = move_to_native(played)  # bridge: removed by card 07a
         before = solver.board()
         try:
             verdict = solver.try_move(move)
@@ -918,7 +934,7 @@ class SolvingView(QWidget):
         self.board.clear_marks()
         self.board.set_mark(move.to_square, SquareMark.CORRECT)
         self._set_interactive(False)
-        self._sounds.play(move_sound(before, move))
+        self._sounds.play(_move_sound(before, move))
         if verdict is Verdict.SOLVED:
             self._solved()
             return
@@ -933,10 +949,10 @@ class SolvingView(QWidget):
         self._go_live()
         before = solver.board()
         reply = solver.play_opponent_reply()
-        self._sounds.play(move_sound(before, reply))
+        self._sounds.play(_move_sound(before, reply))
         self.board.clear_marks()
         self._record_shown(reply)
-        self.board.play_move(reply)
+        self.board.play_move(move_from_native(reply))  # bridge: removed by card 07a
         if self._revealing:
             self._continue_reveal()
             return
@@ -953,10 +969,10 @@ class SolvingView(QWidget):
         self._go_live()
         before = solver.board()
         verdict = solver.try_move(move)  # a review solver records nothing
-        self._sounds.play(move_sound(before, move))
+        self._sounds.play(_move_sound(before, move))
         self.board.clear_marks()
         self._record_shown(move)
-        self.board.play_move(move)
+        self.board.play_move(move_from_native(move))  # bridge: removed by card 07a
         if verdict is Verdict.SOLVED:
             self._solved()
             return
@@ -1169,9 +1185,9 @@ class SolvingView(QWidget):
         number = index + 1
         name = tr("analysis.puzzle_name", set=puzzle_set.name, number=number)
         self.analysis_requested.emit(
-            from_line(
-                history.board(0),
-                history.moves,
+            from_line(  # bridge: removed by card 07a
+                board_from_native(history.board(0)),
+                moves_from_native(history.moves),
                 history.shown_ply,
                 self.board.orientation(),
                 name,
@@ -1238,7 +1254,7 @@ class SolvingView(QWidget):
         self._history = history
         self._update_nav()
 
-    def _record_shown(self, move: chess.Move) -> None:
+    def _record_shown(self, move: chesscore.Move) -> None:
         """`move` is being played on the board at the live position."""
         assert self._history is not None and self._history.at_live
         self._history.push(move)
@@ -1262,10 +1278,10 @@ class SolvingView(QWidget):
             self._step_action = None
         if ply < shown:
             move = history.moves[ply]
-            self._sounds.play(move_sound(history.board(ply), move))
+            self._sounds.play(_move_sound(history.board(ply), move))
         else:
             move = history.moves[ply - 1]
-            self._sounds.play(move_sound(history.board(ply - 1), move))
+            self._sounds.play(_move_sound(history.board(ply - 1), move))
         self.board.clear_marks()
         self._step_board(ply, animate=abs(ply - shown) == 1)
         self.board.set_interactive(self._live_interactive and history.at_live)
@@ -1294,7 +1310,7 @@ class SolvingView(QWidget):
         history.go(ply)
         for _ in range(shown - ply):
             self.board.undo_move(animate=animate)
-        for move in history.moves[shown:ply]:
+        for move in moves_from_native(history.moves[shown:ply]):  # bridge: removed by card 07a
             self.board.play_move(move, animate=animate)
 
     def _update_nav(self) -> None:

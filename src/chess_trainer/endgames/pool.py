@@ -21,6 +21,7 @@ from pathlib import Path
 
 import chess
 
+from chess_trainer._chess_bridge import board_from_native, board_to_native
 from chess_trainer.setfile import SetFileError, compress, decompress
 from chess_trainer.setfile.binary import Reader, write_str, write_varint
 from chess_trainer.setfile.position import encode_position, normalize_board, read_position
@@ -109,7 +110,8 @@ class PoolPosition:
 
 def position_id(board: chess.Board, task: Task) -> bytes:
     """The first 16 bytes of SHA-256(`WPEG-id` ‖ encoded position ‖ task byte) (SPEC §12.6)."""
-    return _id_of(encode_position(normalize_board(board)), task.byte)
+    native = board_to_native(board)  # bridge: removed by card 07b
+    return _id_of(encode_position(normalize_board(native)), task.byte)
 
 
 def _id_of(encoded: bytes, task_byte: int) -> bytes:
@@ -211,7 +213,7 @@ def _check_band_shape(floor: int, width: int, count: int) -> None:
 
 def _encode_record(entry: PoolPosition) -> tuple[bytes, bytes]:
     """(record body, position id), validating the record as a reader would."""
-    board = normalize_board(entry.board)
+    board = normalize_board(board_to_native(entry.board))  # bridge: removed by card 07b
     if board.castling_rights:
         raise PoolFileError(f"position has castling rights: {board.fen()}")
     try:
@@ -377,7 +379,7 @@ class Pool:
         """Decode and fully validate record `index`; raises `PoolFileError` if it is invalid."""
         reader = Reader(self._payload, self._starts[index])
         try:
-            board = read_position(reader)
+            board = board_from_native(read_position(reader))  # bridge: removed by card 07b
         except PoolFileError:
             raise
         except SetFileError as exc:

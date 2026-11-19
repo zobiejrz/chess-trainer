@@ -58,6 +58,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from build_endgame_pool import _jobs
+from chess_trainer._chess_bridge import board_from_native
 from chess_trainer.endgames.pool import Target
 from endgame_pool.candidates import Candidate, parse_candidate, read_candidates
 from endgame_pool.common import (
@@ -318,7 +319,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     rating = max(0, min(3000, row.r50 + shift))
                     for k in range(args.attempts):
                         rng = random.Random(_seed(row, rating, k))
-                        by_shift[shift].append(Attempt(p, target, rating, row.board(), rng))
+                        board = board_from_native(row.board())  # bridge: removed by card 07b
+                        by_shift[shift].append(Attempt(p, target, rating, board, rng))
             run_attempts([a for group in by_shift.values() for a in group], maia, judge)
             rates = [
                 sum(bool(a.success) for a in group) / max(1, len(group))

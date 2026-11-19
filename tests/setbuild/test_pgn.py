@@ -1,9 +1,9 @@
 import io
 
-import chess
 import chess.pgn
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setbuild.pgn import SetupMode, puzzle_from_game, read_pgn
 from chess_trainer.setbuild.source import ConversionError, ImportResult, SourcePuzzle
 
@@ -71,23 +71,23 @@ def test_lichess_study_export() -> None:
     assert back_rank.synthetic_setup
     assert back_rank.group == "Tactics"
     assert back_rank.ref == "study.pgn game 1 (Back rank)"
-    assert back_rank.puzzle.user_side == chess.WHITE
+    assert back_rank.puzzle.user_side == chesscore.WHITE
     assert back_rank.puzzle.puzzle_board().fen().split()[0] == BACK_RANK.split()[0]
     assert [m.uci() for m in back_rank.puzzle.solution] == ["d1d8"]
 
     assert isinstance(fork, SourcePuzzle)
     assert not fork.synthetic_setup
-    assert fork.puzzle.setup_move == chess.Move.from_uci("e1d1")
+    assert fork.puzzle.setup_move == chesscore.Move.from_uci("e1d1")
     assert [m.uci() for m in fork.puzzle.solution] == ["e8c8", "d1e2", "d8d2"]
-    assert fork.puzzle.user_side == chess.BLACK
+    assert fork.puzzle.user_side == chesscore.BLACK
 
     assert isinstance(intro, ConversionError)
     assert "no FEN" in intro.message
 
     assert isinstance(promote, SourcePuzzle)
     assert promote.synthetic_setup
-    assert promote.puzzle.user_side == chess.BLACK
-    assert promote.puzzle.solution[0].promotion == chess.KNIGHT
+    assert promote.puzzle.user_side == chesscore.BLACK
+    assert promote.puzzle.solution[0].promotion == chesscore.KNIGHT
 
 
 def test_auto_without_orientation_uses_parity() -> None:
@@ -106,7 +106,7 @@ def test_explicit_modes_override_orientation() -> None:
     (result,) = _results(pgn, SetupMode.SYNTHESIZE)
     assert isinstance(result, SourcePuzzle)
     assert result.synthetic_setup
-    assert result.puzzle.user_side == chess.WHITE
+    assert result.puzzle.user_side == chesscore.WHITE
     (result,) = _results(pgn, SetupMode.FIRST_MOVE)
     assert isinstance(result, ConversionError)
     assert "setup move and a solution" in result.message
@@ -145,4 +145,4 @@ def test_puzzle_from_game_reports_synthetic_flag() -> None:
     assert game is not None
     puzzle, synthetic = puzzle_from_game(game, "ref")
     assert synthetic
-    assert puzzle.position.turn == chess.BLACK
+    assert puzzle.position.turn == chesscore.BLACK

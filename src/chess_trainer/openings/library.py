@@ -15,8 +15,7 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.setfile import PuzzleSet, SetFileError
 from chess_trainer.storage import EventStore, SetEntry, SetLibrary, SetProblem
 from chess_trainer.storage.library import SET_SUFFIX
@@ -24,7 +23,7 @@ from chess_trainer.storage.set_cache import DecodedSetCache
 
 SIDE_KEY = "opening.side"
 FEN_KEY = "opening.fen"
-SIDES = {"white": chess.WHITE, "black": chess.BLACK}
+SIDES = {"white": chesscore.WHITE, "black": chesscore.BLACK}
 
 
 def read_bundled_openings() -> tuple[bytes, ...]:
@@ -38,7 +37,7 @@ def read_bundled_openings() -> tuple[bytes, ...]:
     return tuple(item.read_bytes() for item in files)
 
 
-def opening_side(puzzle_set: PuzzleSet) -> chess.Color:
+def opening_side(puzzle_set: PuzzleSet) -> chesscore.Color:
     """The side the user plays; raises `SetFileError` if the set is not an opening (§14.1)."""
     value = puzzle_set.metadata.get(SIDE_KEY)
     if value not in SIDES:
@@ -50,13 +49,13 @@ def opening_side(puzzle_set: PuzzleSet) -> chess.Color:
     return side
 
 
-def representative_board(puzzle_set: PuzzleSet) -> chess.Board:
+def representative_board(puzzle_set: PuzzleSet) -> chesscore.Board:
     """The card's board: `opening.fen`, else the first line after its setup move."""
     fen = puzzle_set.metadata.get(FEN_KEY)
     if fen is None:
         return puzzle_set.puzzles[0].puzzle_board()
     try:
-        return chess.Board(fen)
+        return chesscore.Board(fen)
     except ValueError as exc:
         raise SetFileError(f"bad {FEN_KEY}: {exc}") from None
 
@@ -72,7 +71,7 @@ class Opening:
     """A loaded opening: its set and what its card shows."""
 
     entry: SetEntry
-    side: chess.Color
+    side: chesscore.Color
     fen: str
     """The representative position (§14.1)."""
 
@@ -103,9 +102,9 @@ class Opening:
         return len(self.entry.puzzle_set.puzzles)
 
     @property
-    def board(self) -> chess.Board:
+    def board(self) -> chesscore.Board:
         """The representative position (a fresh board)."""
-        return chess.Board(self.fen)
+        return chesscore.Board(self.fen)
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,7 +161,7 @@ class OpeningLibrary:
 
 @dataclass(frozen=True, slots=True)
 class SideGroup:
-    side: chess.Color
+    side: chesscore.Color
     openings: tuple[Opening, ...]
 
 
@@ -176,6 +175,6 @@ def by_side(openings: Iterable[Opening]) -> tuple[SideGroup, ...]:
     openings = tuple(openings)
     groups = (
         SideGroup(side, tuple(sorted((o for o in openings if o.side == side), key=sort_key)))
-        for side in (chess.WHITE, chess.BLACK)
+        for side in (chesscore.WHITE, chesscore.BLACK)
     )
     return tuple(group for group in groups if group.openings)

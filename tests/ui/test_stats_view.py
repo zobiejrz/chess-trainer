@@ -4,13 +4,13 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-import chess
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.i18n import set_language, tr_key
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
@@ -34,7 +34,9 @@ from chess_trainer.ui.stats_view import (
 HALVING = {"kind": "halving"}
 SET_ID = uuid.UUID("5e7c0de5-0000-4000-8000-000000000016")
 PUZZLE = Puzzle(
-    normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+    normalize_board(chesscore.Board()),
+    chesscore.Move.from_uci("e2e4"),
+    (chesscore.Move.from_uci("e7e5"),),
 )
 
 

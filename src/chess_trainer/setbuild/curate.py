@@ -17,8 +17,7 @@ from dataclasses import dataclass
 from typing import TextIO
 from urllib.parse import urlsplit
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.setbuild.assemble import assemble_set
 from chess_trainer.setbuild.lichess import puzzle_from_lichess, split_header
 from chess_trainer.setbuild.source import ConversionError, SourcePuzzle
@@ -157,7 +156,7 @@ def selection_key(seed: str, puzzle_id: str) -> bytes:
     return hashlib.sha256(f"{seed}\0{puzzle_id}".encode()).digest()
 
 
-def alternative_mate(puzzle: Puzzle) -> tuple[int, chess.Move] | None:
+def alternative_mate(puzzle: Puzzle) -> tuple[int, chesscore.Move] | None:
     """A user ply where a move other than the solution mates, and that move.
 
     Strict solving (SPEC §7) rejects such moves although they are as good or better, so these

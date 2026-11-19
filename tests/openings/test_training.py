@@ -7,9 +7,9 @@ from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.openings import (
     LEARN_WINDOW,
@@ -35,11 +35,13 @@ from chess_trainer.solving import Verdict
 from chess_trainer.storage import EventStore, EventType
 
 AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
-BLACK_LINE = Puzzle(chess.Board(), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("c7c5"),))
+BLACK_LINE = Puzzle(
+    chesscore.Board(), chesscore.Move.from_uci("e2e4"), (chesscore.Move.from_uci("c7c5"),)
+)
 WHITE_LINE = Puzzle(
-    chess.Board(AFTER_E4),
-    chess.Move.from_uci("e7e5"),
-    tuple(chess.Move.from_uci(u) for u in ("g1f3", "b8c6", "f1b5")),
+    chesscore.Board(AFTER_E4),
+    chesscore.Move.from_uci("e7e5"),
+    tuple(chesscore.Move.from_uci(u) for u in ("g1f3", "b8c6", "f1b5")),
 )
 
 
@@ -73,8 +75,8 @@ def play(trainer: OpeningTrainer, clock: ManualClock, index: int, mistakes: int 
     solver.mark_shown()
     clock.advance(seconds=3)
     for _ in range(mistakes):
-        assert solver.try_move(chess.Move.from_uci("a7a6")) is Verdict.WRONG
-    assert solver.try_move(chess.Move.from_uci("c7c5")) is Verdict.SOLVED
+        assert solver.try_move(chesscore.Move.from_uci("a7a6")) is Verdict.WRONG
+    assert solver.try_move(chesscore.Move.from_uci("c7c5")) is Verdict.SOLVED
 
 
 # --- attempts --------------------------------------------------------------------------------
@@ -131,7 +133,7 @@ def test_a_hint_is_a_mistake_in_both_modes(
             solver.mark_shown()
             solver.hint()
             solver.hint()  # level 2: a second mistake
-            assert solver.try_move(chess.Move.from_uci("c7c5")) is Verdict.SOLVED
+            assert solver.try_move(chesscore.Move.from_uci("c7c5")) is Verdict.SOLVED
     done = attempts(store.events(pset.set_id))
     assert [a.mistakes for a in done] == [2, 2, 2, 2]
     line = trainer.progress().lines[0]

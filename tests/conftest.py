@@ -10,11 +10,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-import chess
 import chess.engine
 import pytest
 
-from chess_trainer import i18n
+from chess_trainer import chesscore, i18n
 from chess_trainer.clock import ManualClock
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
@@ -208,9 +207,9 @@ def set_id(store: EventStore) -> uuid.UUID:
 
 def _puzzle(fen: str, setup: str, *solution: str, rating: int | None = None) -> Puzzle:
     return Puzzle(
-        chess.Board(fen),
-        chess.Move.from_uci(setup),
-        tuple(chess.Move.from_uci(uci) for uci in solution),
+        chesscore.Board(fen),
+        chesscore.Move.from_uci(setup),
+        tuple(chesscore.Move.from_uci(uci) for uci in solution),
         rating,
     )
 
@@ -225,7 +224,7 @@ def puzzle_set() -> PuzzleSet:
         sections=(Section("Easy 1", 0, 2), Section("Hard 1", 1, 1)),
         puzzles=(
             # 1.e4 d5 2.exd5 Qxd5: the user plays Black.
-            _puzzle(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5", rating=1500),
+            _puzzle(chesscore.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5", rating=1500),
             # 1.e4 e5 2.Nf3 Nc6 3.Bb5: the user plays White.
             _puzzle(
                 "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",

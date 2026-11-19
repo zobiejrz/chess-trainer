@@ -139,12 +139,12 @@ def devices(tmp_path: Path, clock: ManualClock) -> Iterator[dict[str, DeviceRoot
 
 
 def puzzle(fen: str, setup: str, *solution: str) -> Puzzle:
-    import chess
+    from chess_trainer import chesscore
 
     return Puzzle(
-        chess.Board(fen),
-        chess.Move.from_uci(setup),
-        tuple(chess.Move.from_uci(m) for m in solution),
+        chesscore.Board(fen),
+        chesscore.Move.from_uci(setup),
+        tuple(chesscore.Move.from_uci(m) for m in solution),
         1500,
     )
 

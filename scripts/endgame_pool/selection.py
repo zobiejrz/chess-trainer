@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from chess_trainer._chess_bridge import board_from_native
 from chess_trainer.endgames.pool import (
     Pool,
     PoolFileError,
@@ -69,7 +70,7 @@ def select(rows: Sequence[Candidate], offsets: Offsets, quota: int) -> Selection
         if rating >= _TOP:
             drops["stored_top"] += 1
             continue
-        board = row.board()
+        board = board_from_native(row.board())  # bridge: removed by card 07b
         entry = PoolPosition(board, Task(target, board.turn), rating, row.game, row.ply)
         pid = entry.position_id
         if (other := kept.get(pid)) is not None:

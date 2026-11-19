@@ -4,10 +4,10 @@ from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
 
-import chess
 import pytest
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.scheduling import (
     CustomStrategy,
@@ -30,7 +30,9 @@ DEFAULT_ID = uuid.UUID("de4a0175-0000-4000-8000-000000000000")
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
 
 PUZZLE = Puzzle(
-    normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+    normalize_board(chesscore.Board()),
+    chesscore.Move.from_uci("e2e4"),
+    (chesscore.Move.from_uci("e7e5"),),
 )
 
 

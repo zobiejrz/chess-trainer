@@ -4,7 +4,6 @@ calls, their errors, and how `setfile` reports them (adapter A0, §9.3)."""
 import uuid
 from pathlib import Path
 
-import chess
 import pytest
 
 from chess_trainer import chesscore
@@ -26,14 +25,14 @@ from chess_trainer.storage import library
 from chess_trainer.storage.set_cache import DecodedSetCache
 
 LINE = Puzzle(
-    normalize_board(chess.Board()),
-    chess.Move.from_uci("e2e4"),
-    tuple(chess.Move.from_uci(uci) for uci in ("e7e5", "g1f3", "b8c6", "f1b5", "a7a6")),
+    normalize_board(chesscore.Board()),
+    chesscore.Move.from_uci("e2e4"),
+    tuple(chesscore.Move.from_uci(uci) for uci in ("e7e5", "g1f3", "b8c6", "f1b5", "a7a6")),
 )
 EN_PASSANT = Puzzle(
-    normalize_board(chess.Board("4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1")),
-    chess.Move.from_uci("d7d5"),
-    (chess.Move.from_uci("e5d6"),),
+    normalize_board(chesscore.Board("4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1")),
+    chesscore.Move.from_uci("d7d5"),
+    (chesscore.Move.from_uci("e5d6"),),
 )
 
 
@@ -89,8 +88,8 @@ def test_record_errors_say_where_they_are() -> None:
 
 
 def test_encoder_errors() -> None:
-    start = board_to_json(chess.Board())
-    e2e4, e7e5 = (move_to_json(chess.Move.from_uci(uci)) for uci in ("e2e4", "e7e5"))
+    start = board_to_json(chesscore.Board())
+    e2e4, e7e5 = (move_to_json(chesscore.Move.from_uci(uci)) for uci in ("e2e4", "e7e5"))
     assert chesscore.encode_set_lines([]) == []
     with pytest.raises(chesscore.SetRecordError) as caught:
         chesscore.encode_set_lines([(start, e2e4, [e7e5]), (start, e2e4, [e2e4])])
@@ -101,7 +100,7 @@ def test_encoder_errors() -> None:
     overlapping = [*start[:1], start[0], *start[2:]]  # pawns where the knights are
     with pytest.raises(chesscore.SetRecordError, match=r"^only standard chess positions"):
         chesscore.encode_set_lines([(overlapping, e2e4, [e7e5])])
-    empty = board_to_json(chess.Board(None))
+    empty = board_to_json(chesscore.Board(None))
     with pytest.raises(chesscore.SetRecordError) as caught:
         chesscore.encode_set_lines([(empty, e2e4, [e7e5])])
     assert str(caught.value) == (
@@ -115,7 +114,7 @@ def test_encoder_errors() -> None:
 
 def test_illegal_moves_read_as_python_chess_writes_them() -> None:
     """A0 writes the move of an illegal-move message with python-chess's `uci()`."""
-    drop = chess.Move(chess.E4, chess.E4, drop=chess.KNIGHT)
+    drop = chesscore.Move(chesscore.E4, chesscore.E4, drop=chesscore.KNIGHT)
     puzzle = Puzzle(LINE.position, LINE.setup_move, (drop,))
     with pytest.raises(SetFileError) as caught:
         encode_record(puzzle)

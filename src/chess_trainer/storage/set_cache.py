@@ -3,10 +3,10 @@
 Decoding a `.wpset` replays every move through legal-move generation. A set that decoded and
 validated once is written to `<user_cache_dir>/sets/<payload digest>.json` with each position as
 its bitboards and each move as one integer, read back without the replay. (Since the native
-decoder of card 06a, reading an entry is only a little faster than decoding: native DESIGN
-§10.2.) The key is the SHA-256 of the decompressed payload (§3.1), so a changed file is a
-different key and never reads a stale entry. The board and move converters live in
-`setfile._convert`, which the set codec shares (native DESIGN §9.3).
+decoder, reading an entry is no faster than decoding: native DESIGN §10.2.) The key is the
+SHA-256 of the decompressed payload (§3.1), so a changed file is a different key and never
+reads a stale entry. The board and move converters live in `setfile._convert`
+(`chesscore.Board.from_raw` / `to_raw`, packed moves).
 
 A disposable cache: an entry that cannot be read or parsed, or that is not a valid set, is a
 miss, whatever the error (the set is decoded again and the entry rewritten), so an entry can

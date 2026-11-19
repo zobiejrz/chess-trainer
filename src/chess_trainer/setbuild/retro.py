@@ -4,18 +4,17 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.setfile import encode_position
 
 # Lower is preferred: piece moves read as ordinary manoeuvres, king moves least natural.
 _PIECE_PREFERENCE = {
-    chess.KNIGHT: 0,
-    chess.BISHOP: 1,
-    chess.ROOK: 2,
-    chess.QUEEN: 3,
-    chess.PAWN: 4,
-    chess.KING: 5,
+    chesscore.KNIGHT: 0,
+    chesscore.BISHOP: 1,
+    chesscore.ROOK: 2,
+    chesscore.QUEEN: 3,
+    chesscore.PAWN: 4,
+    chesscore.KING: 5,
 }
 
 
@@ -23,22 +22,24 @@ class NoSetupMoveError(ValueError):
     """No quiet opponent move can lead to the given position."""
 
 
-def _origins(board: chess.Board, to: chess.Square, piece: chess.Piece) -> Iterator[chess.Square]:
+def _origins(
+    board: chesscore.Board, to: chesscore.Square, piece: chesscore.Piece
+) -> Iterator[chesscore.Square]:
     """Empty squares from which `piece` could have made a quiet move to `to`."""
-    if piece.piece_type != chess.PAWN:
-        yield from chess.SquareSet(board.attacks_mask(to) & ~board.occupied)
+    if piece.piece_type != chesscore.PAWN:
+        yield from chesscore.SquareSet(board.attacks_mask(to) & ~board.occupied)
         return
-    step = -8 if piece.color == chess.WHITE else 8
+    step = -8 if piece.color == chesscore.WHITE else 8
     one = to + step
     if board.piece_at(one) is not None:
         return
     yield one
-    double_push_rank = 3 if piece.color == chess.WHITE else 4
-    if chess.square_rank(to) == double_push_rank and board.piece_at(one + step) is None:
+    double_push_rank = 3 if piece.color == chesscore.WHITE else 4
+    if chesscore.square_rank(to) == double_push_rank and board.piece_at(one + step) is None:
         yield one + step
 
 
-def synthesize_setup(position: chess.Board) -> tuple[chess.Board, chess.Move]:
+def synthesize_setup(position: chesscore.Board) -> tuple[chesscore.Board, chesscore.Move]:
     """Return `(pre_setup, setup_move)` such that playing the move reaches `position`.
 
     Only quiet (non-capture, non-promotion, non-castling) moves are considered, so no
@@ -48,8 +49,8 @@ def synthesize_setup(position: chess.Board) -> tuple[chess.Board, chess.Move]:
     """
     target = encode_position(position)
     mover = not position.turn
-    best: tuple[tuple[bool, int, int, int, int], chess.Board, chess.Move] | None = None
-    for to in chess.SquareSet(position.occupied_co[mover]):
+    best: tuple[tuple[bool, int, int, int, int], chesscore.Board, chesscore.Move] | None = None
+    for to in chesscore.SquareSet(position.occupied_co[mover]):
         piece = position.piece_at(to)
         assert piece is not None
         for origin in _origins(position, to, piece):
@@ -60,7 +61,7 @@ def synthesize_setup(position: chess.Board) -> tuple[chess.Board, chess.Move]:
             pre.ep_square = None
             pre.halfmove_clock = 0
             pre.fullmove_number = 1
-            move = chess.Move(origin, to)
+            move = chesscore.Move(origin, to)
             if not pre.is_valid() or not pre.is_legal(move):
                 continue
             after = pre.copy(stack=False)
@@ -70,7 +71,7 @@ def synthesize_setup(position: chess.Board) -> tuple[chess.Board, chess.Move]:
             key = (
                 pre.is_check(),
                 _PIECE_PREFERENCE[piece.piece_type],
-                chess.square_distance(origin, to),
+                chesscore.square_distance(origin, to),
                 origin,
                 to,
             )

@@ -59,6 +59,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
+from chess_trainer._chess_bridge import board_to_native, moves_from_native
 from chess_trainer.solving import premove_targets
 from chess_trainer.ui.annotations import AnnotationColor, Annotations, arrow_squares
 from chess_trainer.ui.pieces import PiecePixmaps
@@ -800,8 +801,10 @@ class ChessBoardWidget(QWidget):
     def _select(self, square: chess.Square) -> None:
         self._selected = square
         self._targets = {}
-        premove = self._is_premovable(square)
-        moves = premove_targets(self._board, square) if premove else self._board.legal_moves
+        moves: Iterable[chess.Move] = self._board.legal_moves
+        if self._is_premovable(square):  # bridge: removed by card 07a
+            position = board_to_native(self._board.copy(stack=False))
+            moves = moves_from_native(premove_targets(position, square))
         for move in moves:
             if move.from_square == square:
                 self._targets.setdefault(move.to_square, []).append(move)

@@ -7,6 +7,7 @@ from typing import Any
 
 import chess
 
+from chess_trainer import chesscore
 from chess_trainer.about import (
     CRATES,
     ENGINES,
@@ -98,7 +99,9 @@ def test_external_credits_name_the_engines_and_the_tablebases() -> None:
 
 def test_set_without_licence_metadata() -> None:
     puzzle = Puzzle(
-        normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+        normalize_board(chesscore.Board()),
+        chesscore.Move.from_uci("e2e4"),
+        (chesscore.Move.from_uci("e7e5"),),
     )
     pset = PuzzleSet(uuid.uuid4(), "Bare", ("All",), (Section("All", 0, 1),), (puzzle,))
     [puzzles, _sounds, _chime, _icon, _eco] = asset_credits([pset], [])

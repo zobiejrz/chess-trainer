@@ -1,8 +1,8 @@
 import io
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setbuild.lichess import puzzle_from_lichess, read_lichess_csv
 from chess_trainer.setbuild.source import ConversionError, ImportResult, SourcePuzzle
 
@@ -35,11 +35,11 @@ def test_reads_rows_with_header() -> None:
     assert items[0].ref == "p.csv:2 (t0001)"
     assert items[0].group == "p"
     first = items[0].puzzle
-    assert first.setup_move == chess.Move.from_uci("e8d8")
+    assert first.setup_move == chesscore.Move.from_uci("e8d8")
     assert [m.uci() for m in first.solution] == ["e1g1", "d8e8", "f1f8"]
-    assert first.user_side == chess.WHITE
-    assert items[1].puzzle.user_side == chess.BLACK
-    assert items[4].puzzle.solution[0].promotion == chess.ROOK
+    assert first.user_side == chesscore.WHITE
+    assert items[1].puzzle.user_side == chesscore.BLACK
+    assert items[4].puzzle.solution[0].promotion == chesscore.ROOK
 
 
 def test_reads_rows_without_header() -> None:
@@ -60,11 +60,11 @@ def test_normalizes_clocks() -> None:
     ("row", "message"),
     [
         ("x1,not a fen,e2e4 e7e5,1500", "bad FEN"),
-        (f"x2,{chess.STARTING_FEN},e2e4,1500", "setup move and a solution"),
-        (f"x3,{chess.STARTING_FEN},e2e4 e7e5 g1f3,1500", "odd number"),
-        (f"x4,{chess.STARTING_FEN},e2e4 e7e4,1500", "bad move"),
-        (f"x5,{chess.STARTING_FEN},e2e4 zz,1500", "bad move"),
-        (f"x6,{chess.STARTING_FEN},e2e4 e7e5,hard", "bad rating"),
+        (f"x2,{chesscore.STARTING_FEN},e2e4,1500", "setup move and a solution"),
+        (f"x3,{chesscore.STARTING_FEN},e2e4 e7e5 g1f3,1500", "odd number"),
+        (f"x4,{chesscore.STARTING_FEN},e2e4 e7e4,1500", "bad move"),
+        (f"x5,{chesscore.STARTING_FEN},e2e4 zz,1500", "bad move"),
+        (f"x6,{chesscore.STARTING_FEN},e2e4 e7e5,hard", "bad rating"),
         ("x7", "missing"),
     ],
 )
@@ -83,4 +83,4 @@ def test_blank_lines_are_ignored() -> None:
 
 def test_castling_given_as_king_takes_rook() -> None:
     puzzle = puzzle_from_lichess("4k3/8/8/8/8/8/8/4K2R b K - 0 1", "e8d8 e1h1", "ref")
-    assert puzzle.solution == (chess.Move.from_uci("e1g1"),)
+    assert puzzle.solution == (chesscore.Move.from_uci("e1g1"),)

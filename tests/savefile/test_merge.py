@@ -15,9 +15,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.openings.folders import OpeningFolder, Pin, openings_to_json
 from chess_trainer.savefile import (
@@ -122,9 +122,9 @@ def devices(tmp_path: Path, clock: ManualClock) -> Iterator[Callable[[str], Devi
 
 def puzzle(fen: str, setup: str, *solution: str) -> Puzzle:
     return Puzzle(
-        chess.Board(fen),
-        chess.Move.from_uci(setup),
-        tuple(chess.Move.from_uci(m) for m in solution),
+        chesscore.Board(fen),
+        chesscore.Move.from_uci(setup),
+        tuple(chesscore.Move.from_uci(m) for m in solution),
         1500,
     )
 

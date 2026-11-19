@@ -1,4 +1,8 @@
-"""Import PGN games with `FEN` headers, including Lichess study exports. See SPEC.md §10.2."""
+"""Import PGN games with `FEN` headers, including Lichess study exports. See SPEC.md §10.2.
+
+python-chess still reads the PGN until card 09; each game's starting board and mainline cross to
+the native core at one place (native DESIGN §9.3, B1).
+"""
 
 from __future__ import annotations
 
@@ -6,9 +10,10 @@ import enum
 from collections.abc import Iterator
 from typing import TextIO
 
-import chess
 import chess.pgn
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_to_native, moves_to_native
 from chess_trainer.setbuild.retro import NoSetupMoveError, synthesize_setup
 from chess_trainer.setbuild.source import (
     ConversionError,
@@ -31,9 +36,9 @@ class SetupMode(enum.StrEnum):
     """The FEN is the position to solve; a setup move is synthesised (`retro`)."""
 
 
-def _orientation(game: chess.pgn.Game) -> chess.Color | None:
+def _orientation(game: chess.pgn.Game) -> chesscore.Color | None:
     value = game.headers.get("Orientation", "").strip().lower()
-    return {"white": chess.WHITE, "black": chess.BLACK}.get(value)
+    return {"white": chesscore.WHITE, "black": chesscore.BLACK}.get(value)
 
 
 def puzzle_from_game(
@@ -45,12 +50,16 @@ def puzzle_from_game(
     if "FEN" not in game.headers:
         raise ConversionError(ref, "no FEN header")
     try:
-        board = game.board()
+        read = game.board()
     except ValueError as exc:
         raise ConversionError(ref, f"bad FEN or variant: {exc}") from None
-    if type(board) is not chess.Board or board.chess960:
+    if type(read) is not chess.Board or read.chess960:
         raise ConversionError(ref, "only standard chess is supported")
-    moves = list(game.mainline_moves())
+    try:  # bridge: removed by card 09
+        board = board_to_native(read)
+        moves = list(moves_to_native(game.mainline_moves()))
+    except ValueError as exc:  # a clock beyond the core's range (native DESIGN §11.6)
+        raise ConversionError(ref, f"bad FEN or variant: {exc}") from None
     if not moves:
         raise ConversionError(ref, "no moves")
 

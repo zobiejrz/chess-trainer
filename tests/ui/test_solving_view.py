@@ -864,7 +864,9 @@ def test_review_opens_the_puzzle_in_the_analysis_board(
         view.analysis_button.click()
     opened = blocker.args[0]
     assert isinstance(opened, Opened)
-    assert list(opened.game.mainline_moves()) == list(history.moves)
+    assert list(opened.game.mainline_moves()) == [
+        chess.Move.from_uci(m.uci()) for m in history.moves
+    ]
     assert opened.node == (0,) * history.shown_ply
     assert opened.name == "Three puzzles 2" and opened.game.headers["Round"] == "2"
 

@@ -15,8 +15,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.openings.folders import FolderStore, OpeningFolder
 from chess_trainer.openings.library import Opening
 from chess_trainer.openings.training import line_start
@@ -46,7 +45,7 @@ class EcoInfo:
 @dataclass(frozen=True, slots=True)
 class OpeningInfo:
     set: SetInfo
-    side: chess.Color
+    side: chesscore.Color
     fen: str
     """The representative position (§14.1)."""
     eco: EcoInfo
@@ -78,9 +77,9 @@ class FolderInfo:
         return self.white_lines + self.black_lines
 
 
-def _from_initial(board: chess.Board) -> bool:
+def _from_initial(board: chesscore.Board) -> bool:
     """Whether a line starts at the initial position (as `line_start` compares positions)."""
-    initial = chess.Board()
+    initial = chesscore.Board()
     return board.board_fen() == initial.board_fen() and board.turn == initial.turn
 
 
@@ -90,7 +89,7 @@ def eco_info(puzzle_set: PuzzleSet) -> EcoInfo:
     the initial position then is left out of the trunk, but its own positions name it."""
     from chess_trainer.analysis.eco import opening_name  # the analysis package: when asked
 
-    trunk: list[chess.Move] | None = None
+    trunk: list[chesscore.Move] | None = None
     reached: Counter[str] = Counter()
     for puzzle in puzzle_set.puzzles:
         board, moves = line_start(puzzle)
@@ -107,7 +106,7 @@ def eco_info(puzzle_set: PuzzleSet) -> EcoInfo:
                     break
                 shared += 1
             del trunk[shared:]
-    trunk_name = None if trunk is None else opening_name(chess.Board(), trunk)
+    trunk_name = None if trunk is None else opening_name(chesscore.Board(), trunk)
     return EcoInfo(trunk_name, tuple(EcoName(name, count) for name, count in reached.items()))
 
 
@@ -133,8 +132,8 @@ def folder_info(
     """The About of a folder; `openings` are the loaded openings (all of them)."""
     loaded = {o.set_id: o for o in openings}
     held = [loaded[set_id] for set_id in folder.set_ids if set_id in loaded]
-    white = sum(o.line_count for o in held if o.side == chess.WHITE)
-    black = sum(o.line_count for o in held if o.side == chess.BLACK)
+    white = sum(o.line_count for o in held if o.side == chesscore.WHITE)
+    black = sum(o.line_count for o in held if o.side == chesscore.BLACK)
     return FolderInfo(
         folder.id,
         folder.name,

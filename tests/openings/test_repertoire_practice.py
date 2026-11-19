@@ -5,21 +5,21 @@ import uuid
 from collections import Counter
 from collections.abc import Sequence
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.openings import RepertoirePractice, RepertoireSolver
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 from chess_trainer.solving import IllegalMoveError, SolvePhase, SolverStateError, Verdict
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 
 
 def line(*ucis: str) -> Puzzle:
     """A line from the initial position: for White the first move is played before the pre-setup
     position (§14.1), for Black it is the setup move."""
-    board = chess.Board()
+    board = chesscore.Board()
     moves = [M(u) for u in ucis]
     if len(moves) % 2:  # White plays the last move: White's line
         board.push(moves.pop(0))
@@ -38,7 +38,7 @@ def opening(side: str, *lines: Puzzle) -> PuzzleSet:
 
 
 def practice(
-    side: chess.Color, sets: Sequence[PuzzleSet], clock: ManualClock, seed: int = 1
+    side: chesscore.Color, sets: Sequence[PuzzleSet], clock: ManualClock, seed: int = 1
 ) -> RepertoirePractice:
     return RepertoirePractice("Club", side, sets, clock, rng=random.Random(seed))
 
@@ -58,9 +58,9 @@ def play_out(solver: RepertoireSolver) -> list[str]:
 
 def test_as_white_the_user_moves_first_and_any_line_continues(clock: ManualClock) -> None:
     sets = [opening("white", line("e2e4", "e7e5", "g1f3"), line("e2e4", "c7c5", "g1f3"))]
-    game = practice(chess.WHITE, sets, clock).next_solver()
-    assert game.setup_move is None and game.user_side == chess.WHITE
-    assert game.board().fen() == chess.STARTING_FEN
+    game = practice(chesscore.WHITE, sets, clock).next_solver()
+    assert game.setup_move is None and game.user_side == chesscore.WHITE
+    assert game.board().fen() == chesscore.STARTING_FEN
     game.mark_shown()
     assert game.accepted_moves == {M("e2e4")} and game.expected_move == M("e2e4")
     clock.advance(seconds=3)
@@ -84,7 +84,7 @@ def test_as_black_the_opponent_opens_with_a_random_line(clock: ManualClock) -> N
     sets = [opening("black", line("e2e4", "c7c5")), opening("black", line("d2d4", "g8f6"))]
     firsts: Counter[str] = Counter()
     for seed in range(40):
-        game = practice(chess.BLACK, sets, clock, seed).next_solver()
+        game = practice(chesscore.BLACK, sets, clock, seed).next_solver()
         assert game.setup_move is not None and game.phase is SolvePhase.AWAITING_SETUP
         moves = play_out(game)
         assert moves in (["e2e4", "c7c5"], ["d2d4", "g8f6"])
@@ -103,7 +103,7 @@ def test_the_opponent_picks_each_line_with_the_same_chance(clock: ManualClock) -
         ),
         opening("white", line("e2e4", "c7c5", "g1f3")),
     ]
-    session = practice(chess.WHITE, sets, clock)
+    session = practice(chesscore.WHITE, sets, clock)
     replies = Counter(play_out(session.next_solver())[1] for _ in range(2000))
     assert set(replies) == {"e7e5", "c7c5"}
     assert 0.70 < replies["e7e5"] / 2000 < 0.80
@@ -118,7 +118,7 @@ def test_a_game_ends_where_its_line_ends(clock: ManualClock) -> None:
             line("e2e4", "e7e5", "g1f3", "b8c6", "f1b5"),
         )
     ]
-    session = practice(chess.WHITE, sets, clock)
+    session = practice(chesscore.WHITE, sets, clock)
     games = {tuple(play_out(session.next_solver())) for _ in range(60)}
     assert games == {
         ("e2e4", "e7e5", "g1f3"),
@@ -137,7 +137,7 @@ def test_positions_meet_by_transposition(clock: ManualClock) -> None:
             line("c2c4", "g8f6", "d2d4", "g7g6"),
         )
     ]
-    session = practice(chess.BLACK, sets, clock)
+    session = practice(chesscore.BLACK, sets, clock)
     for _ in range(20):
         game = session.next_solver()
         game.mark_shown()
@@ -149,21 +149,21 @@ def test_positions_meet_by_transposition(clock: ManualClock) -> None:
 
 
 def test_hints_show_the_piece_then_the_move(clock: ManualClock) -> None:
-    game = practice(chess.WHITE, [opening("white", line("e2e4", "e7e5", "g1f3"))], clock)
+    game = practice(chesscore.WHITE, [opening("white", line("e2e4", "e7e5", "g1f3"))], clock)
     solver = game.next_solver()
     with pytest.raises(SolverStateError):
         solver.hint()
     solver.mark_shown()
     first, second, third = solver.hint(), solver.hint(), solver.hint()
     assert (first.level, second.level, third.level) == (1, 2, 2)
-    assert first.square == chess.E2 and second.move == M("e2e4")
+    assert first.square == chesscore.E2 and second.move == M("e2e4")
     assert solver.hints_used == 2
 
 
 def test_a_game_needs_lines_of_the_side(clock: ManualClock) -> None:
     with pytest.raises(ValueError):
-        practice(chess.WHITE, [], clock)
+        practice(chesscore.WHITE, [], clock)
     with pytest.raises(ValueError):
-        practice(chess.WHITE, [opening("black", line("e2e4", "c7c5"))], clock)
-    session = practice(chess.BLACK, [opening("black", line("e2e4", "c7c5"))] * 2, clock)
+        practice(chesscore.WHITE, [opening("black", line("e2e4", "c7c5"))], clock)
+    session = practice(chesscore.BLACK, [opening("black", line("e2e4", "c7c5"))] * 2, clock)
     assert (session.line_count, session.opening_count, session.name) == (2, 2, "Club")

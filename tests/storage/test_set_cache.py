@@ -9,9 +9,9 @@ import time
 import uuid
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setfile import (
     Puzzle,
     PuzzleSet,
@@ -31,9 +31,9 @@ SET_ID = uuid.UUID("5e7cac4e-0000-4000-8000-000000000001")
 
 def puzzle(fen: str, setup: str, *solution: str) -> Puzzle:
     return Puzzle(
-        normalize_board(chess.Board(fen)),
-        chess.Move.from_uci(setup),
-        tuple(chess.Move.from_uci(uci) for uci in solution),
+        normalize_board(chesscore.Board(fen)),
+        chesscore.Move.from_uci(setup),
+        tuple(chesscore.Move.from_uci(uci) for uci in solution),
     )
 
 
@@ -57,7 +57,9 @@ EDGE_CASES = PuzzleSet(
             puzzle("k7/6P1/8/8/8/8/8/2K5 b - - 0 1", "a8b7", "g7g8n"),
             themes=("castling", "quietMove"),
         ),
-        dataclasses.replace(puzzle(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"), rating=0),
+        dataclasses.replace(
+            puzzle(chesscore.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"), rating=0
+        ),
     ),
     {"source": "tests", "opening.side": "black"},
 )
@@ -86,7 +88,7 @@ def test_round_trip_is_exact(tmp_path: Path, source: str) -> None:
         assert mine.position.castling_rights == theirs.position.castling_rights
         assert mine.position.fen(en_passant="fen") == theirs.position.fen(en_passant="fen")
     if source == "edge cases":
-        assert cached.puzzles[0].position.ep_square == chess.E3
+        assert cached.puzzles[0].position.ep_square == chesscore.E3
         assert cached.puzzles[1].themes is cached.puzzles[2].themes  # shared, like decoding
 
 
@@ -105,7 +107,7 @@ def test_round_trip_is_exact(tmp_path: Path, source: str) -> None:
         lambda d: _board(d, 13, 0),  # fullmove number
         lambda d: {**d, "puzzles": [[d["puzzles"][0][0][:-1], *d["puzzles"][0][1:]]]},
         lambda d: _move(d, "e2e4"),  # UCI is no longer a cached move
-        lambda d: _move(d, 12 | 28 << 6 | chess.KING << 12),  # promotion to a king
+        lambda d: _move(d, 12 | 28 << 6 | chesscore.KING << 12),  # promotion to a king
         lambda d: _move(d, True),
         lambda d: {**d, "puzzles": d["puzzles"][1:]},  # sections no longer cover them
         lambda d: {**d, "metadata": {"key": 1}},
@@ -190,8 +192,10 @@ def test_entries_hold_boards_and_moves_as_integers(tmp_path: Path) -> None:
     assert data["format"] == 3
     board, setup, solution, _rating, _themes = data["puzzles"][2]
     assert all(isinstance(v, int) for v in board) and len(board) == 14
-    assert setup == chess.A8 | chess.B7 << 6
-    assert solution == [chess.G7 | chess.G8 << 6 | chess.KNIGHT << 12]  # the under-promotion
+    assert setup == chesscore.A8 | chesscore.B7 << 6
+    assert solution == [
+        chesscore.G7 | chesscore.G8 << 6 | chesscore.KNIGHT << 12
+    ]  # the under-promotion
 
 
 def _age(path: Path, days: float) -> None:
@@ -330,7 +334,7 @@ def test_any_error_reading_an_entry_is_a_miss(
     cache = DecodedSetCache(tmp_path)
     cache.put(digest, pset)
 
-    def broken(values: object) -> chess.Board:
+    def broken(values: object) -> chesscore.Board:
         raise AttributeError("unexpected")
 
     monkeypatch.setattr("chess_trainer.storage.set_cache.board_from_json", broken)

@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.savefile import (
     Device,
@@ -100,7 +100,11 @@ def roots(tmp_path: Path, clock: ManualClock) -> Iterator[Callable[[str], Root]]
             ("All",),
             (Section("All", 0, 3),),
             tuple(
-                Puzzle(chess.Board(START), chess.Move.from_uci("g1f3"), (chess.Move.from_uci(m),))
+                Puzzle(
+                    chesscore.Board(START),
+                    chesscore.Move.from_uci("g1f3"),
+                    (chesscore.Move.from_uci(m),),
+                )
                 for m in ("e7e5", "d7d5", "c7c5")
             ),
         )

@@ -17,6 +17,7 @@ import chess
 import chess.engine
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import tr
 from chess_trainer.player_eval.cache.analysis_store import (
     MATE_SCORE_CP,
@@ -454,7 +455,7 @@ def test_a_mate_line() -> None:
     found = extract(engine, candidate(MATE_IN_2, "b8a8"))
     assert ucis(found) == ["c6b6", "a8b8", "h1h8"]
     assert found is not None and found.kind is PuzzleKind.MATE
-    assert found.puzzle.setup_move == chess.Move.from_uci("b8a8")
+    assert found.puzzle.setup_move == chesscore.Move.from_uci("b8a8")
     assert found.puzzle.position.epd() == chess.Board(MATE_IN_2).epd()
     # user moves at multipv 2, the opponent's reply at multipv 1, all to the report's depth
     assert [(multipv, depth) for _, multipv, depth, _ in engine.calls] == [
@@ -715,7 +716,7 @@ def test_generate_puzzles(tmp_path: Path) -> None:
         engine_factory=factory,
     )
     assert (result.games, result.candidates) == (2, 2)
-    assert [p.puzzle.solution for p in result.puzzles] == [(chess.Move.from_uci("h5f7"),)]
+    assert [p.puzzle.solution for p in result.puzzles] == [(chesscore.Move.from_uci("h5f7"),)]
     assert seen[0] == PuzzleProgress(0, 2, 0)
     assert seen[-1] == PuzzleProgress(2, 2, 1)
     assert len(factory.engines) == 1
@@ -868,10 +869,13 @@ def test_preconditions(tmp_path: Path, caches: tuple[GameStore, AnalysisStore]) 
 def generated(count: int) -> GeneratedPuzzles:
     game, _ = mate_game("g1", 1)
     board = chess.Board()
+    native = chesscore.Board()
     for uci in MATE_GAME[:-1]:
         board.push_uci(uci)
+        native.push_uci(uci)
     cand = Candidate(game, 7, board, chess.Move.from_uci(MATE_GAME[-1]), "h5f7", game.moves[6])
-    puzzle = Puzzle(normalize_board(board), cand.setup_move, (chess.Move.from_uci("h5f7"),))
+    setup, solution = chesscore.Move.from_uci(MATE_GAME[-1]), (chesscore.Move.from_uci("h5f7"),)
+    puzzle = Puzzle(normalize_board(native), setup, solution)
     return GeneratedPuzzles(
         tuple(ExtractedPuzzle(cand, puzzle, PuzzleKind.MATE) for _ in range(count)), 1, count
     )

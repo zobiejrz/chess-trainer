@@ -20,6 +20,7 @@ from typing import Any, Protocol
 import chess
 import chess.engine
 
+from chess_trainer._chess_bridge import board_to_native, move_to_native, moves_to_native
 from chess_trainer.player_eval.cache.analysis_store import MATE_SCORE_CP
 from chess_trainer.player_eval.http import FetchCancelled
 from chess_trainer.player_eval.live_eval import MATE_THRESHOLD
@@ -272,5 +273,9 @@ def extract_puzzle(searcher: Searcher, candidate: Candidate) -> ExtractedPuzzle 
             line.pop()
     if kind is None or (kind is not PuzzleKind.MATE and is_plain_recapture(candidate, line)):
         return None
-    puzzle = Puzzle(normalize_board(candidate.position), candidate.setup_move, tuple(line))
+    puzzle = Puzzle(  # bridge: removed by card 07b
+        normalize_board(board_to_native(candidate.position)),
+        move_to_native(candidate.setup_move),
+        moves_to_native(line),
+    )
     return ExtractedPuzzle(candidate, puzzle, kind)

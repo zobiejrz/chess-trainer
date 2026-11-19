@@ -1,13 +1,13 @@
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.solving import MoveHistory
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 
 
 def history(*ucis: str) -> MoveHistory:
-    moves = MoveHistory(chess.Board())
+    moves = MoveHistory(chesscore.Board())
     for uci in ucis:
         moves.push(M(uci))
     return moves
@@ -18,7 +18,7 @@ def test_empty_history_cannot_move() -> None:
     assert moves.live_ply == moves.shown_ply == 0
     assert moves.at_live
     assert not moves.can_go_back and not moves.can_go_forward
-    assert moves.board() == chess.Board()
+    assert moves.board() == chesscore.Board()
 
 
 def test_pushing_at_the_live_position_follows_it() -> None:
@@ -53,7 +53,7 @@ def test_pushing_while_browsing_keeps_the_shown_position() -> None:
 
 
 def test_board_of_any_ply_and_root_without_stack() -> None:
-    root = chess.Board()
+    root = chesscore.Board()
     root.push(M("g1f3"))  # the root's own history is not part of the line
     moves = MoveHistory(root)
     moves.push(M("d7d5"))

@@ -14,7 +14,6 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, cast
 
-import chess
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QValidator
@@ -22,6 +21,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QPushButton
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import tr
 from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
 from chess_trainer.player_eval.cache.game_store import GameStore
@@ -58,8 +58,10 @@ from chess_trainer.ui.player_eval.report_view import ReportView
 
 FIXTURE = Path(__file__).parents[1] / "player_eval" / "fixtures" / "report_fixture.json"
 DEFAULT_ID = uuid.UUID("de4a0175-0000-4000-8000-000000000000")
-BOARD = chess.Board("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3")
-PUZZLE = Puzzle(normalize_board(BOARD), chess.Move.from_uci("g8f6"), (chess.Move.from_uci("h5f7"),))
+BOARD = chesscore.Board("r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3")
+PUZZLE = Puzzle(
+    normalize_board(BOARD), chesscore.Move.from_uci("g8f6"), (chesscore.Move.from_uci("h5f7"),)
+)
 
 
 def generated(count: int, games: int = 2) -> GeneratedPuzzles:

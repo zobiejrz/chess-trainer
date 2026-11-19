@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer._chess_bridge import board_from_native, move_from_native, move_to_native
 from chess_trainer.pieceset import PieceSetScan, scan_piece_sets
 from chess_trainer.setfile import PuzzleSet, loads
 from chess_trainer.storage.library import read_bundled_default
@@ -248,8 +249,10 @@ class Demo(QMainWindow):
         self.info.setText(f"Puzzle {index + 1} · {section.label} #{number + 1} · {side} to play")
         self._ply = 0
         self.board.set_interactive(False)
-        self.board.set_board(puzzle.position, orientation=puzzle.user_side)
-        self._later(SETUP_DELAY_MS, lambda: self.board.play_move(puzzle.setup_move))
+        position = board_from_native(puzzle.position)  # bridge: removed by card 07a
+        setup = move_from_native(puzzle.setup_move)  # bridge: removed by card 07a
+        self.board.set_board(position, orientation=puzzle.user_side)
+        self._later(SETUP_DELAY_MS, lambda: self.board.play_move(setup))
 
     def _on_animation_finished(self) -> None:
         if self._phase in (Phase.SETUP, Phase.REPLY):
@@ -261,7 +264,7 @@ class Demo(QMainWindow):
         if self._phase is not Phase.USER:
             return
         solution = self._puzzles.puzzles[self.puzzle_number.value() - 1].solution
-        if move != solution[self._ply]:
+        if move_to_native(move) != solution[self._ply]:  # bridge: removed by card 07a
             self.status.setText("Wrong — try again")
             self.board.reject_move(WRONG_DISPLAY_MS)
             return
@@ -275,7 +278,7 @@ class Demo(QMainWindow):
             return
         self._phase = Phase.WAIT
         self.status.setText("Correct")
-        reply = solution[self._ply]
+        reply = move_from_native(solution[self._ply])  # bridge: removed by card 07a
 
         def play_reply() -> None:
             self._phase = Phase.REPLY

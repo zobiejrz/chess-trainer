@@ -11,8 +11,7 @@ from __future__ import annotations
 import itertools
 import uuid
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.clock import Clock, Instant
 from chess_trainer.setfile import Puzzle, PuzzleSet
 from chess_trainer.solving.solver import PuzzleSolver
@@ -48,7 +47,7 @@ class NullRecorder:
         self,
         shown_id: int,
         ply: int,
-        move: chess.Move | str,
+        move: chesscore.Move | str,
         correct: bool,
         *,
         solves: bool = False,

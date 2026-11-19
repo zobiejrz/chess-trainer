@@ -1,6 +1,6 @@
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.solving import (
@@ -15,7 +15,7 @@ from chess_trainer.solving import (
 from chess_trainer.storage import EventStore, EventType, queries
 from chess_trainer.storage.events import PUZZLE_EVENT_TYPES
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 
 
 @pytest.fixture
@@ -38,8 +38,8 @@ def test_starts_at_pre_setup_position_without_recording(
     solver: PuzzleSolver, store: EventStore, puzzle_set: PuzzleSet
 ) -> None:
     assert phase(solver) is SolvePhase.AWAITING_SETUP
-    assert solver.board().fen() == chess.STARTING_FEN
-    assert solver.user_side == chess.BLACK
+    assert solver.board().fen() == chesscore.STARTING_FEN
+    assert solver.user_side == chesscore.BLACK
     assert solver.shown_id is None
     assert puzzle_events(store, puzzle_set) == []
 
@@ -101,7 +101,7 @@ def test_hints_show_the_piece_then_the_move_and_each_level_is_a_mistake(
 ) -> None:
     solver.mark_shown()
     first = solver.hint()
-    assert (first.level, first.square, first.move) == (1, chess.D7, M("d7d5"))
+    assert (first.level, first.square, first.move) == (1, chesscore.D7, M("d7d5"))
     second = solver.hint()
     assert (second.level, second.move) == (2, M("d7d5"))
     assert solver.hint() == second  # asking again repeats level 2 and records nothing

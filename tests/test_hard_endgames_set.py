@@ -2,9 +2,9 @@
 
 from importlib import resources
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setbuild.curate import alternative_mate
 from chess_trainer.setbuild.endgame_mix import family, material
 from chess_trainer.setfile import PuzzleSet, lines_digest, loads
@@ -70,4 +70,4 @@ def test_strict_solving_is_fair(endgame_set: PuzzleSet) -> None:
 
 def test_positions_are_unique(endgame_set: PuzzleSet) -> None:
     boards = [puzzle.puzzle_board() for puzzle in endgame_set.puzzles]
-    assert len({chess.Board.epd(board) for board in boards}) == len(boards)
+    assert len({chesscore.Board.epd(board) for board in boards}) == len(boards)

@@ -6,10 +6,10 @@ import uuid
 from collections.abc import Sequence
 from pathlib import Path
 
-import chess
 import pytest
 import zstandard
 
+from chess_trainer import chesscore
 from chess_trainer.setfile import (
     Puzzle,
     PuzzleSet,
@@ -37,9 +37,9 @@ SET_ID = uuid.UUID("0b5e7d4c-6a1f-4c3e-9d2b-8f7a6e5d4c3b")
 
 def make(fen: str, setup: str, *solution: str) -> Puzzle:
     return Puzzle(
-        normalize_board(chess.Board(fen)),
-        chess.Move.from_uci(setup),
-        tuple(chess.Move.from_uci(uci) for uci in solution),
+        normalize_board(chesscore.Board(fen)),
+        chesscore.Move.from_uci(setup),
+        tuple(chesscore.Move.from_uci(uci) for uci in solution),
     )
 
 
@@ -59,7 +59,7 @@ SETUP_EN_PASSANT = make(
 WHITE_UNDERPROMOTES = make("8/1P5k/8/8/8/8/6K1/8 b - - 0 1", "h7h8", "b7b8n")
 BLACK_CAPTURE_PROMOTES = make("8/8/8/8/k6K/8/1p6/2N5 w - - 0 1", "h4h5", "b2c1r")
 SETUP_PROMOTES = make("4k3/8/8/8/8/8/4Kp2/8 b - - 0 1", "f2f1q", "e2f1")
-LONG_LINE = make(chess.STARTING_FEN, "e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6")
+LONG_LINE = make(chesscore.STARTING_FEN, "e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6")
 
 ALL_PUZZLES = (
     WHITE_CASTLES,
@@ -91,7 +91,7 @@ def make_set(puzzles: Sequence[Puzzle] = ALL_PUZZLES) -> PuzzleSet:
 
 
 def test_special_moves_are_covered() -> None:
-    def moves(p: Puzzle) -> list[tuple[chess.Board, chess.Move]]:
+    def moves(p: Puzzle) -> list[tuple[chesscore.Board, chesscore.Move]]:
         board, result = p.position.copy(), []
         for move in (p.setup_move, *p.solution):
             result.append((board.copy(), move))
@@ -99,12 +99,12 @@ def test_special_moves_are_covered() -> None:
         return result
 
     played = [pair for puzzle in ALL_PUZZLES for pair in moves(puzzle)]
-    assert any(b.is_castling(m) and b.turn == chess.WHITE for b, m in played)
-    assert any(b.is_castling(m) and b.turn == chess.BLACK for b, m in played)
-    assert any(b.is_en_passant(m) and b.turn == chess.WHITE for b, m in played)
-    assert any(b.is_en_passant(m) and b.turn == chess.BLACK for b, m in played)
-    assert {m.promotion for _, m in played} >= {chess.KNIGHT, chess.ROOK, chess.QUEEN}
-    assert {p.user_side for p in ALL_PUZZLES} == {chess.WHITE, chess.BLACK}
+    assert any(b.is_castling(m) and b.turn == chesscore.WHITE for b, m in played)
+    assert any(b.is_castling(m) and b.turn == chesscore.BLACK for b, m in played)
+    assert any(b.is_en_passant(m) and b.turn == chesscore.WHITE for b, m in played)
+    assert any(b.is_en_passant(m) and b.turn == chesscore.BLACK for b, m in played)
+    assert {m.promotion for _, m in played} >= {chesscore.KNIGHT, chesscore.ROOK, chesscore.QUEEN}
+    assert {p.user_side for p in ALL_PUZZLES} == {chesscore.WHITE, chesscore.BLACK}
     assert any(p.position.ep_square is not None for p in ALL_PUZZLES)
 
 
@@ -197,10 +197,10 @@ def test_write_and_read_file(tmp_path: Path) -> None:
 
 
 def test_puzzle_helpers() -> None:
-    assert WHITE_CASTLES.user_side == chess.WHITE
-    assert BLACK_CASTLES.user_side == chess.BLACK
+    assert WHITE_CASTLES.user_side == chesscore.WHITE
+    assert BLACK_CASTLES.user_side == chesscore.BLACK
     board = WHITE_CASTLES.puzzle_board()
-    assert board.turn == chess.WHITE
+    assert board.turn == chesscore.WHITE
     assert board.fen().startswith("3k4/8/8/8/8/8/8/4K2R w K")
     assert not WHITE_CASTLES.position.move_stack  # unchanged
     pset = make_set()
@@ -217,11 +217,11 @@ def test_puzzle_helpers() -> None:
 @pytest.mark.parametrize(
     "puzzle",
     [
-        make(chess.STARTING_FEN, "e2e4"),  # empty solution
-        make(chess.STARTING_FEN, "e2e4", "e7e5", "g1f3"),  # even solution
-        make(chess.STARTING_FEN, "e2e5", "e7e5"),  # illegal setup move
-        make(chess.STARTING_FEN, "e2e4", "e7e4"),  # illegal solution move
-        Puzzle(chess.Board(), chess.Move.from_uci("e2e4"), (chess.Move.null(),) * 257),
+        make(chesscore.STARTING_FEN, "e2e4"),  # empty solution
+        make(chesscore.STARTING_FEN, "e2e4", "e7e5", "g1f3"),  # even solution
+        make(chesscore.STARTING_FEN, "e2e5", "e7e5"),  # illegal setup move
+        make(chesscore.STARTING_FEN, "e2e4", "e7e4"),  # illegal solution move
+        Puzzle(chesscore.Board(), chesscore.Move.from_uci("e2e4"), (chesscore.Move.null(),) * 257),
     ],
 )
 def test_encode_rejects_bad_puzzles(puzzle: Puzzle) -> None:
@@ -232,7 +232,9 @@ def test_encode_rejects_bad_puzzles(puzzle: Puzzle) -> None:
 
 
 def test_encode_rejects_invalid_position() -> None:
-    puzzle = Puzzle(chess.Board(None), chess.Move.from_uci("e2e4"), (chess.Move.null(),))
+    puzzle = Puzzle(
+        chesscore.Board(None), chesscore.Move.from_uci("e2e4"), (chesscore.Move.null(),)
+    )
     with pytest.raises(SetFileError, match="invalid position"):
         encode_record(puzzle)
 
@@ -459,7 +461,7 @@ def test_decode_rejects_bad_ratings_and_themes(payload: bytes, message: str) -> 
 
 
 def _record(fen: str, *indices: int) -> bytes:
-    return encode_position(chess.Board(fen)) + bytes(indices)
+    return encode_position(chesscore.Board(fen)) + bytes(indices)
 
 
 @pytest.mark.parametrize(
@@ -479,11 +481,11 @@ def _record(fen: str, *indices: int) -> bytes:
         (build_payload(sections=[("S", 0, 2)]), "end of data"),
         (build_payload(sections=[("S", 0, 1_000_000), ("S", 0, 1)]), "more than"),
         (build_payload(trailing=b"\x00"), "trailing"),
-        (build_payload(records=[_record(chess.STARTING_FEN, 13, 2, 0, 0)]), "odd"),
-        (build_payload(records=[_record(chess.STARTING_FEN, 13, 0)]), "odd"),
-        (build_payload(records=[_record(chess.STARTING_FEN, 20, 1, 0)]), "out of range"),
-        (build_payload(records=[_record(chess.STARTING_FEN, 13, 1, 20)]), "out of range"),
-        (build_payload(records=[_record(chess.STARTING_FEN, 13, 3, 0)]), "end of data"),
+        (build_payload(records=[_record(chesscore.STARTING_FEN, 13, 2, 0, 0)]), "odd"),
+        (build_payload(records=[_record(chesscore.STARTING_FEN, 13, 0)]), "odd"),
+        (build_payload(records=[_record(chesscore.STARTING_FEN, 20, 1, 0)]), "out of range"),
+        (build_payload(records=[_record(chesscore.STARTING_FEN, 13, 1, 20)]), "out of range"),
+        (build_payload(records=[_record(chesscore.STARTING_FEN, 13, 3, 0)]), "end of data"),
         (build_payload(records=[b"\x00" * 9 + b"\x00\x01\x00"]), "invalid position"),
     ],
 )
@@ -493,7 +495,7 @@ def test_decode_rejects(payload: bytes, message: str) -> None:
 
 
 def test_record_errors_name_the_puzzle() -> None:
-    bad = _record(chess.STARTING_FEN, 13, 1, 20)
+    bad = _record(chesscore.STARTING_FEN, 13, 1, 20)
     good = encode_record(LONG_LINE)
     with pytest.raises(SetFileError, match="puzzle 1"):
         decode_payload(build_payload(sections=[("S", 0, 2)], records=[good, bad]))
@@ -619,7 +621,7 @@ def test_corrupt_data_only_ever_raises_set_file_error() -> None:
         ("Easy", "Hard"),
         (Section("Easy 1", 0, 2), Section("Hard 1", 1, 1)),
         (
-            make(chess.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"),
+            make(chesscore.STARTING_FEN, "e2e4", "d7d5", "e4d5", "d8d5"),
             make("rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3", "e5f6", "e7f6"),
             rated(make("k7/6P1/8/8/8/8/8/2K5 b - - 0 1", "a8b7", "g7g8n"), 1650, "mate", "pin"),
         ),

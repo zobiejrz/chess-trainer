@@ -16,8 +16,7 @@ import re
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.openings.training import line_start
 from chess_trainer.setfile import Puzzle
 
@@ -52,8 +51,8 @@ class LineGroup:
 @dataclass(frozen=True, slots=True)
 class _Line:
     index: int
-    start: chess.Board
-    moves: tuple[chess.Move, ...]
+    start: chesscore.Board
+    moves: tuple[chesscore.Move, ...]
     tokens: tuple[Hashable, ...]  # the start position, then the moves
 
 

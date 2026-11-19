@@ -2,9 +2,9 @@ import dataclasses
 import uuid
 from functools import partial
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setbuild.assemble import (
     RatingTier,
     assemble_set,
@@ -16,9 +16,9 @@ from chess_trainer.setfile import Puzzle, Section, normalize_board
 
 SET_ID = uuid.UUID(int=1)
 PUZZLE = Puzzle(
-    normalize_board(chess.Board()),
-    chess.Move.from_uci("e2e4"),
-    (chess.Move.from_uci("e7e5"),),
+    normalize_board(chesscore.Board()),
+    chesscore.Move.from_uci("e2e4"),
+    (chesscore.Move.from_uci("e7e5"),),
 )
 
 

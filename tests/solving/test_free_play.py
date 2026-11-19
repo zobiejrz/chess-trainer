@@ -2,19 +2,19 @@ import itertools
 import random
 import uuid
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 from chess_trainer.solving import FreePlay, SolvePhase, Verdict
 from chess_trainer.storage import EventStore
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 
 
 def big_set(count: int) -> PuzzleSet:
-    puzzle = Puzzle(chess.Board(), M("e2e4"), (M("e7e5"),))
+    puzzle = Puzzle(chesscore.Board(), M("e2e4"), (M("e7e5"),))
     return PuzzleSet(
         uuid.UUID("f4ee0000-0000-4000-8000-000000000000"),
         "Big",

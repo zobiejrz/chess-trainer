@@ -28,8 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.endgames.pool import Target
 from chess_trainer.setfile.position import encode_position
 from endgame_pool.candidates import Candidate, CandidatesError, parse_candidate
@@ -397,7 +396,7 @@ def _chunk(
             continue
         bands.counts[band] += 1
         entry = chunk[i]
-        position = encode_position(chess.Board(entry.fen)).hex()
+        position = encode_position(chesscore.Board(entry.fen)).hex()
         added.append(
             Candidate(entry.key, entry.game, entry.ply, entry.month, position, score, rating.r50, 1)
         )

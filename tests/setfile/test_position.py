@@ -1,6 +1,6 @@
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setfile import (
     SetFileError,
     decode_position,
@@ -22,7 +22,7 @@ EP_VECTOR = bytes.fromhex(
 FIVE_EP_FEN = "4k3/8/8/pPppPppP/8/8/8/4K3 w - g6 0 1"
 
 ROUND_TRIP_FENS = [
-    chess.STARTING_FEN,
+    chesscore.STARTING_FEN,
     EP_FEN,
     # Black to move, en passant capturable (d3).
     "rnbqkbnr/pppp1ppp/8/8/3Pp3/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 3",
@@ -45,25 +45,25 @@ ROUND_TRIP_FENS = [
 
 
 def test_initial_position_vector() -> None:
-    assert encode_position(chess.Board()) == INITIAL_VECTOR
+    assert encode_position(chesscore.Board()) == INITIAL_VECTOR
     assert len(INITIAL_VECTOR) == 25
-    assert decode_position(INITIAL_VECTOR) == chess.Board()
+    assert decode_position(INITIAL_VECTOR) == chesscore.Board()
 
 
 def test_en_passant_vector() -> None:
-    board = chess.Board(EP_FEN)
-    assert en_passant_candidates(board) == [chess.D6, chess.F6]
+    board = chesscore.Board(EP_FEN)
+    assert en_passant_candidates(board) == [chesscore.D6, chesscore.F6]
     assert encode_position(board) == EP_VECTOR
     decoded = decode_position(EP_VECTOR)
-    assert decoded.ep_square == chess.F6
+    assert decoded.ep_square == chesscore.F6
     assert decoded == normalize_board(board)
 
 
 @pytest.mark.parametrize("fen", ROUND_TRIP_FENS)
 def test_round_trip(fen: str) -> None:
-    board = chess.Board(fen)
+    board = chesscore.Board(fen)
     data = encode_position(board)
-    pieces = chess.popcount(board.occupied)
+    pieces = chesscore.popcount(board.occupied)
     assert len(data) == 9 + (pieces + 1) // 2
     decoded = decode_position(data)
     assert decoded == normalize_board(board)
@@ -73,44 +73,50 @@ def test_round_trip(fen: str) -> None:
 
 
 def test_fifth_en_passant_candidate() -> None:
-    board = chess.Board(FIVE_EP_FEN)
-    assert en_passant_candidates(board) == [chess.A6, chess.C6, chess.D6, chess.F6, chess.G6]
+    board = chesscore.Board(FIVE_EP_FEN)
+    assert en_passant_candidates(board) == [
+        chesscore.A6,
+        chesscore.C6,
+        chesscore.D6,
+        chesscore.F6,
+        chesscore.G6,
+    ]
     assert encode_position(board)[-1] >> 5 == 5
 
 
 def test_black_to_move_en_passant_state() -> None:
-    board = chess.Board("rnbqkbnr/pppp1ppp/8/8/3Pp3/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 3")
-    assert en_passant_candidates(board) == [chess.D3]
+    board = chesscore.Board("rnbqkbnr/pppp1ppp/8/8/3Pp3/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 3")
+    assert en_passant_candidates(board) == [chesscore.D3]
     assert encode_position(board)[-1] == 0b001_1111_1
 
 
 def test_uncapturable_en_passant_is_not_stored() -> None:
-    after_e4 = chess.Board("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
-    without = chess.Board("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
+    after_e4 = chesscore.Board("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
+    without = chesscore.Board("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
     assert encode_position(after_e4) == encode_position(without)
     assert decode_position(encode_position(after_e4)).ep_square is None
 
 
 def test_clocks_are_not_stored() -> None:
-    a = chess.Board("4k3/8/8/8/8/8/8/4K2Q w - - 0 1")
-    b = chess.Board("4k3/8/8/8/8/8/8/4K2Q w - - 37 80")
+    a = chesscore.Board("4k3/8/8/8/8/8/8/4K2Q w - - 0 1")
+    b = chesscore.Board("4k3/8/8/8/8/8/8/4K2Q w - - 37 80")
     assert encode_position(a) == encode_position(b)
 
 
 def test_normalize_board_strips_stack_and_uncapturable_en_passant() -> None:
-    board = chess.Board()
+    board = chesscore.Board()
     board.push_uci("e2e4")
     normal = normalize_board(board)
     assert not normal.move_stack
     assert normal.ep_square is None
-    assert board.move_stack and board.ep_square == chess.E3  # original untouched
+    assert board.move_stack and board.ep_square == chesscore.E3  # original untouched
 
 
 def test_normalize_board_cleans_castling_rights() -> None:
-    board = chess.Board("4k3/8/8/8/8/8/8/4K2R w KQ - 5 20")
+    board = chesscore.Board("4k3/8/8/8/8/8/8/4K2R w KQ - 5 20")
     assert board.castling_rights != board.clean_castling_rights()
     normal = normalize_board(board)
-    assert normal.castling_rights == chess.BB_H1
+    assert normal.castling_rights == chesscore.BB_H1
     assert (normal.halfmove_clock, normal.fullmove_number) == (0, 1)
 
 
@@ -124,19 +130,25 @@ def test_normalize_board_cleans_castling_rights() -> None:
 )
 def test_encode_rejects_invalid_positions(fen: str) -> None:
     with pytest.raises(SetFileError):
-        encode_position(chess.Board(fen))
+        encode_position(chesscore.Board(fen))
 
 
 def test_encode_rejects_unclean_castling() -> None:
-    board = chess.Board("4k3/8/8/8/8/8/8/4K2R w - - 0 1")
-    board.castling_rights = chess.BB_A1 | chess.BB_H1
+    board = chesscore.Board("4k3/8/8/8/8/8/8/4K2R w - - 0 1")
+    board.castling_rights = chesscore.BB_A1 | chesscore.BB_H1
     with pytest.raises(SetFileError):
         encode_position(board)
 
 
-def test_encode_rejects_chess960() -> None:
+def test_encode_rejects_a_board_that_is_not_the_cores_own() -> None:
+    """Only standard chess is encoded. The core has no Chess960 board (python-chess's was the
+    case here); what `encode_position` still refuses is any board but the core's `Board`."""
+
+    class OtherBoard(chesscore.Board):
+        __slots__ = ()
+
     with pytest.raises(SetFileError):
-        encode_position(chess.Board(chess960=True))
+        encode_position(OtherBoard())
 
 
 def _with(data: bytes, index: int, value: int) -> bytes:
@@ -154,7 +166,7 @@ def test_decode_rejects_invalid_piece_codes(code: int) -> None:
 
 
 def test_decode_rejects_nonzero_padding_nibble() -> None:
-    data = encode_position(chess.Board("8/8/8/4k3/8/8/8/4K2Q w - - 0 1"))
+    data = encode_position(chesscore.Board("8/8/8/4k3/8/8/8/4K2Q w - - 0 1"))
     pad = 9  # 3 pieces: two piece bytes at offsets 8 and 9; the 2nd high nibble is padding
     assert data[pad] >> 4 == 0
     with pytest.raises(SetFileError, match="padding"):
@@ -162,7 +174,7 @@ def test_decode_rejects_nonzero_padding_nibble() -> None:
 
 
 def test_decode_rejects_unclean_castling_bit() -> None:
-    data = encode_position(chess.Board("4k3/8/8/8/8/8/8/4K2R w K - 0 1"))
+    data = encode_position(chesscore.Board("4k3/8/8/8/8/8/8/4K2R w K - 0 1"))
     with pytest.raises(SetFileError, match="castling"):
         decode_position(_with(data, len(data) - 1, data[-1] | 0b100))  # white queenside
 
@@ -180,7 +192,7 @@ def test_decode_rejects_en_passant_without_candidates() -> None:
 
 
 def test_decode_rejects_invalid_board() -> None:
-    data = encode_position(chess.Board("4k3/8/8/8/8/8/8/4R1K1 b - - 0 1"))
+    data = encode_position(chesscore.Board("4k3/8/8/8/8/8/8/4R1K1 b - - 0 1"))
     # Flip the side to move: now white to move while black is in check.
     with pytest.raises(SetFileError, match="invalid position"):
         decode_position(_with(data, len(data) - 1, data[-1] & ~1))

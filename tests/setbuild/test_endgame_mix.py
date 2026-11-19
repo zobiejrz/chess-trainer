@@ -1,9 +1,9 @@
 import random
 from dataclasses import replace
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setbuild.curate import CurationError, LichessRow, Rejection
 from chess_trainer.setbuild.endgame_mix import (
     EndgameRecipe,
@@ -28,14 +28,14 @@ RECIPE = EndgameRecipe(
 
 # Rook endgame: Black plays ...Kg8, White plays Rb1. The white king's square varies to give
 # distinct positions; `extra` adds pieces (square name → symbol).
-KING_SQUARES = [chess.square(f, r) for r in range(2, 6) for f in range(2, 6)]
+KING_SQUARES = [chesscore.square(f, r) for r in range(2, 6) for f in range(2, 6)]
 
 
-def _fen(king: chess.Square, extra: dict[str, str] | None = None) -> str:
-    board = chess.Board("7k/8/8/8/8/8/r7/R7 b - - 0 1")
-    board.set_piece_at(king, chess.Piece(chess.KING, chess.WHITE))
+def _fen(king: chesscore.Square, extra: dict[str, str] | None = None) -> str:
+    board = chesscore.Board("7k/8/8/8/8/8/r7/R7 b - - 0 1")
+    board.set_piece_at(king, chesscore.Piece(chesscore.KING, chesscore.WHITE))
     for name, symbol in (extra or {}).items():
-        board.set_piece_at(chess.parse_square(name), chess.Piece.from_symbol(symbol))
+        board.set_piece_at(chesscore.parse_square(name), chesscore.Piece.from_symbol(symbol))
     return board.fen()
 
 
@@ -43,7 +43,7 @@ def _row(
     puzzle_id: str,
     *,
     rating: int = 2450,
-    king: chess.Square = chess.E4,
+    king: chesscore.Square = chesscore.E4,
     extra: dict[str, str] | None = None,
     moves: str = "h8g8 a1b1",
     themes: str = "endgame rookEndgame crushing",
@@ -82,7 +82,7 @@ def _rows(ratings: list[int]) -> list[LichessRow]:
     ],
 )
 def test_material(fen: str, expected: tuple[str, str]) -> None:
-    assert material(chess.Board(fen)) == expected
+    assert material(chesscore.Board(fen)) == expected
 
 
 @pytest.mark.parametrize(
@@ -161,7 +161,7 @@ def test_select_is_independent_of_input_order() -> None:
 def test_select_rejects_repeated_games_and_positions() -> None:
     rows = _rows([2400, 2500, 2600, 2700])
     rows += [
-        replace(rows[0], puzzle_id="same-game", ref="t:same-game", fen=_fen(chess.F6)),
+        replace(rows[0], puzzle_id="same-game", ref="t:same-game", fen=_fen(chesscore.F6)),
         replace(rows[1], puzzle_id="same-position", ref="t:same-position", game_id="other"),
     ]
     (result,) = select_endgames(rows, replace(RECIPE, rating_bins=1))
@@ -176,6 +176,6 @@ def test_select_rejects_repeated_games_and_positions() -> None:
 
 def test_select_ignores_other_families_and_raises_when_short() -> None:
     rows = _rows([2400, 2500, 2600])
-    rows.append(_row("bishop", extra={"a3": "B"}, king=chess.F6))  # extra piece, not rook
+    rows.append(_row("bishop", extra={"a3": "B"}, king=chesscore.F6))  # extra piece, not rook
     with pytest.raises(CurationError, match="rook: only 3 of 4 puzzles from 3 candidates"):
         select_endgames(rows, RECIPE)

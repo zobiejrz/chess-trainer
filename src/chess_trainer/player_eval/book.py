@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 
 import chess
 
+from chess_trainer._chess_bridge import moves_from_native
 from chess_trainer.openings.training import line_start
 from chess_trainer.setfile import PuzzleSet
 
@@ -28,8 +29,9 @@ def book_graph(puzzle_set: PuzzleSet) -> BookGraph:
     moves: dict[str, set[chess.Move]] = {}
     for puzzle in puzzle_set.puzzles:
         board, line = line_start(puzzle)
-        for move in line:
-            moves.setdefault(board.epd(), set()).add(move)
+        played = moves_from_native(line)  # bridge: removed by card 07b
+        for move, as_played in zip(line, played, strict=True):
+            moves.setdefault(board.epd(), set()).add(as_played)
             board.push(move)
     return {position: frozenset(played) for position, played in moves.items()}
 

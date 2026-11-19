@@ -18,7 +18,6 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-import chess
 import pytest
 import shiboken6
 from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
@@ -32,7 +31,7 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from chess_trainer import __version__, app
+from chess_trainer import __version__, app, chesscore
 from chess_trainer.app import MainWindow, create_main_window
 from chess_trainer.clock import ManualClock
 from chess_trainer.openings import SIDE_KEY, Opening, OpeningLibrary
@@ -273,7 +272,9 @@ SET_FILES = {USER_ID: ("mine.wpset", "Mine"), OTHER_ID: ("other.wpset", "Other")
 
 def user_set_bytes(set_id: uuid.UUID = USER_ID) -> bytes:
     puzzle = Puzzle(
-        normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+        normalize_board(chesscore.Board()),
+        chesscore.Move.from_uci("e2e4"),
+        (chesscore.Move.from_uci("e7e5"),),
     )
     name = SET_FILES[set_id][1]
     return dumps(PuzzleSet(set_id, name, ("All",), (Section("All", 0, 1),), (puzzle,)))
@@ -296,7 +297,7 @@ def click_at(widget: QWidget, pos: QPointF) -> None:
 
 
 def make_move(window: MainWindow, uci: str) -> None:
-    move = chess.Move.from_uci(uci)
+    move = chesscore.Move.from_uci(uci)
     board = window.solving.board
     for square in (move.from_square, move.to_square):
         click_at(board, QPointF(board.square_rect(square).center()))
@@ -547,8 +548,12 @@ def test_after_an_undo_the_solving_view_trains_the_restored_version_of_its_openi
     must not keep training lines the log's version of the set does not have."""
     opening_id = uuid.UUID("05e70003-0000-4000-8000-0000000000da")
     lines = (
-        Puzzle(chess.Board(), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("c7c5"),)),
-        Puzzle(chess.Board(), chess.Move.from_uci("d2d4"), (chess.Move.from_uci("g8f6"),)),
+        Puzzle(
+            chesscore.Board(), chesscore.Move.from_uci("e2e4"), (chesscore.Move.from_uci("c7c5"),)
+        ),
+        Puzzle(
+            chesscore.Board(), chesscore.Move.from_uci("d2d4"), (chesscore.Move.from_uci("g8f6"),)
+        ),
     )
 
     def write(device: Device, count: int) -> Opening:

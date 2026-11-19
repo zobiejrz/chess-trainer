@@ -2,9 +2,9 @@ import dataclasses
 import uuid
 from collections.abc import Sequence
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, normalize_board
 from chess_trainer.stats import (
@@ -24,7 +24,9 @@ from chess_trainer.storage.queries import Accuracy, PuzzleCycleStats
 HALVING = {"kind": "halving"}
 SET_ID = uuid.UUID("5e7c0de5-0000-4000-8000-000000000006")
 PUZZLE = Puzzle(
-    normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+    normalize_board(chesscore.Board()),
+    chesscore.Move.from_uci("e2e4"),
+    (chesscore.Move.from_uci("e7e5"),),
 )
 
 

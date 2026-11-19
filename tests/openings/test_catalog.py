@@ -2,9 +2,9 @@
 
 import uuid
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.openings import (
     Box,
     CatalogItem,
@@ -29,7 +29,7 @@ def item(
     learn: float = 0.0,
     practice: float = 0.0,
     last: int | None = None,
-    side: chess.Color | None = chess.WHITE,
+    side: chesscore.Color | None = chesscore.WHITE,
 ) -> CatalogItem:
     return CatalogItem(Pin.opening(uuid.uuid4()), name, count, learn, practice, last, side)
 
@@ -87,13 +87,13 @@ def test_by_name_has_a_header_before_each_letter_and_others_first() -> None:
 
 def test_filtering_by_text_and_side() -> None:
     items = [
-        item("Grünfeld", side=chess.BLACK),
-        item("Grob", side=chess.WHITE),
-        item("Slav", side=chess.BLACK),
+        item("Grünfeld", side=chesscore.BLACK),
+        item("Grob", side=chesscore.WHITE),
+        item("Slav", side=chesscore.BLACK),
     ]
     assert names(catalog_rows(items, query="gr")) == ["[G]", "Grob", "Grünfeld"]
     assert names(catalog_rows(items, query="grun")) == ["[G]", "Grünfeld"]
-    assert names(catalog_rows(items, side=chess.BLACK)) == ["[G]", "Grünfeld", "[S]", "Slav"]
+    assert names(catalog_rows(items, side=chesscore.BLACK)) == ["[G]", "Grünfeld", "[S]", "Slav"]
     assert catalog_rows(items, query="xyz") == ()
 
 

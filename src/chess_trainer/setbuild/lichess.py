@@ -7,8 +7,7 @@ import itertools
 from collections.abc import Iterable, Iterator, Sequence
 from typing import TextIO
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.setbuild.source import (
     ConversionError,
     ImportResult,
@@ -43,7 +42,7 @@ def puzzle_from_lichess(
     """Build a puzzle from a Lichess `FEN` (pre-setup) and `Moves` (setup move, solution),
     with its `Rating` and `Themes` where given."""
     try:
-        board = chess.Board(fen)
+        board = chesscore.Board(fen)
     except ValueError as exc:
         raise ConversionError(ref, f"bad FEN {fen!r}: {exc}") from None
     position = normalize_board(board)

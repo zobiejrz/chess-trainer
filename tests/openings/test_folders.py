@@ -8,9 +8,9 @@ import uuid
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.openings import (
     SIDE_KEY,
     FolderError,
@@ -36,8 +36,8 @@ F1, F2, F3 = (uuid.UUID(f"f0000000-0000-4000-8000-00000000000{i}") for i in (1, 
 def line(moves: str) -> Puzzle:
     """A line from the initial position: White's first move is played before the pre-setup
     position for a White line (§14.1); a Black line starts from the initial position."""
-    ucis = [chess.Move.from_uci(u) for u in moves.split()]
-    board = chess.Board()
+    ucis = [chesscore.Move.from_uci(u) for u in moves.split()]
+    board = chesscore.Board()
     if len(ucis) % 2 == 1:  # odd: a White line, whose last move is White's
         board.push(ucis.pop(0))
     return Puzzle(board, ucis[0], tuple(ucis[1:]))
@@ -537,9 +537,9 @@ def test_icons_live_in_the_icons_folder_by_id(tmp_path: Path) -> None:
 
 def test_repertoire_has_the_users_moves_including_whites_first() -> None:
     italian = opening("Italian", "white", "e2e4 e7e5 g1f3 b8c6 f1c4")
-    moves = repertoire(italian.puzzle_set, chess.WHITE)
-    start = chess.Board()
-    assert moves[start.epd()] == {chess.Move.from_uci("e2e4")}
+    moves = repertoire(italian.puzzle_set, chesscore.WHITE)
+    start = chesscore.Board()
+    assert moves[start.epd()] == {chesscore.Move.from_uci("e2e4")}
     assert len(moves) == 3
 
 

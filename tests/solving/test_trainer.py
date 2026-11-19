@@ -1,9 +1,9 @@
 import dataclasses
 import uuid
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.scheduling import (
     CustomStrategy,
@@ -48,7 +48,7 @@ def test_puzzles_come_in_set_order(trainer: Trainer) -> None:
     solve(solver)
     following = trainer.next_solver()
     assert following is not None and following.puzzle_index == 1
-    assert following.user_side == chess.WHITE
+    assert following.user_side == chesscore.WHITE
 
 
 def test_unfinished_presentation_is_offered_again(trainer: Trainer) -> None:
@@ -56,10 +56,10 @@ def test_unfinished_presentation_is_offered_again(trainer: Trainer) -> None:
     solver = trainer.next_solver()
     assert solver is not None
     solver.mark_shown()
-    solver.try_move(chess.Move.from_uci("a7a6"))
+    solver.try_move(chesscore.Move.from_uci("a7a6"))
     again = trainer.next_solver()
     assert again is not None and again.puzzle_index == 0
-    assert again.board().fen() == chess.STARTING_FEN  # afresh from the pre-setup position
+    assert again.board().fen() == chesscore.STARTING_FEN  # afresh from the pre-setup position
 
 
 def test_status_tracks_daily_progress(trainer: Trainer) -> None:
@@ -133,7 +133,7 @@ def solve_next(trainer: Trainer, *, wrong_first: bool = False) -> None:
     assert solver is not None
     if wrong_first:
         solver.mark_shown()
-        assert solver.try_move(chess.Move.from_uci("a2a3")) is Verdict.WRONG
+        assert solver.try_move(chesscore.Move.from_uci("a2a3")) is Verdict.WRONG
     solve_rest(solver)
 
 

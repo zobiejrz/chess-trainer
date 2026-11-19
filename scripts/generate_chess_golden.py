@@ -28,7 +28,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import partial
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import chess
 import chess.pgn
@@ -122,7 +122,13 @@ def error(exc: BaseException, *, message: bool = True) -> list[str | None]:
     return [type(exc).__name__, str(exc) if message else None]
 
 
-def uci_list(moves: Iterable[chess.Move]) -> list[str]:
+class HasUci(Protocol):
+    """A move of python-chess or of the app's own type (native from card 06b)."""
+
+    def uci(self) -> str: ...
+
+
+def uci_list(moves: Iterable[HasUci]) -> list[str]:
     return [move.uci() for move in moves]
 
 
@@ -291,8 +297,8 @@ def sweep_inputs() -> Iterator[tuple[str, str]]:
         for index, puzzle in enumerate(pset.puzzles):
             board = as_board(puzzle.position)
             yield board.fen(en_passant="fen"), f"{name}#{index}/0"
-            for ply, move in enumerate((puzzle.setup_move, *puzzle.solution), 1):
-                board.push(as_move(move))
+            for ply, app_move in enumerate((puzzle.setup_move, *puzzle.solution), 1):
+                board.push(as_move(app_move))
                 yield board.fen(en_passant="fen"), f"{name}#{index}/{ply}"
     pool = bundled_pool()
     for index in range(0, len(pool), POOL_STEP):

@@ -16,8 +16,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.openings.folders import Pin
 
 OTHER_LETTER = "#"
@@ -48,7 +47,7 @@ class CatalogItem:
     practice: float = 0.0
     last_trained_ms: int | None = None
     """When it was last trained (epoch ms); `None` if never."""
-    side: chess.Color | None = None
+    side: chesscore.Color | None = None
     """The side the user plays an opening as; `None` for a folder."""
 
 
@@ -105,7 +104,7 @@ def catalog_rows(
     *,
     query: str = "",
     sort: CatalogSort = CatalogSort.NAME,
-    side: chess.Color | None = None,
+    side: chesscore.Color | None = None,
 ) -> tuple[CatalogRow, ...]:
     """The library's rows: the items whose name matches `query` (and played as `side`, unless
     `None`), sorted; sorted by name, a `LetterHeader` comes before each letter's first item."""

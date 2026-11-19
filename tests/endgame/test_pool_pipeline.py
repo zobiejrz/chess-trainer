@@ -14,6 +14,7 @@ import chess
 import pytest
 import zstandard
 
+from chess_trainer import chesscore
 from chess_trainer.endgames.pool import Pool, Target, read_pool
 from chess_trainer.setfile import encode_position
 from endgame_pool import common, pgn
@@ -388,7 +389,7 @@ def test_committed_offsets_parse() -> None:
 def candidate(
     fen: str, r50: int, score: int = 300, game: str = "aaaaaaaa", **kw: object
 ) -> Candidate:
-    board = chess.Board(fen)
+    board = chesscore.Board(fen)
     ply = int(str(kw.get("ply", 0 if board.turn else 1)))
     fields: dict[str, object] = {
         "key": sampling_key(game, ply).hex(),

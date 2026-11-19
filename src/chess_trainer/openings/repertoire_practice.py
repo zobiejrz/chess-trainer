@@ -14,8 +14,7 @@ import random
 from collections import Counter
 from collections.abc import Sequence
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.clock import Clock, Instant
 from chess_trainer.openings.training import line_start
 from chess_trainer.setfile import PuzzleSet
@@ -27,8 +26,8 @@ class _Pool:
     """Every line's start and, per position, the moves played there and the lines ending there."""
 
     def __init__(self, sets: Sequence[PuzzleSet]) -> None:
-        self.starts: list[chess.Board] = []
-        self.moves: dict[str, Counter[chess.Move]] = {}
+        self.starts: list[chesscore.Board] = []
+        self.moves: dict[str, Counter[chesscore.Move]] = {}
         self.ends: Counter[str] = Counter()
         for puzzle_set in sets:
             for puzzle in puzzle_set.puzzles:
@@ -39,7 +38,7 @@ class _Pool:
                     board.push(move)
                 self.ends[board.epd()] += 1
 
-    def played(self, board: chess.Board) -> Counter[chess.Move]:
+    def played(self, board: chesscore.Board) -> Counter[chesscore.Move]:
         return self.moves.get(board.epd(), Counter())
 
 
@@ -49,7 +48,12 @@ class RepertoireSolver:
     `mark_shown` hands over to the user at once."""
 
     def __init__(
-        self, pool: _Pool, start: chess.Board, side: chess.Color, rng: random.Random, clock: Clock
+        self,
+        pool: _Pool,
+        start: chesscore.Board,
+        side: chesscore.Color,
+        rng: random.Random,
+        clock: Clock,
     ) -> None:
         self._pool = pool
         self._rng = rng
@@ -58,7 +62,7 @@ class RepertoireSolver:
         self._board = start.copy(stack=False)
         self._phase = SolvePhase.AWAITING_SETUP
         self.setup_move = self._opponent_move(ending=False) if start.turn != side else None
-        self._reply: chess.Move | None = None
+        self._reply: chesscore.Move | None = None
         self._shown_at: Instant | None = None
         self._solved_at: Instant | None = None
         self._pauses = Pauses()
@@ -70,12 +74,12 @@ class RepertoireSolver:
     def phase(self) -> SolvePhase:
         return self._phase
 
-    def board(self) -> chess.Board:
+    def board(self) -> chesscore.Board:
         """A copy of the current position (before the setup move until `mark_shown`)."""
         return self._board.copy()
 
     @property
-    def accepted_moves(self) -> frozenset[chess.Move]:
+    def accepted_moves(self) -> frozenset[chesscore.Move]:
         """The user's moves that are right now: those the lines play here (none unless the user
         is to move)."""
         if self._phase is not SolvePhase.USER_TO_MOVE:
@@ -83,7 +87,7 @@ class RepertoireSolver:
         return frozenset(self._pool.played(self._board))
 
     @property
-    def expected_move(self) -> chess.Move | None:
+    def expected_move(self) -> chesscore.Move | None:
         """The move shown to the user (the one most lines play here, first seen on a tie) while
         the user is to move, the opponent's reply while it is due, else `None`."""
         if self._phase is SolvePhase.OPPONENT_TO_MOVE:
@@ -127,7 +131,7 @@ class RepertoireSolver:
         self._shown_at = self._clock.now()
         self._phase = SolvePhase.USER_TO_MOVE
 
-    def try_move(self, move: chess.Move) -> Verdict:
+    def try_move(self, move: chesscore.Move) -> Verdict:
         """Right if a line plays `move` here; the opponent's reply is then chosen, and the game
         ends if the chosen line ends here. Raises `IllegalMoveError` for an illegal move."""
         self._require(SolvePhase.USER_TO_MOVE)
@@ -157,7 +161,7 @@ class RepertoireSolver:
             self._hints += 1
         return Hint(level, move)
 
-    def play_opponent_reply(self) -> chess.Move:
+    def play_opponent_reply(self) -> chesscore.Move:
         self._require(SolvePhase.OPPONENT_TO_MOVE)
         reply = self._reply
         assert reply is not None
@@ -166,11 +170,11 @@ class RepertoireSolver:
         self._phase = SolvePhase.USER_TO_MOVE
         return reply
 
-    def _opponent_move(self, *, ending: bool) -> chess.Move | None:
+    def _opponent_move(self, *, ending: bool) -> chesscore.Move | None:
         """The move of a random line through the position, `None` if that line ends here (only
         when `ending`), each line weighing the same."""
         played = self._pool.played(self._board)
-        options: list[chess.Move | None] = list(played)
+        options: list[chesscore.Move | None] = list(played)
         weights = [played[move] for move in played]
         if ending and (ends := self._pool.ends[self._board.epd()]):
             options.append(None)
@@ -190,7 +194,7 @@ class RepertoirePractice:
     def __init__(
         self,
         name: str,
-        side: chess.Color,
+        side: chesscore.Color,
         sets: Sequence[PuzzleSet],
         clock: Clock,
         *,

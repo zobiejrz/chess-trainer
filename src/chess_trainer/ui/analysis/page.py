@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer._chess_bridge import board_to_native, moves_to_native
 from chess_trainer.analysis import (
     INFO_HEADERS,
     MOVE_NAGS,
@@ -523,7 +524,10 @@ class AnalysisPage(QWidget):
             )
         )
         self.players_label.setVisible(bool(white or black))
-        name_of_opening = opening_name(tree.game.board(), tree.moves(self.path))
+        start = tree.game.board()  # bridge: removed by card 09
+        start.halfmove_clock, start.fullmove_number = 0, 1  # in the core's range; EPD has none
+        line = moves_to_native(tree.moves(self.path))  # bridge: removed by card 09
+        name_of_opening = opening_name(board_to_native(start), line)  # bridge: removed by card 09
         self.opening_label.setText(name_of_opening or "")
         self.opening_label.setVisible(name_of_opening is not None)
         self.undo_action.setEnabled(tree.can_undo)

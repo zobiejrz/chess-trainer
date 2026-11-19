@@ -9,19 +9,19 @@ shown ply, so the caller decides when to return to the live position.
 
 from __future__ import annotations
 
-import chess
+from chess_trainer import chesscore
 
 
 class MoveHistory:
     """The moves played from `root`, and which position among them is shown."""
 
-    def __init__(self, root: chess.Board) -> None:
+    def __init__(self, root: chesscore.Board) -> None:
         self._root = root.copy(stack=False)
-        self._moves: list[chess.Move] = []
+        self._moves: list[chesscore.Move] = []
         self._shown = 0
 
     @property
-    def moves(self) -> tuple[chess.Move, ...]:
+    def moves(self) -> tuple[chesscore.Move, ...]:
         return tuple(self._moves)
 
     @property
@@ -46,14 +46,14 @@ class MoveHistory:
     def can_go_forward(self) -> bool:
         return self._shown < len(self._moves)
 
-    def push(self, move: chess.Move) -> None:
+    def push(self, move: chesscore.Move) -> None:
         """A move was played on the live position; if it was shown, the new one is shown."""
         follow = self.at_live
         self._moves.append(move)
         if follow:
             self._shown = len(self._moves)
 
-    def board(self, ply: int | None = None) -> chess.Board:
+    def board(self, ply: int | None = None) -> chesscore.Board:
         """The position after `ply` moves (default: the shown one), with its move stack."""
         if ply is None:
             ply = self._shown

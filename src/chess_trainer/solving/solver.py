@@ -19,8 +19,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.clock import Instant
 from chess_trainer.setfile import Puzzle
 from chess_trainer.storage import Event
@@ -67,7 +66,7 @@ class SolveRecorder(Protocol):
         self,
         shown_id: int,
         ply: int,
-        move: chess.Move | str,
+        move: chesscore.Move | str,
         correct: bool,
         *,
         solves: bool = False,
@@ -102,10 +101,10 @@ class Hint:
     piece and the move."""
 
     level: int
-    move: chess.Move
+    move: chesscore.Move
 
     @property
-    def square(self) -> chess.Square:
+    def square(self) -> chesscore.Square:
         """The square of the piece to move."""
         return self.move.from_square
 
@@ -147,14 +146,14 @@ class PuzzleSolver:
         return self._phase
 
     @property
-    def user_side(self) -> chess.Color:
+    def user_side(self) -> chesscore.Color:
         return self.puzzle.user_side
 
     @property
-    def setup_move(self) -> chess.Move:
+    def setup_move(self) -> chesscore.Move:
         return self.puzzle.setup_move
 
-    def board(self) -> chess.Board:
+    def board(self) -> chesscore.Board:
         """A copy of the current position (pre-setup until `mark_shown`)."""
         return self._board.copy()
 
@@ -164,7 +163,7 @@ class PuzzleSolver:
         return self._ply
 
     @property
-    def expected_move(self) -> chess.Move | None:
+    def expected_move(self) -> chesscore.Move | None:
         """The solution move due next (either side's); `None` once solved."""
         if self._phase is SolvePhase.SOLVED:
             return None
@@ -215,7 +214,7 @@ class PuzzleSolver:
         self._shown_at = event.at
         self._phase = SolvePhase.USER_TO_MOVE
 
-    def try_move(self, move: chess.Move) -> Verdict:
+    def try_move(self, move: chesscore.Move) -> Verdict:
         """Judge and record a user move by exact equality with the line (§7 rule 5).
 
         Wrong moves leave the position unchanged so the user retries from it. Raises
@@ -265,7 +264,7 @@ class PuzzleSolver:
             self._hints += 1
         return Hint(level, move)
 
-    def play_opponent_reply(self) -> chess.Move:
+    def play_opponent_reply(self) -> chesscore.Move:
         """Advance past the opponent's reply and return it, for the UI to animate."""
         self._require(SolvePhase.OPPONENT_TO_MOVE)
         reply = self.puzzle.solution[self._ply]

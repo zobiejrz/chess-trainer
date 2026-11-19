@@ -3,9 +3,9 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setfile import (
     Puzzle,
     PuzzleSet,
@@ -36,12 +36,16 @@ USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
 OTHER_ID = uuid.UUID("05e70002-0000-4000-8000-000000000002")
 
 PUZZLE = Puzzle(
-    normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+    normalize_board(chesscore.Board()),
+    chesscore.Move.from_uci("e2e4"),
+    (chesscore.Move.from_uci("e7e5"),),
 )
 
 
 OTHER_PUZZLE = Puzzle(
-    normalize_board(chess.Board()), chess.Move.from_uci("d2d4"), (chess.Move.from_uci("d7d5"),)
+    normalize_board(chesscore.Board()),
+    chesscore.Move.from_uci("d2d4"),
+    (chesscore.Move.from_uci("d7d5"),),
 )
 
 

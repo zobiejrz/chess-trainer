@@ -130,8 +130,8 @@ exact file lists, §A.2 the card of every file); 05 is split into the Rust core 
 | 04 | done | 053656d | Rust workspace `rust/` (`core` = crate `chesscore`, placeholder + 1 unit test; `py` = crate `chesscore-py`, cdylib `_chesscore` with `build_id()`, test-only `_panic_for_tests`, re-exported `PanicException`), `Cargo.lock` committed; facade `chess_trainer.chesscore` (`_native`, `NativePanicError`, `build_id`), imported by no app module; stub `_chesscore.pyi`; `hatch_build.py` (§8.3). Pins: Rust **1.100.0** (`rust-toolchain.toml`, exact, user's decision), **PyO3 0.30.1**, **maturin 1.16.0**, **hatchling 1.33.0** (`[build-system] requires`, exact); maturin and hatchling also in `dev`. **Deviations from §8 (all recorded there):** `rust-toolchain.toml` at the repo root, not in `rust/` (rustup reads it from the cwd up); crate rows are constants in `about.CRATES`, checked against `Cargo.lock`, not a list the module embeds; `py` doesn't depend on `core` yet (05 adds it); `py` has `test = false`; one crate-scoped cargo-deny exception the user approved, `target-lexicon` (Apache-2.0 WITH LLVM-exception, build-only, no About row, no precedent, §8.6). The maturin-in-hook design worked, no fallback. About/notices: Rust standard library, PyO3, pyo3-ffi, libc, once_cell. PyInstaller: both specs have `chess_trainer._chesscore` in `hiddenimports`; dist +5.72 MB (the 5.7 MB `.so` has line tables; 395 KB stripped, §10.7); frozen app launches; a probe loads the module. First `pip install -e ".[dev]"` in a fresh venv 20 s (Rust 6 s cold); incremental `maturin develop` 0.4 s. Windows/macOS hook paths unverified. **For 05–08**: add a function = Rust in `core`, binding in `py/src/lib.rs`, stub signature **and** `__all__` entry, facade wrapper via `_native`, rebuild (`maturin develop --skip-install --release`; `tests/chesscore/test_native.py` fails on a stale build); a new linked crate → `about.CRATES` + notices crate table, a build-only one → `NOT_LINKED` in `tests/test_about.py`; `cc` (08) is build-only. +10 default tests. |
 | 05a | done | 426cf4d | The chess core in `rust/core` only (§11): `types`, `bitboard`, `attacks` (compile-time tables), `position` (the 14 integers; `from_raw`/`to_raw` exact), `movegen`, `fen`, `uci`, `san`, `status`, `board` (move stack), `error`. **Legal-move order** implemented as the rule of §11.3; it matches **every** fixture position (164 valid edge positions, all 24,410 sweep records, in and out of check) with no special case. `cargo test` (≈ 8 s): 27 unit tests; `tests/golden.rs` reads card 02's fixtures in place (`fen`, `edge`, the whole sweep via ruzstd, `queries`, `moves`, `names`) and rebuilds every pinned message from the error enums; published perft (deep depths `#[ignore]`d: `--release -- --ignored`, 5.4 s); seeded garbage input. Crate-wide (not only parsers) `deny(unwrap_used, expect_used, panic, indexing_slicing)` outside tests, `forbid(unsafe_code)`. Dev-dependencies ruzstd 0.9.1 (MIT) and serde_json 1.0.154 (MIT OR Apache-2.0): **05b adds their nine locked crates to `NOT_LINKED`** in `tests/test_about.py` once `py` depends on `core` (§11.7). **FEN clocks:** `from_fen_with(fen, clock)`, 05b passes Python's `int()` (§11.6); the one deviation: clocks above `u64::MAX` are refused. Unpinned choices are marked in §11.4 (castling-field corner cases, orphan `~`, two kings of one colour, `push` of odd moves, `Board::set_piece_at` clears the stack, the `no matching legal move` text). Speed (release): perft(6) 0.93 s, 249 ns per `legal_moves()` over the sweep (§11.9). No Python change; `rust/py` untouched; CLAUDE.md gains the deep-perft and bench commands. pytest unchanged at 4,274. |
 | 05b | done | 7546871 | Bindings in `rust/py` (`board.rs`: one `#[pyclass]` `Board` over `chesscore::Board`, every field a getter/setter *method*; `convert.rs`: packed moves `from \| to << 6 \| promotion << 12 \| drop << 15`, piece codes type + 8 for white; `errors.rs`: FEN errors raised as `ValueError` with the final text, move errors as `MoveError(kind, message)`, messages quoting the original Python string with Python's `repr`); facade split into `chesscore/_guard.py` (`_native`, the error classes), `_types.py` (constants, interned immutable `Move`/`Piece`, `SquareSet`, `Status`, tables) and `_board.py` (`Board`, `LegalMoveGenerator`), public names on `chesscore` (§11.10). Golden tests: 751 default and 12 slow per implementation, all passing for `chesscore` except the 165 pgn (card 09) and syzygy (card 08) skips; `test_golden_app.py` unchanged; **no test edited** (the empty-board rays are partial tables `BB_*_ATTACKS[sq][0]`). **Core changes found by a differential fuzz against python-chess** (cases no fixture covers, now pinned by `rust/core/tests/observed.rs` from python-chess's observed outputs, §11.4): castling letters `K`/`Q` depend on the king's square; every push cleans the castling rights; an aligned double check counts through any king of the side to move; en passant is generated (and written by `fen()`) on any empty sixth-rank square a pawn attacks; the `no matching legal move` text shows `q` for a pawn reaching the last rank and castling for a king's corner move from e1/e8. Kings marked promoted (`K~` in a FEN): **user-approved exception to invariant 2** (§2, §11.4), decided in the follow-up below. Bridge `src/chess_trainer/_chess_bridge.py` added unused (§9.3; root by the 14 integers, not FEN). `tests/test_about.py` `NOT_LINKED` += chesscore's 9 dev crates (`cargo tree` confirms none linked). Facade vs python-chess (§11.9): 6–50× faster on every board operation, the sweep pass 34×; plain field reads are slower (`turn` 0.12 vs 0.01 µs). API gaps for 06b–07b in §11.11. Rust: +`tests/observed.rs` (6 tests), `tests/golden.rs` adapted mechanically to the reshaped `SanError::NoMatchingLegalMove`. pytest 5,108 passed (+834: 586 native golden, 247 bridge, 1 package check), 165 skipped; `-m slow` +12. **Follow-up** (`05b follow-up: fuzz-found cases pinned, promoted kings decided`, commit `866296c`): the six fuzz-found behaviours added to card 02's fixtures as new hand-written inputs, additions only (§5.6; `tests/golden.rs` counts updated mechanically); promoted kings decided and pinned by `rust/core/tests/decided.rs`; one more divergence noted, invalid positions only (castling with several kings, §11.4). |
-| 06a | done | (this change) | Native record codec (§11.12): `rust/core/src/wpset.rs` (positions, sorted move indices, extensions, the old checks in the old order with the old messages), bindings `decode_set_records` / `encode_set_lines` / `RecordError` (`rust/py/src/wpset.rs`, GIL released, one call per payload or batch), facade `chesscore/_wpset.py` (`SetRecordError`). The header, the extension writer and zstd stay in Python (NFC checks and `repr` in messages). `setfile`'s API and types unchanged; A0 at four marked sites of `setfile/codec.py`, the cache converters moved to `setfile/_convert.py` and re-exported by `storage/set_cache.py` (§9.3). The Python replay and encode path for payloads is gone; `setfile.position` and `setfile.moves` (single positions) stay on python-chess until 06b. A panic is `NativePanicError`, reported by the library as `cannot be decoded (NativePanicError: …)`. **Old vs new compared** on every codec call of the default and slow suites and a corpus (every `.wpset` in the checkout, 6,500 truncated or mutated payloads, 3,400 encoder inputs): no difference except boards with a king marked promoted (the §2 exception, encoder only: §11.12). Bundled sets, openings and the pool rebuild byte-identically; SPEC §3.9 vectors unchanged; decoded-set cache unchanged (format 3, no SPEC change). **Decode of all bundled sets 539.5 → 26.9 ms** (20×; A0 is 48 % of what is left), `encode_payload` 556 → 21 ms, `lines_digest` 536 → 18 ms (§10.2); the cache is now barely faster than decoding. No existing test edited; new `tests/setfile/test_native_codec.py` (6) and `rust/core/tests/wpset.rs` (11). No new crate. |
-| 06b | not started | — | |
+| 06a | done | 106835b | Native record codec (§11.12): `rust/core/src/wpset.rs` (positions, sorted move indices, extensions, the old checks in the old order with the old messages), bindings `decode_set_records` / `encode_set_lines` / `RecordError` (`rust/py/src/wpset.rs`, GIL released, one call per payload or batch), facade `chesscore/_wpset.py` (`SetRecordError`). The header, the extension writer and zstd stay in Python (NFC checks and `repr` in messages). `setfile`'s API and types unchanged; A0 at four marked sites of `setfile/codec.py`, the cache converters moved to `setfile/_convert.py` and re-exported by `storage/set_cache.py` (§9.3). The Python replay and encode path for payloads is gone; `setfile.position` and `setfile.moves` (single positions) stay on python-chess until 06b. A panic is `NativePanicError`, reported by the library as `cannot be decoded (NativePanicError: …)`. **Old vs new compared** on every codec call of the default and slow suites and a corpus (every `.wpset` in the checkout, 6,500 truncated or mutated payloads, 3,400 encoder inputs): no difference except boards with a king marked promoted (the §2 exception, encoder only: §11.12). Bundled sets, openings and the pool rebuild byte-identically; SPEC §3.9 vectors unchanged; decoded-set cache unchanged (format 3, no SPEC change). **Decode of all bundled sets 539.5 → 26.9 ms** (20×; A0 is 48 % of what is left), `encode_payload` 556 → 21 ms, `lines_digest` 536 → 18 ms (§10.2); the cache is now barely faster than decoding. No existing test edited; new `tests/setfile/test_native_codec.py` (6) and `rust/core/tests/wpset.rs` (11). No new crate. |
+| 06b | done | (this change) | Native types in `setfile` (A0 removed: `Board.from_raw` and the new `Move.from_packed` build the decoded puzzles, the encoder reads `board.to_raw()` and the new `move.packed`, the illegal-move text comes from the facade; `setfile.position` and `setfile.moves` on the facade in Python with their exact `SetFileError` texts, `to_raw()` read once per position), `storage.set_cache` (format 3, bytes unchanged: entries written by `106835b` load and are not rewritten, new entries byte-identical for every bundled set and opening; no SPEC change), `storage.events` (`_uci` as pinned), `setbuild` (PGN still read by python-chess, B1), `solving`, `openings`, `analysis.eco`, `tests/conftest.py`'s puzzle builders, the five 06b scripts. **Bridges** (§9.3): B1–B8 as planned, except that B6 needed no site in `opening_view`, `opening_library` or `set_info_dialog` (`MiniBoards.pixmap` now takes the native board); two sites the plan missed: `scripts/board_demo.py` (in B6) and **B16** (`scripts/endgame_pool/selection.py`, `scripts/fit_endgame_offsets.py`: `Candidate.board()` → python-chess, removed by 07b). B1 turns a `FEN` clock above 2^64 − 1 into a `ConversionError` and B8 resets the clocks before converting (the core's narrower clock range, §11.6), so no exception reaches the user. `openings.training.line_start` looks the pre-setup position up in a cached table of the 20 first moves (same move, `legal_moves` order). **Numbers** (before = `106835b`, back to back): openings loading (scan + conflicts) 160.3 → 4.7 ms, `line_groups` 138 → 3.4 ms, `eco_info` 200 → 2.9 ms, repertoire pools 199 → 4.3 ms (§10.9); decoding all bundled sets 27.5 → 18.6 ms; **the decoded-set cache (19.8 ms) is now slower than decoding (18.3 ms)**: recommendation to remove it, a SPEC §4.2 change left to the user (§10.2); `.wpgames` dumps/loads 766/646 → 245/135 ms (§10.4); `build_endgame_pool.py --check` 17.6 → 10.4 s. Bundled sets, openings and both pools rebuild byte-identically; `generate_chess_golden.py --check` up to date, `test_golden_app.py` unchanged. **Tests** (mechanical): imports and positions built with the core; `tests/setfile/test_position.py`'s `chess.Board(chess960=True)` case only exercised python-chess's variant board (the core has none) and now checks that a `Board` subclass is still refused; tests of modules not migrated yet keep python-chess except where they build a `Puzzle` or call `setfile` (`test_pool`, `test_pool_pipeline`, `test_player_eval_book`, `test_player_eval_missed_tactics`, `test_player_eval_puzzles_dialog`, `test_player_eval_page`, `test_opening_view`, `test_about`, `test_app`) or compare a native move with a python-chess one (`test_solving_view`, `test_player_eval_missed_tactics`). AST scan of §A.2's 06b files: only `setbuild/pgn.py` (B1) and, by their second card, `tests/conftest.py` (10), `tests/setbuild/test_pgn.py` and `tests/analysis/test_eco_and_sources.py` (09) still import a chess module. No Rust change, no new crate. pytest 5,234 passed, 165 skipped (as on `106835b`: one test renamed, none added or removed); `pytest -m slow` 325 passed. |
 | 07a | not started | — | |
 | 07b | not started | — | |
 | 08 | not started | — | |
@@ -1138,6 +1138,10 @@ Two kinds, both gone by card 11 (11 deletes the module and adds the guard that n
   message in `_records` (rewritten with the python-chess move's own `uci()`, so drops and
   out-of-range moves read as before), and the puzzle list `decode_payload` builds with
   `board_from_json` / `move_from_json` (§11.12).
+- **A0 removed (06b):** `setfile` builds native puzzles from the decoder's output
+  (`chesscore.Board.from_raw`, `chesscore.Move.from_packed`) and feeds the encoder
+  `board.to_raw()` and `move.packed`; the illegal-move message is the facade's unchanged.
+  `setfile/_convert.py` stays as the decoded-set cache's converters, now over native boards.
 - **`src/chess_trainer/_chess_bridge.py`** — added (unused) by 05b, deleted by 11. Qt-free; the
   only module that imports both `chess` and `chess_trainer.chesscore`. Functions:
   `board_to_native` / `board_from_native` (root FEN + the move stack replayed, so repetition
@@ -1159,14 +1163,14 @@ Two kinds, both gone by card 11 (11 deletes the module and adds the guard that n
 | ID | Site | Converts | Added | Removed |
 |---|---|---|---|---|
 | — | `_chess_bridge.py` itself, no call site yet (05b) | the functions above; `tests/chesscore/test_bridge.py` | 05b | 11 |
-| A0 | `setfile/codec.py` (4 marked sites, converters in `setfile/_convert.py`) | native codec ints ↔ python-chess `Board`/`Move` | 06a (added) | 06b |
+| A0 | `setfile/codec.py` (4 marked sites, converters in `setfile/_convert.py`) | native codec ints ↔ python-chess `Board`/`Move` | 06a (added) | 06b (removed) |
 | B1 | `setbuild/pgn.py` | a `chess.pgn.Game`'s root and mainline → native, for `puzzle_from_game` | 06b | 09 |
 | B2 | `endgames/pool.py` | its calls into `setfile.position` (`encode_position`, `normalize_board`, `read_position`) | 06b | 07b |
 | B3 | `player_eval/cache/game_store.py` | `Game.moves` (python-chess) ↔ native `encode_move`/`decode_move` | 06b | 07b |
 | B4 | `player_eval/book.py` | `openings.training.line_start` results → python-chess | 06b | 07b |
 | B5 | `player_eval/missed_tactics/lines.py` | candidate positions and lines → native `Puzzle`/`normalize_board` | 06b | 07b |
-| B6 | `ui/solving_view.py`, `ui/board.py` (`premove_targets`), `ui/opening_view.py`, `ui/opening_library.py`, `ui/mini_board.py`, `ui/set_info_dialog.py` | solver and opening boards/moves ↔ the python-chess widget | 06b | 07a |
-| B7 | `ui/player_eval/game_view.py` | `solving.MoveHistory`, `openings.Opening` (06b); the native widget (07a) | 06b | 07b |
+| B6 | `ui/solving_view.py`, `ui/board.py` (`premove_targets`), `ui/mini_board.py`, `scripts/board_demo.py` (06b added it); planned but not needed: `ui/opening_view.py`, `ui/opening_library.py`, `ui/set_info_dialog.py` | solver and opening boards/moves ↔ the python-chess widget | 06b | 07a |
+| B7 | `ui/player_eval/game_view.py` | `solving.MoveHistory` (06b; `openings.Opening` needed none, B4 covers it); the native widget (07a) | 06b | 07b |
 | B8 | `ui/analysis/page.py` (+ `move_text.py`, `engine_box.py` where they hand boards over) | tree boards → `analysis.eco.opening_name` (06b), ↔ the native widget (07a), → native `player_eval.positions`/`live_eval` and the analysis engine (07b) | 06b | 09 |
 | B9 | `analysis/sources.py` | native lines from the solving view (07a), endgame session and `Game` (07b) → `chess.pgn.Game` | 07a | 09 |
 | B10 | `ui/endgame_session_view.py` | python-chess `endgames` ↔ the native widget | 07a | 07b |
@@ -1175,6 +1179,41 @@ Two kinds, both gone by card 11 (11 deletes the module and adds the guard that n
 | B13 | `player_eval/engine_pass.py`, `live_eval.py`, `missed_tactics/lines.py` | the same for the report pass, live evaluation and missed tactics | 07b | 10 |
 | B14 | `player_eval/adapters/chesscom.py` | `chess.pgn` mainline moves → native `Game.moves` | 07b | 09 |
 | B15 | `analysis/engine.py` | tree boards (python-chess until 09) → the native `player_eval` functions | 07b | 09 |
+| B16 | `scripts/endgame_pool/selection.py`, `scripts/fit_endgame_offsets.py` (added by 06b, not planned) | `Candidate.board()` (native from 06b: `setfile.decode_position`) → python-chess for `endgames.pool.PoolPosition` and `endgame_pool/sim.Attempt` | 06b | 07b |
+
+**As built (06b).** Every site carries `# bridge: removed by card NN`. What each converts:
+- **B1** (`puzzle_from_game`): python-chess still reads the game and refuses a board that is not
+  a plain standard `chess.Board`; then `board_to_native(game.board())` and
+  `moves_to_native(mainline)`. A `FEN` clock above 2^64 − 1, which python-chess takes and the
+  core does not (§11.6), is a `ConversionError` (`bad FEN or variant: …`) instead of a puzzle
+  with its clocks reset: no exception escapes (invariant 5). Card 09's native reader refuses
+  such a FEN anyway.
+- **B2**: `position_id` and `_encode_record` convert the python-chess board once
+  (`board_to_native`) and work on the native result of `normalize_board`; `Pool.position`
+  returns `board_from_native(read_position(…))`, so served boards stay python-chess
+  (`test_golden_app.py` takes the tablebase's board type from there).
+- **B3**: the replay board is native; `Game.moves` cross with `moves_to_native` (writing) and
+  `moves_from_native` (reading).
+- **B4**: `book_graph` walks `line_start`'s native board and stores the moves as python-chess.
+- **B5**: `extract` builds the `Puzzle` from `board_to_native(candidate.position)`, the setup
+  move and the line converted.
+- **B6**: `solving_view` converts the solver's board for `set_board`, its moves for
+  `play_move`, both for `move_sound` (one helper), the review history for
+  `analysis.from_line`, and the widget's `move_made` move for the solver; `ui/board.py` runs
+  `premove_targets` on a stackless native copy and converts the targets back;
+  `MiniBoards.pixmap` now takes the native opening board (its cache key is `board_fen()`) and
+  paints a python-chess copy on a miss, so `opening_view`, `opening_library` and
+  `set_info_dialog` pass `Opening.board` through unchanged (they use only colours otherwise);
+  `scripts/board_demo.py` converts puzzles for the widget and compares the widget's move with the
+  solution natively.
+- **B7**: `game_view` keeps a native `MoveHistory` (SAN from a native board) and converts its
+  moves and boards for `move_sound` and the widget.
+- **B8**: the tree's starting board and the path's moves for `opening_name`; the board's clocks
+  are set to 0/1 first (no EPD key holds them, and the core refuses clocks above 2^64 − 1).
+- **B16**: candidate boards for the python-chess pool and simulation code.
+
+Tests of not-yet-migrated modules that build a `Puzzle` or call `setfile` directly build those
+objects with the core (mechanical; listed in §4.2's 06b row); they keep python-chess otherwise.
 
 Tests follow their module's card; tests of not-yet-migrated modules keep building python-chess
 objects. `tests/conftest.py` builds puzzles natively from 06b and keeps its `chess.engine`
@@ -1272,6 +1311,22 @@ of it `board_from_json`), the header, theme tuples and `PuzzleSet` the rest. Enc
 all bundled sets from the decoded-set cache takes 23.2 ms, now barely faster than decoding them
 (§11.12).
 
+Card 06b (A0 removed: `setfile` builds native puzzles; same machine, `bench.py decode` and the
+card's own script, 2026-11-19, both runs back to back on an idle machine, "before" =
+`106835b` from a scratch copy with the same compiled module): before `default.wpset` 14.3 ms,
+`hard_endgames.wpset` 11.5, `alien_gambit` 2.5, `counter_damiano_defense` 0.4,
+`halloween_gambit` 0.7, all bundled 27.5 ms (27.3–28.6), `decode_payload` without zstd
+27.4 ms; after 9.7, 7.4, 1.4, 0.3, 0.5 ms, **all bundled 18.6 ms** (18.5–19.3),
+`decode_payload` 18.3 ms. Of `decode_payload` (18.8 ms in a second script): the native call
+9.6 ms, building the native puzzles from its output 5.4 ms (`Board.from_raw` 2.5 ms of it,
+`Move.from_packed` dictionary lookups the rest), the header, theme tuples and `PuzzleSet` the
+rest. `encode_payload` of all bundled sets 21.2 → 15.8 ms, `lines_digest` 17.6 → 12.6 ms.
+**The decoded-set cache: reading all bundled sets from it takes 19.8 ms (before 22.3 ms),
+decoding them 18.3 ms**, so a cache hit is now ~8 % *slower* than decoding (decompression and
+the digest, 0.2 ms, are paid either way). Recommendation (not done: removing the cache changes
+SPEC §4.2, the user's decision): remove the cache, its directory and `prune`, and SPEC §4.2's
+paragraph (whose rationale, "decoding … is slow", no longer holds); until then it is harmless.
+
 ### 10.3 Importing PGN
 
 Command: `.venv/bin/python bench.py pgn` (python-chess's per-error log lines silenced).
@@ -1298,6 +1353,10 @@ Command: `.venv/bin/python bench.py games` (fixtures in `tests/player_eval/fixtu
 | `adapters.lichess.parse_game` | the 9 games of `lichess_games.ndjson` × 200 (4,000 plies) | 76.7 ms | 76.1–77.5 |
 | `.wpgames` `game_store.dumps` | 2,000 games (the parsed fixtures with new ids and end times), 18,000 plies | 754.4 ms | 745.1–793.1 |
 | `.wpgames` `game_store.loads` | the same file (5,738 bytes) | 642.2 ms | 639.2–649.3 |
+
+Card 06b (`setfile.moves` native, `Game.moves` bridged, B3; `bench.py games`, before/after back
+to back): `.wpgames` `dumps` 766.0 → 244.6 ms, `loads` 645.8 → 135.0 ms; the adapters' rows are
+unchanged (07b).
 
 ### 10.5 Save files at year scale (~300k events)
 
@@ -1412,6 +1471,31 @@ and `cargo deny` pass; `cargo tree -p chesscore-py -e normal,no-proc-macro --tar
 `generate_chess_golden.py --check` up to date; launch smoke check (offscreen, fresh scratch data
 root, `timeout 12`) — ran until the timeout, no traceback. Full `pytest -m slow` not run (no
 save-file, merge, event-log or set-cache change).
+
+### 10.9 Loading the openings (card 06b)
+
+The bundled openings (3 files, 142 lines) as the app loads and uses them: `OpeningLibrary.scan()`
+(decode or cache read, `Opening.of`), `conflicts` over every line (what the folder dialog and
+"add to folder" compute, §14.7), the line selector's `line_groups`, the About's `eco_info`
+(§14.10) and repertoire practice's pools (§14.8). Same machine and method, before = `106835b`,
+both runs back to back (2026-11-19):
+
+| What | Before | After |
+|---|---|---|
+| `scan()`, no decoded-set cache | 4.29 ms | 2.34 ms |
+| `scan()`, warm decoded-set cache | 3.29 ms | 2.03 ms |
+| `conflicts` (repertoire of every line) | 153.5 ms | 2.32 ms |
+| `line_groups` of every opening | 138.3 ms | 3.44 ms |
+| `eco_info` of every opening (ECO table already loaded) | 200.2 ms | 2.94 ms |
+| repertoire practice pools, both sides | 199.4 ms | 4.27 ms |
+| **`scan()` (no cache) + `conflicts`** | **160.3 ms** | **4.67 ms** |
+
+Most of the old time was `openings.training.line_start`, which pushed and popped all 20 first
+moves per line on a python-chess board; 06b looks the position up in a table of the 20 first
+moves' piece bitboards built once (`to_raw()[:8]`, the first legal move in `legal_moves` order
+wins, as before). The rest is the native board's `push`/`epd`. Other dev paths on the new core:
+`build_endgame_pool.py --check` 17.6 → 10.4 s (the B2/B16 conversions are about 15 % of what is
+left), `build_default_openings.py --check` 0.25 → 0.23 s (start-up dominated).
 
 ## 11. The chess core (card 05a)
 
@@ -1887,6 +1971,8 @@ subclasses, `from None`); a panic as `NativePanicError`. `Board.from_raw` raises
   into moves by dictionary lookup; `==` and `hash` on the packed int; `Move(...)` raises
   `ValueError` for a square outside 0–63 or a piece type outside 1–6 (python-chess takes
   anything); `str`/`repr` as python-chess (`Move.from_uci('e2e4')`); copies return the object;
+  `move.packed` and `Move.from_packed(int)` (`ValueError` for an int that does not unpack) give
+  the packed form the codecs and the decoded-set cache use (added by 06b);
 - `SquareSet`: immutable and hashable (python-chess's is a mutable set), from a mask (masked to
   64 bits) or squares; iteration ascending, `len`, `in`, `int`, `bool`, `==` with an int, the
   set operators;
@@ -1928,7 +2014,10 @@ behaviours are also pinned in card 02's fixtures since 05b's follow-up (§5.6).
 Every python-chess name §A lists for `src/` modules of these cards is offered by the facade
 (the pgn, syzygy, engine and svg modules belong to 08–10). What differs, by card:
 
-**06b**
+**06b** (all done in 06b: `from_raw`/`to_raw` in `setfile/_convert.py` and the codec,
+`type(board) is not chesscore.Board` in `setfile/position.py` and `setbuild/pgn.py` (the
+latter on the python-chess board it reads, B1), the Chess960 test case replaced by a `Board`
+subclass, `to_raw()` read once per position in the encoder and `setfile.position`)
 - `storage/set_cache.board_from_json` assigns `pawns` … `kings`, `occupied_co[…]` and `occupied`
   on `Board.empty()`: those fields are read-only. Use `Board.from_raw(values)` (the same 14
   integers in the same order; `ValueError` for overlapping or out-of-range ones, the checks
@@ -2055,7 +2144,11 @@ first drops the castling rights python-chess calls unclean, so what remains is a
 verdict on checks involving the marked king (`OPPOSITE_CHECK`, `TOO_MANY_CHECKERS`,
 `IMPOSSIBLE_CHECK`).
 
-**Kept on python-chess until 06b** (single positions, outside the payload path):
+**Kept on python-chess until 06b** (single positions, outside the payload path; moved to the
+facade by 06b, in Python, with the same `SetFileError` texts: `read_position` builds the board
+with one `Board.from_raw`, the encoder and `en_passant_candidates` read `to_raw()` once; the
+core's `wpset` single-position functions have no binding, an option for 07b if the pool scripts
+need it):
 - `setfile.position`: `encode_position`, `decode_position`, `read_position`, `normalize_board`,
   `en_passant_candidates`. Used by `endgames.pool`, `setbuild` (`curate`, `retro`,
   `endgame_mix`, `lichess`, `pgn`), `player_eval.missed_tactics.lines`, scripts, tests and the
@@ -2066,7 +2159,7 @@ verdict on checks involving the marked king (`OPPOSITE_CHECK`, `TOO_MANY_CHECKER
 The core already has their counterparts: `wpset::read_position`, `write_position`,
 `en_passant_candidates` and `sorted_legal_moves`.
 
-**For 06b.**
+**For 06b** (done; §9.3, §10.2):
 - Remove the four A0 sites (§9.3): the decoder's 14 ints go to `Board.from_raw` (or a batch
   constructor), its moves to `Move` by packed int; the encoder reads `to_raw()` once per
   puzzle; the illegal-move message comes from the facade unchanged.

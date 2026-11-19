@@ -21,8 +21,7 @@ import uuid
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.setbuild.assemble import assemble_set
 from chess_trainer.setbuild.curate import CurationError, LichessRow, Pick, read_lichess_rows
 from chess_trainer.setbuild.endgame_mix import EndgameRecipe, Family, FamilyResult, select_endgames
@@ -105,7 +104,7 @@ def _verify(pset: PuzzleSet, payload: bytes, picks: Sequence[Pick]) -> None:
         row = pick.row
         line = " ".join(move.uci() for move in (puzzle.setup_move, *puzzle.solution))
         if (
-            puzzle.position.epd() != chess.Board(row.fen).epd()
+            puzzle.position.epd() != chesscore.Board(row.fen).epd()
             or line != row.moves
             or puzzle.rating != row.rating
             or puzzle.themes != tuple(sorted(row.themes))

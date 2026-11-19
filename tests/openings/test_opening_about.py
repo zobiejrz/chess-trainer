@@ -4,8 +4,7 @@
 import uuid
 from pathlib import Path
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.openings import SIDE_KEY, FolderStore, Opening
 from chess_trainer.openings.about import EcoInfo, EcoName, eco_info, folder_info, opening_info
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
@@ -14,14 +13,14 @@ from chess_trainer.storage import SetEntry
 F1 = uuid.UUID("f0000000-0000-4000-8000-000000000001")
 
 
-def line(sans: str, fen: str = chess.STARTING_FEN, *, white: bool = False) -> Puzzle:
+def line(sans: str, fen: str = chesscore.STARTING_FEN, *, white: bool = False) -> Puzzle:
     """A line from `fen` in SAN. For a White line (`white`) the first move is played before the
     pre-setup position, as an opening file stores it (§14.1)."""
-    board = chess.Board(fen)
+    board = chesscore.Board(fen)
     moves = []
     for san in sans.split():
         moves.append(board.push_san(san))
-    start = chess.Board(fen)
+    start = chesscore.Board(fen)
     if white:
         start.push(moves.pop(0))
     return Puzzle(start, moves[0], tuple(moves[1:]))
@@ -101,7 +100,7 @@ def test_an_opening_with_no_eco_name() -> None:
 def test_opening_info_has_the_side_fen_and_set_info() -> None:
     sicilian = opening("Sicilian", "black", line("e4 c5 Nf3 d6"))
     info = opening_info(sicilian, lambda set_id: 1234)
-    assert info.name == "Sicilian" and info.side == chess.BLACK and info.fen == sicilian.fen
+    assert info.name == "Sicilian" and info.side == chesscore.BLACK and info.fen == sicilian.fen
     assert info.set.technical.first_seen_ms == 1234 and info.set.technical.size == 100
     assert info.eco.trunk == "B50 Sicilian Defense: Modern Variations"
 

@@ -20,6 +20,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.openings import (
     OPENINGS_FILE,
@@ -72,11 +73,15 @@ from chess_trainer.ui.set_info_dialog import InfoViewer
 
 AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
 WHITE = (
-    Puzzle(chess.Board(AFTER_E4), chess.Move.from_uci("e7e5"), (chess.Move.from_uci("g1f3"),)),
+    Puzzle(
+        chesscore.Board(AFTER_E4),
+        chesscore.Move.from_uci("e7e5"),
+        (chesscore.Move.from_uci("g1f3"),),
+    ),
 )
 BLACK = (
-    Puzzle(chess.Board(), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("c7c5"),)),
-    Puzzle(chess.Board(), chess.Move.from_uci("d2d4"), (chess.Move.from_uci("g8f6"),)),
+    Puzzle(chesscore.Board(), chesscore.Move.from_uci("e2e4"), (chesscore.Move.from_uci("c7c5"),)),
+    Puzzle(chesscore.Board(), chesscore.Move.from_uci("d2d4"), (chesscore.Move.from_uci("g8f6"),)),
 )
 
 
@@ -138,7 +143,7 @@ def play(
     solver.mark_shown()
     clock.advance(seconds=4)
     for _ in range(mistakes):
-        solver.try_move(chess.Move.from_uci("a7a6"))
+        solver.try_move(chesscore.Move.from_uci("a7a6"))
     expected = solver.expected_move
     assert expected is not None
     solver.try_move(expected)
@@ -672,8 +677,8 @@ def test_the_openings_library_has_import_and_statistics(
 
 def white_line(*ucis: str) -> Puzzle:
     """A White line: the first move is played before the pre-setup position (§14.1)."""
-    moves = [chess.Move.from_uci(u) for u in ucis]
-    board = chess.Board()
+    moves = [chesscore.Move.from_uci(u) for u in ucis]
+    board = chesscore.Board()
     board.push(moves[0])
     return Puzzle(board, moves[1], tuple(moves[2:]))
 

@@ -17,6 +17,7 @@ from PySide6.QtGui import QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget, QWidgetAction
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.analysis import Opened
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.i18n import set_language, tr
@@ -903,9 +904,9 @@ def repertoire(name: str, side: str, *lines: str) -> RepertoireOpening:
     """An opening of `lines` (SAN from the initial position, §14.1)."""
     puzzles = []
     for sans in lines:
-        board = chess.Board()
+        board = chesscore.Board()
         moves = [board.push_san(san) for san in sans.split()]
-        start = chess.Board()
+        start = chesscore.Board()
         if side == "white":
             start.push(moves.pop(0))
         puzzles.append(Puzzle(start, moves[0], tuple(moves[1:])))

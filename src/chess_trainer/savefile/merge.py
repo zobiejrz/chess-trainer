@@ -234,7 +234,8 @@ class _Decoded:
 def _decode(data: bytes, opening: bool, cache: DecodedSetCache) -> _Decoded:
     """A set or opening file decoded (§3; an opening checked as §14.1); raises `SetFileError`.
     A payload decoded before comes from the library's decoded-set cache (§4.2): decoding replays
-    every move, about 0.1 s per opening, and a merge plan reads each file here and in the save."""
+    every move, about 1 ms per bundled opening (native DESIGN §10.2), and a merge plan reads each
+    file here and in the save."""
     try:
         payload = decompress(data)
         digest = content_digest(payload)

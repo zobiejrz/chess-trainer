@@ -1,7 +1,6 @@
 """The line selector's groups (SPEC §14.5)."""
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.openings import line_groups
 from chess_trainer.openings.line_groups import MAX_GROUPS, SPLIT_ABOVE
 from chess_trainer.setfile import Puzzle
@@ -9,13 +8,13 @@ from chess_trainer.setfile import Puzzle
 MIDDLEGAME = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3"
 
 
-def line(sans: str, fen: str = chess.STARTING_FEN) -> Puzzle:
+def line(sans: str, fen: str = chesscore.STARTING_FEN) -> Puzzle:
     """A line for the side not to move in `fen`: its first move is the setup move."""
-    board = chess.Board(fen)
+    board = chesscore.Board(fen)
     moves = []
     for san in sans.split():
         moves.append(board.push_san(san))
-    return Puzzle(chess.Board(fen), moves[0], tuple(moves[1:]))
+    return Puzzle(chesscore.Board(fen), moves[0], tuple(moves[1:]))
 
 
 def rows(puzzles: list[Puzzle]) -> list[tuple[str, str, list[str]]]:

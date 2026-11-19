@@ -202,6 +202,22 @@ class Move:
     def null(cls) -> Move:
         return _MOVES[0]
 
+    @classmethod
+    def from_packed(cls, packed: int) -> Move:
+        """The move of a packed int, the form the native codecs and the decoded-set cache use
+        (`from | to << 6 | promotion << 12 | drop << 15`); `ValueError` for an int that does
+        not unpack."""
+        if type(packed) is not int or not 0 <= packed < _PACKED_LIMIT:
+            raise ValueError(f"not a packed move: {packed!r}")
+        if packed >> 12 & 7 > KING or packed >> 15 > KING:
+            raise ValueError(f"not a packed move: {packed!r}")
+        return _MOVES[packed]
+
+    @property
+    def packed(self) -> int:
+        """`from | to << 6 | promotion << 12 | drop << 15` (0 for the null move)."""
+        return self._packed
+
     def uci(self) -> str:
         return self._uci
 
@@ -256,6 +272,8 @@ class _Moves(dict[int, Move]):
 
 
 _MOVES: Final = _Moves()
+_PACKED_LIMIT: Final = 1 << 18
+"""The packed ints are below this: three 3-bit fields above the two squares' 12 bits."""
 
 
 # --- Pieces ---------------------------------------------------------------------------------

@@ -16,7 +16,7 @@ from PySide6.QtGui import QImage, QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
-from chess_trainer import APP_NAME
+from chess_trainer import APP_NAME, chesscore
 from chess_trainer import app as app_module
 from chess_trainer.analysis import from_line
 from chess_trainer.app import (
@@ -116,7 +116,9 @@ def plan_and_start(window: MainWindow, set_id: uuid.UUID) -> None:
 
 def user_set_bytes() -> bytes:
     puzzle = Puzzle(
-        normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+        normalize_board(chesscore.Board()),
+        chesscore.Move.from_uci("e2e4"),
+        (chesscore.Move.from_uci("e7e5"),),
     )
     return dumps(PuzzleSet(USER_ID, "Mine", ("All",), (Section("All", 0, 1),), (puzzle,)))
 
@@ -1011,9 +1013,9 @@ OPENING_ID = uuid.UUID("09e70001-0000-4000-8000-000000000001")
 
 def black_line(sans: str) -> Puzzle:
     """A line for Black from the initial position, e.g. `"e4 e5"`."""
-    board = chess.Board()
+    board = chesscore.Board()
     moves = [board.push_san(san) for san in sans.split()]
-    return Puzzle(chess.Board(), moves[0], tuple(moves[1:]))
+    return Puzzle(chesscore.Board(), moves[0], tuple(moves[1:]))
 
 
 def opening_window(
@@ -1232,9 +1234,11 @@ def test_repertoire_practice_plays_a_folder_from_the_first_move_and_records_noth
     window = opening_window(qtbot, tmp_path, clock)
     paths = AppPaths.under(tmp_path)
     white_id = uuid.UUID("09e70001-0000-4000-8000-000000000002")
-    after_e4 = chess.Board()
+    after_e4 = chesscore.Board()
     after_e4.push_uci("e2e4")
-    white_line = Puzzle(after_e4, chess.Move.from_uci("e7e5"), (chess.Move.from_uci("g1f3"),))
+    white_line = Puzzle(
+        after_e4, chesscore.Move.from_uci("e7e5"), (chesscore.Move.from_uci("g1f3"),)
+    )
     italian = PuzzleSet(
         white_id,
         "Italian",

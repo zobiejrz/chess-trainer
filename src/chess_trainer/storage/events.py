@@ -49,8 +49,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.clock import Clock, Instant
 from chess_trainer.setfile import Puzzle, lines_digest
 from chess_trainer.storage import endgame_attempts, sync_meta, tombstones
@@ -471,10 +470,10 @@ def _json(data: Mapping[str, object]) -> str:
         raise EventRejectedError(f"event data is not JSON-serialisable: {exc}") from None
 
 
-def _uci(move: chess.Move | str) -> str:
+def _uci(move: chesscore.Move | str) -> str:
     try:
-        parsed = move if isinstance(move, chess.Move) else chess.Move.from_uci(move)
-    except chess.InvalidMoveError:
+        parsed = move if isinstance(move, chesscore.Move) else chesscore.Move.from_uci(move)
+    except chesscore.InvalidMoveError:
         raise EventRejectedError(f"not a UCI move: {move!r}") from None
     if not parsed:
         raise EventRejectedError("the null move cannot be attempted")
@@ -1170,7 +1169,7 @@ class EventStore:
         self,
         shown_id: int,
         ply: int,
-        move: chess.Move | str,
+        move: chesscore.Move | str,
         correct: bool,
         *,
         solves: bool = False,

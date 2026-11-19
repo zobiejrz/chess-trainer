@@ -21,8 +21,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.openings.library import Opening, OpeningScan
 from chess_trainer.openings.training import line_start
 from chess_trainer.setfile import PuzzleSet
@@ -495,14 +494,14 @@ class FolderStore:
 
 # --- conflicts -------------------------------------------------------------------------------
 
-Repertoire = Mapping[str, frozenset[chess.Move]]
+Repertoire = Mapping[str, frozenset[chesscore.Move]]
 """The user's moves in an opening, by position (EPD) where the user is to move."""
 
 
-def repertoire(puzzle_set: PuzzleSet, side: chess.Color) -> Repertoire:
+def repertoire(puzzle_set: PuzzleSet, side: chesscore.Color) -> Repertoire:
     """Every position of `side` to move in the set's lines with the moves played there. A White
     line's first move counts too (it is played before the line's pre-setup position, §14.1)."""
-    moves: dict[str, set[chess.Move]] = {}
+    moves: dict[str, set[chesscore.Move]] = {}
     for puzzle in puzzle_set.puzzles:
         board, line = line_start(puzzle)
         for move in line:

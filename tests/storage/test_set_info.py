@@ -5,8 +5,7 @@ import os
 import uuid
 from pathlib import Path
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
 from chess_trainer.setfile import (
     Puzzle,
@@ -23,7 +22,9 @@ from chess_trainer.storage.set_info import DEFINED_KEYS, SectionInfo, general_in
 BUILT_IN_ID = uuid.UUID("de4a0175-0000-4000-8000-000000000000")
 USER_ID = uuid.UUID("05e70001-0000-4000-8000-000000000001")
 PUZZLE = Puzzle(
-    normalize_board(chess.Board()), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),)
+    normalize_board(chesscore.Board()),
+    chesscore.Move.from_uci("e2e4"),
+    (chesscore.Move.from_uci("e7e5"),),
 )
 RATED = Puzzle(PUZZLE.position, PUZZLE.setup_move, PUZZLE.solution, rating=1500)
 
@@ -49,7 +50,7 @@ def test_general_shows_every_defined_key_and_the_other_keys(
         "description": "A long description\nover two lines",
         "event": "Club night",
         "opening.side": "white",  # shown elsewhere: never a custom key
-        "opening.fen": chess.STARTING_FEN,
+        "opening.fen": chesscore.STARTING_FEN,
         "a.key": "first",
     }
     data = dumps(puzzle_set(USER_ID, metadata))

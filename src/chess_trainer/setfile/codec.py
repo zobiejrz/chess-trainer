@@ -2,9 +2,8 @@
 
 The records (positions, the move replay, the v1.1 extensions) are decoded natively, one call
 per payload, and their lines encoded natively, one call per batch (native DESIGN §11.12); the
-header, with its strings and theme names, and the extensions written stay here. Until card 06b
-the puzzles keep python-chess's `Board` and `Move`, converted from and to the native codec's
-integers by the decoded-set cache's converters (adapter A0, native DESIGN §9.3).
+header, with its strings and theme names, and the extensions written stay here. Positions cross
+as `chesscore.Board.to_raw()`'s 14 integers, moves as packed ints.
 """
 
 from __future__ import annotations
@@ -16,16 +15,9 @@ import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
-import chess
 import zstandard
 
 from chess_trainer import chesscore
-from chess_trainer.setfile._convert import (
-    board_from_json,
-    board_to_json,
-    move_from_json,
-    move_to_json,
-)
 from chess_trainer.setfile.binary import MAX_VARINT, Reader, check_str, write_str, write_varint
 from chess_trainer.setfile.errors import SetFileError
 from chess_trainer.setfile.model import Puzzle, PuzzleSet, Section
@@ -49,10 +41,6 @@ Larger files are rejected before they are read, so a huge stray file costs no me
 
 _ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 _FEED_BYTES = 1024  # bounds decompressed output per step (zstd ratio is ≤ ~32768:1)
-_BITBOARD = (1 << 64) - 1
-_NEVER_LEGAL = 1 << 18
-"""A packed move the native encoder never finds legal: what a move outside python-chess's
-ranges (a square beyond 63, a piece type beyond 6) is passed as."""
 
 
 # --- payload -----------------------------------------------------------------------------
@@ -66,30 +54,14 @@ class _PuzzleError(SetFileError):
         self.index = index
 
 
-def _packed(move: chess.Move) -> int:  # bridge: removed by card 06b
-    """`move_to_json` plus a drop (`<< 15`), as the native encoder reads moves."""
-    promotion, drop = move.promotion or 0, move.drop or 0
-    if not (0 <= move.from_square < 64 and 0 <= move.to_square < 64):
-        return _NEVER_LEGAL
-    if not (0 <= promotion <= chess.KING and 0 <= drop <= chess.KING):
-        return _NEVER_LEGAL
-    return move_to_json(move) | drop << 15
-
-
-def _native_line(puzzle: Puzzle) -> tuple[list[int], int, list[int]]:  # bridge: removed by card 06b
-    """The native encoder's input for the line of `puzzle`: its position as the decoded-set
-    cache's 14 integers (clocks beyond the native range saturated; they are only written into
-    messages), the setup move and the solution packed. Raises `SetFileError` for a board that
-    is not standard chess."""
+def _native_line(puzzle: Puzzle) -> tuple[tuple[int, ...], int, list[int]]:
+    """The native encoder's input for the line of `puzzle`: its position as 14 integers, the
+    setup move and the solution packed. Raises `SetFileError` for a board that is not the
+    core's `Board` (standard chess)."""
     board = puzzle.position
-    if type(board) is not chess.Board or board.chess960:
+    if type(board) is not chesscore.Board:
         raise SetFileError("only standard chess positions can be encoded")
-    raw = board_to_json(board)
-    *fields, halfmove, fullmove = raw
-    if not all(0 <= value <= _BITBOARD for value in fields[:11]) or not -1 <= fields[11] < 64:
-        raise SetFileError("only standard chess positions can be encoded")
-    raw[12:] = [min(max(clock, 0), _BITBOARD) for clock in (halfmove, fullmove)]
-    return raw, _packed(puzzle.setup_move), [_packed(move) for move in puzzle.solution]
+    return board.to_raw(), puzzle.setup_move.packed, [move.packed for move in puzzle.solution]
 
 
 def _records(puzzles: Sequence[Puzzle], theme_bits: Mapping[str, int] | None) -> list[bytes]:
@@ -99,7 +71,7 @@ def _records(puzzles: Sequence[Puzzle], theme_bits: Mapping[str, int] | None) ->
 
     The lines are encoded natively, in one call, for the puzzles up to the first that fails a
     check made here; a failure the native encoder finds before it comes first."""
-    lines: list[tuple[list[int], int, list[int]]] = []
+    lines: list[tuple[tuple[int, ...], int, list[int]]] = []
     extensions: list[bytes] = []
     pending: _PuzzleError | None = None
     for index, puzzle in enumerate(puzzles):
@@ -122,12 +94,7 @@ def _records(puzzles: Sequence[Puzzle], theme_bits: Mapping[str, int] | None) ->
     try:
         encoded = chesscore.encode_set_lines(lines)
     except chesscore.SetRecordError as exc:
-        index = exc.puzzle if exc.puzzle is not None else 0
-        message = str(exc)
-        if exc.ply is not None:  # bridge: removed by card 06b
-            move = (puzzles[index].setup_move, *puzzles[index].solution)[exc.ply]
-            message = f"illegal move {move.uci()} in {exc.fen}"
-        raise _PuzzleError(index, message) from None
+        raise _PuzzleError(exc.puzzle if exc.puzzle is not None else 0, str(exc)) from None
     if pending is not None:
         raise pending
     if theme_bits is None:
@@ -326,14 +293,9 @@ def decode_payload(payload: bytes) -> PuzzleSet:
     if used != (1 << len(themes)) - 1:
         unused = next(theme for i, theme in enumerate(themes) if not used >> i & 1)
         raise SetFileError(f"theme {unused!r} is listed but no puzzle has it")
-    puzzles = [  # bridge: removed by card 06b
-        Puzzle(
-            board_from_json(position),
-            move_from_json(setup),
-            tuple(move_from_json(move) for move in solution),
-            rating,
-            names[mask],
-        )
+    board, move = chesscore.Board.from_raw, chesscore.Move.from_packed
+    puzzles = [
+        Puzzle(board(position), move(setup), tuple(map(move, solution)), rating, names[mask])
         for position, setup, solution, rating, mask in records
     ]
     return PuzzleSet(set_id, name, tiers, tuple(sections), tuple(puzzles), metadata, minor)

@@ -19,8 +19,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-import chess
-
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import moves_from_native, moves_to_native
 from chess_trainer.clock import Instant
 from chess_trainer.player_eval.models import (
     Account,
@@ -178,8 +178,8 @@ def encode_game(game: Game) -> bytes:
     write_str(out, game.opening.name)
     write_varint(out, game.opening.book_ply)
     write_varint(out, len(game.moves))
-    board = chess.Board()
-    for move in game.moves:
+    board = chesscore.Board()
+    for move in moves_to_native(game.moves):  # bridge: removed by card 07b
         out.append(encode_move(board, move))
         board.push(move)
     out.append(1 if game.clocks else 0)
@@ -283,12 +283,13 @@ def _read_game(reader: Reader, platform: Platform) -> Game:
     ply_count = reader.varint()
     if ply_count > MAX_PLIES:
         raise GameFileError(f"more than {MAX_PLIES} plies")
-    board = chess.Board()
-    moves = []
+    board = chesscore.Board()
+    native = []
     for _ in range(ply_count):
         move = decode_move(board, reader.u8())
         board.push(move)
-        moves.append(move)
+        native.append(move)
+    moves = moves_from_native(native)  # bridge: removed by card 07b
     clocks: list[int | None] = []
     if _flag(reader, "has_clocks"):
         for _ in range(ply_count):
@@ -308,7 +309,7 @@ def _read_game(reader: Reader, platform: Platform) -> Game:
             head.rated,
             head.end_time,
             opening,
-            tuple(moves),
+            moves,
             tuple(clocks),
         )
     except ValueError as exc:

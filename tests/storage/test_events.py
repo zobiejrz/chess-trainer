@@ -3,9 +3,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.setfile import Puzzle, lines_digest
 from chess_trainer.storage import (
@@ -66,8 +66,12 @@ def test_register_set_refuses_changed_content(store: EventStore) -> None:
     assert (known.digest, known.name) == (b"\x01" * 32, "Original")
 
 
-LINE = Puzzle(chess.Board(), chess.Move.from_uci("e2e4"), (chess.Move.from_uci("e7e5"),))
-OTHER_LINE = Puzzle(chess.Board(), chess.Move.from_uci("d2d4"), (chess.Move.from_uci("d7d5"),))
+LINE = Puzzle(
+    chesscore.Board(), chesscore.Move.from_uci("e2e4"), (chesscore.Move.from_uci("e7e5"),)
+)
+OTHER_LINE = Puzzle(
+    chesscore.Board(), chesscore.Move.from_uci("d2d4"), (chesscore.Move.from_uci("d7d5"),)
+)
 
 
 def test_register_set_accepts_a_new_header_over_the_same_lines(
@@ -200,7 +204,7 @@ def test_record_moves(store: EventStore, set_id: uuid.UUID, cycle: int, clock: M
     clock.advance(seconds=3)
     (wrong,) = store.record_move(shown.id, 0, "e2e4", False)
     clock.advance(seconds=2)
-    (right,) = store.record_move(shown.id, 0, chess.Move.from_uci("d2d4"), True)
+    (right,) = store.record_move(shown.id, 0, chesscore.Move.from_uci("d2d4"), True)
     clock.advance(seconds=4)
     final, solved = store.record_move(shown.id, 2, "e7e8q", True, solves=True)
 
@@ -249,7 +253,7 @@ def test_a_pause_moves_ts_back_but_not_ord(
         ((-2, "e2e4", True), "even plies"),
         ((0, "e2e9", True), "not a UCI move"),
         ((0, "0000", True), "null move"),
-        ((0, chess.Move.null(), True), "null move"),
+        ((0, chesscore.Move.null(), True), "null move"),
     ],
 )
 def test_record_move_validation(

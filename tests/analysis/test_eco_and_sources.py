@@ -4,6 +4,7 @@ import datetime
 
 import chess
 
+from chess_trainer import chesscore
 from chess_trainer.analysis import from_eval_game, from_line, line_game
 from chess_trainer.analysis.eco import opening_name
 from chess_trainer.player_eval.models import (
@@ -21,18 +22,24 @@ def moves(*uci: str) -> list[chess.Move]:
     return [chess.Move.from_uci(u) for u in uci]
 
 
+def native_moves(*uci: str) -> list[chesscore.Move]:
+    return [chesscore.Move.from_uci(u) for u in uci]
+
+
 def test_the_deepest_named_position_names_the_line() -> None:
-    start = chess.Board()
+    start = chesscore.Board()
     assert opening_name(start, []) is None
-    berlin = moves("e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "g8f6")
+    berlin = native_moves("e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "g8f6")
     assert opening_name(start, berlin) == "C65 Ruy Lopez: Berlin Defense"
     # leaving theory keeps the last name
-    assert opening_name(start, [*berlin, *moves("a2a3", "a7a6")]) == opening_name(start, berlin)
+    assert opening_name(start, [*berlin, *native_moves("a2a3", "a7a6")]) == opening_name(
+        start, berlin
+    )
 
 
 def test_transpositions_meet() -> None:
-    a = opening_name(chess.Board(), moves("g1f3", "d7d5", "d2d4"))
-    b = opening_name(chess.Board(), moves("d2d4", "d7d5", "g1f3"))
+    a = opening_name(chesscore.Board(), native_moves("g1f3", "d7d5", "d2d4"))
+    b = opening_name(chesscore.Board(), native_moves("d2d4", "d7d5", "g1f3"))
     assert a == b and a is not None
 
 

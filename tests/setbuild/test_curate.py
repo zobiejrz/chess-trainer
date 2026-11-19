@@ -5,9 +5,9 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import replace
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.setbuild.curate import (
     CurationError,
     LichessRow,
@@ -37,14 +37,14 @@ CSV_ROW = (
 # Back-rank mate: Black plays ...c6, White mates with Ra8. The white king's square varies
 # to give distinct positions; a second rook on b1 adds an alternative mate (Rb8).
 SEED = "test"
-KING_SQUARES = [chess.square(f, r) for r in range(4) for f in range(1, 7)]
+KING_SQUARES = [chesscore.square(f, r) for r in range(4) for f in range(1, 7)]
 
 
-def _fen(king: chess.Square, second_rook: bool = False) -> str:
-    board = chess.Board("7k/2p3pp/8/8/8/8/8/R7 b - - 0 1")
-    board.set_piece_at(king, chess.Piece(chess.KING, chess.WHITE))
+def _fen(king: chesscore.Square, second_rook: bool = False) -> str:
+    board = chesscore.Board("7k/2p3pp/8/8/8/8/8/R7 b - - 0 1")
+    board.set_piece_at(king, chesscore.Piece(chesscore.KING, chesscore.WHITE))
     if second_rook:
-        board.set_piece_at(chess.B1, chess.Piece(chess.ROOK, chess.WHITE))
+        board.set_piece_at(chesscore.B1, chesscore.Piece(chesscore.ROOK, chesscore.WHITE))
     return board.fen()
 
 
@@ -53,7 +53,7 @@ def _row(
     *,
     rating: int = 1500,
     themes: str = "fork",
-    king: chess.Square = chess.E2,
+    king: chesscore.Square = chesscore.E2,
     moves: str = "c7c6 a1a8",
     game_id: str = "",
     second_rook: bool = False,
@@ -174,13 +174,13 @@ def _puzzle(row: LichessRow) -> Puzzle:
 def test_alternative_mate() -> None:
     assert alternative_mate(_puzzle(_row("a"))) is None
     found = alternative_mate(_puzzle(_row("a", second_rook=True)))
-    assert found == (0, chess.Move.from_uci("b1b8"))
+    assert found == (0, chesscore.Move.from_uci("b1b8"))
 
 
 def test_alternative_mate_when_solution_is_not_mate() -> None:
     # The solution's king move is not mate, but Ra8 would be.
-    found = alternative_mate(_puzzle(_row("a", king=chess.E2, moves="c7c6 e2e3")))
-    assert found == (0, chess.Move.from_uci("a1a8"))
+    found = alternative_mate(_puzzle(_row("a", king=chesscore.E2, moves="c7c6 e2e3")))
+    assert found == (0, chesscore.Move.from_uci("a1a8"))
 
 
 # --- selection -------------------------------------------------------------------------

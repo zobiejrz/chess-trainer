@@ -9,7 +9,7 @@ import functools
 from collections.abc import Iterable
 from importlib import resources
 
-import chess
+from chess_trainer import chesscore
 
 ECO_LICENSE = "CC0-1.0"
 ECO_AUTHOR = "lichess.org contributors"
@@ -30,7 +30,7 @@ def _table() -> dict[str, tuple[str, str]]:
     return table
 
 
-def opening_name(start: chess.Board, moves: Iterable[chess.Move]) -> str | None:
+def opening_name(start: chesscore.Board, moves: Iterable[chesscore.Move]) -> str | None:
     """ "ECO Name" of the deepest position from `start` through `moves` that the table names
     (`start` included); `None` if it names none."""
     table = _table()

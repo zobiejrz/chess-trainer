@@ -15,8 +15,7 @@ import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.setbuild.curate import (
     CurationError,
     LichessRow,
@@ -57,7 +56,7 @@ class Family(enum.StrEnum):
     """RN v RB."""
 
 
-_PIECE_TYPES = (chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT)
+_PIECE_TYPES = (chesscore.QUEEN, chesscore.ROOK, chesscore.BISHOP, chesscore.KNIGHT)
 _ORDER = "QRBN"
 _VALUE = {"Q": 9, "R": 5, "B": 3, "N": 3}
 
@@ -77,17 +76,17 @@ _NAMED: dict[tuple[str, str], Family] = {
 }
 
 
-def material(board: chess.Board) -> tuple[str, str]:
+def material(board: chesscore.Board) -> tuple[str, str]:
     """Both sides' non-pawn pieces as letters in ``QRBN`` order, e.g. ``("RB", "R")``.
 
     The stronger side comes first: by value (Q 9, R 5, B and N 3), then piece count, then
     the letters (so N v B, not B v N)."""
     sides = [
         "".join(
-            chess.piece_symbol(piece_type).upper() * len(board.pieces(piece_type, color))
+            chesscore.piece_symbol(piece_type).upper() * len(board.pieces(piece_type, color))
             for piece_type in _PIECE_TYPES
         )
-        for color in chess.COLORS
+        for color in chesscore.COLORS
     ]
     strong, weak = sorted(
         sides,
@@ -150,7 +149,7 @@ def candidate_family(row: LichessRow, recipe: EndgameRecipe) -> Family | None:
     ):
         return None
     try:
-        board = chess.Board(row.fen)
+        board = chesscore.Board(row.fen)
         board.push_uci(row.moves.split()[0])
     except ValueError:
         return None

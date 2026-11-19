@@ -3,9 +3,9 @@
 import uuid
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.openings import (
     FEN_KEY,
     SIDE_KEY,
@@ -21,9 +21,9 @@ AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
 
 def line(fen: str, setup: str, *solution: str) -> Puzzle:
     return Puzzle(
-        chess.Board(fen),
-        chess.Move.from_uci(setup),
-        tuple(chess.Move.from_uci(uci) for uci in solution),
+        chesscore.Board(fen),
+        chesscore.Move.from_uci(setup),
+        tuple(chesscore.Move.from_uci(uci) for uci in solution),
     )
 
 
@@ -32,8 +32,8 @@ WHITE_LINES = (
     line(AFTER_E4, "c7c5", "g1f3"),  # Open Sicilian
 )
 BLACK_LINES = (
-    line(chess.STARTING_FEN, "e2e4", "c7c5"),
-    line(chess.STARTING_FEN, "d2d4", "g8f6"),
+    line(chesscore.STARTING_FEN, "e2e4", "c7c5"),
+    line(chesscore.STARTING_FEN, "d2d4", "g8f6"),
 )
 
 
@@ -86,9 +86,9 @@ def test_loads_openings_with_their_metadata(tmp_path: Path, store: EventStore) -
     scan = OpeningLibrary(folder, store, bundled=None).scan()
     assert scan.problems == ()
     ruy, sicilian = scan.openings
-    assert (ruy.name, ruy.side, ruy.line_count) == ("Ruy Lopez", chess.WHITE, 2)
-    assert ruy.board.board_fen() == chess.Board(fen).board_fen()
-    assert sicilian.side == chess.BLACK
+    assert (ruy.name, ruy.side, ruy.line_count) == ("Ruy Lopez", chesscore.WHITE, 2)
+    assert ruy.board.board_fen() == chesscore.Board(fen).board_fen()
+    assert sicilian.side == chesscore.BLACK
     # without opening.fen: the first line after its setup move
     assert sicilian.board.board_fen() == BLACK_LINES[0].puzzle_board().board_fen()
     known = store.known_set(sicilian.set_id)  # registered like any set, for its events
@@ -181,12 +181,12 @@ def test_by_side_white_first_sorted_alphabetically() -> None:
         opening("Alekhine", "black"),
     ]
     groups = by_side(openings)
-    assert [g.side for g in groups] == [chess.WHITE, chess.BLACK]
+    assert [g.side for g in groups] == [chesscore.WHITE, chesscore.BLACK]
     assert [o.name for o in groups[0].openings] == ["italian", "Ruy Lopez"]
     assert [o.name for o in groups[1].openings] == ["Alekhine", "Caro-Kann", "sicilian"]
 
 
 def test_by_side_leaves_out_an_empty_side() -> None:
     groups = by_side([opening("Sicilian", "black")])
-    assert [g.side for g in groups] == [chess.BLACK]
+    assert [g.side for g in groups] == [chesscore.BLACK]
     assert by_side([]) == ()

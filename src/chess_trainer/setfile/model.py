@@ -6,7 +6,7 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-import chess
+from chess_trainer import chesscore
 
 
 @dataclass(frozen=True, slots=True, eq=True)
@@ -17,20 +17,20 @@ class Puzzle:
     `position` is shared, not copied; callers must not mutate it (use `.copy()`).
     """
 
-    position: chess.Board
-    setup_move: chess.Move
-    solution: tuple[chess.Move, ...]
+    position: chesscore.Board
+    setup_move: chesscore.Move
+    solution: tuple[chesscore.Move, ...]
     rating: int | None = None
     """Puzzle rating (e.g. Lichess's), `None` if unknown (§3.4)."""
     themes: tuple[str, ...] = ()
     """Theme names, sorted ascending and without duplicates (§3.3 `themes`)."""
 
     @property
-    def user_side(self) -> chess.Color:
+    def user_side(self) -> chesscore.Color:
         """The side the user plays: the side to move after the setup move."""
         return not self.position.turn
 
-    def puzzle_board(self) -> chess.Board:
+    def puzzle_board(self) -> chesscore.Board:
         """A fresh board at the position after the setup move."""
         board = self.position.copy(stack=False)
         board.push(self.setup_move)
