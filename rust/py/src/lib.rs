@@ -16,6 +16,7 @@
 mod board;
 mod convert;
 mod errors;
+mod wpset;
 
 use pyo3::prelude::*;
 
@@ -37,6 +38,8 @@ mod _chesscore {
     use crate::board::Board;
     #[pymodule_export]
     use crate::errors::MoveError;
+    #[pymodule_export]
+    use crate::wpset::{RecordError, decode_set_records, encode_set_lines};
 
     /// The hash of the Rust sources this module was built from (see `build.rs`).
     #[pyfunction]

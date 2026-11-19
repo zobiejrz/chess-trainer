@@ -29,6 +29,7 @@ pub mod san;
 pub mod status;
 pub mod types;
 pub mod uci;
+pub mod wpset;
 
 pub use bitboard::Bitboard;
 pub use board::Board;

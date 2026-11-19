@@ -1,4 +1,11 @@
-"""`.wpset` payload and zstd container. See SPEC.md §3.1, §3.3, §3.4 and §3.8."""
+"""`.wpset` payload and zstd container. See SPEC.md §3.1, §3.3, §3.4 and §3.8.
+
+The records (positions, the move replay, the v1.1 extensions) are decoded natively, one call
+per payload, and their lines encoded natively, one call per batch (native DESIGN §11.12); the
+header, with its strings and theme names, and the extensions written stay here. Until card 06b
+the puzzles keep python-chess's `Board` and `Move`, converted from and to the native codec's
+integers by the decoded-set cache's converters (adapter A0, native DESIGN §9.3).
+"""
 
 from __future__ import annotations
 
@@ -9,13 +16,19 @@ import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
+import chess
 import zstandard
 
+from chess_trainer import chesscore
+from chess_trainer.setfile._convert import (
+    board_from_json,
+    board_to_json,
+    move_from_json,
+    move_to_json,
+)
 from chess_trainer.setfile.binary import MAX_VARINT, Reader, check_str, write_str, write_varint
 from chess_trainer.setfile.errors import SetFileError
 from chess_trainer.setfile.model import Puzzle, PuzzleSet, Section
-from chess_trainer.setfile.moves import decode_move, encode_move
-from chess_trainer.setfile.position import encode_position, read_position
 
 MAGIC = b"WPST"
 VERSION_MAJOR = 1
@@ -36,25 +49,98 @@ Larger files are rejected before they are read, so a huge stray file costs no me
 
 _ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 _FEED_BYTES = 1024  # bounds decompressed output per step (zstd ratio is ≤ ~32768:1)
+_BITBOARD = (1 << 64) - 1
+_NEVER_LEGAL = 1 << 18
+"""A packed move the native encoder never finds legal: what a move outside python-chess's
+ranges (a square beyond 63, a piece type beyond 6) is passed as."""
 
 
 # --- payload -----------------------------------------------------------------------------
 
 
+class _PuzzleError(SetFileError):
+    """A failed check of the puzzle at `index` of the puzzles being encoded."""
+
+    def __init__(self, index: int, message: str) -> None:
+        super().__init__(message)
+        self.index = index
+
+
+def _packed(move: chess.Move) -> int:  # bridge: removed by card 06b
+    """`move_to_json` plus a drop (`<< 15`), as the native encoder reads moves."""
+    promotion, drop = move.promotion or 0, move.drop or 0
+    if not (0 <= move.from_square < 64 and 0 <= move.to_square < 64):
+        return _NEVER_LEGAL
+    if not (0 <= promotion <= chess.KING and 0 <= drop <= chess.KING):
+        return _NEVER_LEGAL
+    return move_to_json(move) | drop << 15
+
+
+def _native_line(puzzle: Puzzle) -> tuple[list[int], int, list[int]]:  # bridge: removed by card 06b
+    """The native encoder's input for the line of `puzzle`: its position as the decoded-set
+    cache's 14 integers (clocks beyond the native range saturated; they are only written into
+    messages), the setup move and the solution packed. Raises `SetFileError` for a board that
+    is not standard chess."""
+    board = puzzle.position
+    if type(board) is not chess.Board or board.chess960:
+        raise SetFileError("only standard chess positions can be encoded")
+    raw = board_to_json(board)
+    *fields, halfmove, fullmove = raw
+    if not all(0 <= value <= _BITBOARD for value in fields[:11]) or not -1 <= fields[11] < 64:
+        raise SetFileError("only standard chess positions can be encoded")
+    raw[12:] = [min(max(clock, 0), _BITBOARD) for clock in (halfmove, fullmove)]
+    return raw, _packed(puzzle.setup_move), [_packed(move) for move in puzzle.solution]
+
+
+def _records(puzzles: Sequence[Puzzle], theme_bits: Mapping[str, int] | None) -> list[bytes]:
+    """The record body of each puzzle (`theme_bits` `None`: only its line), every check made in
+    the order of puzzles and, within one, of the line (ply count, position, each move) and then
+    the extension; raises `_PuzzleError` at the first failure.
+
+    The lines are encoded natively, in one call, for the puzzles up to the first that fails a
+    check made here; a failure the native encoder finds before it comes first."""
+    lines: list[tuple[list[int], int, list[int]]] = []
+    extensions: list[bytes] = []
+    pending: _PuzzleError | None = None
+    for index, puzzle in enumerate(puzzles):
+        n = len(puzzle.solution)
+        if not (1 <= n <= MAX_PLIES and n % 2 == 1):
+            message = f"solution must have an odd number of plies in 1..{MAX_PLIES}: {n}"
+            pending = _PuzzleError(index, message)
+            break
+        try:
+            lines.append(_native_line(puzzle))
+        except SetFileError as exc:
+            pending = _PuzzleError(index, str(exc))
+            break
+        if theme_bits is not None:
+            try:
+                extensions.append(_encode_extension(puzzle, theme_bits))
+            except SetFileError as exc:  # after the native checks of this puzzle's line
+                pending = _PuzzleError(index, str(exc))
+                break
+    try:
+        encoded = chesscore.encode_set_lines(lines)
+    except chesscore.SetRecordError as exc:
+        index = exc.puzzle if exc.puzzle is not None else 0
+        message = str(exc)
+        if exc.ply is not None:  # bridge: removed by card 06b
+            move = (puzzles[index].setup_move, *puzzles[index].solution)[exc.ply]
+            message = f"illegal move {move.uci()} in {exc.fen}"
+        raise _PuzzleError(index, message) from None
+    if pending is not None:
+        raise pending
+    if theme_bits is None:
+        return encoded
+    return [line + extension for line, extension in zip(encoded, extensions, strict=True)]
+
+
 def encode_line(puzzle: Puzzle) -> bytes:
     """Encode the line of one record (position, setup move, solution), validating it."""
-    n = len(puzzle.solution)
-    if not (1 <= n <= MAX_PLIES and n % 2 == 1):
-        raise SetFileError(f"solution must have an odd number of plies in 1..{MAX_PLIES}: {n}")
-    board = puzzle.position.copy(stack=False)
-    body = bytearray(encode_position(board))
-    body.append(encode_move(board, puzzle.setup_move))
-    board.push(puzzle.setup_move)
-    body.append(n)
-    for move in puzzle.solution:
-        body.append(encode_move(board, move))
-        board.push(move)
-    return bytes(body)
+    try:
+        return _records([puzzle], None)[0]
+    except _PuzzleError as exc:
+        raise SetFileError(str(exc)) from None
 
 
 def theme_table(puzzles: Iterable[Puzzle]) -> tuple[str, ...]:
@@ -100,39 +186,10 @@ def encode_record(puzzle: Puzzle, themes: Sequence[str] | None = None) -> bytes:
     `themes` is the set's theme list (§3.3); `None`: the puzzle's own themes."""
     table = theme_table([puzzle]) if themes is None else themes
     bits = {theme: i for i, theme in enumerate(table)}
-    return encode_line(puzzle) + _encode_extension(puzzle, bits)
-
-
-def _read_record(
-    reader: Reader, minor: int, themes: Sequence[str], shared: dict[int, tuple[str, ...]]
-) -> tuple[Puzzle, int]:
-    """The puzzle and its theme mask. `shared` maps masks to theme tuples, so that puzzles
-    with the same themes share one tuple."""
-    position = read_position(reader)
-    board = position.copy()
-    setup_move = decode_move(board, reader.u8())
-    board.push(setup_move)
-    n = reader.u8()
-    if n % 2 == 0:  # also rejects 0
-        raise SetFileError(f"ply count must be odd and ≥ 1: {n}")
-    solution = []
-    for _ in range(n):
-        move = decode_move(board, reader.u8())
-        board.push(move)
-        solution.append(move)
-    if minor < 1 or not reader.remaining:  # a v1.0 extension is ignored (§3.8)
-        return Puzzle(position, setup_move, tuple(solution)), 0
-    rating = reader.varint()
-    mask = int.from_bytes(reader.take((len(themes) + 7) // 8), "little")
-    if mask >> len(themes):
-        raise SetFileError("theme mask has bits beyond the theme list")
-    if rating == 0 and mask == 0 and not reader.remaining:
-        raise SetFileError("an extension without rating and themes must be empty")
-    # Remaining bytes are fields of later minor versions (§3.8); v1.1 readers ignore them.
-    if (names := shared.get(mask)) is None:
-        names = shared[mask] = _themes_of(mask, themes)
-    rated = None if rating == 0 else rating - 1
-    return Puzzle(position, setup_move, tuple(solution), rated, names), mask
+    try:
+        return _records([puzzle], bits)[0]
+    except _PuzzleError as exc:
+        raise SetFileError(str(exc)) from None
 
 
 def _themes_of(mask: int, themes: Sequence[str]) -> tuple[str, ...]:
@@ -194,11 +251,11 @@ def encode_payload(pset: PuzzleSet) -> bytes:
         write_str(out, section.label)
         write_varint(out, section.tier_index)
         write_varint(out, section.count)
-    for index, puzzle in enumerate(pset.puzzles):
-        try:
-            record = encode_record(puzzle, themes)
-        except SetFileError as exc:
-            raise SetFileError(f"puzzle {index}: {exc}") from None
+    try:
+        records = _records(pset.puzzles, {theme: i for i, theme in enumerate(themes)})
+    except _PuzzleError as exc:
+        raise SetFileError(f"puzzle {exc.index}: {exc}") from None
+    for record in records:
         write_varint(out, len(record))
         out += record
     return bytes(out)
@@ -253,22 +310,32 @@ def decode_payload(payload: bytes) -> PuzzleSet:
             raise SetFileError(f"more than {MAX_PUZZLES} puzzles")
         sections.append(Section(label, tier_index, count))
 
-    puzzles = []
+    try:
+        records, masks = chesscore.decode_set_records(
+            bytes(payload), reader.pos, total, minor, len(themes)
+        )
+    except chesscore.SetRecordError as exc:
+        prefix = "" if exc.puzzle is None else f"puzzle {exc.puzzle}: "
+        raise SetFileError(f"{prefix}{exc}") from None
     used = 0
-    shared: dict[int, tuple[str, ...]] = {}
-    for index in range(total):
-        record = reader.sub(reader.varint())
-        try:
-            puzzle, mask = _read_record(record, minor, themes, shared)
-        except SetFileError as exc:
-            raise SetFileError(f"puzzle {index}: {exc}") from None
-        puzzles.append(puzzle)
-        used |= mask
-    if reader.remaining:
-        raise SetFileError(f"{reader.remaining} trailing bytes after last record")
+    names = []  # per mask; puzzles with the same themes share one tuple
+    for mask in masks:
+        value = int.from_bytes(mask, "little")
+        used |= value
+        names.append(_themes_of(value, themes))
     if used != (1 << len(themes)) - 1:
         unused = next(theme for i, theme in enumerate(themes) if not used >> i & 1)
         raise SetFileError(f"theme {unused!r} is listed but no puzzle has it")
+    puzzles = [  # bridge: removed by card 06b
+        Puzzle(
+            board_from_json(position),
+            move_from_json(setup),
+            tuple(move_from_json(move) for move in solution),
+            rating,
+            names[mask],
+        )
+        for position, setup, solution, rating, mask in records
+    ]
     return PuzzleSet(set_id, name, tiers, tuple(sections), tuple(puzzles), metadata, minor)
 
 
@@ -281,9 +348,12 @@ def lines_digest(puzzles: Sequence[Puzzle]) -> bytes:
     """SHA-256 of the records of `puzzles` without their extensions (§3.7): what identifies a
     set's lines independently of its header, ratings and themes. A prefix of the records gives
     the digest of a set's first lines."""
+    try:
+        lines = _records(puzzles, None)
+    except _PuzzleError as exc:
+        raise SetFileError(str(exc)) from None
     sha = hashlib.sha256()
-    for puzzle in puzzles:
-        record = encode_line(puzzle)
+    for record in lines:
         prefix = bytearray()
         write_varint(prefix, len(record))
         sha.update(prefix)

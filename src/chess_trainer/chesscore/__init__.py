@@ -10,7 +10,8 @@ input turn that into their own problem class (`SetFileError`, `PgnError`, …) l
 failure of the input.
 
 The public names live here; the code is in `_guard` (the boundary and the error classes),
-`_types` (constants, `Move`, `Piece`, `SquareSet`, `Status`) and `_board` (`Board`).
+`_types` (constants, `Move`, `Piece`, `SquareSet`, `Status`), `_board` (`Board`) and `_wpset`
+(the `.wpset` record codec, §11.12).
 """
 
 from __future__ import annotations
@@ -147,6 +148,12 @@ from chess_trainer.chesscore._types import (
     square_name,
     square_rank,
 )
+from chess_trainer.chesscore._wpset import (
+    DecodedRecord,
+    SetRecordError,
+    decode_set_records,
+    encode_set_lines,
+)
 
 __all__ = [
     "A1",
@@ -250,6 +257,7 @@ __all__ = [
     "Bitboard",
     "Board",
     "Color",
+    "DecodedRecord",
     "EnPassantMode",
     "IllegalMoveError",
     "InvalidMoveError",
@@ -258,10 +266,13 @@ __all__ = [
     "NativePanicError",
     "Piece",
     "PieceType",
+    "SetRecordError",
     "Square",
     "SquareSet",
     "Status",
     "build_id",
+    "decode_set_records",
+    "encode_set_lines",
     "flip_anti_diagonal",
     "flip_diagonal",
     "flip_horizontal",

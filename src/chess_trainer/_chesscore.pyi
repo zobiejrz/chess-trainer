@@ -5,16 +5,19 @@ package `chess_trainer.chesscore` imports it; keep this stub in step with `rust/
 Moves cross as packed ints (`from | to << 6 | promotion << 12 | drop << 15`), pieces as codes
 (piece type plus 8 for white), colours as bools (`True` white)."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import NoReturn, final
 
 __all__ = [  # PyO3 lists every export
     "Board",
     "MoveError",
     "PanicException",
+    "RecordError",
     "_panic_for_tests",
     "attack_tables",
     "build_id",
+    "decode_set_records",
+    "encode_set_lines",
     "flip_anti_diagonal",
     "flip_diagonal",
     "flip_horizontal",
@@ -31,6 +34,12 @@ class PanicException(BaseException):
 class MoveError(Exception):
     """A move the core refused: `args` is `(kind, message)`, kind 0 invalid, 1 illegal,
     2 ambiguous."""
+
+class RecordError(Exception):
+    """A `.wpset` record that fails a check (SPEC §3.4 to §3.6): `args` is `(puzzle, kind, text,
+    fen, number)`; `puzzle` is the record's index or `None` between records; kind 0: `text` is
+    the message; kind 1, an invalid position: `fen` and the status bits in `number`; kind 2, an
+    illegal move: `fen`, the move's UCI in `text` and its ply in `number`."""
 
 def build_id() -> str:
     """The hash of the Rust sources the module was built from (`rust/py/build.rs`)."""
@@ -54,6 +63,19 @@ def scan_forward(bb: int) -> list[int]:
 def attack_tables() -> list[list[int]]:
     """The attack tables, each by square: knight, king, black pawn, white pawn, and the
     empty-board diagonal, rank and file rays."""
+
+def decode_set_records(
+    payload: bytes, start: int, count: int, minor: int, theme_count: int
+) -> tuple[list[tuple[list[int], int, list[int], int | None, int]], list[bytes]]:
+    """Decodes the `count` records that start at offset `start` of `payload` (SPEC §3.4) and
+    checks that nothing follows them: each `(position as 14 ints, setup move, solution moves,
+    rating or None, mask index)`, and the distinct theme masks as bytes (index 0: no themes).
+    The GIL is released while the core works."""
+
+def encode_set_lines(lines: Sequence[tuple[Sequence[int], int, Sequence[int]]]) -> list[bytes]:
+    """Encodes each record's line (SPEC §3.4) from `(position as 14 ints, setup move,
+    solution moves)`; a move that does not unpack is never legal. The GIL is released while
+    the core works."""
 
 @final
 class Board:

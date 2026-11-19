@@ -1,0 +1,159 @@
+"""The native `.wpset` record codec behind `setfile` (native DESIGN §11.12): the facade's
+calls, their errors, and how `setfile` reports them (adapter A0, §9.3)."""
+
+import uuid
+from pathlib import Path
+
+import chess
+import pytest
+
+from chess_trainer import chesscore
+from chess_trainer.savefile import merge
+from chess_trainer.setfile import (
+    Puzzle,
+    PuzzleSet,
+    Section,
+    SetFileError,
+    compress,
+    decode_payload,
+    encode_payload,
+    normalize_board,
+)
+from chess_trainer.setfile._convert import board_to_json, move_to_json
+from chess_trainer.setfile.binary import Reader
+from chess_trainer.setfile.codec import encode_record
+from chess_trainer.storage import library
+from chess_trainer.storage.set_cache import DecodedSetCache
+
+LINE = Puzzle(
+    normalize_board(chess.Board()),
+    chess.Move.from_uci("e2e4"),
+    tuple(chess.Move.from_uci(uci) for uci in ("e7e5", "g1f3", "b8c6", "f1b5", "a7a6")),
+)
+EN_PASSANT = Puzzle(
+    normalize_board(chess.Board("4k3/3p4/8/4P3/8/8/8/4K3 b - - 0 1")),
+    chess.Move.from_uci("d7d5"),
+    (chess.Move.from_uci("e5d6"),),
+)
+
+
+def payload(*puzzles: Puzzle) -> bytes:
+    pset = PuzzleSet(
+        uuid.UUID(int=6), "Native", ("T",), (Section("S", 0, len(puzzles)),), puzzles, {}
+    )
+    return encode_payload(pset)
+
+
+def records_start(data: bytes) -> int:
+    """Where the records of a `payload(...)` start: after the magic, version, id and name, no
+    metadata, one tier and one section."""
+    reader = Reader(data, 4 + 2 + 16)
+    reader.str()
+    assert reader.varint() == 0
+    assert reader.varint() == 1
+    reader.str()
+    assert reader.varint() == 1
+    reader.str()
+    reader.varint()
+    reader.varint()
+    return reader.pos
+
+
+def test_decoded_records_are_the_set_cache_form() -> None:
+    data = payload(LINE, EN_PASSANT)
+    records, masks = chesscore.decode_set_records(data, records_start(data), 2, 0, 0)
+    assert masks == [b""]
+    puzzles = decode_payload(data).puzzles
+    for (raw, setup, solution, rating, mask), puzzle in zip(records, puzzles, strict=True):
+        assert raw == board_to_json(puzzle.position)
+        assert setup == move_to_json(puzzle.setup_move)
+        assert solution == [move_to_json(m) for m in puzzle.solution]
+        assert (rating, mask) == (None, 0)
+
+
+def test_record_errors_say_where_they_are() -> None:
+    data = payload(LINE)
+    start = records_start(data)
+    with pytest.raises(chesscore.SetRecordError) as caught:
+        chesscore.decode_set_records(data + b"\x00", start, 1, 0, 0)
+    assert (str(caught.value), caught.value.puzzle) == ("1 trailing bytes after last record", None)
+    with pytest.raises(chesscore.SetRecordError) as caught:
+        chesscore.decode_set_records(data, start, 2, 0, 0)
+    assert caught.value.puzzle is None  # the second record's length is missing
+    corrupt = bytearray(data)
+    corrupt[start + 1 + 8 + 16 + 1] = 99  # the first record's setup move index
+    with pytest.raises(chesscore.SetRecordError) as caught:
+        chesscore.decode_set_records(bytes(corrupt), start, 1, 0, 0)
+    assert caught.value.puzzle == 0
+    assert str(caught.value).startswith("move index 99 out of range (20 legal) in rnbqkbnr/")
+
+
+def test_encoder_errors() -> None:
+    start = board_to_json(chess.Board())
+    e2e4, e7e5 = (move_to_json(chess.Move.from_uci(uci)) for uci in ("e2e4", "e7e5"))
+    assert chesscore.encode_set_lines([]) == []
+    with pytest.raises(chesscore.SetRecordError) as caught:
+        chesscore.encode_set_lines([(start, e2e4, [e7e5]), (start, e2e4, [e2e4])])
+    error = caught.value
+    assert (error.puzzle, error.ply) == (1, 1)
+    assert error.fen == "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+    assert str(error) == f"illegal move e2e4 in {error.fen}"
+    overlapping = [*start[:1], start[0], *start[2:]]  # pawns where the knights are
+    with pytest.raises(chesscore.SetRecordError, match=r"^only standard chess positions"):
+        chesscore.encode_set_lines([(overlapping, e2e4, [e7e5])])
+    empty = board_to_json(chess.Board(None))
+    with pytest.raises(chesscore.SetRecordError) as caught:
+        chesscore.encode_set_lines([(empty, e2e4, [e7e5])])
+    assert str(caught.value) == (
+        "invalid position: 8/8/8/8/8/8/8/8 w - - 0 1 "
+        "(<Status.NO_WHITE_KING|NO_BLACK_KING|EMPTY: 2051>)"
+    )
+    with pytest.raises(chesscore.SetRecordError) as caught:
+        chesscore.encode_set_lines([(start, 1 << 18, [e7e5])])  # not a move
+    assert caught.value.ply == 0
+
+
+def test_illegal_moves_read_as_python_chess_writes_them() -> None:
+    """A0 writes the move of an illegal-move message with python-chess's `uci()`."""
+    drop = chess.Move(chess.E4, chess.E4, drop=chess.KNIGHT)
+    puzzle = Puzzle(LINE.position, LINE.setup_move, (drop,))
+    with pytest.raises(SetFileError) as caught:
+        encode_record(puzzle)
+    assert str(caught.value) == (
+        "illegal move N@e4 in rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+    )
+    with pytest.raises(SetFileError, match=r"^puzzle 1: illegal move N@e4 in "):
+        payload(LINE, puzzle)
+
+
+def test_checks_keep_their_order_across_puzzles() -> None:
+    """A failure found in Python (here an even solution) after a puzzle the native encoder
+    refuses comes second, one before it first."""
+    even = Puzzle(LINE.position, LINE.setup_move, LINE.solution[:4])
+    illegal = Puzzle(LINE.position, LINE.setup_move, (LINE.setup_move,))
+    with pytest.raises(SetFileError, match=r"^puzzle 1: illegal move e2e4"):
+        payload(LINE, illegal, even)
+    with pytest.raises(SetFileError, match=r"^puzzle 1: solution must have an odd number"):
+        payload(LINE, even, illegal)
+
+
+def _panic(*args: object) -> object:
+    chesscore._panic_for_tests("codec panic")
+    raise AssertionError("unreachable")
+
+
+def test_a_panic_in_the_decoder_is_a_problem_with_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """SPEC §4.2: an exception the decoder did not anticipate makes the file invalid. A Rust
+    panic reaches `setfile` as `NativePanicError`, an ordinary `Exception`."""
+    data = payload(LINE)
+    monkeypatch.setattr(chesscore, "decode_set_records", _panic)
+    with pytest.raises(chesscore.NativePanicError, match=r"^codec panic$"):
+        decode_payload(data)
+    with pytest.raises(SetFileError) as caught:
+        library._parse(compress(data))
+    assert str(caught.value) == "cannot be decoded (NativePanicError: codec panic)"
+    with pytest.raises(SetFileError) as caught:
+        merge._decode(compress(data), False, DecodedSetCache(tmp_path))
+    assert str(caught.value) == "cannot be decoded (NativePanicError: codec panic)"

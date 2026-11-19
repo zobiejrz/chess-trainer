@@ -7,13 +7,13 @@ use std::cell::RefCell;
 
 use chesscore::bitboard::{flip_anti_diagonal, flip_diagonal, flip_horizontal, flip_vertical};
 use chesscore::fen::parse_clock_ascii;
-use chesscore::{Bitboard, ClockValue, Color, EnPassantMode, Move, Position, RawPosition};
+use chesscore::{Bitboard, ClockValue, Color, EnPassantMode, Move, Position};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyString};
 
 use crate::convert::{
-    pack, pack_all, piece_code, piece_of, piece_type_of, square_of, text, unpack,
+    pack, pack_all, piece_code, piece_of, piece_type_of, raw_position, square_of, text, unpack,
 };
 use crate::errors::{fen_error, line_error, parse_uci_error, san_error};
 
@@ -51,11 +51,6 @@ fn ep_mode(mode: u8) -> PyResult<EnPassantMode> {
         2 => Ok(EnPassantMode::Xfen),
         _ => Err(PyValueError::new_err("unknown en passant mode")),
     }
-}
-
-/// A bitboard of the 14-int form, which Python holds as a non-negative int below 2**64.
-fn bitboard(value: i128) -> PyResult<Bitboard> {
-    u64::try_from(value).map_err(|_| PyValueError::new_err("bitboard out of range"))
 }
 
 #[pyclass(module = "chess_trainer._chesscore", name = "Board")]
@@ -106,57 +101,7 @@ impl Board {
     /// fullmove number. `ValueError` unless they are one board.
     #[staticmethod]
     fn from_raw(raw: Vec<i128>) -> PyResult<Board> {
-        let [
-            p,
-            n,
-            b,
-            r,
-            q,
-            k,
-            white,
-            black,
-            promoted,
-            turn,
-            castling,
-            ep,
-            half,
-            full,
-        ] = <[i128; 14]>::try_from(raw)
-            .map_err(|_| PyValueError::new_err("expected 14 integers"))?;
-        let turn = match turn {
-            0 => Color::Black,
-            1 => Color::White,
-            _ => return Err(PyValueError::new_err("turn out of range")),
-        };
-        let ep_square = match ep {
-            -1 => None,
-            ep => Some(
-                u8::try_from(ep)
-                    .ok()
-                    .and_then(|ep| square_of(ep).ok())
-                    .ok_or_else(|| PyValueError::new_err("en passant square out of range"))?,
-            ),
-        };
-        let clock =
-            |value: i128| u64::try_from(value).map_err(|_| PyValueError::new_err("bad clock"));
-        let raw = RawPosition {
-            pieces: [
-                bitboard(p)?,
-                bitboard(n)?,
-                bitboard(b)?,
-                bitboard(r)?,
-                bitboard(q)?,
-                bitboard(k)?,
-            ],
-            white: bitboard(white)?,
-            black: bitboard(black)?,
-            promoted: bitboard(promoted)?,
-            turn,
-            castling_rights: bitboard(castling)?,
-            ep_square,
-            halfmove_clock: clock(half)?,
-            fullmove_number: clock(full)?,
-        };
+        let raw = raw_position(&raw).map_err(PyValueError::new_err)?;
         Position::from_raw(&raw)
             .map(Board::wrap)
             .map_err(|error| PyValueError::new_err(error.to_string()))

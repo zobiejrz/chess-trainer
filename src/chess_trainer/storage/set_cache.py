@@ -1,11 +1,12 @@
 """Decoded puzzle sets kept between runs. See SPEC.md §4.2 (decoded-set cache).
 
-Decoding a `.wpset` replays every move through python-chess's legal-move generator, which is
-slow (a quarter of a second for the bundled set). A set that decoded and validated once is
-written to `<user_cache_dir>/sets/<payload digest>.json` with each position as its bitboards and
-each move as one integer, which read back about twenty times faster than decoding (and several
-times faster than FEN and UCI). The key is the SHA-256 of the decompressed payload (§3.1), so a
-changed file is a different key and never reads a stale entry.
+Decoding a `.wpset` replays every move through legal-move generation. A set that decoded and
+validated once is written to `<user_cache_dir>/sets/<payload digest>.json` with each position as
+its bitboards and each move as one integer, read back without the replay. (Since the native
+decoder of card 06a, reading an entry is only a little faster than decoding: native DESIGN
+§10.2.) The key is the SHA-256 of the decompressed payload (§3.1), so a changed file is a
+different key and never reads a stale entry. The board and move converters live in
+`setfile._convert`, which the set codec shares (native DESIGN §9.3).
 
 A disposable cache: an entry that cannot be read or parsed, or that is not a valid set, is a
 miss, whatever the error (the set is decoded again and the entry rewritten), so an entry can
@@ -27,9 +28,11 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-import chess
-
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
+from chess_trainer.setfile._convert import board_from_json as board_from_json
+from chess_trainer.setfile._convert import board_to_json as board_to_json
+from chess_trainer.setfile._convert import move_from_json as move_from_json
+from chess_trainer.setfile._convert import move_to_json as move_to_json
 from chess_trainer.setfile.codec import MAX_PLIES, MAX_TIERS
 
 _log = logging.getLogger(__name__)
@@ -39,74 +42,6 @@ SUFFIX = ".json"
 MAX_AGE_DAYS = 90
 """An entry not read for this long is removed (`prune`)."""
 _DAY_S = 86_400
-_BITBOARD = (1 << 64) - 1
-_NO_SQUARE = -1
-
-
-def board_to_json(board: chess.Board) -> list[int]:
-    """The board's state as integers: piece and colour bitboards, promoted pieces, side to
-    move, castling rights, en passant square (-1: none) and clocks."""
-    return [
-        board.pawns,
-        board.knights,
-        board.bishops,
-        board.rooks,
-        board.queens,
-        board.kings,
-        board.occupied_co[chess.WHITE],
-        board.occupied_co[chess.BLACK],
-        board.promoted,
-        int(board.turn),
-        board.castling_rights,
-        _NO_SQUARE if board.ep_square is None else board.ep_square,
-        board.halfmove_clock,
-        board.fullmove_number,
-    ]
-
-
-def board_from_json(values: Any) -> chess.Board:
-    """`board_to_json`'s board; `ValueError` unless the values are a consistent board (each
-    square holds at most one piece, the pieces are exactly the coloured squares)."""
-    if not isinstance(values, list) or len(values) != 14 or not all(type(v) is int for v in values):
-        raise ValueError("not a cached board")
-    pawns, knights, bishops, rooks, queens, kings, white, black, promoted = values[:9]
-    turn, castling, ep, halfmove, fullmove = values[9:]
-    pieces = (pawns, knights, bishops, rooks, queens, kings)
-    if not all(0 <= mask <= _BITBOARD for mask in (*pieces, white, black, promoted)):
-        raise ValueError("bitboard out of range")
-    if sum(mask.bit_count() for mask in pieces) != (white | black).bit_count() or white & black:
-        raise ValueError("pieces overlap")
-    if pawns | knights | bishops | rooks | queens | kings != white | black:
-        raise ValueError("pieces and colours differ")
-    if turn not in (0, 1) or not 0 <= castling <= _BITBOARD or not _NO_SQUARE <= ep < 64:
-        raise ValueError("bad board state")
-    if halfmove < 0 or fullmove < 1:
-        raise ValueError("bad clocks")
-    board = chess.Board.empty()
-    board.pawns, board.knights, board.bishops = pawns, knights, bishops
-    board.rooks, board.queens, board.kings = rooks, queens, kings
-    board.occupied_co[chess.WHITE], board.occupied_co[chess.BLACK] = white, black
-    board.occupied = white | black
-    board.promoted = promoted
-    board.turn = bool(turn)
-    board.castling_rights = castling
-    board.ep_square = None if ep == _NO_SQUARE else ep
-    board.halfmove_clock, board.fullmove_number = halfmove, fullmove
-    return board
-
-
-def move_to_json(move: chess.Move) -> int:
-    """`from | to << 6 | promotion << 12` (no drops: standard chess)."""
-    return move.from_square | move.to_square << 6 | (move.promotion or 0) << 12
-
-
-def move_from_json(value: Any) -> chess.Move:
-    if type(value) is not int or not 0 <= value < 7 << 12:
-        raise ValueError(f"not a cached move: {value!r}")
-    promotion = value >> 12
-    if promotion in (chess.PAWN, chess.KING):
-        raise ValueError(f"cannot promote to piece type {promotion}")
-    return chess.Move(value & 63, value >> 6 & 63, promotion or None)
 
 
 def set_to_json(pset: PuzzleSet, digest: bytes) -> dict[str, object]:

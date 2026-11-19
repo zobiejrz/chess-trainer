@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use chesscore::{Color, Move, Piece, PieceType, Square};
+use chesscore::{Bitboard, Color, Move, Piece, PieceType, RawPosition, Square};
 use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyString;
@@ -71,4 +71,63 @@ pub fn text<'a>(string: &'a Bound<'_, PyString>) -> Cow<'a, str> {
 /// Python's `repr` of a string, the quoting of python-chess's messages (native DESIGN §11.5).
 pub fn repr(value: &Bound<'_, PyAny>) -> PyResult<String> {
     Ok(value.repr()?.to_cow()?.into_owned())
+}
+
+/// The decoded-set cache's 14 integers (SPEC §4.2) as a `RawPosition`: pawns … kings, white,
+/// black, promoted, turn (0/1), castling rights, en passant square (−1: none), half-move clock,
+/// fullmove number. The error names what is out of range (`Board.from_raw`'s `ValueError`).
+pub fn raw_position(values: &[i128]) -> Result<RawPosition, &'static str> {
+    let &[
+        p,
+        n,
+        b,
+        r,
+        q,
+        k,
+        white,
+        black,
+        promoted,
+        turn,
+        castling,
+        ep,
+        half,
+        full,
+    ] = values
+    else {
+        return Err("expected 14 integers");
+    };
+    let turn = match turn {
+        0 => Color::Black,
+        1 => Color::White,
+        _ => return Err("turn out of range"),
+    };
+    let ep_square = match ep {
+        -1 => None,
+        ep => Some(
+            u32::try_from(ep)
+                .ok()
+                .and_then(Square::new)
+                .ok_or("en passant square out of range")?,
+        ),
+    };
+    let bitboard = |value: i128| Bitboard::try_from(value).map_err(|_| "bitboard out of range");
+    let clock = |value: i128| u64::try_from(value).map_err(|_| "bad clock");
+    Ok(RawPosition {
+        pieces: [
+            bitboard(p)?,
+            bitboard(n)?,
+            bitboard(b)?,
+            bitboard(r)?,
+            bitboard(q)?,
+            bitboard(k)?,
+        ],
+        white: bitboard(white)?,
+        black: bitboard(black)?,
+        promoted: bitboard(promoted)?,
+        turn,
+        castling_rights: bitboard(castling)?,
+        ep_square,
+        halfmove_clock: clock(half)?,
+        fullmove_number: clock(full)?,
+    })
 }
