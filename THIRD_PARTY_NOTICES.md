@@ -45,7 +45,7 @@ Assets bundled with chess-trainer, with their sources and licences
 
 ## Piece sets from the Lichess repository
 
-Six further piece sets are unmodified copies of the files in the Lichess
+Five further piece sets are unmodified copies of the files in the Lichess
 repository (`lichess-org/lila` commit `4a8530820c`, folder
 `public/piece/<id>/`), which lists each under the licence below in its
 `COPYING.md`. Each licence was also checked at the artist's own source. The
@@ -59,7 +59,6 @@ licence text and SHA-1 checksums of each set are in
 | `celtic/*.svg` | Maurizio Monge | https://github.com/maurimo/chess-art | MIT |
 | `spatial/*.svg` | Maurizio Monge | https://github.com/maurimo/chess-art | MIT |
 | `kiwen-suwi/*.svg` | neverRare | https://github.com/neverRare/kiwen-suwi | CC-BY-4.0 |
-| `mpchess/*.svg` | Maxime Chupin | https://github.com/chupinmaxime/mpchess | GPL-3.0-or-later (recorded by the author in lila `COPYING.md`, commit `159c7e4cce`) |
 
 ## Kenney sound effects
 

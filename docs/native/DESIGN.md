@@ -113,8 +113,8 @@ exact file lists, §A.2 the card of every file).
 | Card | Status | Commit | Notes for later cards |
 |---|---|---|---|
 | 01 | done | 462b4de | No Rust toolchain on the reference machine (`cargo`, `rustc`, `rustup` absent; gcc 15.2 present): card 04 stops and asks. No python-chess object is pickled anywhere; the decoded-set cache is JSON of python-chess's *internal* board fields (§5.4). python-chess's own error messages reach the UI (§5.4 row 13): card 02 must pin them. `legal_moves` order is specified (SPEC §12.3) and must be pinned too. |
-| 02 | done | 7dad0c5 | Golden fixtures and tests in `tests/chesscore/` (§5.6), generator `scripts/generate_chess_golden.py` (card 11 deletes it): every later card runs `--check` (≈ 30 s) and the tests. Card 05 adds `Implementation("chesscore", "chess_trainer.chesscore")` to `tests/chesscore/conftest.py` (pgn/svg/syzygy tests skip until 09/08) and reproduces the observed `legal_moves` order, in check and out (§5.6); the tests also use `Board(None)`, `fen(en_passant="fen")`, `ply()`, `promoted` and `BB_*_ATTACKS[sq][0]` (§5.6). `test_golden_app.py` must pass unchanged on every card. H22 left to card 10 (§5.6). Found and pinned: `[Variant " Standard "]` let a `ValueError` reach the analysis page, fixed after this card with its pin changed (§5.6); not fixed: python-chess's raw `probe_dtz` on a mate is −1 where SPEC §12.3 says DTZ 0 (the service's own value, which is right). +1,038 default tests (12.2 s), +12 slow (52 s). |
-| 03 | not started | — | |
+| 02 | done | 7dad0c5 | Golden fixtures and tests in `tests/chesscore/` (§5.6), generator `scripts/generate_chess_golden.py` (card 11 deletes it): every later card runs `--check` (≈ 30 s) and the tests. Card 05 adds `Implementation("chesscore", "chess_trainer.chesscore")` to `tests/chesscore/conftest.py` (pgn/svg/syzygy tests skip until 09/08) and reproduces the observed `legal_moves` order, in check and out (§5.6); the tests also use `Board(None)`, `fen(en_passant="fen")`, `ply()`, `promoted` and `BB_*_ATTACKS[sq][0]` (§5.6). `test_golden_app.py` must pass unchanged on every card. H22 left to card 10 (§5.6). Found and pinned: `[Variant " Standard "]` let a `ValueError` reach the analysis page, fixed after this card with its pin changed (§5.6), landed separately as `3c243c0` (not a card); not fixed: python-chess's raw `probe_dtz` on a mate is −1 where SPEC §12.3 says DTZ 0 (the service's own value, which is right). +1,038 default tests (12.2 s), +12 slow (52 s). |
+| 03 | done | (this change) | Removed `resources/pieces/mpchess/` (12 SVGs, `manifest.json`, `LICENSE.md`; 14 files, 50.7 KB), its THIRD_PARTY_NOTICES.md row (and "Six further piece sets" there is now "Five") and its `BUNDLED` entry in `tests/pieceset/test_pieceset.py`. No app code: `PieceSetScan.resolve` already falls back to `cburnett`, the settings model accepts any valid id, the settings dialog selects the default without writing, and nothing rewrites `settings.json` (SPEC §8, §9.1 already say so); the About credit went with the manifest. SPEC names no piece set but cburnett (examples): unchanged. New tests: `tests/pieceset/test_pieceset.py` (a setting naming mpchess loads with no warning or problem and resolves to cburnett; a user folder `mpchess` loads as a user set) and `tests/test_app.py` (boards, settings dialog and preview show cburnett, About lists no MPChess, `settings.json` bytes unchanged; a user `mpchess` folder is used). **The one behavioural consequence besides the removal**: a user folder named `mpchess` was reported as a collision ("already used by a bundled piece set") and is now a user set the setting resolves to, which is how users get the set back. `git grep -i mpchess`: this file and those fallback tests only. +4 tests, −1 parametrized case (mpchess's licence file): 4,264 default tests pass. |
 | 04 | not started | — | |
 | 05 | not started | — | |
 | 06a | not started | — | |
@@ -685,7 +685,8 @@ by the user's app, never redistributed.
 Bundled assets: the bundled sets, openings, endgame pool, ECO table, sounds, goal chime and app
 icon are CC0-1.0; piece sets: cburnett (BSD-3-Clause OR GPL-2.0-or-later OR GFDL OR CC-BY-SA-3.0,
 redistributed under BSD-3-Clause), celtic and spatial (MIT), chessnut (Apache-2.0), kiwen-suwi
-(CC-BY-4.0), rhosgfx (CC0-1.0), **mpchess (GPL-3.0-or-later; known, card 03)**. The report PDF's
+(CC-BY-4.0), rhosgfx (CC0-1.0); mpchess (GPL-3.0-or-later) was bundled too until card 03
+removed it (a setting naming it falls back to cburnett). The report PDF's
 DejaVu fonts (from matplotlib today, bundled by card 14) are under the Bitstream Vera / DejaVu
 licence (permissive).
 
@@ -748,10 +749,10 @@ the same cards edit it.
 | docs/player_eval/DESIGN.md | l. 130–131 | "`charts.py`: matplotlib charts … using the `Agg` backend only, returning PNG bytes" | 14 |
 | docs/player_eval/DESIGN.md | l. 133–134 | "New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy come with matplotlib)" | 15 |
 | docs/sync/DESIGN.md | — | no mention | — |
-| THIRD_PARTY_NOTICES.md | l. 62 | the `mpchess/*.svg` row | 03 |
-| THIRD_PARTY_NOTICES.md | l. 110 | "The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries" | 16 |
-| THIRD_PARTY_NOTICES.md | l. 117 | the python-chess row | 11 |
-| THIRD_PARTY_NOTICES.md | l. 122–131, 134 | the Matplotlib rows and "embed the DejaVu Sans fonts that ship with Matplotlib" | 14 (fonts), 15 (rows) |
+| THIRD_PARTY_NOTICES.md | l. 62 | the `mpchess/*.svg` row | 03 (done, with "Six further piece sets" → "Five") |
+| THIRD_PARTY_NOTICES.md | l. 109 | "The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries" | 16 |
+| THIRD_PARTY_NOTICES.md | l. 116 | the python-chess row | 11 |
+| THIRD_PARTY_NOTICES.md | l. 121–130, 133 | the Matplotlib rows and "embed the DejaVu Sans fonts that ship with Matplotlib" | 14 (fonts), 15 (rows) |
 
 ## 8. Layout (c)
 

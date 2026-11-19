@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import shutil
 import struct
@@ -20,8 +21,9 @@ from chess_trainer.pieceset import (
     scan_piece_sets,
 )
 from chess_trainer.pieceset.folder import MAX_IMAGE_BYTES, bundled_pieces_root
+from chess_trainer.settings import Settings, load_settings, save_settings
 
-BUNDLED = ["cburnett", "celtic", "chessnut", "kiwen-suwi", "mpchess", "rhosgfx", "spatial"]
+BUNDLED = ["cburnett", "celtic", "chessnut", "kiwen-suwi", "rhosgfx", "spatial"]
 
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><circle r="9"/></svg>'
 
@@ -217,6 +219,34 @@ def test_resolve_falls_back_to_default(tmp_path: Path) -> None:
     assert scan.resolve(None).id == DEFAULT_PIECE_SET
     with pytest.raises(PieceSetError, match="missing"):
         PieceSetScan({}, ()).resolve(None)
+
+
+def test_a_setting_naming_the_removed_mpchess_set_falls_back(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """mpchess (GPL) is no longer bundled: a settings file that names it loads as it is, with
+    no warning and no problem, and the default set is used in its place (§9.1, §9.2)."""
+    path = tmp_path / "settings.json"
+    save_settings(path, Settings(piece_set="mpchess"))
+    written = path.read_bytes()
+    with caplog.at_level(logging.WARNING):
+        settings = load_settings(path)
+    assert settings.piece_set == "mpchess" and not caplog.records
+    scan = scan_piece_sets(tmp_path / "pieces")
+    assert "mpchess" not in scan.sets and scan.problems == ()
+    resolved = scan.resolve(settings.piece_set)
+    assert resolved.id == DEFAULT_PIECE_SET == "cburnett" and resolved.bundled
+    assert path.read_bytes() == written  # the setting is kept, not rewritten
+
+
+def test_a_user_folder_named_mpchess_loads_as_a_user_set(tmp_path: Path) -> None:
+    """With no bundled mpchess, a user folder of that id is no longer a collision: it loads as
+    a user set and the setting resolves to it (§9.2)."""
+    make_set(tmp_path, "mpchess", name="MPChess")
+    scan = scan_piece_sets(tmp_path)
+    assert list(scan.sets) == [*BUNDLED, "mpchess"] and scan.problems == ()
+    piece_set = scan.resolve("mpchess")
+    assert (piece_set.id, piece_set.name, piece_set.bundled) == ("mpchess", "MPChess", False)
 
 
 def test_unreadable_files_are_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

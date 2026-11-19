@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import logging
 import random
 import shutil
@@ -31,7 +32,11 @@ from chess_trainer.clock import ManualClock
 from chess_trainer.engines import EngineProblem, ProblemKind
 from chess_trainer.openings import FolderStore, OpeningMode, OpeningTrainer, Pin
 from chess_trainer.openings.about import FolderInfo, OpeningInfo
-from chess_trainer.pieceset.folder import bundled_pieces_root
+from chess_trainer.pieceset.folder import (
+    DEFAULT_PIECE_SET,
+    bundled_piece_set,
+    bundled_pieces_root,
+)
 from chess_trainer.scheduling import HalvingStrategy, Plan
 from chess_trainer.setfile import (
     Puzzle,
@@ -41,7 +46,7 @@ from chess_trainer.setfile import (
     dumps,
     normalize_board,
 )
-from chess_trainer.settings import AppPaths, SettingsStore
+from chess_trainer.settings import AppPaths, Settings, SettingsStore, save_settings
 from chess_trainer.solving import SolvePhase
 from chess_trainer.stats import PuzzleFilter
 from chess_trainer.storage import (
@@ -499,6 +504,61 @@ def test_piece_sets_installed_while_running_can_be_chosen(
     dialog.apply()
     assert window.settings.current.piece_set == "copy"
     assert window.solving.board.theme().piece_set.id == "copy"
+    window.close()
+
+
+def test_a_setting_naming_the_removed_mpchess_set_starts_with_the_default(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """mpchess (GPL) is no longer bundled. A settings file that still names it starts the app
+    with the default pieces on the boards, the settings dialog shows that default as for any
+    set that is not installed, and nothing rewrites the setting (§8, §9.1, §9.2)."""
+    paths = AppPaths.under(tmp_path)
+    save_settings(paths.settings_file, Settings(piece_set="mpchess"))
+    written = paths.settings_file.read_bytes()
+    window = open_window(qtbot, paths, clock)
+    default = bundled_piece_set()
+    assert window.settings.current.piece_set == "mpchess"
+    assert window.rescan_piece_sets().problems == ()
+    window.show_page(Page.ANALYSIS)
+    for board in (window.solving.board, window.analysis.board):
+        assert board.theme().piece_set == default
+        assert not board.grab().isNull()
+
+    dialog = window.open_settings()
+    assert "mpchess" not in dialog.piece_set_ids()
+    assert dialog.piece_combo.currentData() == DEFAULT_PIECE_SET
+    assert dialog.piece_info.text() == f"by {default.author} · {default.license}"
+    assert dialog.preview.theme().piece_set == default
+    assert dialog.piece_problems.isHidden() and not dialog.pending
+    text = window.open_about().credits.toPlainText()
+    assert "Pieces: Cburnett" in text and "MPChess" not in text
+    window.close()
+    assert paths.settings_file.read_bytes() == written
+
+
+def test_a_user_piece_set_named_mpchess_is_used(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """A user folder named mpchess (how a user gets the set back) no longer collides with a
+    bundled id: it loads as a user set, and the setting naming it picks it (§9.2)."""
+    paths = AppPaths.under(tmp_path)
+    folder = paths.pieces_dir / "mpchess"
+    shutil.copytree(Path(str(bundled_pieces_root().joinpath("cburnett"))), folder)
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    manifest_text = json.dumps({**manifest, "name": "MPChess"})
+    (folder / "manifest.json").write_text(manifest_text, encoding="utf-8")
+    save_settings(paths.settings_file, Settings(piece_set="mpchess"))
+    window = open_window(qtbot, paths, clock)
+    piece_set = window.solving.board.theme().piece_set
+    assert (piece_set.id, piece_set.name, piece_set.bundled) == ("mpchess", "MPChess", False)
+    assert window.rescan_piece_sets().problems == ()
+
+    dialog = window.open_settings()
+    assert dialog.piece_combo.currentData() == "mpchess"
+    assert dialog.piece_combo.currentText() == "MPChess (installed)"
+    assert dialog.piece_problems.isHidden()
+    assert "Pieces: MPChess" in window.open_about().credits.toPlainText()
     window.close()
 
 
