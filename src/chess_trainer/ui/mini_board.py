@@ -7,12 +7,10 @@ again in the new look. No interaction, no animation, no coordinates.
 
 from __future__ import annotations
 
-import chess
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPixmap
 
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import board_from_native
 from chess_trainer.ui.pieces import PiecePixmaps
 from chess_trainer.ui.theme import BoardTheme
 
@@ -30,7 +28,7 @@ class MiniBoards:
     def __init__(self, theme: BoardTheme) -> None:
         self._theme = theme
         self._pieces = PiecePixmaps(theme.piece_set)
-        self._cache: dict[tuple[str, int, float, chess.Color], QPixmap] = {}
+        self._cache: dict[tuple[str, int, float, chesscore.Color], QPixmap] = {}
         self.renders = 0
         """Thumbnails painted so far (cache misses)."""
 
@@ -52,19 +50,18 @@ class MiniBoards:
         board: chesscore.Board,
         size: int,
         device_ratio: float = 1.0,
-        orientation: chess.Color = chess.WHITE,
+        orientation: chesscore.Color = chesscore.WHITE,
     ) -> QPixmap:
         """`board` as a square of `size` logical pixels, `orientation` at the bottom."""
         key = (board.board_fen(), size, device_ratio, orientation)
         cached = self._cache.get(key)
         if cached is None:
-            painted = board_from_native(board)  # bridge: removed by card 07a
-            cached = self._cache[key] = self._render(painted, size, device_ratio, orientation)
+            cached = self._cache[key] = self._render(board, size, device_ratio, orientation)
             self.renders += 1
         return cached
 
     def _render(
-        self, board: chess.Board, size: int, device_ratio: float, orientation: chess.Color
+        self, board: chesscore.Board, size: int, device_ratio: float, orientation: chesscore.Color
     ) -> QPixmap:
         pixmap = QPixmap(max(1, round(size * device_ratio)), max(1, round(size * device_ratio)))
         pixmap.setDevicePixelRatio(device_ratio)
@@ -78,13 +75,14 @@ class MiniBoards:
         painter.setClipPath(clip)
         light, dark = QColor(self._theme.light), QColor(self._theme.dark)
         piece_size = max(1, round(square))
-        for sq in chess.SQUARES:
-            column = chess.square_file(sq) if orientation else 7 - chess.square_file(sq)
-            row = 7 - chess.square_rank(sq) if orientation else chess.square_rank(sq)
+        pieces = board.piece_map()
+        for sq in chesscore.SQUARES:
+            column = chesscore.square_file(sq) if orientation else 7 - chesscore.square_file(sq)
+            row = 7 - chesscore.square_rank(sq) if orientation else chesscore.square_rank(sq)
             rect = QRectF(column * square, row * square, square, square)
-            is_light = (chess.square_file(sq) + chess.square_rank(sq)) % 2 == 1
+            is_light = (chesscore.square_file(sq) + chesscore.square_rank(sq)) % 2 == 1
             painter.fillRect(rect, light if is_light else dark)
-            piece = board.piece_at(sq)
+            piece = pieces.get(sq)
             if piece is not None:
                 image = self._pieces.pixmap(piece, piece_size, device_ratio)
                 painter.drawPixmap(rect, image, QRectF(image.rect()))

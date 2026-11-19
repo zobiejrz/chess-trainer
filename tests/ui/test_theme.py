@@ -1,9 +1,9 @@
 import dataclasses
 
-import chess
 import pytest
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.pieceset import ImageFormat, PieceImage, bundled_piece_set
 from chess_trainer.ui.pieces import PiecePixmaps, render_problems
 from chess_trainer.ui.theme import BoardTheme, default_theme
@@ -36,13 +36,13 @@ def test_render_problems_reports_unreadable_png(qtbot: QtBot) -> None:
 
 def test_pixmaps_are_cached_per_size_and_ratio(qtbot: QtBot) -> None:
     pixmaps = PiecePixmaps(bundled_piece_set())
-    knight = chess.Piece(chess.KNIGHT, chess.WHITE)
+    knight = chesscore.Piece(chesscore.KNIGHT, chesscore.WHITE)
     small = pixmaps.pixmap(knight, 40)
     assert (small.width(), small.height()) == (40, 40)
     assert pixmaps.pixmap(knight, 40) is small
     retina = pixmaps.pixmap(knight, 40, 2.0)
     assert (retina.width(), retina.devicePixelRatio()) == (80, 2.0)
-    for color in chess.COLORS:
-        for piece_type in chess.PIECE_TYPES:
-            image = pixmaps.pixmap(chess.Piece(piece_type, color), 64).toImage()
+    for color in chesscore.COLORS:
+        for piece_type in chesscore.PIECE_TYPES:
+            image = pixmaps.pixmap(chesscore.Piece(piece_type, color), 64).toImage()
             assert any(image.pixelColor(x, 40).alpha() > 0 for x in range(64))  # not blank

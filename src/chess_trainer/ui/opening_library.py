@@ -24,7 +24,6 @@ from enum import Enum
 from pathlib import Path
 from typing import Protocol
 
-import chess
 from PySide6.QtCore import (
     QAbstractListModel,
     QModelIndex,
@@ -66,6 +65,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.openings import (
     CatalogItem,
@@ -160,12 +160,12 @@ TEXTS = {
 """Each library's title, search placeholder and text without any item."""
 SIDE_FILTERS = (
     (None, tr_key("openings.library.side_all")),
-    (chess.WHITE, tr_key("openings.library.side_white")),
-    (chess.BLACK, tr_key("openings.library.side_black")),
+    (chesscore.WHITE, tr_key("openings.library.side_white")),
+    (chesscore.BLACK, tr_key("openings.library.side_black")),
 )
 SIDE_SHORT = {
-    chess.WHITE: tr_key("openings.library.side_white"),
-    chess.BLACK: tr_key("openings.library.side_black"),
+    chesscore.WHITE: tr_key("openings.library.side_white"),
+    chesscore.BLACK: tr_key("openings.library.side_black"),
 }
 
 
@@ -450,7 +450,7 @@ class LibraryPage(OpeningPage):
         self._by_id: dict[uuid.UUID, Opening] = {}
         self._thumbnails: dict[tuple[uuid.UUID, int, float], QPixmap] = {}
         """Folder thumbnails made so far (opening boards are cached by `mini_boards`)."""
-        self._side: chess.Color | None = None
+        self._side: chesscore.Color | None = None
         self.setStyleSheet(self.styleSheet() + _STYLE)
         title_key, search_key, _ = TEXTS[kind]
 
@@ -499,7 +499,7 @@ class LibraryPage(OpeningPage):
         for sort, _key in SORTS[kind]:
             self.sort_combo.addItem("", sort.value)
         self.sort_combo.currentIndexChanged.connect(lambda _index: self._fill())
-        self.side_buttons: dict[chess.Color | None, QPushButton] = {}
+        self.side_buttons: dict[chesscore.Color | None, QPushButton] = {}
         self._side_group = QButtonGroup(self)
         toolbar = QHBoxLayout()
         toolbar.setContentsMargins(0, 0, 0, 0)
@@ -568,10 +568,10 @@ class LibraryPage(OpeningPage):
         self.sort_combo.setCurrentIndex(self.sort_combo.findData(sort.value))
 
     @property
-    def side(self) -> chess.Color | None:
+    def side(self) -> chesscore.Color | None:
         return self._side
 
-    def set_side(self, side: chess.Color | None) -> None:
+    def set_side(self, side: chesscore.Color | None) -> None:
         """Show only the openings played as `side` (`None`: all)."""
         self._side = side
         if (button := self.side_buttons.get(side)) is not None:

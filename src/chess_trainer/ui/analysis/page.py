@@ -44,7 +44,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer._chess_bridge import board_to_native, moves_to_native
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import (
+    board_to_native,
+    move_from_native,
+    move_to_native,
+    moves_to_native,
+)
 from chess_trainer.analysis import (
     INFO_HEADERS,
     MOVE_NAGS,
@@ -460,25 +466,36 @@ class AnalysisPage(QWidget):
         old, tree = self.path, self.tree
         self.board.finish_animations()
         if path[:-1] == old:
-            move = tree.moves(path)[-1]
-            self._sounds.play(move_sound(tree.board(old), move))
+            move = move_to_native(tree.moves(path)[-1])  # bridge: removed by card 09
+            self._sounds.play(move_sound(self._native_board(old), move))
             self.path = path
             self.board.play_move(move, animate=True)
         elif old[:-1] == path:
-            move = tree.moves(old)[-1]
-            self._sounds.play(move_sound(tree.board(path), move))
+            move = move_to_native(tree.moves(old)[-1])  # bridge: removed by card 09
+            self._sounds.play(move_sound(self._native_board(path), move))
             self.path = path
             self.board.undo_move(animate=True)
         else:
             self.path = path
-            self.board.set_board(tree.board(path), orientation=self._orientation)
+            self.board.set_board(self._native_board(path), orientation=self._orientation)
         self._refresh_node()
 
     def _show(self, path: NodePath) -> None:
         """Show `path` at once (after an edit, an undo or opening an analysis)."""
         self.path = path if self.tree.has(path) else ()
-        self.board.set_board(self.tree.board(self.path), orientation=self._orientation)
+        self.board.set_board(self._native_board(self.path), orientation=self._orientation)
         self._refresh_node()
+
+    def _native_board(self, path: NodePath) -> chesscore.Board:
+        """The position at `path` for the board and `move_sound`: the tree's starting board,
+        its clocks reset (neither reads them, and the core refuses clocks above 2^64 - 1), then
+        the moves from the root, so the last move and repetitions are as in `tree.board`."""
+        start = self.tree.game.board()  # bridge: removed by card 09
+        start.halfmove_clock, start.fullmove_number = 0, 1
+        board = board_to_native(start)  # bridge: removed by card 09
+        for move in moves_to_native(self.tree.moves(path)):  # bridge: removed by card 09
+            board.push(move)
+        return board
 
     def _refresh_node(self) -> None:
         """Everything that follows the shown node."""
@@ -567,11 +584,11 @@ class AnalysisPage(QWidget):
 
     @Slot(object)
     def _on_board_move(self, move: object) -> None:
-        if not isinstance(move, chess.Move):
+        if not isinstance(move, chesscore.Move):
             return
         self._commit_comment()
-        self._sounds.play(move_sound(self.tree.board(self.path), move))
-        self.path = self.tree.play(self.path, move)
+        self._sounds.play(move_sound(self._native_board(self.path), move))
+        self.path = self.tree.play(self.path, move_from_native(move))  # bridge: removed by card 09
         self._set_status("")
         self._refresh_node()  # the board shows the move already
 

@@ -1,6 +1,7 @@
 """What "Open in analysis board" hands the analysis page. SPEC.md §15.6.
 
-Nothing here imports Qt.
+Nothing here imports Qt. `from_line` takes the solving view's native line and builds the
+`chess.pgn` game from it (bridge B9, native DESIGN §9.3, until the game tree moves over).
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from dataclasses import dataclass
 import chess
 import chess.pgn
 
+from chess_trainer import chesscore
+from chess_trainer._chess_bridge import board_from_native, moves_from_native
 from chess_trainer.analysis.tree import AnalysisGame, NodePath
 from chess_trainer.player_eval.models import Game, Outcome
 
@@ -45,8 +48,8 @@ def line_game(
 
 
 def from_line(
-    start: chess.Board,
-    moves: Sequence[chess.Move],
+    start: chesscore.Board,
+    moves: Sequence[chesscore.Move],
     shown_ply: int,
     orientation: chess.Color,
     name: str,
@@ -60,7 +63,12 @@ def from_line(
     headers = {"Event": event} if event else {}
     if round_number is not None:
         headers["Round"] = str(round_number)
-    return Opened(line_game(start, moves, headers), (0,) * shown, orientation, name)
+    game = line_game(
+        board_from_native(start),  # bridge: removed by card 09
+        moves_from_native(moves),  # bridge: removed by card 09
+        headers,
+    )
+    return Opened(game, (0,) * shown, orientation, name)
 
 
 ENDGAME_EVENT = "Rated endgame"

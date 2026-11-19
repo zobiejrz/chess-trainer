@@ -17,7 +17,7 @@ from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
-import chess
+from chess_trainer import chesscore
 
 PIECE_KEYS: tuple[str, ...] = tuple(color + kind for color in "wb" for kind in "PNBRQK")
 """The twelve piece keys, `[wb][PNBRQK]`."""
@@ -65,13 +65,13 @@ class PieceSet:
     """One image per key in `PIECE_KEYS`."""
     bundled: bool
 
-    def image(self, piece: chess.Piece) -> PieceImage:
+    def image(self, piece: chesscore.Piece) -> PieceImage:
         return self.images[piece_key(piece)]
 
 
-def piece_key(piece: chess.Piece) -> str:
+def piece_key(piece: chesscore.Piece) -> str:
     """The manifest key for `piece`, e.g. `wN` for a white knight."""
-    return ("w" if piece.color == chess.WHITE else "b") + piece.symbol().upper()
+    return ("w" if piece.color == chesscore.WHITE else "b") + piece.symbol().upper()
 
 
 def is_valid_id(piece_set_id: str) -> bool:

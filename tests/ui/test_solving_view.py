@@ -3,13 +3,13 @@ import shutil
 import sqlite3
 from pathlib import Path
 
-import chess
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QKeyEvent, QKeySequence, QMouseEvent
 from PySide6.QtWidgets import QApplication, QWidget
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.analysis import Opened
 from chess_trainer.clock import ManualClock
 from chess_trainer.pieceset import scan_piece_sets
@@ -33,7 +33,7 @@ from chess_trainer.ui.goal_dialog import GoalChoice, GoalDialog
 from chess_trainer.ui.solving_view import SolvingView
 from chess_trainer.ui.sound import Sound, SoundService
 
-M = chess.Move.from_uci
+M = chesscore.Move.from_uci
 INSTANT = Settings(
     animation_ms=0,
     setup_move_delay_ms=0,
@@ -92,7 +92,7 @@ def view(
     return widget
 
 
-def click(view: SolvingView, square: chess.Square) -> None:
+def click(view: SolvingView, square: chesscore.Square) -> None:
     board = view.board
     pos = QPointF(board.square_rect(square).center())
     for kind, buttons in (
@@ -184,7 +184,7 @@ def test_start_cycle_presents_first_puzzle(
     assert solver is not None and solver.puzzle_index == 0
     assert solver.phase is SolvePhase.USER_TO_MOVE
     assert view.board.board().peek() == M("e2e4")  # setup move played
-    assert view.board.orientation() == chess.BLACK
+    assert view.board.orientation() == chesscore.BLACK
     assert view.board.is_interactive()
     assert view.status_text() == "Your move"
     assert not view.start_cycle_button.isVisible()
@@ -218,10 +218,12 @@ def test_wrong_move_marks_square_during_display(
     start(view)
     settings.update(wrong_move_display_ms=50)
     play(view, "e7e5")
-    assert view.board.marks() == {chess.E5: SquareMark.WRONG}
+    assert view.board.marks() == {chesscore.E5: SquareMark.WRONG}
     qtbot.waitUntil(lambda: not view.board.is_animating())
     assert view.board.marks() == {}
-    assert view.board.board().piece_at(chess.E7) == chess.Piece(chess.PAWN, chess.BLACK)
+    assert view.board.board().piece_at(chesscore.E7) == chesscore.Piece(
+        chesscore.PAWN, chesscore.BLACK
+    )
 
 
 def test_solving_plays_replies_and_shows_success(
@@ -235,7 +237,7 @@ def test_solving_plays_replies_and_shows_success(
     assert view.status_text() == "Solved"
     assert view.next_button.isEnabled()
     assert not view.board.is_interactive()
-    assert view.board.marks() == {chess.D5: SquareMark.CORRECT}
+    assert view.board.marks() == {chesscore.D5: SquareMark.CORRECT}
     assert view.today_label.text() == "1 / 1"
     # setup, user, reply, then the last (capturing) move together with the success chime
     assert sounds.played == [Sound.MOVE, Sound.MOVE, Sound.CAPTURE, Sound.CAPTURE, Sound.SOLVED]
@@ -250,7 +252,7 @@ def test_next_loads_the_following_puzzle(view: SolvingView) -> None:
     view.next_button.click()
     solver = view.solver
     assert solver is not None and solver.puzzle_index == 1
-    assert view.board.orientation() == chess.WHITE
+    assert view.board.orientation() == chesscore.WHITE
     assert view.status_text() == "Your move"
     assert not view.next_button.isEnabled()
     assert not view.rating_label.isVisible()  # an unrated puzzle shows no rating
@@ -294,14 +296,14 @@ def test_delays_are_honoured(
 ) -> None:
     settings.update(setup_move_delay_ms=40, opponent_reply_delay_ms=40)
     start(view)
-    assert view.board.board().fen() == chess.STARTING_FEN  # setup move not yet played
+    assert view.board.board().fen() == chesscore.STARTING_FEN  # setup move not yet played
     assert not view.board.is_interactive()
     assert store.events(puzzle_set.set_id, types=[EventType.PUZZLE_SHOWN]) == []
     qtbot.waitUntil(view.board.is_interactive)
     assert view.board.board().peek() == M("e2e4")
     play(view, "d7d5")
     assert not view.board.is_interactive()
-    assert view.board.board().turn == chess.WHITE  # reply pending
+    assert view.board.board().turn == chesscore.WHITE  # reply pending
     qtbot.waitUntil(view.board.is_interactive)
     assert view.board.board().peek() == M("e4d5")
 
@@ -556,7 +558,7 @@ def moves_events(store: EventStore, puzzle_set: PuzzleSet) -> list[int]:
     return [e.at.ts_ms for e in events]
 
 
-def last_move(view: SolvingView) -> chess.Move | None:
+def last_move(view: SolvingView) -> chesscore.Move | None:
     stack = view.board.board().move_stack
     return stack[-1] if stack else None
 
@@ -701,7 +703,7 @@ def test_premoves_follow_the_setting(
     play(view, "d7d5")
     assert view.board.premove() is None
     settings.update(premoves=True)
-    assert view.board.premove_color() == chess.BLACK
+    assert view.board.premove_color() == chesscore.BLACK
     play(view, "d7d5")
     settings.update(premoves=False)  # switching off drops the queued premove
     assert view.board.premove() is None
@@ -713,7 +715,7 @@ def test_premoves_follow_the_setting(
 
 
 def annotate(view: SolvingView) -> None:
-    view.board.annotations().toggle_arrow(chess.D8, chess.D5, AnnotationColor.GREEN)
+    view.board.annotations().toggle_arrow(chesscore.D8, chesscore.D5, AnnotationColor.GREEN)
 
 
 def test_annotations_survive_the_reply_until_the_user_moves(
@@ -765,11 +767,13 @@ def test_hint_highlights_the_piece_then_draws_the_move_and_counts_as_a_mistake(
     annotate(view)  # the hint replaces the user's annotations
     view.hint_button.click()
     annotations = view.board.annotations()
-    assert annotations.highlights == {chess.D7: AnnotationColor.YELLOW} and not annotations.arrows
+    assert (
+        annotations.highlights == {chesscore.D7: AnnotationColor.YELLOW} and not annotations.arrows
+    )
     view.hint_button.click()
     annotations = view.board.annotations()
-    assert annotations.highlights == {chess.D7: AnnotationColor.YELLOW}
-    assert annotations.arrows == {(chess.D7, chess.D5): AnnotationColor.BLUE}
+    assert annotations.highlights == {chesscore.D7: AnnotationColor.YELLOW}
+    assert annotations.arrows == {(chesscore.D7, chesscore.D5): AnnotationColor.BLUE}
     view.hint_button.click()  # again: shown again, not counted again
     assert hint_events(store, puzzle_set) == [
         ("d7d5", False, {"hint": 1}),
@@ -778,7 +782,7 @@ def test_hint_highlights_the_piece_then_draws_the_move_and_counts_as_a_mistake(
     play(view, "d7d5")
     assert not view.board.annotations()  # the user's move clears the hint
     view.hint_button.click()  # the next move starts at level 1 again
-    assert view.board.annotations().highlights == {chess.D8: AnnotationColor.YELLOW}
+    assert view.board.annotations().highlights == {chesscore.D8: AnnotationColor.YELLOW}
     assert not view.board.annotations().arrows
     play(view, "d8d5")
     assert view.status_text() == "Solved"
@@ -813,7 +817,7 @@ def test_hint_in_review_records_nothing(
     assert view.hint_button.isVisible() and view.hint_button.isEnabled()
     view.hint_button.click()
     view.hint_button.click()
-    assert view.board.annotations().arrows == {(chess.D7, chess.D5): AnnotationColor.BLUE}
+    assert view.board.annotations().arrows == {(chesscore.D7, chesscore.D5): AnnotationColor.BLUE}
     assert all_events(store, puzzle_set) == before
     view.show_solution()
     assert not view.hint_button.isEnabled()
@@ -844,9 +848,9 @@ def test_review_panel(view: SolvingView, clock: ManualClock) -> None:
     assert view.show_solution_button.isVisible() and view.reset_button.isVisible()
     assert not view.stats_button.isVisible()
     assert view.puzzle_label.text() == "#2 of 3"
-    assert view.board.orientation() == chess.WHITE
+    assert view.board.orientation() == chesscore.WHITE
     assert view.status_text() == "Your move"
-    assert view.board.premove_color() == chess.WHITE
+    assert view.board.premove_color() == chesscore.WHITE
     view.retranslate()
     assert view.back_button.text() == "← Statistics"
 
@@ -864,9 +868,7 @@ def test_review_opens_the_puzzle_in_the_analysis_board(
         view.analysis_button.click()
     opened = blocker.args[0]
     assert isinstance(opened, Opened)
-    assert list(opened.game.mainline_moves()) == [
-        chess.Move.from_uci(m.uci()) for m in history.moves
-    ]
+    assert [m.uci() for m in opened.game.mainline_moves()] == [m.uci() for m in history.moves]
     assert opened.node == (0,) * history.shown_ply
     assert opened.name == "Three puzzles 2" and opened.game.headers["Round"] == "2"
 
@@ -1193,7 +1195,7 @@ def test_no_premoves_away_from_the_live_position(
     assert view.board.premove() is None
     assert view.board.premove_color() is None
     view.last_button.click()
-    assert view.board.premove_color() == chess.BLACK
+    assert view.board.premove_color() == chesscore.BLACK
 
 
 def test_navigation_keeps_the_annotations(view: SolvingView) -> None:

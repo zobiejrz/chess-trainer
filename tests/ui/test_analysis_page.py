@@ -15,6 +15,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.analysis import AnalysisTree, NodePath, comment_text, from_line, line_game
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.player_eval.positions import position_key
@@ -158,7 +159,7 @@ def make_page(
 def play(page: AnalysisPage, *uci: str) -> None:
     """Moves made on the board by the user."""
     for text in uci:
-        move = chess.Move.from_uci(text)
+        move = chesscore.Move.from_uci(text)
         page.board.play_move(move, animate=False)
         page.board.move_made.emit(move)
 
@@ -205,13 +206,15 @@ def test_navigation_follows_the_lines(qtbot: QtBot, tmp_path: Path, pieces: Piec
     page.go_to(())
     assert not page.previous_button.isEnabled() and page.forward_button.isEnabled()
     page.forward_button.click()
-    assert shown(page) == (0,) and page.board.board().move_stack == [chess.Move.from_uci("e2e4")]
+    assert shown(page) == (0,) and page.board.board().move_stack == [
+        chesscore.Move.from_uci("e2e4")
+    ]
     page.last_button.click()
     assert shown(page) == (0, 0, 0) and not page.forward_button.isEnabled()
     page.previous_button.click()
     assert shown(page) == (0, 0)
     page.first_button.click()
-    assert shown(page) == () and page.board.board() == chess.Board()
+    assert shown(page) == () and page.board.board() == chesscore.Board()
 
 
 def test_the_move_text_puts_two_alternatives_on_rows() -> None:
@@ -436,8 +439,8 @@ def test_game_info_edits_the_headers(qtbot: QtBot, tmp_path: Path, pieces: Piece
 
 def test_open_in_analysis_board(qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan) -> None:
     page, _, _ = make_page(qtbot, tmp_path, pieces)
-    moves = [chess.Move.from_uci(u) for u in ("e2e4", "e7e5", "g1f3")]
-    opened = from_line(chess.Board(), moves, 2, chess.BLACK, "Puzzle 4")
+    moves = [chesscore.Move.from_uci(u) for u in ("e2e4", "e7e5", "g1f3")]
+    opened = from_line(chesscore.Board(), moves, 2, chess.BLACK, "Puzzle 4")
     assert page.open_opened(opened)
     assert shown(page) == (0, 0) and page.file is None and not page.tree.changed
     assert page.board.orientation() == chess.BLACK and page.suggested_name == "Puzzle 4"
@@ -510,7 +513,7 @@ def test_without_an_engine_the_box_says_so(
     page, _, _ = make_page(qtbot, tmp_path, pieces)
     assert page.engine_box.message_label.text().startswith("No engine to analyse with.")
     page.open_opened(
-        from_line(chess.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"), [], 0, chess.WHITE, "mate")
+        from_line(chesscore.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"), [], 0, chess.WHITE, "mate")
     )
     assert page.engine_box.message_label.text() == "Checkmate"
 
@@ -540,8 +543,8 @@ def test_the_quick_pass_pauses_while_the_page_is_hidden(
             return super().analyse(board, limit, multipv=multipv)
 
     page, _, _ = make_page(qtbot, tmp_path, pieces, engine=engine_file, fake=Gated())
-    line = [chess.Move.from_uci(m) for m in ("e2e4", "e7e5", "g1f3", "b8c6", "f1b5")]
-    page.open_opened(from_line(chess.Board(), line, 0, chess.WHITE, "line"))
+    line = [chesscore.Move.from_uci(m) for m in ("e2e4", "e7e5", "g1f3", "b8c6", "f1b5")]
+    page.open_opened(from_line(chesscore.Board(), line, 0, chess.WHITE, "line"))
     qtbot.waitUntil(lambda: len(searched) >= 3)
     first = page._pass
     page.hide()
@@ -551,7 +554,7 @@ def test_the_quick_pass_pauses_while_the_page_is_hidden(
     qtbot.wait(50)  # its last results arrive while the page is hidden
     known = len(searched)
     page.show()
-    boards = _line_boards(line)
+    boards = _line_boards([chess.Move.from_uci(m.uci()) for m in line])
     qtbot.waitUntil(lambda: all(page.known.get(position_key(b)) is not None for b in boards))
     assert page._pass is not None
     assert len(searched) - known < len(boards)  # what was searched before is not again

@@ -44,9 +44,9 @@ def test_transpositions_meet() -> None:
 
 
 def test_a_line_from_a_position() -> None:
-    start = chess.Board("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")
+    start = chesscore.Board("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")
     opened = from_line(
-        start, moves("e2e4", "e5e4"), 1, chess.BLACK, "KPK", event="Set", round_number=3
+        start, native_moves("e2e4", "e5e4"), 1, chess.BLACK, "KPK", event="Set", round_number=3
     )
     game = opened.game
     assert game.headers["FEN"] == start.fen() and game.headers["SetUp"] == "1"

@@ -18,7 +18,6 @@ from collections.abc import Callable
 from enum import Enum, auto
 from pathlib import Path
 
-import chess
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication,
@@ -36,7 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer._chess_bridge import board_from_native, move_from_native, move_to_native
+from chess_trainer import chesscore
 from chess_trainer.pieceset import PieceSetScan, scan_piece_sets
 from chess_trainer.setfile import PuzzleSet, loads
 from chess_trainer.storage.library import read_bundled_default
@@ -212,7 +211,7 @@ class Demo(QMainWindow):
     def _new_game(self) -> None:
         self._reset(Phase.FREE, "Free play")
         self.info.clear()
-        self.board.set_board(chess.Board())
+        self.board.set_board(chesscore.Board())
         self.board.set_interactive(True)
 
     def _random_move(self) -> None:
@@ -245,14 +244,12 @@ class Demo(QMainWindow):
         puzzle = self._puzzles.puzzles[index]
         section, number = self._puzzles.section_of(index)
         self._reset(Phase.SETUP, "Watch the setup move…")
-        side = "White" if puzzle.user_side == chess.WHITE else "Black"
+        side = "White" if puzzle.user_side == chesscore.WHITE else "Black"
         self.info.setText(f"Puzzle {index + 1} · {section.label} #{number + 1} · {side} to play")
         self._ply = 0
         self.board.set_interactive(False)
-        position = board_from_native(puzzle.position)  # bridge: removed by card 07a
-        setup = move_from_native(puzzle.setup_move)  # bridge: removed by card 07a
-        self.board.set_board(position, orientation=puzzle.user_side)
-        self._later(SETUP_DELAY_MS, lambda: self.board.play_move(setup))
+        self.board.set_board(puzzle.position, orientation=puzzle.user_side)
+        self._later(SETUP_DELAY_MS, lambda: self.board.play_move(puzzle.setup_move))
 
     def _on_animation_finished(self) -> None:
         if self._phase in (Phase.SETUP, Phase.REPLY):
@@ -260,11 +257,11 @@ class Demo(QMainWindow):
             self.status.setText("Your move")
             self.board.set_interactive(True)
 
-    def _on_move(self, move: chess.Move) -> None:
+    def _on_move(self, move: chesscore.Move) -> None:
         if self._phase is not Phase.USER:
             return
         solution = self._puzzles.puzzles[self.puzzle_number.value() - 1].solution
-        if move_to_native(move) != solution[self._ply]:  # bridge: removed by card 07a
+        if move != solution[self._ply]:
             self.status.setText("Wrong — try again")
             self.board.reject_move(WRONG_DISPLAY_MS)
             return
@@ -278,7 +275,7 @@ class Demo(QMainWindow):
             return
         self._phase = Phase.WAIT
         self.status.setText("Correct")
-        reply = move_from_native(solution[self._ply])  # bridge: removed by card 07a
+        reply = solution[self._ply]
 
         def play_reply() -> None:
             self._phase = Phase.REPLY

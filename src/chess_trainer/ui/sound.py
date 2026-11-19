@@ -12,15 +12,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.audio import Sound, volume_gain
 from chess_trainer.settings import Settings
 
 __all__ = ["SilentBackend", "Sound", "SoundBackend", "SoundService", "move_sound"]
 
 
-def move_sound(board: chess.Board, move: chess.Move) -> Sound:
+def move_sound(board: chesscore.Board, move: chesscore.Move) -> Sound:
     """The sound for playing `move` on `board` (before it is pushed)."""
     return Sound.CAPTURE if board.is_capture(move) else Sound.MOVE
 

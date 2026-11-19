@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-import chess
+from chess_trainer import chesscore
 
 
 class AnnotationColor(Enum):
@@ -27,16 +27,16 @@ class Annotations:
     """The arrows and highlights on a board."""
 
     def __init__(self) -> None:
-        self._arrows: dict[tuple[chess.Square, chess.Square], AnnotationColor] = {}
-        self._highlights: dict[chess.Square, AnnotationColor] = {}
+        self._arrows: dict[tuple[chesscore.Square, chesscore.Square], AnnotationColor] = {}
+        self._highlights: dict[chesscore.Square, AnnotationColor] = {}
 
     @property
-    def arrows(self) -> dict[tuple[chess.Square, chess.Square], AnnotationColor]:
+    def arrows(self) -> dict[tuple[chesscore.Square, chesscore.Square], AnnotationColor]:
         """A copy: (from, to) → colour, in drawing order."""
         return dict(self._arrows)
 
     @property
-    def highlights(self) -> dict[chess.Square, AnnotationColor]:
+    def highlights(self) -> dict[chesscore.Square, AnnotationColor]:
         """A copy: square → colour."""
         return dict(self._highlights)
 
@@ -44,14 +44,14 @@ class Annotations:
         return bool(self._arrows or self._highlights)
 
     def toggle_arrow(
-        self, from_square: chess.Square, to_square: chess.Square, color: AnnotationColor
+        self, from_square: chesscore.Square, to_square: chesscore.Square, color: AnnotationColor
     ) -> None:
         """Draw an arrow; the same arrow in the same colour is removed instead."""
         if from_square == to_square:
             raise ValueError("an arrow needs two different squares")
         _toggle(self._arrows, (from_square, to_square), color)
 
-    def toggle_highlight(self, square: chess.Square, color: AnnotationColor) -> None:
+    def toggle_highlight(self, square: chesscore.Square, color: AnnotationColor) -> None:
         """Highlight a square; the same highlight in the same colour is removed instead."""
         _toggle(self._highlights, square, color)
 
@@ -71,18 +71,24 @@ def _toggle[K](items: dict[K, AnnotationColor], key: K, color: AnnotationColor) 
         items[key] = color
 
 
-def is_knight_jump(from_square: chess.Square, to_square: chess.Square) -> bool:
-    return bool(chess.BB_KNIGHT_ATTACKS[from_square] & chess.BB_SQUARES[to_square])
+def is_knight_jump(from_square: chesscore.Square, to_square: chesscore.Square) -> bool:
+    return bool(chesscore.BB_KNIGHT_ATTACKS[from_square] & chesscore.BB_SQUARES[to_square])
 
 
-def arrow_squares(from_square: chess.Square, to_square: chess.Square) -> list[chess.Square]:
+def arrow_squares(
+    from_square: chesscore.Square, to_square: chesscore.Square
+) -> list[chesscore.Square]:
     """The squares an arrow runs through: straight, or L-shaped for a knight jump, which
     goes along its long leg first and turns on the corner square."""
     if not is_knight_jump(from_square, to_square):
         return [from_square, to_square]
-    file_step = abs(chess.square_file(to_square) - chess.square_file(from_square))
+    file_step = abs(chesscore.square_file(to_square) - chesscore.square_file(from_square))
     if file_step > 1:
-        corner = chess.square(chess.square_file(to_square), chess.square_rank(from_square))
+        corner = chesscore.square(
+            chesscore.square_file(to_square), chesscore.square_rank(from_square)
+        )
     else:
-        corner = chess.square(chess.square_file(from_square), chess.square_rank(to_square))
+        corner = chesscore.square(
+            chesscore.square_file(from_square), chesscore.square_rank(to_square)
+        )
     return [from_square, corner, to_square]

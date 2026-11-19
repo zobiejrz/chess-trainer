@@ -25,7 +25,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-import chess
 from PySide6.QtCore import QFileSystemWatcher, QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QColor,
@@ -58,6 +57,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import (
     DEFAULT_LANGUAGE,
     available_languages,
@@ -1255,16 +1255,16 @@ class SettingsDialog(QDialog):
 
     def _preview_position(self, *, replay: bool = False) -> None:
         """The preview position; with `replay`, its last move is animated again."""
-        board = chess.Board()
+        board = chesscore.Board()
         for uci in PREVIEW_MOVES[:-1]:
             board.push_uci(uci)
-        last = chess.Move.from_uci(PREVIEW_MOVES[-1])
+        last = chesscore.Move.from_uci(PREVIEW_MOVES[-1])
         if replay:
-            self.preview.set_board(board, orientation=chess.WHITE)
+            self.preview.set_board(board, orientation=chesscore.WHITE)
             self.preview.play_move(last)
         else:
             board.push(last)
-            self.preview.set_board(board, orientation=chess.WHITE)
+            self.preview.set_board(board, orientation=chesscore.WHITE)
 
     def showEvent(self, event: QShowEvent) -> None:
         folder = self._pieces_dir

@@ -6,9 +6,9 @@ import struct
 import zlib
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.pieceset import (
     DEFAULT_PIECE_SET,
     PIECE_KEYS,
@@ -54,8 +54,8 @@ def make_set(root: Path, piece_set_id: str = "mine", /, **manifest: object) -> P
 
 
 def test_piece_key() -> None:
-    assert piece_key(chess.Piece(chess.KNIGHT, chess.WHITE)) == "wN"
-    assert piece_key(chess.Piece(chess.KING, chess.BLACK)) == "bK"
+    assert piece_key(chesscore.Piece(chesscore.KNIGHT, chesscore.WHITE)) == "wN"
+    assert piece_key(chesscore.Piece(chesscore.KING, chesscore.BLACK)) == "bK"
     assert PIECE_KEYS == ("wP", "wN", "wB", "wR", "wQ", "wK", "bP", "bN", "bB", "bR", "bQ", "bK")
 
 
@@ -66,7 +66,7 @@ def test_bundled_cburnett() -> None:
     assert "BSD-3-Clause" in piece_set.license
     assert set(piece_set.images) == set(PIECE_KEYS)
     assert all(image.format is ImageFormat.SVG for image in piece_set.images.values())
-    assert piece_set.image(chess.Piece(chess.QUEEN, chess.BLACK)).file_name == "bQ.svg"
+    assert piece_set.image(chesscore.Piece(chesscore.QUEEN, chesscore.BLACK)).file_name == "bQ.svg"
 
 
 @pytest.mark.parametrize("piece_set_id", BUNDLED)

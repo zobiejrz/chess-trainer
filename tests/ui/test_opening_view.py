@@ -5,7 +5,6 @@ import os
 import uuid
 from pathlib import Path
 
-import chess
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import (
@@ -375,8 +374,8 @@ def test_the_libraries_list_everything_with_letter_headers(
     page.search_edit.setText("grun")  # filters as you type, ignoring the accent
     assert page.row_names() == ["[G]", "Grünfeld"]
     page.search_edit.setText("")
-    page.set_side(chess.WHITE)
-    assert page.row_names() == ["[R]", "Ruy"] and page.side_buttons[chess.WHITE].isChecked()
+    page.set_side(chesscore.WHITE)
+    assert page.row_names() == ["[R]", "Ruy"] and page.side_buttons[chesscore.WHITE].isChecked()
     page.search_edit.setText("caro")
     assert page.rows == () and page.empty_label.isVisible()
     assert page.empty_label.text() == "Nothing matches “caro”."
@@ -934,7 +933,7 @@ def test_play_as_a_side_asks_for_the_folders_openings_of_that_side(
     view.show()
     folders = FolderStore(folder)
     view.show_folder(folders.create("Tournament", (ids["London"], ids["Caro"], ids["Italian"])))
-    white, black = view.play_buttons[chess.WHITE], view.play_buttons[chess.BLACK]
+    white, black = view.play_buttons[chesscore.WHITE], view.play_buttons[chesscore.BLACK]
     assert (white.text(), black.text()) == ("Play as White", "Play as Black")
     assert white.isEnabled() and black.isEnabled()
     assert white.x() < black.x() < view.edit_button.x()
@@ -943,8 +942,8 @@ def test_play_as_a_side_asks_for_the_folders_openings_of_that_side(
     white.click()
     black.click()
     assert [(f.name, side, [o.name for o in found]) for f, side, found in asked] == [
-        ("Tournament", chess.WHITE, ["Italian", "London"]),
-        ("Tournament", chess.BLACK, ["Caro"]),
+        ("Tournament", chesscore.WHITE, ["Italian", "London"]),
+        ("Tournament", chesscore.BLACK, ["Caro"]),
     ]
 
     view.show_folder(folders.create("Club", (ids["Caro"],)))
@@ -1623,7 +1622,7 @@ def test_about_is_the_last_item_of_the_opening_and_folder_menus(
         actions[-1].trigger()
     opening, totals = shown
     assert isinstance(opening, OpeningInfo) and isinstance(totals, FolderInfo)
-    assert opening.name == "Caro" and opening.side == chess.BLACK
+    assert opening.name == "Caro" and opening.side == chesscore.BLACK
     assert opening.set.technical.path == folder / "Caro.wpset"
     assert opening.set.technical.first_seen_ms == store.first_seen_ms(ids["Caro"])
     assert (totals.name, totals.loaded, totals.missing) == ("Weekend", 2, 1)

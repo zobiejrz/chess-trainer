@@ -4,10 +4,10 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-import chess
 from PySide6.QtGui import QGuiApplication
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import format_day_month_year_time
 from chess_trainer.openings.about import EcoInfo, EcoName, FolderInfo, OpeningInfo
 from chess_trainer.storage.set_info import (
@@ -113,8 +113,8 @@ def test_an_opening(qtbot: QtBot, tmp_path: Path) -> None:
     long = "A repertoire for club players. " * 20
     info = OpeningInfo(
         SetInfo(general(description=long), technical(tmp_path / "ruy.wpset")),
-        chess.WHITE,
-        chess.STARTING_FEN,
+        chesscore.WHITE,
+        chesscore.STARTING_FEN,
         EcoInfo(
             "C60 Ruy Lopez",
             (EcoName("C65 Ruy Lopez: Berlin Defense", 12), EcoName("C70 Morphy Defense", 1)),
@@ -124,16 +124,16 @@ def test_an_opening(qtbot: QtBot, tmp_path: Path) -> None:
     assert [label.text() for label in shown.section_titles] == ["General", "ECO", "Technical"]
     assert shown.value("side") == "White"
     assert shown.value("description") == long and shown.values["description"].wordWrap()
-    assert shown.value("fen") == chess.STARTING_FEN
+    assert shown.value("fen") == chesscore.STARTING_FEN
     shown.copy_buttons["fen"].click()
-    assert QGuiApplication.clipboard().text() == chess.STARTING_FEN
+    assert QGuiApplication.clipboard().text() == chesscore.STARTING_FEN
     assert shown.value("sections") == "Warm-up · Easy · 1 line\nMain · Hard · 1,200 lines"
     assert shown.value("trunk") == "C60 Ruy Lopez"
     assert shown.value("reached") == (
         "C65 Ruy Lopez: Berlin Defense — 12 lines\nC70 Morphy Defense — 1 line"
     )
 
-    plain = OpeningInfo(info.set, chess.BLACK, chess.STARTING_FEN, EcoInfo(None, ()))
+    plain = OpeningInfo(info.set, chesscore.BLACK, chesscore.STARTING_FEN, EcoInfo(None, ()))
     shown = dialog(qtbot, plain)
     assert shown.value("side") == "Black"
     assert shown.value("trunk") == MISSING and shown.value("reached") == MISSING

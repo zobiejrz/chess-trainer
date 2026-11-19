@@ -37,7 +37,6 @@ from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Protocol, cast
 
-import chess
 from PySide6.QtCore import Qt, QTimer, Slot
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
@@ -49,7 +48,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer import APP_ID, APP_NAME, __version__
+from chess_trainer import APP_ID, APP_NAME, __version__, chesscore
 from chess_trainer.audio import BackgroundPlayer
 from chess_trainer.audio.loader import Player
 from chess_trainer.clock import Clock, SystemClock
@@ -949,7 +948,7 @@ class MainWindow(QMainWindow):
         self.solving.load_next()
 
     def open_repertoire_practice(
-        self, folder: OpeningFolder, side: chess.Color, openings: Sequence[Opening]
+        self, folder: OpeningFolder, side: chesscore.Color, openings: Sequence[Opening]
     ) -> None:
         """Practise the repertoire of `folder`'s `openings` (all played by `side`) from the
         first move (§14.8); the solving view's back returns to the folder's page."""

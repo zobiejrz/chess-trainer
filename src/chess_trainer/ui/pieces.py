@@ -11,11 +11,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import chess
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import current_language, tr
 from chess_trainer.pieceset import (
     PIECE_KEYS,
@@ -145,7 +145,7 @@ class PiecePixmaps:
         self.piece_set = piece_set
         self._cache: dict[tuple[str, int, float], QPixmap] = {}
 
-    def pixmap(self, piece: chess.Piece, size: int, device_ratio: float = 1.0) -> QPixmap:
+    def pixmap(self, piece: chesscore.Piece, size: int, device_ratio: float = 1.0) -> QPixmap:
         """`piece` filling a square of `size` logical pixels."""
         key = piece_key(piece)
         pixels = max(1, round(size * device_ratio))

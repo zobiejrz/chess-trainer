@@ -26,7 +26,6 @@ import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
-import chess
 from PySide6.QtCore import (
     QFileSystemWatcher,
     QMimeData,
@@ -69,6 +68,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.openings import (
     Box,
@@ -131,12 +131,12 @@ _STYLE = """
 """
 
 PLAY_TEXTS = {
-    chess.WHITE: (
+    chesscore.WHITE: (
         tr_key("openings.repertoire.play_white"),
         tr_key("openings.repertoire.play_white_tip"),
         tr_key("openings.repertoire.no_white_tip"),
     ),
-    chess.BLACK: (
+    chesscore.BLACK: (
         tr_key("openings.repertoire.play_black"),
         tr_key("openings.repertoire.play_black_tip"),
         tr_key("openings.repertoire.no_black_tip"),
@@ -1223,8 +1223,8 @@ class OpeningFolderView(OpeningPage):
         self.pin_button.setObjectName("statsButton")
         self.pin_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.pin_button.clicked.connect(lambda _checked=False: self.toggle_pin())
-        self.play_buttons: dict[chess.Color, QPushButton] = {}
-        for side in (chess.WHITE, chess.BLACK):
+        self.play_buttons: dict[chesscore.Color, QPushButton] = {}
+        for side in (chesscore.WHITE, chesscore.BLACK):
             button = QPushButton()
             button.setObjectName("primaryButton")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1299,7 +1299,7 @@ class OpeningFolderView(OpeningPage):
                 self.folder_shown.emit(current)
         super().refresh()
 
-    def practise(self, side: chess.Color) -> None:
+    def practise(self, side: chesscore.Color) -> None:
         """Practise the folder's openings of `side` from the first move, as their files are now
         (§14.8); if none is loaded any more, the page shows the folder as it is instead."""
         if self._folder is None:

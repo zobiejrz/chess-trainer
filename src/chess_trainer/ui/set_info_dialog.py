@@ -15,7 +15,6 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-import chess
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QGuiApplication, QResizeEvent
 from PySide6.QtWidgets import (
@@ -32,6 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer import chesscore
 from chess_trainer.i18n import format_day_month_year_time, tr, tr_key
 from chess_trainer.openings.about import FolderInfo, OpeningInfo
 from chess_trainer.storage.set_info import SetInfo
@@ -215,7 +215,7 @@ class SetInfoDialog(QDialog):
         if opening is not None:
             side = (
                 tr_key("set_info.white")
-                if opening.side == chess.WHITE
+                if opening.side == chesscore.WHITE
                 else tr_key("set_info.black")
             )
             self._row("side", tr("set_info.side"), tr(side))

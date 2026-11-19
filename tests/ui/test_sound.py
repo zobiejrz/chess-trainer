@@ -1,5 +1,4 @@
-import chess
-
+from chess_trainer import chesscore
 from chess_trainer.settings import SettingsStore
 from chess_trainer.ui.sound import Sound, SoundService, move_sound
 
@@ -54,6 +53,6 @@ def test_default_backend_is_silent() -> None:
 
 
 def test_move_sound() -> None:
-    board = chess.Board("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
-    assert move_sound(board, chess.Move.from_uci("e4d5")) is Sound.CAPTURE
-    assert move_sound(board, chess.Move.from_uci("e4e5")) is Sound.MOVE
+    board = chesscore.Board("rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2")
+    assert move_sound(board, chesscore.Move.from_uci("e4d5")) is Sound.CAPTURE
+    assert move_sound(board, chesscore.Move.from_uci("e4e5")) is Sound.MOVE

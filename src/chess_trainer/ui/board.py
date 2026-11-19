@@ -1,6 +1,6 @@
 """Interactive chess board widget. See SPEC.md §7 (input) and §8 (board, animation).
 
-The widget shows a `chess.Board` and lets the user move the side to move by click-click or
+The widget shows a `chesscore.Board` and lets the user move the side to move by click-click or
 drag-and-drop. It knows nothing about puzzles: every legal user move is applied to its board
 and emitted as `move_made`; the caller decides what follows, e.g. `reject_move` for a wrong
 move or `play_move` for the opponent's reply.
@@ -31,7 +31,6 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
 
-import chess
 from PySide6.QtCore import (
     QEasingCurve,
     QPointF,
@@ -59,13 +58,13 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
-from chess_trainer._chess_bridge import board_to_native, moves_from_native
+from chess_trainer import chesscore
 from chess_trainer.solving import premove_targets
 from chess_trainer.ui.annotations import AnnotationColor, Annotations, arrow_squares
 from chess_trainer.ui.pieces import PiecePixmaps
 from chess_trainer.ui.theme import BoardTheme
 
-PROMOTION_PIECES = (chess.QUEEN, chess.KNIGHT, chess.ROOK, chess.BISHOP)
+PROMOTION_PIECES = (chesscore.QUEEN, chesscore.KNIGHT, chesscore.ROOK, chesscore.BISHOP)
 """Promotion picker order, starting on the promotion square."""
 CORNER_RADIUS = 0.05
 """Board corner radius, as a fraction of the square size."""
@@ -142,16 +141,20 @@ class _Palette:
 class _Transition:
     """A display change to `after`: `movers` slide, captured pieces fade out or back in."""
 
-    after: chess.Board
-    movers: tuple[tuple[chess.Piece, chess.Square, chess.Square], ...]
-    fade_out: tuple[tuple[chess.Piece, chess.Square], ...]
-    fade_in: frozenset[chess.Square]
-    hidden: frozenset[chess.Square]
+    after: chesscore.Board
+    ply: int
+    """The moves on `after`'s stack (painting never reads the stack, which is copied on access)."""
+    movers: tuple[tuple[chesscore.Piece, chesscore.Square, chesscore.Square], ...]
+    fade_out: tuple[tuple[chesscore.Piece, chesscore.Square], ...]
+    fade_in: frozenset[chesscore.Square]
+    hidden: frozenset[chesscore.Square]
     """Mover destinations: drawn by the movers, not from `after`."""
 
 
 def _transition(
-    before: chess.Board, after: chess.Board, pairs: Iterable[tuple[chess.Square, chess.Square]]
+    before: chesscore.Board,
+    after: chesscore.Board,
+    pairs: Iterable[tuple[chesscore.Square, chesscore.Square]],
 ) -> _Transition:
     movers = tuple((piece, a, b) for a, b in pairs if (piece := before.piece_at(a)) is not None)
     origins = {a for _, a, _ in movers}
@@ -166,18 +169,21 @@ def _transition(
         for square, piece in after.piece_map().items()
         if square not in hidden and before.piece_at(square) != piece
     )
-    return _Transition(after.copy(), movers, fade_out, fade_in, hidden)
+    ply = len(after.move_stack)
+    return _Transition(after.copy(), ply, movers, fade_out, fade_in, hidden)
 
 
-def _move_pairs(board: chess.Board, move: chess.Move) -> list[tuple[chess.Square, chess.Square]]:
+def _move_pairs(
+    board: chesscore.Board, move: chesscore.Move
+) -> list[tuple[chesscore.Square, chesscore.Square]]:
     """(from, to) of every piece `move` slides on `board`: the piece, plus the castling rook."""
     pairs = [(move.from_square, move.to_square)]
     if board.is_castling(move):
-        rank = chess.square_rank(move.from_square)
+        rank = chesscore.square_rank(move.from_square)
         if board.is_kingside_castling(move):
-            pairs.append((chess.square(7, rank), chess.square(5, rank)))
+            pairs.append((chesscore.square(7, rank), chesscore.square(5, rank)))
         else:
-            pairs.append((chess.square(0, rank), chess.square(3, rank)))
+            pairs.append((chesscore.square(0, rank), chesscore.square(3, rank)))
     return pairs
 
 
@@ -191,7 +197,7 @@ class _Step:
 
 @dataclass(slots=True)
 class _Press:
-    square: chess.Square
+    square: chesscore.Square
     pos: QPointF
     was_selected: bool
     dragging: bool = False
@@ -201,15 +207,15 @@ class _Press:
 class _Drawing:
     """A right-button annotation being drawn."""
 
-    start: chess.Square
+    start: chesscore.Square
     color: AnnotationColor
-    current: chess.Square | None
+    current: chesscore.Square | None
 
 
 @dataclass(frozen=True, slots=True)
 class _Promotion:
-    from_square: chess.Square
-    to_square: chess.Square
+    from_square: chesscore.Square
+    to_square: chesscore.Square
     animate: bool
     """Click-click (animate when chosen) rather than a drop (pawn already shown on target)."""
 
@@ -218,7 +224,7 @@ class ChessBoardWidget(QWidget):
     """A square chess board that keeps its aspect ratio inside any widget size."""
 
     move_made = Signal(object)
-    """A legal user move (`chess.Move`), already applied to the board (also an executed
+    """A legal user move (`chesscore.Move`), already applied to the board (also an executed
     premove)."""
     animation_finished = Signal()
     """The animation queue drained."""
@@ -230,27 +236,29 @@ class ChessBoardWidget(QWidget):
         self._theme = theme
         self._palette = _Palette.of(theme)
         self._pixmaps = PiecePixmaps(theme.piece_set)
-        self._board = chess.Board()
+        self._board = chesscore.Board()
         self._shown = self._board.copy()
+        self._shown_ply = 0
+        """The moves on `_shown`'s stack, kept so painting never builds the stack list."""
         self._base_ply = 0
-        self._base_last_move: chess.Move | None = None
-        self._orientation = chess.WHITE
+        self._base_last_move: chesscore.Move | None = None
+        self._orientation = chesscore.WHITE
         self._interactive = True
         self._paused = False
         self._show_coordinates = True
         self._show_legal_moves = True
         self._highlight_last_move = True
         self._animation_ms = 200
-        self._marks: dict[chess.Square, SquareMark] = {}
-        self._selected: chess.Square | None = None
-        self._targets: dict[chess.Square, list[chess.Move]] = {}
+        self._marks: dict[chesscore.Square, SquareMark] = {}
+        self._selected: chesscore.Square | None = None
+        self._targets: dict[chesscore.Square, list[chesscore.Move]] = {}
         self._press: _Press | None = None
         self._drag_pos: QPointF | None = None
         self._promotion: _Promotion | None = None
-        self._premove_color: chess.Color | None = None
-        self._premove: chess.Move | None = None
+        self._premove_color: chesscore.Color | None = None
+        self._premove: chesscore.Move | None = None
         self._annotations = Annotations()
-        self._fixed_arrows: list[tuple[chess.Square, chess.Square, AnnotationColor]] = []
+        self._fixed_arrows: list[tuple[chesscore.Square, chesscore.Square, AnnotationColor]] = []
         self._drawing: _Drawing | None = None
 
         self._queue: deque[_Step] = deque()
@@ -278,16 +286,16 @@ class ChessBoardWidget(QWidget):
 
     # -- State ------------------------------------------------------------------------------
 
-    def board(self) -> chess.Board:
+    def board(self) -> chesscore.Board:
         """A copy of the board, including moves still being animated."""
         return self._board.copy()
 
     def set_board(
         self,
-        board: chess.Board,
+        board: chesscore.Board,
         *,
-        orientation: chess.Color | None = None,
-        last_move: chess.Move | None = None,
+        orientation: chesscore.Color | None = None,
+        last_move: chesscore.Move | None = None,
     ) -> None:
         """Show `board` (copied) at once, discarding queued animations without a signal.
 
@@ -299,9 +307,10 @@ class ChessBoardWidget(QWidget):
         self._cancel_input()
         self._board = board.copy()
         self._shown = board.copy()
-        self._base_ply = len(board.move_stack)
-        if last_move is None and board.move_stack:
-            last_move = board.peek()
+        stack = board.move_stack
+        self._shown_ply = self._base_ply = len(stack)
+        if last_move is None and stack:
+            last_move = stack[-1]
         self._base_last_move = last_move
         self._orientation = board.turn if orientation is None else orientation
         self._marks.clear()
@@ -311,10 +320,10 @@ class ChessBoardWidget(QWidget):
         self._drawing = None
         self.update()
 
-    def orientation(self) -> chess.Color:
+    def orientation(self) -> chesscore.Color:
         return self._orientation
 
-    def set_orientation(self, color: chess.Color) -> None:
+    def set_orientation(self, color: chesscore.Color) -> None:
         self._orientation = color
         self.update()
 
@@ -358,10 +367,10 @@ class ChessBoardWidget(QWidget):
             self.unsetCursor()
         self.update()
 
-    def premove_color(self) -> chess.Color | None:
+    def premove_color(self) -> chesscore.Color | None:
         return self._premove_color
 
-    def set_premove_color(self, color: chess.Color | None) -> None:
+    def set_premove_color(self, color: chesscore.Color | None) -> None:
         """Let the user premove `color`'s pieces while the other side is to move (`None`:
         no premoves). A change cancels the premove and any premove being entered."""
         if color == self._premove_color:
@@ -381,11 +390,11 @@ class ChessBoardWidget(QWidget):
         if self._annotations.clear():
             self.update()
 
-    def fixed_arrows(self) -> list[tuple[chess.Square, chess.Square, AnnotationColor]]:
+    def fixed_arrows(self) -> list[tuple[chesscore.Square, chesscore.Square, AnnotationColor]]:
         return list(self._fixed_arrows)
 
     def set_fixed_arrows(
-        self, arrows: Iterable[tuple[chess.Square, chess.Square, AnnotationColor]]
+        self, arrows: Iterable[tuple[chesscore.Square, chesscore.Square, AnnotationColor]]
     ) -> None:
         """Show `(from, to, colour)` arrows that the user cannot remove (a left-click or a
         right-drag leaves them), until replaced or `set_board`."""
@@ -394,7 +403,7 @@ class ChessBoardWidget(QWidget):
             self._fixed_arrows = arrows
             self.update()
 
-    def premove(self) -> chess.Move | None:
+    def premove(self) -> chesscore.Move | None:
         """The queued premove, if any."""
         return self._premove
 
@@ -403,7 +412,7 @@ class ChessBoardWidget(QWidget):
             self._premove = None
             self.update()
 
-    def execute_premove(self) -> chess.Move | None:
+    def execute_premove(self) -> chesscore.Move | None:
         """Play the queued premove now, as if the user had just made it, and return it.
 
         The premove is dropped either way. Nothing happens (`None`) unless the board accepts
@@ -422,7 +431,7 @@ class ChessBoardWidget(QWidget):
         self._commit(move, animate=False)
         return move
 
-    def _premove_playable(self, move: chess.Move) -> bool:
+    def _premove_playable(self, move: chesscore.Move) -> bool:
         return (
             self._interactive
             and self._premove_color == self._board.turn
@@ -450,10 +459,10 @@ class ChessBoardWidget(QWidget):
         self._highlight_last_move = highlight
         self.update()
 
-    def selected_square(self) -> chess.Square | None:
+    def selected_square(self) -> chesscore.Square | None:
         return self._selected
 
-    def legal_targets(self) -> dict[chess.Square, bool]:
+    def legal_targets(self) -> dict[chesscore.Square, bool]:
         """Target squares of the selected piece, each with whether moving there captures.
 
         Captures are drawn as rings, other moves as dots (§8); en passant counts as a capture
@@ -471,7 +480,7 @@ class ChessBoardWidget(QWidget):
     def is_promotion_pending(self) -> bool:
         return self._promotion is not None
 
-    def set_mark(self, square: chess.Square, mark: SquareMark | None) -> None:
+    def set_mark(self, square: chesscore.Square, mark: SquareMark | None) -> None:
         """Overlay `square` with `mark` (or remove its mark) until changed or `set_board`."""
         if mark is None:
             self._marks.pop(square, None)
@@ -483,12 +492,12 @@ class ChessBoardWidget(QWidget):
         self._marks.clear()
         self.update()
 
-    def marks(self) -> dict[chess.Square, SquareMark]:
+    def marks(self) -> dict[chesscore.Square, SquareMark]:
         return dict(self._marks)
 
     # -- Programmatic moves ----------------------------------------------------------------
 
-    def play_move(self, move: chess.Move, *, animate: bool = True) -> None:
+    def play_move(self, move: chesscore.Move, *, animate: bool = True) -> None:
         """Play a legal `move` for either side (e.g. a setup move or opponent reply)."""
         if not self._board.is_legal(move):
             raise ValueError(f"illegal move {move.uci()} in {self._board.fen()}")
@@ -498,11 +507,11 @@ class ChessBoardWidget(QWidget):
         transition = _transition(before, self._board, _move_pairs(before, move))
         self._enqueue(_Step(self._duration(animate), transition))
 
-    def undo_move(self, *, animate: bool = True) -> chess.Move:
+    def undo_move(self, *, animate: bool = True) -> chesscore.Move:
         """Take back the last move, animating it in reverse. Raises `IndexError` if none."""
         return self._undo(self._duration(animate))
 
-    def reject_move(self, display_ms: int) -> chess.Move:
+    def reject_move(self, display_ms: int) -> chesscore.Move:
         """Mark the last move wrong for `display_ms`, then animate it back (SPEC §7 rule 5).
 
         Raises `IndexError` if there is no move to take back.
@@ -537,7 +546,7 @@ class ChessBoardWidget(QWidget):
     def _duration(self, animate: bool) -> int:
         return self._animation_ms if animate else 0
 
-    def _undo(self, duration_ms: int, on_start: Callable[[], None] | None = None) -> chess.Move:
+    def _undo(self, duration_ms: int, on_start: Callable[[], None] | None = None) -> chesscore.Move:
         before = self._board.copy()
         move = self._board.pop()
         self._cancel_input()
@@ -583,7 +592,7 @@ class ChessBoardWidget(QWidget):
 
     def _complete_step(self) -> None:
         if self._transition is not None:
-            self._shown = self._transition.after
+            self._shown, self._shown_ply = self._transition.after, self._transition.ply
         self._transition = None
         self._current = None
         self.update()
@@ -622,24 +631,24 @@ class ChessBoardWidget(QWidget):
         side = 8 * self.square_size()
         return QRect((self.width() - side) // 2, (self.height() - side) // 2, side, side)
 
-    def _cell(self, square: chess.Square) -> tuple[int, int]:
+    def _cell(self, square: chesscore.Square) -> tuple[int, int]:
         """(column, row) of `square` on screen, (0, 0) being the top-left square."""
-        file, rank = chess.square_file(square), chess.square_rank(square)
-        return (file, 7 - rank) if self._orientation == chess.WHITE else (7 - file, rank)
+        file, rank = chesscore.square_file(square), chesscore.square_rank(square)
+        return (file, 7 - rank) if self._orientation == chesscore.WHITE else (7 - file, rank)
 
-    def _square_of_cell(self, column: int, row: int) -> chess.Square:
-        if self._orientation == chess.WHITE:
-            return chess.square(column, 7 - row)
-        return chess.square(7 - column, row)
+    def _square_of_cell(self, column: int, row: int) -> chesscore.Square:
+        if self._orientation == chesscore.WHITE:
+            return chesscore.square(column, 7 - row)
+        return chesscore.square(7 - column, row)
 
     def _cell_rect(self, column: int, row: int) -> QRect:
         size, origin = self.square_size(), self.board_rect().topLeft()
         return QRect(origin.x() + column * size, origin.y() + row * size, size, size)
 
-    def square_rect(self, square: chess.Square) -> QRect:
+    def square_rect(self, square: chesscore.Square) -> QRect:
         return self._cell_rect(*self._cell(square))
 
-    def square_at(self, pos: QPointF) -> chess.Square | None:
+    def square_at(self, pos: QPointF) -> chesscore.Square | None:
         size, origin = self.square_size(), self.board_rect().topLeft()
         column = math.floor((pos.x() - origin.x()) / size)
         row = math.floor((pos.y() - origin.y()) / size)
@@ -647,7 +656,7 @@ class ChessBoardWidget(QWidget):
             return None
         return self._square_of_cell(column, row)
 
-    def promotion_rects(self) -> list[tuple[chess.PieceType, QRect]]:
+    def promotion_rects(self) -> list[tuple[chesscore.PieceType, QRect]]:
         """The open promotion picker's choices: a column from the promotion square inwards."""
         if self._promotion is None:
             return []
@@ -745,7 +754,7 @@ class ChessBoardWidget(QWidget):
         self._update_cursor(pos)
         self.update()
 
-    def _finish_drawing(self, square: chess.Square | None) -> None:
+    def _finish_drawing(self, square: chesscore.Square | None) -> None:
         drawing, self._drawing = self._drawing, None
         if drawing is None or square is None:  # released off the board: nothing drawn
             self.update()
@@ -767,7 +776,7 @@ class ChessBoardWidget(QWidget):
         else:
             super().keyPressEvent(event)
 
-    def _is_click_target(self, square: chess.Square) -> bool:
+    def _is_click_target(self, square: chesscore.Square) -> bool:
         """A click on a target plays (or premoves) there; for a premove, clicking one of the
         user's own pieces selects it instead (dropping on it premoves a recapture)."""
         if square not in self._targets:
@@ -782,7 +791,7 @@ class ChessBoardWidget(QWidget):
     def _accepts_input(self) -> bool:
         return self._interactive or self._premoving()
 
-    def _is_movable(self, square: chess.Square) -> bool:
+    def _is_movable(self, square: chesscore.Square) -> bool:
         piece = self._board.piece_at(square)
         return (
             self._interactive
@@ -791,20 +800,18 @@ class ChessBoardWidget(QWidget):
             and piece.color == self._board.turn
         )
 
-    def _is_premovable(self, square: chess.Square) -> bool:
+    def _is_premovable(self, square: chesscore.Square) -> bool:
         return (
             self._premoving()
             and self._promotion is None
             and self._board.color_at(square) == self._premove_color
         )
 
-    def _select(self, square: chess.Square) -> None:
+    def _select(self, square: chesscore.Square) -> None:
         self._selected = square
         self._targets = {}
-        moves: Iterable[chess.Move] = self._board.legal_moves
-        if self._is_premovable(square):  # bridge: removed by card 07a
-            position = board_to_native(self._board.copy(stack=False))
-            moves = moves_from_native(premove_targets(position, square))
+        premove = self._is_premovable(square)
+        moves = premove_targets(self._board, square) if premove else self._board.legal_moves
         for move in moves:
             if move.from_square == square:
                 self._targets.setdefault(move.to_square, []).append(move)
@@ -833,7 +840,9 @@ class ChessBoardWidget(QWidget):
         self._promotion = None
         self._deselect()
 
-    def _user_move(self, from_square: chess.Square, to_square: chess.Square, animate: bool) -> None:
+    def _user_move(
+        self, from_square: chesscore.Square, to_square: chesscore.Square, animate: bool
+    ) -> None:
         moves = self._targets[to_square]
         if moves[0].promotion is not None:
             self._promotion = _Promotion(from_square, to_square, animate)
@@ -846,13 +855,13 @@ class ChessBoardWidget(QWidget):
         assert promotion is not None
         for piece_type, rect in self.promotion_rects():
             if QRectF(rect).contains(pos):
-                move = chess.Move(promotion.from_square, promotion.to_square, piece_type)
+                move = chesscore.Move(promotion.from_square, promotion.to_square, piece_type)
                 self._finish(move, promotion.animate)
                 return
         self._cancel_input()  # clicking outside the picker cancels the move
         self.update()
 
-    def _finish(self, move: chess.Move, animate: bool) -> None:
+    def _finish(self, move: chesscore.Move, animate: bool) -> None:
         """The user completed `move`: play it on their turn, else queue it as the premove."""
         mover = self._board.color_at(move.from_square)
         if self._interactive and mover is not None and mover == self._board.turn:
@@ -869,7 +878,7 @@ class ChessBoardWidget(QWidget):
             self._cancel_input()
             self.update()
 
-    def _commit(self, move: chess.Move, animate: bool) -> None:
+    def _commit(self, move: chesscore.Move, animate: bool) -> None:
         self._cancel_input()
         self._annotations.clear()  # a user move clears the annotations
         before = self._board.copy()
@@ -878,7 +887,7 @@ class ChessBoardWidget(QWidget):
         if self.is_animating() or (animate and self._animation_ms > 0):
             self._enqueue(_Step(self._duration(animate), transition))
         else:
-            self._shown = transition.after
+            self._shown, self._shown_ply = transition.after, transition.ply
         self.update()
         self.move_made.emit(move)
 
@@ -895,15 +904,21 @@ class ChessBoardWidget(QWidget):
 
     # -- Painting --------------------------------------------------------------------------
 
-    def _last_move(self, state: chess.Board) -> chess.Move | None:
-        if len(state.move_stack) == self._base_ply:
+    def _last_move(self, state: chesscore.Board, ply: int | None = None) -> chesscore.Move | None:
+        """The move to highlight on `state`; `ply` is the length of its stack when known (reading
+        `move_stack` builds the list)."""
+        if ply is None:
+            ply = len(state.move_stack)
+        if ply == self._base_ply:
             return self._base_last_move
-        return state.peek() if state.move_stack else None
+        return state.peek() if ply else None
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        state = self._transition.after if self._transition is not None else self._shown
+        transition = self._transition
+        state = transition.after if transition is not None else self._shown
+        ply = transition.ply if transition is not None else self._shown_ply
         corners = QPainterPath()
         radius = max(2.0, self.square_size() * CORNER_RADIUS)
         corners.addRoundedRect(QRectF(self.board_rect()), radius, radius)
@@ -912,7 +927,7 @@ class ChessBoardWidget(QWidget):
             self._paint_paused(painter)
             painter.end()
             return
-        self._paint_squares(painter, state)
+        self._paint_squares(painter, state, ply)
         if self._show_coordinates:
             self._paint_coordinates(painter)
         painter.setClipping(False)
@@ -930,12 +945,12 @@ class ChessBoardWidget(QWidget):
             self._paint_promotion(painter)
         painter.end()
 
-    def _paint_squares(self, painter: QPainter, state: chess.Board) -> None:
+    def _paint_squares(self, painter: QPainter, state: chesscore.Board, ply: int) -> None:
         palette = self._palette
-        for square in chess.SQUARES:
-            light = (chess.square_file(square) + chess.square_rank(square)) % 2 == 1
+        for square in chesscore.SQUARES:
+            light = (chesscore.square_file(square) + chesscore.square_rank(square)) % 2 == 1
             painter.fillRect(self.square_rect(square), palette.light if light else palette.dark)
-        last_move = self._last_move(state)
+        last_move = self._last_move(state, ply)
         if self._highlight_last_move and last_move is not None:
             for square in (last_move.from_square, last_move.to_square):
                 painter.fillRect(self.square_rect(square), palette.last_move)
@@ -1011,35 +1026,35 @@ class ChessBoardWidget(QWidget):
 
         def label(column: int, row: int, text: str, alignment: Qt.AlignmentFlag) -> None:
             square = self._square_of_cell(column, row)
-            light = (chess.square_file(square) + chess.square_rank(square)) % 2 == 1
+            light = (chesscore.square_file(square) + chesscore.square_rank(square)) % 2 == 1
             painter.setPen(self._palette.dark if light else self._palette.light)
             rect = self._cell_rect(column, row).adjusted(margin, 0, -margin, 0)
             painter.drawText(rect, alignment, text)
 
         for row in range(8):
-            rank = chess.square_rank(self._square_of_cell(0, row))
-            label(0, row, chess.RANK_NAMES[rank], align.AlignLeft | align.AlignTop)
+            rank = chesscore.square_rank(self._square_of_cell(0, row))
+            label(0, row, chesscore.RANK_NAMES[rank], align.AlignLeft | align.AlignTop)
         for column in range(8):
-            file = chess.square_file(self._square_of_cell(column, 7))
-            label(column, 7, chess.FILE_NAMES[file], align.AlignRight | align.AlignBottom)
+            file = chesscore.square_file(self._square_of_cell(column, 7))
+            label(column, 7, chesscore.FILE_NAMES[file], align.AlignRight | align.AlignBottom)
 
-    def _pixmap(self, piece: chess.Piece, size: int) -> QPixmap:
+    def _pixmap(self, piece: chesscore.Piece, size: int) -> QPixmap:
         return self._pixmaps.pixmap(piece, size, self.devicePixelRatioF())
 
     def _paint_pieces(self, painter: QPainter) -> None:
         size = self.square_size()
 
-        def draw(piece: chess.Piece, corner: QPointF, opacity: float = 1.0) -> None:
+        def draw(piece: chesscore.Piece, corner: QPointF, opacity: float = 1.0) -> None:
             painter.setOpacity(opacity)
             painter.drawPixmap(corner, self._pixmap(piece, size))
 
-        def corner(square: chess.Square) -> QPointF:
+        def corner(square: chesscore.Square) -> QPointF:
             return QPointF(self.square_rect(square).topLeft())
 
         transition, progress = self._transition, self._progress
         premove = self._premove
         premove_piece = self._premove_piece()
-        premoved: set[chess.Square] = set()
+        premoved: set[chesscore.Square] = set()
         if premove is not None and premove_piece is not None:
             premoved = {premove.from_square, premove.to_square}
         if transition is None:
@@ -1083,7 +1098,9 @@ class ChessBoardWidget(QWidget):
             color.setAlphaF(ARROW_ALPHA)
             painter.fillPath(self.arrow_path(from_square, to_square), color)
 
-    def arrow_path(self, from_square: chess.Square, to_square: chess.Square) -> QPainterPath:
+    def arrow_path(
+        self, from_square: chesscore.Square, to_square: chesscore.Square
+    ) -> QPainterPath:
         """The outline of an arrow (L-shaped for a knight jump), filled as one shape so
         overlapping parts do not darken."""
         size = self.square_size()
@@ -1112,7 +1129,7 @@ class ChessBoardWidget(QWidget):
         head.closeSubpath()
         return stroker.createStroke(shaft).united(head).simplified()
 
-    def _premove_piece(self) -> chess.Piece | None:
+    def _premove_piece(self) -> chesscore.Piece | None:
         """The piece drawn on the premove's target square (the promoted piece for a
         promotion); `None` once the premoved piece is gone (e.g. captured)."""
         premove = self._premove
@@ -1122,7 +1139,7 @@ class ChessBoardWidget(QWidget):
         if piece is None or piece.color != self._premove_color:
             return None
         if premove.promotion is not None:
-            return chess.Piece(premove.promotion, piece.color)
+            return chesscore.Piece(premove.promotion, piece.color)
         return piece
 
     def _paint_legal_moves(self, painter: QPainter) -> None:
@@ -1159,5 +1176,5 @@ class ChessBoardWidget(QWidget):
             painter.drawEllipse(area.adjusted(2, 2, -2, -2))
             inner = round(size * 0.8)
             offset = (size - inner) / 2
-            pixmap = self._pixmap(chess.Piece(piece_type, color), inner)
+            pixmap = self._pixmap(chesscore.Piece(piece_type, color), inner)
             painter.drawPixmap(area.topLeft() + QPointF(offset, offset), pixmap)

@@ -9,7 +9,6 @@ import uuid
 from pathlib import Path
 from unittest.mock import Mock
 
-import chess
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
 from PySide6.QtGui import QImage, QKeySequence, QMouseEvent
@@ -783,12 +782,12 @@ def click_at(widget: QWidget, pos: QPointF) -> None:
         QApplication.sendEvent(widget, event)
 
 
-def click_square(board: ChessBoardWidget, square: chess.Square) -> None:
+def click_square(board: ChessBoardWidget, square: chesscore.Square) -> None:
     click_at(board, QPointF(board.square_rect(square).center()))
 
 
 def make_move(window: MainWindow, uci: str) -> None:
-    move = chess.Move.from_uci(uci)
+    move = chesscore.Move.from_uci(uci)
     click_square(window.solving.board, move.from_square)
     click_square(window.solving.board, move.to_square)
 
@@ -1013,20 +1012,22 @@ def test_analysis_page(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None
     window.sidebar.page_buttons[Page.ANALYSIS].click()
     analysis = window.analysis
     assert window.current_view() is analysis and window.sidebar.current_page() is Page.ANALYSIS
-    analysis.board.play_move(chess.Move.from_uci("e2e4"), animate=False)
-    analysis.board.move_made.emit(chess.Move.from_uci("e2e4"))
+    analysis.board.play_move(chesscore.Move.from_uci("e2e4"), animate=False)
+    analysis.board.move_made.emit(chesscore.Move.from_uci("e2e4"))
     window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
     window.sidebar.page_buttons[Page.ANALYSIS].click()
     assert analysis.path == (0,)  # kept while other pages showed (§15.3)
 
-    opened = from_line(chess.Board(), [chess.Move.from_uci("d2d4")], 1, chess.BLACK, "x")
+    opened = from_line(
+        chesscore.Board(), [chesscore.Move.from_uci("d2d4")], 1, chesscore.BLACK, "x"
+    )
     analysis._dialogs = Mock(ask_unsaved=Mock(return_value=Unsaved.CANCEL))
     window.show_home()
     window.open_in_analysis(opened)  # the user keeps the changed analysis
     assert window.current_view() is window.home
     analysis._dialogs = Mock(ask_unsaved=Mock(return_value=Unsaved.DISCARD))
     window.open_in_analysis(opened)
-    assert window.current_view() is analysis and analysis.board.orientation() == chess.BLACK
+    assert window.current_view() is analysis and analysis.board.orientation() == chesscore.BLACK
     window.close()
     assert (paths.analysis_dir / ".autosave.pgn").read_text(encoding="utf-8").endswith("1. d4 *\n")
 
@@ -1278,7 +1279,7 @@ def test_repertoire_practice_plays_a_folder_from_the_first_move_and_records_noth
     folder_page = window.opening_folder
     before = database_dump(paths.database)
 
-    folder_page.play_buttons[chess.BLACK].click()
+    folder_page.play_buttons[chesscore.BLACK].click()
     solving = window.solving
     assert window.current_view() is solving
     assert window.sidebar.current_page() is Page.OPENINGS and window.sidebar.collapsed
@@ -1304,13 +1305,13 @@ def test_repertoire_practice_plays_a_folder_from_the_first_move_and_records_noth
     solving.back_button.click()
     assert window.current_view() is folder_page
 
-    folder_page.play_buttons[chess.WHITE].click()  # the user moves first: no setup move
+    folder_page.play_buttons[chesscore.WHITE].click()  # the user moves first: no setup move
     game = solving.practice_game
     assert game is not None and game.setup_move is None
     assert solving.board.is_interactive() and solving.status_text() == "Your move"
     make_move(window, "e2e4")
     qtbot.waitUntil(lambda: solving.board.is_interactive())
-    assert solving.board.board().peek() == chess.Move.from_uci("e7e5")
+    assert solving.board.board().peek() == chesscore.Move.from_uci("e7e5")
     make_move(window, "g1f3")
     assert solving.status_text() == "End of the line"
     solving.back_button.click()
@@ -1334,7 +1335,7 @@ def test_the_info_button_shows_the_folder_opening_or_set_and_keeps_the_pause(
     FolderStore(paths.openings_dir).pin(Pin.folder(weekend.id))
     window.sidebar.page_buttons[Page.OPENINGS].click()
     window.openings.folder_cards[0].open_button.click()
-    window.opening_folder.play_buttons[chess.BLACK].click()
+    window.opening_folder.play_buttons[chesscore.BLACK].click()
     solving = window.solving
     qtbot.waitUntil(lambda: solving.board.is_interactive())
     solving.info_button.click()
@@ -1502,7 +1503,7 @@ def test_a_hint_in_an_opening_counts_as_a_mistake(
     qtbot.waitUntil(lambda: solving.board.is_interactive())
     assert solving.hint_button.isVisible() and solving.hint_button.isEnabled()
     solving.hint_button.click()
-    assert solving.board.annotations().highlights.keys() == {chess.D7}
+    assert solving.board.annotations().highlights.keys() == {chesscore.D7}
     assert solving.status_text() == "Your move"  # the move itself is not given away
     make_move(window, "d7d5")
     assert solving.status_text() == "Solved"
