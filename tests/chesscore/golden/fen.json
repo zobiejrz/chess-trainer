@@ -1,0 +1,592 @@
+{
+ "cases": [
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 5 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 5 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 5,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 5"
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w"
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "  rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR   w  KQkq  -  0  1 "
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\tw\tKQkq\t-\t0\t1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\n"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 12 40",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 12 40",
+    "fullmove_number": 40,
+    "halfmove_clock": 12,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": false
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 12 40"
+  },
+  {
+   "error": ["ValueError","fen string has more parts than expected: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 extra'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 extra"
+  },
+  {
+   "error": ["ValueError","fen string has more parts than expected: \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 it's\""],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 it's"
+  },
+  {
+   "error": ["ValueError","invalid fullmove number in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1;'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1;"
+  },
+  {
+   "error": ["ValueError","expected 8 rows in position part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP w KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","expected 8 rows in position part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/8'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/8 w KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","expected 8 columns per row in position part of fen: 'rnbqkbnr/ppppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'"],
+   "in": "rnbqkbnr/ppppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","expected 8 columns per row in position part of fen: 'rnbqkbnr/ppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'"],
+   "in": "rnbqkbnr/ppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","two subsequent digits in position part of fen: 'rnbqkbnr/pppppppp/44/8/8/8/PPPPPPPP/RNBQKBNR'"],
+   "in": "rnbqkbnr/pppppppp/44/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","invalid character in position part of fen: 'rnbqkbnr/pppppppp/9/8/8/8/PPPPPPPP/RNBQKBNR'"],
+   "in": "rnbqkbnr/pppppppp/9/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","invalid character in position part of fen: 'rnbqkbnr/pppppppp/0/8/8/8/PPPPPPPP/RNBQKBNR'"],
+   "in": "rnbqkbnr/pppppppp/0/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","invalid character in position part of fen: 'rnbqkbnx/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR'"],
+   "in": "rnbqkbnx/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 64,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBN~R w KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","expected 8 columns per row in position part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB~R'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB~R w KQkq - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": null,
+    "fen": "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1",
+    "fen_ep": "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 1152921504606846993,
+    "promoted": 1,
+    "status": 0,
+    "turn": true
+   },
+   "in": "4k3/8/8/8/8/8/8/Q~3K3 w - - 0 1"
+  },
+  {
+   "error": ["ValueError","expected 'w' or 'b' for turn part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","expected 'w' or 'b' for turn part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR W KQkq - 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR W KQkq - 0 1"
+  },
+  {
+   "error": ["ValueError","invalid castling part in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkqX - 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkqX - 0 1"
+  },
+  {
+   "error": ["ValueError","invalid castling part in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w qkQK - 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w qkQK - 0 1"
+  },
+  {
+   "error": ["ValueError","invalid castling part in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KKQ - 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KKQ - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9223372036854775936,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w Kk - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w Kk - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w Kk - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703744,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w kq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w kq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w kq - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAha - 0 1"
+  },
+  {
+   "error": ["ValueError","invalid castling part in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w e4 - 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w e4 - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 129,
+    "ep_square": null,
+    "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQ - 0 1",
+    "fen_ep": "r3k2r/8/8/8/8/8/8/R3K2R w KQ - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 10448351135499550865,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "r3k2r/8/8/8/8/8/8/R3K2R w AH - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 144115188075855874,
+    "ep_square": null,
+    "fen": "r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1",
+    "fen_ep": "r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 10448351135499550865,
+    "promoted": 0,
+    "status": 256,
+    "turn": true
+   },
+   "in": "r3k2r/8/8/8/8/8/8/R3K2R w Bb - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 4755801206503243905,
+    "ep_square": null,
+    "fen": "1r2k1r1/8/8/8/8/8/8/R3K2R w KQ - 0 1",
+    "fen_ep": "1r2k1r1/8/8/8/8/8/8/R3K2R w KQ - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 5908722711110090897,
+    "promoted": 0,
+    "status": 256,
+    "turn": true
+   },
+   "in": "1r2k1r1/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9223372036854775936,
+    "ep_square": null,
+    "fen": "4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+    "fen_ep": "4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 1152921504606846992,
+    "promoted": 0,
+    "status": 256,
+    "turn": true
+   },
+   "in": "4k3/8/8/8/8/8/8/4K3 w KQkq - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": 20,
+    "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462599001337855,
+    "promoted": 0,
+    "status": 0,
+    "turn": false
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": 28,
+    "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e4 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462599001337855,
+    "promoted": 0,
+    "status": 512,
+    "turn": false
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e4 0 1"
+  },
+  {
+   "error": ["ValueError","invalid en passant part in fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq z9 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq z9 0 1"
+  },
+  {
+   "error": ["ValueError","invalid en passant part in fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq E3 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq E3 0 1"
+  },
+  {
+   "error": ["ValueError","invalid en passant part in fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -- 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -- 0 1"
+  },
+  {
+   "error": ["ValueError","invalid en passant part in fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3e4 0 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3e4 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": 43,
+    "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "fen_ep": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "fullmove_number": 2,
+    "halfmove_clock": 0,
+    "occupied": 1152921607686062096,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": 43,
+    "fen": "4k3/8/8/3p4/8/8/8/4K3 w - - 0 2",
+    "fen_ep": "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2",
+    "fullmove_number": 2,
+    "halfmove_clock": 0,
+    "occupied": 1152921538966585360,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2"
+  },
+  {
+   "error": ["ValueError","half-move clock cannot be negative: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - -1 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - -1 1"
+  },
+  {
+   "error": ["ValueError","invalid half-move clock in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - x 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - x 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 0"
+  },
+  {
+   "error": ["ValueError","fullmove number cannot be negative: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 -3'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 -3"
+  },
+  {
+   "error": ["ValueError","invalid fullmove number in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 x'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 x"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3 4",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3 4",
+    "fullmove_number": 4,
+    "halfmove_clock": 3,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - +3 +4"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 10 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 10 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 10,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 1_0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 9295429630892703873,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - ０ 1"
+  },
+  {
+   "error": ["ValueError","invalid half-move clock in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - ¹ 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - ¹ 1"
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": null,
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 99999999999 1",
+    "fen_ep": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 99999999999 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 99999999999,
+    "occupied": 18446462598732906495,
+    "promoted": 0,
+    "status": 0,
+    "turn": true
+   },
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 99999999999 1"
+  },
+  {
+   "error": ["ValueError","invalid half-move clock in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0.5 1'"],
+   "in": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0.5 1"
+  },
+  {
+   "error": ["ValueError","empty fen"],
+   "in": ""
+  },
+  {
+   "error": ["ValueError","empty fen"],
+   "in": "   "
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": null,
+    "fen": "8/8/8/8/8/8/8/8 w - - 0 1",
+    "fen_ep": "8/8/8/8/8/8/8/8 w - - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 0,
+    "promoted": 0,
+    "status": 2051,
+    "turn": true
+   },
+   "in": "8/8/8/8/8/8/8/8 w - - 0 1"
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": null,
+    "fen": "8/8/8/8/8/8/8/8 w - - 0 1",
+    "fen_ep": "8/8/8/8/8/8/8/8 w - - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 0,
+    "promoted": 0,
+    "status": 2051,
+    "turn": true
+   },
+   "in": "8/8/8/8/8/8/8/8"
+  },
+  {
+   "board": {
+    "castling_rights": 0,
+    "ep_square": null,
+    "fen": "8/8/8/8/8/8/8/8 w - - 0 1",
+    "fen_ep": "8/8/8/8/8/8/8/8 w - - 0 1",
+    "fullmove_number": 1,
+    "halfmove_clock": 0,
+    "occupied": 0,
+    "promoted": 0,
+    "status": 2051,
+    "turn": true
+   },
+   "in": null
+  }
+ ],
+ "empty": {
+  "castling_rights": 0,
+  "ep_square": null,
+  "fen": "8/8/8/8/8/8/8/8 w - - 0 1",
+  "fen_ep": "8/8/8/8/8/8/8/8 w - - 0 1",
+  "fullmove_number": 1,
+  "halfmove_clock": 0,
+  "occupied": 0,
+  "promoted": 0,
+  "status": 2051,
+  "turn": true
+ },
+ "format": "Board(in) (in = null: Board(None)) gives board or raises error",
+ "meta": {
+  "generator": "scripts/generate_chess_golden.py (native DESIGN §5.6)",
+  "python_chess": "1.11.2",
+  "sources": "project-authored FEN strings (in the generator)"
+ }
+}

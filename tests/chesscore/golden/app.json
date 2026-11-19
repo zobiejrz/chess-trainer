@@ -1,0 +1,1307 @@
+{
+ "analysis": [
+  {
+   "copy_line": [[[],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *\n"],[[0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *\n"],[[0,0,0,0,0,0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *\n"]],
+   "dropped": false,
+   "name": "moves only",
+   "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *\n",
+   "text": "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 *"
+  },
+  {
+   "copy_line": [[[],"[Event \"Club\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n[Opening \"Ruy Lopez\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 1/2-1/2\n"],[[0],"[Event \"Club\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n[Opening \"Ruy Lopez\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 1/2-1/2\n"],[[0,1,1,0],"[Event \"Club\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n[Opening \"Ruy Lopez\"]\n\n1. e4 c5 2. Nc3 Nc6 1/2-1/2\n"]],
+   "dropped": false,
+   "name": "comments, NAGs, variations",
+   "pgn": "[Event \"Club\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n[Opening \"Ruy Lopez\"]\n\n{ Root } 1. e4 $1 { [%clk 0:03:00] first } 1... e5 ( 1... c5 { Sicilian } 2.\nNf3 ( 2. Nc3 Nc6 ) 2... d6 ) 2. Nf3 { [%cal Ge2e4] [%csl Rd5] arrows } 2... Nc6\n$14 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10.\nd4 Nbd7 1/2-1/2\n",
+   "text": "[Event \"Club\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"1/2-1/2\"]\n[Opening \"Ruy Lopez\"]\n\n{Root} 1. e4 {[%clk 0:03:00] first} $1 e5 (1... c5 {Sicilian} 2. Nf3 (2. Nc3 Nc6) d6) 2. Nf3 {[%cal Ge2e4] [%csl Rd5] arrows} Nc6 $14 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 1/2-1/2"
+  },
+  {
+   "copy_line": [[[],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 4 30\"]\n[SetUp \"1\"]\n\n30... O-O-O 31. O-O *\n"],[[0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 4 30\"]\n[SetUp \"1\"]\n\n30... O-O-O 31. O-O *\n"],[[0,0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 4 30\"]\n[SetUp \"1\"]\n\n30... O-O-O 31. O-O *\n"]],
+   "dropped": false,
+   "name": "set up position",
+   "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 4 30\"]\n[SetUp \"1\"]\n\n30... O-O-O 31. O-O *\n",
+   "text": "[FEN \"r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 4 30\"]\n[SetUp \"1\"]\n\n30... O-O-O 31. O-O *"
+  },
+  {
+   "copy_line": [[[],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 *\n"],[[0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 *\n"],[[0,0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 *\n"]],
+   "dropped": true,
+   "name": "dropped illegal moves",
+   "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 *\n",
+   "text": "1. e4 e5 2. Qxe7 Nc6 *"
+  },
+  {
+   "copy_line": [[[],"[Event \"Café \\\"Réti\\\"\"]\n[Site \"Zürich\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. Nf3 d5 *\n"],[[0],"[Event \"Café \\\"Réti\\\"\"]\n[Site \"Zürich\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. Nf3 d5 *\n"],[[0,0],"[Event \"Café \\\"Réti\\\"\"]\n[Site \"Zürich\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. Nf3 d5 *\n"]],
+   "dropped": false,
+   "name": "non-ASCII and escapes",
+   "pgn": "[Event \"Café \\\"Réti\\\"\"]\n[Site \"Zürich\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. Nf3 { ½–½ ok } 1... d5 *\n",
+   "text": "[Event \"Café \\\"Réti\\\"\"]\n[Site \"Zürich\"]\n\n1. Nf3 {½–½ ok} d5 *"
+  },
+  {
+   "copy_line": [[[],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 -- 2. d4 *\n"],[[0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 -- 2. d4 *\n"],[[0,0,0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 -- 2. d4 *\n"]],
+   "dropped": false,
+   "name": "null moves",
+   "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 -- 2. d4 *\n",
+   "text": "1. e4 -- 2. d4 *"
+  },
+  {
+   "copy_line": [[[],"[Event \"Alien Gambit, line 1\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\"]\n[SetUp \"1\"]\n[StudyName \"Caro-Kann\"]\n\n1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8. Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qxd4 12. Qe2 Qe4 13. Qxe4 Nxe4 14. Bf4 *\n"],[[0],"[Event \"Alien Gambit, line 1\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\"]\n[SetUp \"1\"]\n[StudyName \"Caro-Kann\"]\n\n1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8. Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qxd4 12. Qe2 Qe4 13. Qxe4 Nxe4 14. Bf4 *\n"],[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"[Event \"Alien Gambit, line 1\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\"]\n[SetUp \"1\"]\n[StudyName \"Caro-Kann\"]\n\n1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8. Ne5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qxd4 12. Qe2 Qe4 13. Qxe4 Nxe4 14. Bf4 *\n"]],
+   "dropped": false,
+   "name": "scripts/openings/alien_gambit.pgn game 1",
+   "pgn": "[Event \"Alien Gambit, line 1\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\"]\n[SetUp \"1\"]\n[StudyName \"Caro-Kann\"]\n\n1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.\nNe5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qxd4 12. Qe2 Qe4 13. Qxe4 Nxe4 14. Bf4\n*\n",
+   "text": "[Event \"Alien Gambit, line 1\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\"]\n[SetUp \"1\"]\n[StudyName \"Caro-Kann\"]\n\n1... c6 2. d4 d5 3. Nd2 dxe4 4. Nxe4 Nf6 5. Ng5 h6 6. Nxf7 Kxf7 7. Nf3 c5 8.\nNe5+ Kg8 9. Bc4+ e6 10. O-O Nc6 11. Ng6 Qxd4 12. Qe2 Qe4 13. Qxe4 Nxe4 14. Bf4\n*"
+  },
+  {
+   "copy_line": [[[],"[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/Q8ku5wgM\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"aila\"]\n[Black \"GEIMIDEISH\"]\n[Result \"1/2-1/2\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:25\"]\n[WhiteElo \"1825\"]\n[BlackElo \"1790\"]\n[WhiteRatingDiff \"-1\"]\n[BlackRatingDiff \"+1\"]\n[ECO \"A46\"]\n[Opening \"Indian Defense: Wade-Tartakower Defense\"]\n[TimeControl \"300+0\"]\n[Termination \"Normal\"]\n\n1. d4 Nf6 2. Nf3 d6 3. e3 g6 4. c4 Bg7 5. Be2 Kf8 6. O-O Kg8 7. Nc3 h5 8. Qc2 Kh7 9. a3 Re8 10. e4 Kg8 11. Be3 e5 12. dxe5 dxe5 13. Rfd1 Qe7 14. Nd5 Nxd5 15. cxd5 Bg4 16. Rac1 Nd7 17. Qxc7 Rac8 18. Qxb7 Rxc1 19. Rxc1 Rb8 20. Rc8+ Rxc8 21. Qxc8+ Kh7 22. h3 Bxf3 23. Bxf3 Nf6 24. Qc6 Bf8 25. Bg5 Kg7 26. Bxf6+ Qxf6 27. Qxf6+ Kxf6 28. Kf1 Bc5 29. Be2 Kg5 30. g3 a5 31. Bb5 f5 32. Bd3 f4 33. Ke2 Kf6 34. Kf3 g5 35. gxf4 gxf4 36. Bb5 Kg5 37. Be8 Kh4 38. Bf7 Kxh3 39. Bxh5 Kh2 40. Kg4 Bxf2 41. Kf5 Bd4 42. b4 axb4 43. axb4 Kg3 44. b5 f3 45. b6 Bxb6 46. Kxe5 f2 47. Be2 Kg2 48. d6 Kg3 49. Ke6 Kf4 50. e5 Bd8 51. Bf1 Ke4 52. d7 Kd4 53. Kd6 Bb6 54. e6 Bc5+ 55. Kc6 Be7 56. Kc7 Ke5 57. Bh3 Kf6 58. d8=Q Bxd8+ 59. Kxd8 f1=Q 60. Bxf1 Kxe6 1/2-1/2\n"],[[0],"[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/Q8ku5wgM\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"aila\"]\n[Black \"GEIMIDEISH\"]\n[Result \"1/2-1/2\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:25\"]\n[WhiteElo \"1825\"]\n[BlackElo \"1790\"]\n[WhiteRatingDiff \"-1\"]\n[BlackRatingDiff \"+1\"]\n[ECO \"A46\"]\n[Opening \"Indian Defense: Wade-Tartakower Defense\"]\n[TimeControl \"300+0\"]\n[Termination \"Normal\"]\n\n1. d4 Nf6 2. Nf3 d6 3. e3 g6 4. c4 Bg7 5. Be2 Kf8 6. O-O Kg8 7. Nc3 h5 8. Qc2 Kh7 9. a3 Re8 10. e4 Kg8 11. Be3 e5 12. dxe5 dxe5 13. Rfd1 Qe7 14. Nd5 Nxd5 15. cxd5 Bg4 16. Rac1 Nd7 17. Qxc7 Rac8 18. Qxb7 Rxc1 19. Rxc1 Rb8 20. Rc8+ Rxc8 21. Qxc8+ Kh7 22. h3 Bxf3 23. Bxf3 Nf6 24. Qc6 Bf8 25. Bg5 Kg7 26. Bxf6+ Qxf6 27. Qxf6+ Kxf6 28. Kf1 Bc5 29. Be2 Kg5 30. g3 a5 31. Bb5 f5 32. Bd3 f4 33. Ke2 Kf6 34. Kf3 g5 35. gxf4 gxf4 36. Bb5 Kg5 37. Be8 Kh4 38. Bf7 Kxh3 39. Bxh5 Kh2 40. Kg4 Bxf2 41. Kf5 Bd4 42. b4 axb4 43. axb4 Kg3 44. b5 f3 45. b6 Bxb6 46. Kxe5 f2 47. Be2 Kg2 48. d6 Kg3 49. Ke6 Kf4 50. e5 Bd8 51. Bf1 Ke4 52. d7 Kd4 53. Kd6 Bb6 54. e6 Bc5+ 55. Kc6 Be7 56. Kc7 Ke5 57. Bh3 Kf6 58. d8=Q Bxd8+ 59. Kxd8 f1=Q 60. Bxf1 Kxe6 1/2-1/2\n"],[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/Q8ku5wgM\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"aila\"]\n[Black \"GEIMIDEISH\"]\n[Result \"1/2-1/2\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:25\"]\n[WhiteElo \"1825\"]\n[BlackElo \"1790\"]\n[WhiteRatingDiff \"-1\"]\n[BlackRatingDiff \"+1\"]\n[ECO \"A46\"]\n[Opening \"Indian Defense: Wade-Tartakower Defense\"]\n[TimeControl \"300+0\"]\n[Termination \"Normal\"]\n\n1. d4 Nf6 2. Nf3 d6 3. e3 g6 4. c4 Bg7 5. Be2 Kf8 6. O-O Kg8 7. Nc3 h5 8. Qc2 Kh7 9. a3 Re8 10. e4 Kg8 11. Be3 e5 12. dxe5 dxe5 13. Rfd1 Qe7 14. Nd5 Nxd5 15. cxd5 Bg4 16. Rac1 Nd7 17. Qxc7 Rac8 18. Qxb7 Rxc1 19. Rxc1 Rb8 20. Rc8+ Rxc8 21. Qxc8+ Kh7 22. h3 Bxf3 23. Bxf3 Nf6 24. Qc6 Bf8 25. Bg5 Kg7 26. Bxf6+ Qxf6 27. Qxf6+ Kxf6 28. Kf1 Bc5 29. Be2 Kg5 30. g3 a5 31. Bb5 f5 32. Bd3 f4 33. Ke2 Kf6 34. Kf3 g5 35. gxf4 gxf4 36. Bb5 Kg5 37. Be8 Kh4 38. Bf7 Kxh3 39. Bxh5 Kh2 40. Kg4 Bxf2 41. Kf5 Bd4 42. b4 axb4 43. axb4 Kg3 44. b5 f3 45. b6 Bxb6 46. Kxe5 f2 47. Be2 Kg2 48. d6 Kg3 49. Ke6 Kf4 50. e5 Bd8 51. Bf1 Ke4 52. d7 Kd4 53. Kd6 Bb6 54. e6 Bc5+ 55. Kc6 Be7 56. Kc7 Ke5 57. Bh3 Kf6 58. d8=Q Bxd8+ 59. Kxd8 f1=Q 60. Bxf1 Kxe6 1/2-1/2\n"]],
+   "dropped": false,
+   "name": "tests/data/endgame_pool/games.pgn",
+   "pgn": "[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/Q8ku5wgM\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"aila\"]\n[Black \"GEIMIDEISH\"]\n[Result \"1/2-1/2\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:25\"]\n[WhiteElo \"1825\"]\n[BlackElo \"1790\"]\n[WhiteRatingDiff \"-1\"]\n[BlackRatingDiff \"+1\"]\n[ECO \"A46\"]\n[Opening \"Indian Defense: Wade-Tartakower Defense\"]\n[TimeControl \"300+0\"]\n[Termination \"Normal\"]\n\n1. d4 { [%clk 0:05:00] } 1... Nf6 { [%clk 0:05:00] } 2. Nf3 { [%clk 0:05:00] }\n2... d6 { [%clk 0:04:58] } 3. e3 { [%clk 0:04:59] } 3... g6 { [%clk 0:04:57] }\n4. c4 { [%clk 0:04:59] } 4... Bg7 { [%clk 0:04:56] } 5. Be2 { [%clk 0:04:58] }\n5... Kf8 { [%clk 0:04:55] } 6. O-O { [%clk 0:04:58] } 6... Kg8\n{ [%clk 0:04:51] } 7. Nc3 { [%clk 0:04:58] } 7... h5 { [%clk 0:04:50] } 8. Qc2\n{ [%clk 0:04:56] } 8... Kh7 { [%clk 0:04:48] } 9. a3 { [%clk 0:04:55] } 9...\nRe8 { [%clk 0:04:46] } 10. e4 { [%clk 0:04:53] } 10... Kg8 { [%clk 0:04:45] }\n11. Be3 { [%clk 0:04:46] } 11... e5 { [%clk 0:04:41] } 12. dxe5\n{ [%clk 0:04:43] } 12... dxe5 { [%clk 0:04:39] } 13. Rfd1 { [%clk 0:04:41] }\n13... Qe7 { [%clk 0:04:37] } 14. Nd5 { [%clk 0:04:40] } 14... Nxd5\n{ [%clk 0:04:35] } 15. cxd5 { [%clk 0:04:39] } 15... Bg4 { [%clk 0:04:29] } 16.\nRac1 { [%clk 0:04:36] } 16... Nd7 { [%clk 0:04:23] } 17. Qxc7\n{ [%clk 0:04:32] } 17... Rac8 { [%clk 0:04:18] } 18. Qxb7 { [%clk 0:04:29] }\n18... Rxc1 { [%clk 0:04:16] } 19. Rxc1 { [%clk 0:04:26] } 19... Rb8\n{ [%clk 0:04:03] } 20. Rc8+ { [%clk 0:04:20] } 20... Rxc8 { [%clk 0:04:00] }\n21. Qxc8+ { [%clk 0:04:20] } 21... Kh7 { [%clk 0:03:59] } 22. h3\n{ [%clk 0:04:19] } 22... Bxf3 { [%clk 0:03:53] } 23. Bxf3 { [%clk 0:04:17] }\n23... Nf6 { [%clk 0:03:43] } 24. Qc6 { [%clk 0:04:08] } 24... Bf8\n{ [%clk 0:03:35] } 25. Bg5 { [%clk 0:04:06] } 25... Kg7 { [%clk 0:03:32] } 26.\nBxf6+ { [%clk 0:04:03] } 26... Qxf6 { [%clk 0:03:26] } 27. Qxf6+\n{ [%clk 0:04:02] } 27... Kxf6 { [%clk 0:03:25] } 28. Kf1 { [%clk 0:04:01] }\n28... Bc5 { [%clk 0:03:23] } 29. Be2 { [%clk 0:03:59] } 29... Kg5\n{ [%clk 0:03:21] } 30. g3 { [%clk 0:03:50] } 30... a5 { [%clk 0:03:19] } 31.\nBb5 { [%clk 0:03:47] } 31... f5 { [%clk 0:03:13] } 32. Bd3 { [%clk 0:03:36] }\n32... f4 { [%clk 0:03:10] } 33. Ke2 { [%clk 0:03:33] } 33... Kf6\n{ [%clk 0:03:05] } 34. Kf3 { [%clk 0:03:27] } 34... g5 { [%clk 0:03:03] } 35.\ngxf4 { [%clk 0:03:22] } 35... gxf4 { [%clk 0:02:58] } 36. Bb5\n{ [%clk 0:03:16] } 36... Kg5 { [%clk 0:02:55] } 37. Be8 { [%clk 0:03:08] }\n37... Kh4 { [%clk 0:02:53] } 38. Bf7 { [%clk 0:03:00] } 38... Kxh3\n{ [%clk 0:02:42] } 39. Bxh5 { [%clk 0:02:56] } 39... Kh2 { [%clk 0:02:41] } 40.\nKg4 { [%clk 0:02:48] } 40... Bxf2 { [%clk 0:02:36] } 41. Kf5 { [%clk 0:02:44] }\n41... Bd4 { [%clk 0:02:34] } 42. b4 { [%clk 0:02:43] } 42... axb4\n{ [%clk 0:02:32] } 43. axb4 { [%clk 0:02:41] } 43... Kg3 { [%clk 0:02:30] } 44.\nb5 { [%clk 0:02:40] } 44... f3 { [%clk 0:02:29] } 45. b6 { [%clk 0:02:34] }\n45... Bxb6 { [%clk 0:02:22] } 46. Kxe5 { [%clk 0:02:32] } 46... f2\n{ [%clk 0:02:21] } 47. Be2 { [%clk 0:02:30] } 47... Kg2 { [%clk 0:02:18] } 48.\nd6 { [%clk 0:02:26] } 48... Kg3 { [%clk 0:02:15] } 49. Ke6 { [%clk 0:02:24] }\n49... Kf4 { [%clk 0:02:13] } 50. e5 { [%clk 0:02:23] } 50... Bd8\n{ [%clk 0:02:08] } 51. Bf1 { [%clk 0:02:20] } 51... Ke4 { [%clk 0:02:05] } 52.\nd7 { [%clk 0:02:17] } 52... Kd4 { [%clk 0:02:03] } 53. Kd6 { [%clk 0:02:14] }\n53... Bb6 { [%clk 0:01:49] } 54. e6 { [%clk 0:02:08] } 54... Bc5+\n{ [%clk 0:01:46] } 55. Kc6 { [%clk 0:02:07] } 55... Be7 { [%clk 0:01:44] } 56.\nKc7 { [%clk 0:02:05] } 56... Ke5 { [%clk 0:01:42] } 57. Bh3 { [%clk 0:02:01] }\n57... Kf6 { [%clk 0:01:27] } 58. d8=Q { [%clk 0:01:56] } 58... Bxd8+\n{ [%clk 0:01:25] } 59. Kxd8 { [%clk 0:01:55] } 59... f1=Q { [%clk 0:01:22] }\n60. Bxf1 { [%clk 0:01:52] } 60... Kxe6 { [%clk 0:01:20] } 1/2-1/2\n",
+   "text": "[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/Q8ku5wgM\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"aila\"]\n[Black \"GEIMIDEISH\"]\n[Result \"1/2-1/2\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:25\"]\n[WhiteElo \"1825\"]\n[BlackElo \"1790\"]\n[WhiteRatingDiff \"-1\"]\n[BlackRatingDiff \"+1\"]\n[ECO \"A46\"]\n[Opening \"Indian Defense: Wade-Tartakower Defense\"]\n[TimeControl \"300+0\"]\n[Termination \"Normal\"]\n\n1. d4 { [%clk 0:05:00] } 1... Nf6 { [%clk 0:05:00] } 2. Nf3 { [%clk 0:05:00] } 2... d6 { [%clk 0:04:58] } 3. e3 { [%clk 0:04:59] } 3... g6 { [%clk 0:04:57] } 4. c4 { [%clk 0:04:59] } 4... Bg7 { [%clk 0:04:56] } 5. Be2 { [%clk 0:04:58] } 5... Kf8 { [%clk 0:04:55] } 6. O-O { [%clk 0:04:58] } 6... Kg8 { [%clk 0:04:51] } 7. Nc3 { [%clk 0:04:58] } 7... h5 { [%clk 0:04:50] } 8. Qc2 { [%clk 0:04:56] } 8... Kh7 { [%clk 0:04:48] } 9. a3 { [%clk 0:04:55] } 9... Re8 { [%clk 0:04:46] } 10. e4 { [%clk 0:04:53] } 10... Kg8 { [%clk 0:04:45] } 11. Be3 { [%clk 0:04:46] } 11... e5 { [%clk 0:04:41] } 12. dxe5 { [%clk 0:04:43] } 12... dxe5 { [%clk 0:04:39] } 13. Rfd1 { [%clk 0:04:41] } 13... Qe7 { [%clk 0:04:37] } 14. Nd5 { [%clk 0:04:40] } 14... Nxd5 { [%clk 0:04:35] } 15. cxd5 { [%clk 0:04:39] } 15... Bg4 { [%clk 0:04:29] } 16. Rac1 { [%clk 0:04:36] } 16... Nd7 { [%clk 0:04:23] } 17. Qxc7 { [%clk 0:04:32] } 17... Rac8 { [%clk 0:04:18] } 18. Qxb7 { [%clk 0:04:29] } 18... Rxc1 { [%clk 0:04:16] } 19. Rxc1 { [%clk 0:04:26] } 19... Rb8 { [%clk 0:04:03] } 20. Rc8+ { [%clk 0:04:20] } 20... Rxc8 { [%clk 0:04:00] } 21. Qxc8+ { [%clk 0:04:20] } 21... Kh7 { [%clk 0:03:59] } 22. h3 { [%clk 0:04:19] } 22... Bxf3 { [%clk 0:03:53] } 23. Bxf3 { [%clk 0:04:17] } 23... Nf6 { [%clk 0:03:43] } 24. Qc6 { [%clk 0:04:08] } 24... Bf8 { [%clk 0:03:35] } 25. Bg5 { [%clk 0:04:06] } 25... Kg7 { [%clk 0:03:32] } 26. Bxf6+ { [%clk 0:04:03] } 26... Qxf6 { [%clk 0:03:26] } 27. Qxf6+ { [%clk 0:04:02] } 27... Kxf6 { [%clk 0:03:25] } 28. Kf1 { [%clk 0:04:01] } 28... Bc5 { [%clk 0:03:23] } 29. Be2 { [%clk 0:03:59] } 29... Kg5 { [%clk 0:03:21] } 30. g3 { [%clk 0:03:50] } 30... a5 { [%clk 0:03:19] } 31. Bb5 { [%clk 0:03:47] } 31... f5 { [%clk 0:03:13] } 32. Bd3 { [%clk 0:03:36] } 32... f4 { [%clk 0:03:10] } 33. Ke2 { [%clk 0:03:33] } 33... Kf6 { [%clk 0:03:05] } 34. Kf3 { [%clk 0:03:27] } 34... g5 { [%clk 0:03:03] } 35. gxf4 { [%clk 0:03:22] } 35... gxf4 { [%clk 0:02:58] } 36. Bb5 { [%clk 0:03:16] } 36... Kg5 { [%clk 0:02:55] } 37. Be8 { [%clk 0:03:08] } 37... Kh4 { [%clk 0:02:53] } 38. Bf7 { [%clk 0:03:00] } 38... Kxh3 { [%clk 0:02:42] } 39. Bxh5 { [%clk 0:02:56] } 39... Kh2 { [%clk 0:02:41] } 40. Kg4 { [%clk 0:02:48] } 40... Bxf2 { [%clk 0:02:36] } 41. Kf5 { [%clk 0:02:44] } 41... Bd4 { [%clk 0:02:34] } 42. b4 { [%clk 0:02:43] } 42... axb4 { [%clk 0:02:32] } 43. axb4 { [%clk 0:02:41] } 43... Kg3 { [%clk 0:02:30] } 44. b5 { [%clk 0:02:40] } 44... f3 { [%clk 0:02:29] } 45. b6 { [%clk 0:02:34] } 45... Bxb6 { [%clk 0:02:22] } 46. Kxe5 { [%clk 0:02:32] } 46... f2 { [%clk 0:02:21] } 47. Be2 { [%clk 0:02:30] } 47... Kg2 { [%clk 0:02:18] } 48. d6 { [%clk 0:02:26] } 48... Kg3 { [%clk 0:02:15] } 49. Ke6 { [%clk 0:02:24] } 49... Kf4 { [%clk 0:02:13] } 50. e5 { [%clk 0:02:23] } 50... Bd8 { [%clk 0:02:08] } 51. Bf1 { [%clk 0:02:20] } 51... Ke4 { [%clk 0:02:05] } 52. d7 { [%clk 0:02:17] } 52... Kd4 { [%clk 0:02:03] } 53. Kd6 { [%clk 0:02:14] } 53... Bb6 { [%clk 0:01:49] } 54. e6 { [%clk 0:02:08] } 54... Bc5+ { [%clk 0:01:46] } 55. Kc6 { [%clk 0:02:07] } 55... Be7 { [%clk 0:01:44] } 56. Kc7 { [%clk 0:02:05] } 56... Ke5 { [%clk 0:01:42] } 57. Bh3 { [%clk 0:02:01] } 57... Kf6 { [%clk 0:01:27] } 58. d8=Q { [%clk 0:01:56] } 58... Bxd8+ { [%clk 0:01:25] } 59. Kxd8 { [%clk 0:01:55] } 59... f1=Q { [%clk 0:01:22] } 60. Bxf1 { [%clk 0:01:52] } 60... Kxe6 { [%clk 0:01:20] } 1/2-1/2\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/vuOeeysw\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"KavithaN20\"]\n[Black \"franky5019\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:25\"]\n[WhiteElo \"1106\"]\n[BlackElo \"1109\"]\n[WhiteRatingDiff \"+6\"]\n[BlackRatingDiff \"-6\"]\n[ECO \"C41\"]\n[Opening \"Philidor Defense\"]\n[TimeControl \"300+0\"]\n[Termination \"Time forfeit\"]\n\n1. e4 { [%clk 0:05:00] } 1... e5 { [%clk 0:05:00] } 2. Nf3 { [%clk 0:04:59] } 2... d6 { [%clk 0:04:59] } 3. Bb5+ { [%clk 0:04:56] } 3... c6 { [%clk 0:04:57] } 4. Bc4 { [%clk 0:04:55] } 4... Nf6 { [%clk 0:04:51] } 5. d3 { [%clk 0:04:53] } 5... Be7 { [%clk 0:04:44] } 6. O-O { [%clk 0:04:50] } 6... O-O { [%clk 0:04:42] } 7. Nc3 { [%clk 0:04:47] } 7... b5 { [%clk 0:04:40] } 8. Bb3 { [%clk 0:04:43] } 8... a5 { [%clk 0:04:38] } 9. a3 { [%clk 0:04:39] } 9... a4 { [%clk 0:04:36] } 10. Ba2 { [%clk 0:04:38] } 10... Na6 { [%clk 0:04:26] } 11. b3 { [%clk 0:04:36] } 11... axb3 { [%clk 0:04:18] } 12. Bxb3 { [%clk 0:04:34] } 12... Nc5 { [%clk 0:04:16] } 13. Ba2 { [%clk 0:04:33] } 13... Be6 { [%clk 0:04:11] } 14. Re1 { [%clk 0:04:16] } 14... Bxa2 { [%clk 0:04:08] } 15. Nxa2 { [%clk 0:04:11] } 15... d5 { [%clk 0:04:03] } 16. exd5 { [%clk 0:04:09] } 16... cxd5 { [%clk 0:04:00] } 17. Nb4 { [%clk 0:04:06] } 17... Qb6 { [%clk 0:03:54] } 18. Nxe5 { [%clk 0:03:58] } 18... Bd6 { [%clk 0:03:27] } 19. Nf3 { [%clk 0:03:51] } 19... Rae8 { [%clk 0:03:13] } 20. Be3 { [%clk 0:03:46] } 20... Qc7 { [%clk 0:03:01] } 21. g3 { [%clk 0:03:43] } 21... Ng4 { [%clk 0:02:57] } 22. Bd4 { [%clk 0:03:29] } 22... Rxe1+ { [%clk 0:02:48] } 23. Qxe1 { [%clk 0:03:22] } 23... Qb6 { [%clk 0:02:20] } 24. Qc3 { [%clk 0:03:16] } 24... f6 { [%clk 0:02:13] } 25. Nxd5 { [%clk 0:03:10] } 25... Qa6 { [%clk 0:02:05] } 26. Nb4 { [%clk 0:03:03] } 26... Qa4 { [%clk 0:02:00] } 27. Bxc5 { [%clk 0:02:58] } 27... Be5 { [%clk 0:01:56] } 28. d4 { [%clk 0:02:47] } 28... Bd6 { [%clk 0:01:35] } 29. Nd5 { [%clk 0:02:32] } 29... Rd8 { [%clk 0:01:35] } 30. Nb6 { [%clk 0:02:22] } 30... Qa6 { [%clk 0:01:23] } 31. Qb3+ { [%clk 0:02:17] } 31... Kh8 { [%clk 0:01:18] } 32. c4 { [%clk 0:02:05] } 32... Bxc5 { [%clk 0:01:14] } 33. dxc5 { [%clk 0:02:02] } 33... bxc4 { [%clk 0:00:59] } 34. Nxc4 { [%clk 0:01:58] } 34... h6 { [%clk 0:00:49] } 35. Nh4 { [%clk 0:01:47] } 35... Rd4 { [%clk 0:00:40] } 36. Ng6+ { [%clk 0:01:38] } 36... Kh7 { [%clk 0:00:37] } 37. Nf8+ { [%clk 0:01:35] } 37... Kg8 { [%clk 0:00:35] } 38. Ne6 { [%clk 0:01:18] } 38... Qxe6 { [%clk 0:00:32] } 39. Na5 { [%clk 0:01:05] } 39... Qxb3 { [%clk 0:00:16] } 40. Nxb3 { [%clk 0:01:03] } 40... Rd3 { [%clk 0:00:15] } 41. Rb1 { [%clk 0:01:00] } 41... Ne5 { [%clk 0:00:11] } 42. a4 { [%clk 0:00:57] } 42... Nc6 { [%clk 0:00:10] } 43. a5 { [%clk 0:00:53] } 43... Nb4 { [%clk 0:00:06] } 44. Nc1 { [%clk 0:00:45] } 44... Rd1+ { [%clk 0:00:01] } 45. Kg2 { [%clk 0:00:41] } 1-0\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/VbUDdSDc\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"LUISROB18\"]\n[Black \"TOTI-RIOS\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:25\"]\n[WhiteElo \"1400\"]\n[BlackElo \"1454\"]\n[WhiteRatingDiff \"+6\"]\n[BlackRatingDiff \"-6\"]\n[ECO \"D02\"]\n[Opening \"Queen's Pawn Game: Zukertort Variation\"]\n[TimeControl \"300+0\"]\n[Termination \"Normal\"]\n\n1. d4 { [%clk 0:05:00] } 1... d5 { [%clk 0:05:00] } 2. Nf3 { [%clk 0:04:59] } 2... Bf5 { [%clk 0:04:59] } 3. e3 { [%clk 0:04:59] } 3... e6 { [%clk 0:04:58] } 4. c3 { [%clk 0:04:59] } 4... Be7 { [%clk 0:04:56] } 5. Bd3 { [%clk 0:04:59] } 5... Bg6 { [%clk 0:04:54] } 6. O-O { [%clk 0:04:57] } 6... Nh6 { [%clk 0:04:50] } 7. Qe2 { [%clk 0:04:57] } 7... Ng4 { [%clk 0:04:43] } 8. Nbd2 { [%clk 0:04:53] } 8... h5 { [%clk 0:04:38] } 9. Bxg6 { [%clk 0:04:40] } 9... fxg6 { [%clk 0:04:36] } 10. e4 { [%clk 0:04:39] } 10... h4 { [%clk 0:04:29] } 11. h3 { [%clk 0:04:37] } 11... Nf6 { [%clk 0:04:24] } 12. Re1 { [%clk 0:04:30] } 12... Nxe4 { [%clk 0:04:23] } 13. Nxe4 { [%clk 0:04:28] } 13... dxe4 { [%clk 0:04:23] } 14. Qxe4 { [%clk 0:04:28] } 14... Qd7 { [%clk 0:04:18] } 15. Qxe6 { [%clk 0:04:26] } 15... Qxe6 { [%clk 0:04:16] } 16. Rxe6 { [%clk 0:04:25] } 16... Nc6 { [%clk 0:04:09] } 17. Bg5 { [%clk 0:04:18] } 17... Rf8 { [%clk 0:03:55] } 18. Rae1 { [%clk 0:04:16] } 18... Rf6 { [%clk 0:03:47] } 19. Bxf6 { [%clk 0:04:14] } 19... gxf6 { [%clk 0:03:47] } 20. Rxf6 { [%clk 0:04:10] } 20... O-O-O { [%clk 0:03:40] } 21. Rxc6 { [%clk 0:03:56] } 21... bxc6 { [%clk 0:03:38] } 22. Rxe7 { [%clk 0:03:55] } 22... c5 { [%clk 0:03:34] } 23. Rg7 { [%clk 0:03:50] } 23... cxd4 { [%clk 0:03:32] } 24. Nxd4 { [%clk 0:03:49] } 24... c5 { [%clk 0:03:31] } 25. Ne6 { [%clk 0:03:44] } 25... Rd1+ { [%clk 0:03:29] } 26. Kh2 { [%clk 0:03:43] } 26... Rd2 { [%clk 0:03:28] } 27. Rxa7 { [%clk 0:03:31] } 27... Rxf2 { [%clk 0:03:23] } 28. Nxc5 { [%clk 0:03:26] } 28... Rxb2 { [%clk 0:03:20] } 29. Rg7 { [%clk 0:03:22] } 29... Rxa2 { [%clk 0:03:16] } 30. Rxg6 { [%clk 0:03:21] } 30... Rc2 { [%clk 0:03:15] } 31. Ne4 { [%clk 0:03:19] } 31... Re2 { [%clk 0:03:10] } 32. Rg4 { [%clk 0:03:17] } 32... Re3 { [%clk 0:03:08] } 33. Rxh4 { [%clk 0:03:16] } 1-0\n\n[Event \"Rated UltraBullet game\"]\n[Site \"https://lichess.org/game/xe0sQhzL\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"u1z1a1y1\"]\n[Black \"sebas_pgomez\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:26\"]\n[WhiteElo \"1572\"]\n[BlackElo \"1299\"]\n[WhiteRatingDiff \"+2\"]\n[BlackRatingDiff \"-57\"]\n[ECO \"C42\"]\n[Opening \"Petrov's Defense\"]\n[TimeControl \"15+0\"]\n[Termination \"Time forfeit\"]\n\n1. Nf3 { [%clk 0:00:15] } 1... e5 { [%clk 0:00:15] } 2. e4 { [%clk 0:00:15] } 2... Nf6 { [%clk 0:00:13] } 3. d3 { [%clk 0:00:15] } 3... Nc6 { [%clk 0:00:12] } 4. Be3 { [%clk 0:00:15] } 4... Qe7 { [%clk 0:00:10] } 5. Nc3 { [%clk 0:00:15] } 5... d6 { [%clk 0:00:09] } 6. Qd2 { [%clk 0:00:15] } 6... Be6 { [%clk 0:00:08] } 7. Be2 { [%clk 0:00:15] } 7... Qd7 { [%clk 0:00:07] } 8. Rf1 { [%clk 0:00:14] } 8... O-O-O { [%clk 0:00:06] } 9. b4 { [%clk 0:00:14] } 9... Be7 { [%clk 0:00:06] } 10. b5 { [%clk 0:00:14] } 10... Rhe8 { [%clk 0:00:04] } 11. bxc6 { [%clk 0:00:12] } 11... Qxc6 { [%clk 0:00:03] } 12. Rb1 { [%clk 0:00:10] } 12... Ng4 { [%clk 0:00:02] } 13. Rb5 { [%clk 0:00:09] } 13... Nxh2 { [%clk 0:00:01] } 14. Bxa7 { [%clk 0:00:07] } 14... Nxf1 { [%clk 0:00:00] } 15. Kxf1 { [%clk 0:00:06] } 1-0\n\n[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/BsMJhgle\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Nabi84\"]\n[Black \"lidya62\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:26\"]\n[WhiteElo \"1802\"]\n[BlackElo \"1753\"]\n[WhiteRatingDiff \"-7\"]\n[BlackRatingDiff \"+7\"]\n[ECO \"C41\"]\n[Opening \"Philidor Defense\"]\n[TimeControl \"600+5\"]\n[Termination \"Normal\"]\n\n1. e4 { [%clk 0:10:00] } 1... e5 { [%clk 0:10:00] } 2. Nf3 { [%clk 0:10:00] } 2... d6 { [%clk 0:10:02] } 3. Bc4 { [%clk 0:09:53] } 3... Be7 { [%clk 0:10:03] } 4. O-O { [%clk 0:09:57] } 4... Nf6 { [%clk 0:10:07] } 5. d3 { [%clk 0:09:57] } 5... c6 { [%clk 0:10:10] } 6. a4 { [%clk 0:10:01] } 6... a5 { [%clk 0:10:13] } 7. Nc3 { [%clk 0:10:02] } 7... Bg4 { [%clk 0:10:15] } 8. h3 { [%clk 0:10:05] } 8... Bh5 { [%clk 0:10:18] } 9. Kh2 { [%clk 0:10:08] } 9... h6 { [%clk 0:10:21] } 10. g4 { [%clk 0:10:12] } 10... Nxg4+ { [%clk 0:10:21] } 11. hxg4 { [%clk 0:10:15] } 11... Bxg4 { [%clk 0:10:25] } 12. Kg3 { [%clk 0:10:18] } 12... Qd7 { [%clk 0:10:11] } 13. Rh1 { [%clk 0:10:18] } 13... h5 { [%clk 0:10:10] } 14. Nh4 { [%clk 0:10:20] } 14... g6 { [%clk 0:09:57] } 15. f3 { [%clk 0:10:21] } 15... Be6 { [%clk 0:10:00] } 16. Bxe6 { [%clk 0:10:23] } 16... Qxe6 { [%clk 0:10:03] } 17. Ne2 { [%clk 0:10:16] } 17... Nd7 { [%clk 0:10:02] } 18. f4 { [%clk 0:10:18] } 18... Qg4+ { [%clk 0:10:04] } 19. Kf2 { [%clk 0:10:15] } 19... Bxh4+ { [%clk 0:10:08] } 20. Ke3 { [%clk 0:10:12] } 20... exf4+ { [%clk 0:10:08] } 21. Nxf4 { [%clk 0:10:14] } 21... Qxd1 { [%clk 0:10:09] } 22. Rxd1 { [%clk 0:10:16] } 22... Bg5 { [%clk 0:10:11] } 23. Kf3 { [%clk 0:10:19] } 23... Ne5+ { [%clk 0:10:13] } 24. Kg3 { [%clk 0:10:20] } 24... h4+ { [%clk 0:10:04] } 25. Kh3 { [%clk 0:10:19] } 25... Bf6 { [%clk 0:10:03] } 26. d4 { [%clk 0:10:17] } 26... Nf3 { [%clk 0:09:53] } 27. Rd3 { [%clk 0:10:15] } 27... Ng5+ { [%clk 0:09:56] } 28. Kg4 { [%clk 0:10:16] } 28... Nxe4 { [%clk 0:09:57] } 29. Re3 { [%clk 0:10:19] } 29... d5 { [%clk 0:09:58] } 30. c4 { [%clk 0:10:23] } 30... O-O-O { [%clk 0:10:00] } 31. cxd5 { [%clk 0:10:25] } 31... cxd5 { [%clk 0:10:02] } 32. b3 { [%clk 0:10:22] } 32... Bxd4 { [%clk 0:10:01] } 33. Rf3 { [%clk 0:10:17] } 33... Bxa1 { [%clk 0:10:04] } 34. Ba3 { [%clk 0:10:16] } 34... f6 { [%clk 0:10:03] } 35. Nxg6 { [%clk 0:10:18] } 35... Rhg8 { [%clk 0:10:05] } 36. Kf5 { [%clk 0:10:22] } 36... Rd7 { [%clk 0:09:57] } 37. Nf4 { [%clk 0:10:18] } 37... Ng3+ { [%clk 0:09:51] } 38. Ke6 { [%clk 0:10:16] } 38... Re8+ { [%clk 0:09:44] } 39. Be7 { [%clk 0:10:16] } 39... Rexe7# { [%clk 0:09:41] } 0-1\n"
+  },
+  {
+   "copy_line": [[[],"[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2024.05.03\"]\n[Round \"-\"]\n[White \"MeToo\"]\n[Black \"Rival\"]\n[Result \"1-0\"]\n[ECO \"C55\"]\n[ECOUrl \"https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-Modern-Bishops-Opening-4...Bc5-5.O-O\"]\n[TimeControl \"180+2\"]\n[Link \"https://www.chess.com/game/live/111\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3 Bc5 5. O-O O-O 1-0\n"],[[0],"[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2024.05.03\"]\n[Round \"-\"]\n[White \"MeToo\"]\n[Black \"Rival\"]\n[Result \"1-0\"]\n[ECO \"C55\"]\n[ECOUrl \"https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-Modern-Bishops-Opening-4...Bc5-5.O-O\"]\n[TimeControl \"180+2\"]\n[Link \"https://www.chess.com/game/live/111\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3 Bc5 5. O-O O-O 1-0\n"],[[0,0,0,0,0,0,0,0,0,0],"[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2024.05.03\"]\n[Round \"-\"]\n[White \"MeToo\"]\n[Black \"Rival\"]\n[Result \"1-0\"]\n[ECO \"C55\"]\n[ECOUrl \"https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-Modern-Bishops-Opening-4...Bc5-5.O-O\"]\n[TimeControl \"180+2\"]\n[Link \"https://www.chess.com/game/live/111\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. d3 Bc5 5. O-O O-O 1-0\n"]],
+   "dropped": false,
+   "name": "chesscom game 0",
+   "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2024.05.03\"]\n[Round \"-\"]\n[White \"MeToo\"]\n[Black \"Rival\"]\n[Result \"1-0\"]\n[ECO \"C55\"]\n[ECOUrl \"https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-Modern-Bishops-Opening-4...Bc5-5.O-O\"]\n[TimeControl \"180+2\"]\n[Link \"https://www.chess.com/game/live/111\"]\n\n1. e4 { [%clk 0:03:01.9] } 1... e5 { [%clk 0:03:01.5] } 2. Nf3\n{ [%clk 0:03:02.8] } 2... Nc6 { [%clk 0:03:00.1] } 3. Bc4 { [%clk 0:03:01.2] }\n3... Nf6 { [%clk 0:02:58.7] } 4. d3 { [%clk 0:02:59.03] } 4... Bc5\n{ [%clk 0:02:55] } 5. O-O { [%clk 0:02:57.6] } 5... O-O { [%clk 0:02:50.4] }\n1-0\n",
+   "text": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2024.05.03\"]\n[Round \"-\"]\n[White \"MeToo\"]\n[Black \"Rival\"]\n[Result \"1-0\"]\n[ECO \"C55\"]\n[ECOUrl \"https://www.chess.com/openings/Italian-Game-Two-Knights-Defense-Modern-Bishops-Opening-4...Bc5-5.O-O\"]\n[TimeControl \"180+2\"]\n[Link \"https://www.chess.com/game/live/111\"]\n\n1. e4 {[%clk 0:03:01.9]} 1... e5 {[%clk 0:03:01.5]} 2. Nf3 {[%clk 0:03:02.8]} 2... Nc6 {[%clk 0:03:00.1]} 3. Bc4 {[%clk 0:03:01.2]} 3... Nf6 {[%clk 0:02:58.7]} 4. d3 {[%clk 0:02:59.03]} 4... Bc5 {[%clk 0:02:55]} 5. O-O {[%clk 0:02:57.6]} 5... O-O {[%clk 0:02:50.4]} 1-0\n"
+  },
+  {
+   "copy_line": [[[],"[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/sNjDDjBP\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Chuxiangfeng\"]\n[Black \"Cygnus-11\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:27\"]\n[WhiteElo \"915\"]\n[BlackElo \"877\"]\n[WhiteRatingDiff \"+10\"]\n[BlackRatingDiff \"-5\"]\n[ECO \"C69\"]\n[Opening \"Ruy Lopez: Exchange Variation, Normal Variation\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. O-O h6 6. d3 Be7 7. Be3 c5 8. Nc3 Nf6 9. Na4 Bd7 10. Nxc5 Bxc5 11. Bxc5 b6 12. Bb4 c5 13. Bc3 a5 14. Nxe5 Bg4 15. Nxg4 Nxg4 16. Qxg4 g5 17. e5 Qe7 18. Rae1 h5 19. Qc4 O-O-O 20. Qa6+ Kc7 21. Qa7+ 1-0\n"],[[0],"[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/sNjDDjBP\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Chuxiangfeng\"]\n[Black \"Cygnus-11\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:27\"]\n[WhiteElo \"915\"]\n[BlackElo \"877\"]\n[WhiteRatingDiff \"+10\"]\n[BlackRatingDiff \"-5\"]\n[ECO \"C69\"]\n[Opening \"Ruy Lopez: Exchange Variation, Normal Variation\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. O-O h6 6. d3 Be7 7. Be3 c5 8. Nc3 Nf6 9. Na4 Bd7 10. Nxc5 Bxc5 11. Bxc5 b6 12. Bb4 c5 13. Bc3 a5 14. Nxe5 Bg4 15. Nxg4 Nxg4 16. Qxg4 g5 17. e5 Qe7 18. Rae1 h5 19. Qc4 O-O-O 20. Qa6+ Kc7 21. Qa7+ 1-0\n"],[[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/sNjDDjBP\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Chuxiangfeng\"]\n[Black \"Cygnus-11\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:27\"]\n[WhiteElo \"915\"]\n[BlackElo \"877\"]\n[WhiteRatingDiff \"+10\"]\n[BlackRatingDiff \"-5\"]\n[ECO \"C69\"]\n[Opening \"Ruy Lopez: Exchange Variation, Normal Variation\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 dxc6 5. O-O h6 6. d3 Be7 7. Be3 c5 8. Nc3 Nf6 9. Na4 Bd7 10. Nxc5 Bxc5 11. Bxc5 b6 12. Bb4 c5 13. Bc3 a5 14. Nxe5 Bg4 15. Nxg4 Nxg4 16. Qxg4 g5 17. e5 Qe7 18. Rae1 h5 19. Qc4 O-O-O 20. Qa6+ Kc7 21. Qa7+ 1-0\n"]],
+   "dropped": false,
+   "name": "lichess sample",
+   "pgn": "[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/sNjDDjBP\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Chuxiangfeng\"]\n[Black \"Cygnus-11\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:27\"]\n[WhiteElo \"915\"]\n[BlackElo \"877\"]\n[WhiteRatingDiff \"+10\"]\n[BlackRatingDiff \"-5\"]\n[ECO \"C69\"]\n[Opening \"Ruy Lopez: Exchange Variation, Normal Variation\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:10:00] } 1... e5 { [%eval 0.22] [%clk 0:10:00] }\n2. Nf3 { [%eval 0.18] [%clk 0:09:38] } 2... Nc6 { [%eval 0.22] [%clk 0:09:58] }\n3. Bb5 { [%eval 0.15] [%clk 0:09:18] } 3... a6 { [%eval 0.21] [%clk 0:09:52] }\n4. Bxc6 { [%eval 0.0] [%clk 0:09:11] } 4... dxc6 { [%eval 0.0] [%clk 0:09:50] }\n5. O-O { [%eval 0.0] [%clk 0:09:09] } 5... h6 $2\n{ [%eval 1.81] [%clk 0:09:31] } 6. d3 $2 { [%eval 0.03] [%clk 0:09:04] } 6...\nBe7 $2 { [%eval 1.64] [%clk 0:09:19] } 7. Be3 $2 { [%eval 0.3] [%clk 0:08:49] }\n7... c5 $2 { [%eval 2.12] [%clk 0:09:08] } 8. Nc3 $2\n{ [%eval 0.16] [%clk 0:08:36] } 8... Nf6 $2 { [%eval 2.12] [%clk 0:08:55] } 9.\nNa4 $2 { [%eval 0.26] [%clk 0:08:26] } 9... Bd7 $2\n{ [%eval 1.69] [%clk 0:08:23] } 10. Nxc5 { [%eval 1.66] [%clk 0:08:18] } 10...\nBxc5 { [%eval 1.58] [%clk 0:08:16] } 11. Bxc5 { [%eval 1.57] [%clk 0:08:05] }\n11... b6 { [%eval 1.91] [%clk 0:08:14] } 12. Bb4\n{ [%eval 2.01] [%clk 0:08:00] } 12... c5 $6 { [%eval 2.72] [%clk 0:08:12] } 13.\nBc3 { [%eval 2.65] [%clk 0:07:57] } 13... a5 $6 { [%eval 3.57] [%clk 0:07:27] }\n14. Nxe5 { [%eval 3.91] [%clk 0:06:59] } 14... Bg4 $2\n{ [%eval 6.17] [%clk 0:06:53] } 15. Nxg4 { [%eval 6.16] [%clk 0:06:39] } 15...\nNxg4 { [%eval 6.09] [%clk 0:06:33] } 16. Qxg4 { [%eval 6.18] [%clk 0:06:33] }\n16... g5 { [%eval 8.22] [%clk 0:06:25] } 17. e5 { [%eval 6.5] [%clk 0:06:14] }\n17... Qe7 { [%eval 6.7] [%clk 0:05:49] } 18. Rae1\n{ [%eval 6.05] [%clk 0:06:06] } 18... h5 { [%eval 7.21] [%clk 0:05:41] } 19.\nQc4 { [%eval 6.43] [%clk 0:05:52] } 19... O-O-O { [%eval 6.9] [%clk 0:05:18] }\n20. Qa6+ { [%eval 6.5] [%clk 0:05:42] } 20... Kc7 $4\n{ [%eval 9.58] [%clk 0:05:16] } 21. Qa7+ { [%eval 9.95] [%clk 0:05:34] } 1-0\n",
+   "text": "% Lichess game database (CC0-1.0, https://database.lichess.org/), month 2026-10\n% (lichess_db_standard_rated_2026-10.pgn.zst): the first 15 games with [%eval] comments.\n% Input of scripts/generate_chess_golden.py (native DESIGN §5.6).\n[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/sNjDDjBP\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Chuxiangfeng\"]\n[Black \"Cygnus-11\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:27\"]\n[WhiteElo \"915\"]\n[BlackElo \"877\"]\n[WhiteRatingDiff \"+10\"]\n[BlackRatingDiff \"-5\"]\n[ECO \"C69\"]\n[Opening \"Ruy Lopez: Exchange Variation, Normal Variation\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:10:00] } 1... e5 { [%eval 0.22] [%clk 0:10:00] } 2. Nf3 { [%eval 0.18] [%clk 0:09:38] } 2... Nc6 { [%eval 0.22] [%clk 0:09:58] } 3. Bb5 { [%eval 0.15] [%clk 0:09:18] } 3... a6 { [%eval 0.21] [%clk 0:09:52] } 4. Bxc6 { [%eval 0.0] [%clk 0:09:11] } 4... dxc6 { [%eval 0.0] [%clk 0:09:50] } 5. O-O { [%eval 0.0] [%clk 0:09:09] } 5... h6? { [%eval 1.81] [%clk 0:09:31] } 6. d3? { [%eval 0.03] [%clk 0:09:04] } 6... Be7? { [%eval 1.64] [%clk 0:09:19] } 7. Be3? { [%eval 0.3] [%clk 0:08:49] } 7... c5? { [%eval 2.12] [%clk 0:09:08] } 8. Nc3? { [%eval 0.16] [%clk 0:08:36] } 8... Nf6? { [%eval 2.12] [%clk 0:08:55] } 9. Na4? { [%eval 0.26] [%clk 0:08:26] } 9... Bd7? { [%eval 1.69] [%clk 0:08:23] } 10. Nxc5 { [%eval 1.66] [%clk 0:08:18] } 10... Bxc5 { [%eval 1.58] [%clk 0:08:16] } 11. Bxc5 { [%eval 1.57] [%clk 0:08:05] } 11... b6 { [%eval 1.91] [%clk 0:08:14] } 12. Bb4 { [%eval 2.01] [%clk 0:08:00] } 12... c5?! { [%eval 2.72] [%clk 0:08:12] } 13. Bc3 { [%eval 2.65] [%clk 0:07:57] } 13... a5?! { [%eval 3.57] [%clk 0:07:27] } 14. Nxe5 { [%eval 3.91] [%clk 0:06:59] } 14... Bg4? { [%eval 6.17] [%clk 0:06:53] } 15. Nxg4 { [%eval 6.16] [%clk 0:06:39] } 15... Nxg4 { [%eval 6.09] [%clk 0:06:33] } 16. Qxg4 { [%eval 6.18] [%clk 0:06:33] } 16... g5 { [%eval 8.22] [%clk 0:06:25] } 17. e5 { [%eval 6.5] [%clk 0:06:14] } 17... Qe7 { [%eval 6.7] [%clk 0:05:49] } 18. Rae1 { [%eval 6.05] [%clk 0:06:06] } 18... h5 { [%eval 7.21] [%clk 0:05:41] } 19. Qc4 { [%eval 6.43] [%clk 0:05:52] } 19... O-O-O { [%eval 6.9] [%clk 0:05:18] } 20. Qa6+ { [%eval 6.5] [%clk 0:05:42] } 20... Kc7?? { [%eval 9.58] [%clk 0:05:16] } 21. Qa7+ { [%eval 9.95] [%clk 0:05:34] } 1-0\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/XUH2KfbG\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Ebkwp123\"]\n[Black \"TheCh0zen1\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:28\"]\n[WhiteElo \"1616\"]\n[BlackElo \"1643\"]\n[WhiteRatingDiff \"-5\"]\n[BlackRatingDiff \"+5\"]\n[ECO \"B00\"]\n[Opening \"Pirc Defense\"]\n[TimeControl \"180+2\"]\n[Termination \"Time forfeit\"]\n\n1. e4 { [%eval 0.18] [%clk 0:03:00] } 1... d6 { [%eval 0.43] [%clk 0:03:00] } 2. d4 { [%eval 0.51] [%clk 0:03:00] } 2... Nf6 { [%eval 0.43] [%clk 0:03:02] } 3. Nd2 { [%eval 0.26] [%clk 0:03:00] } 3... g6 { [%eval 0.2] [%clk 0:03:02] } 4. c3 { [%eval 0.22] [%clk 0:03:00] } 4... Bg7 { [%eval 0.22] [%clk 0:03:04] } 5. f4 { [%eval -0.3] [%clk 0:03:01] } 5... O-O { [%eval -0.32] [%clk 0:03:05] } 6. Qe2?! { [%eval -1.27] [%clk 0:03:01] } 6... Bg4?! { [%eval -0.36] [%clk 0:03:05] } 7. Ngf3 { [%eval -0.68] [%clk 0:03:01] } 7... Nc6? { [%eval 0.44] [%clk 0:03:04] } 8. e5 { [%eval -0.1] [%clk 0:03:01] } 8... dxe5 { [%eval 0.24] [%clk 0:03:05] } 9. fxe5 { [%eval 0.28] [%clk 0:03:02] } 9... Nd5 { [%eval 0.39] [%clk 0:03:02] } 10. Ne4?! { [%eval -0.22] [%clk 0:03:01] } 10... f5? { [%eval 1.48] [%clk 0:03:01] } 11. Neg5?! { [%eval 0.58] [%clk 0:02:55] } 11... h6? { [%eval 2.62] [%clk 0:02:54] } 12. Ne6 { [%eval 2.58] [%clk 0:02:55] } 12... Qd7 { [%eval 2.69] [%clk 0:02:49] } 13. Nxf8 { [%eval 2.53] [%clk 0:02:53] } 13... Bxf8 { [%eval 2.84] [%clk 0:02:49] } 14. h3 { [%eval 2.64] [%clk 0:02:47] } 14... Bh5 { [%eval 2.91] [%clk 0:02:49] } 15. Qf2 { [%eval 2.7] [%clk 0:02:37] } 15... e6? { [%eval 3.77] [%clk 0:02:42] } 16. Be2?! { [%eval 2.81] [%clk 0:02:34] } 16... g5 { [%eval 2.78] [%clk 0:02:42] } 17. O-O { [%eval 2.68] [%clk 0:02:32] } 17... Nce7 { [%eval 2.38] [%clk 0:02:36] } 18. Nh2?! { [%eval 1.65] [%clk 0:02:27] } 18... Be8? { [%eval 3.99] [%clk 0:02:32] } 19. Ng4? { [%eval 1.49] [%clk 0:02:05] } 19... f4? { [%eval 4.2] [%clk 0:02:25] } 20. Nh2?? { [%eval 1.04] [%clk 0:01:42] } 20... Nf5 { [%eval 1.02] [%clk 0:02:26] } 21. Rd1 { [%eval 0.52] [%clk 0:01:27] } 21... Ng3?! { [%eval 1.32] [%clk 0:02:25] } 22. Bd3?! { [%eval 0.58] [%clk 0:01:21] } 22... Bh5 { [%eval 0.93] [%clk 0:01:56] } 23. Re1 { [%eval 0.79] [%clk 0:01:15] } 23... Qc6? { [%eval 2.62] [%clk 0:01:34] } 24. Nf3? { [%eval 1.1] [%clk 0:01:00] } 24... Bxf3? { [%eval 2.55] [%clk 0:01:25] } 25. Qxf3 { [%eval 2.51] [%clk 0:00:55] } 25... Qb6 { [%eval 2.7] [%clk 0:01:20] } 26. Bc2? { [%eval 1.52] [%clk 0:00:34] } 26... c5 { [%eval 1.63] [%clk 0:01:18] } 27. Qd3 { [%eval 1.52] [%clk 0:00:32] } 27... Nf5 { [%eval 1.49] [%clk 0:00:55] } 28. Rf1? { [%eval -0.46] [%clk 0:00:03] } 28... Rd8? { [%eval 1.19] [%clk 0:00:52] } 0-1\n\n[Event \"Rated Bullet game\"]\n[Site \"https://lichess.org/game/xrD3l83T\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Ger2013\"]\n[Black \"KingChess916\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:28\"]\n[WhiteElo \"1189\"]\n[BlackElo \"1500\"]\n[ECO \"C50\"]\n[Opening \"Italian Game: Giuoco Pianissimo, Normal\"]\n[TimeControl \"120+1\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:02:00] } 1... e5 { [%eval 0.22] [%clk 0:02:00] } 2. Nf3 { [%eval 0.18] [%clk 0:02:00] } 2... Nc6 { [%eval 0.22] [%clk 0:01:59] } 3. Bc4 { [%eval 0.07] [%clk 0:01:55] } 3... Nf6 { [%eval 0.22] [%clk 0:01:55] } 4. d3 { [%eval 0.09] [%clk 0:01:55] } 4... Bc5 { [%eval 0.1] [%clk 0:01:54] } 5. Bg5 { [%eval 0.12] [%clk 0:01:55] } 5... O-O { [%eval 0.0] [%clk 0:01:51] } 6. a3 { [%eval 0.0] [%clk 0:01:55] } 6... h6 { [%eval 0.0] [%clk 0:01:49] } 7. Bh4 { [%eval 0.0] [%clk 0:01:51] } 7... d6 { [%eval 0.05] [%clk 0:01:49] } 8. b4 { [%eval -0.34] [%clk 0:01:51] } 8... Bb6 { [%eval -0.25] [%clk 0:01:47] } 9. Nbd2 { [%eval -0.41] [%clk 0:01:48] } 9... g5 { [%eval -0.38] [%clk 0:01:41] } 10. Bg3 { [%eval -0.34] [%clk 0:01:47] } 10... a5 { [%eval -0.32] [%clk 0:01:40] } 11. b5 { [%eval -0.38] [%clk 0:01:46] } 11... Ne7 { [%eval -0.35] [%clk 0:01:37] } 12. a4 { [%eval -0.69] [%clk 0:01:46] } 12... Ng6 { [%eval -0.55] [%clk 0:01:35] } 13. O-O?! { [%eval -1.48] [%clk 0:01:26] } 13... h5 { [%eval -1.5] [%clk 0:01:33] } 14. Nxg5? { [%eval -3.32] [%clk 0:01:25] } 14... h4 { [%eval -3.19] [%clk 0:01:31] } 15. Bxh4 { [%eval -3.08] [%clk 0:01:22] } 15... Nxh4 { [%eval -2.84] [%clk 0:01:31] } 16. g3? { [%eval -3.84] [%clk 0:01:16] } 16... Ng6 { [%eval -4.29] [%clk 0:01:29] } 17. h4 { [%eval -5.02] [%clk 0:01:09] } 17... Bg4 { [%eval -4.89] [%clk 0:01:26] } 18. Qe1 { [%eval -4.81] [%clk 0:00:46] } 18... Kg7 { [%eval -4.77] [%clk 0:01:24] } 19. Ndf3 { [%eval -5.67] [%clk 0:00:37] } 19... Bxf3 { [%eval -6.04] [%clk 0:01:21] } 20. Nxf3 { [%eval -5.76] [%clk 0:00:36] } 20... Qd7 { [%eval -5.56] [%clk 0:01:20] } 21. Kg2? { [%eval -7.55] [%clk 0:00:32] } 21... Nf4+ { [%eval -7.64] [%clk 0:01:17] } 22. gxf4 { [%eval -7.52] [%clk 0:00:31] } 22... Qg4+ { [%eval -6.48] [%clk 0:01:16] } 23. Kh1?? { [%eval #-5] [%clk 0:00:27] } 23... Qxf3+ { [%eval #-4] [%clk 0:01:15] } 24. Kh2 { [%eval #-3] [%clk 0:00:24] } 24... Ng4+ { [%eval #-2] [%clk 0:01:12] } 25. Kg1 { [%eval #-2] [%clk 0:00:21] } 25... Qg3+ { [%eval #-1] [%clk 0:01:10] } 26. Kh1 { [%eval #-1] [%clk 0:00:18] } 26... Qh2# { [%clk 0:01:08] } 0-1\n\n[Event \"Rated Bullet game\"]\n[Site \"https://lichess.org/game/VYmpmz6Q\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Beefysuperdude\"]\n[Black \"sadko4u\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:28\"]\n[WhiteElo \"1824\"]\n[BlackElo \"1836\"]\n[WhiteRatingDiff \"-6\"]\n[BlackRatingDiff \"+5\"]\n[ECO \"D05\"]\n[Opening \"Queen's Pawn Game: Colle System\"]\n[TimeControl \"120+1\"]\n[Termination \"Normal\"]\n\n1. d4 { [%eval 0.15] [%clk 0:02:00] } 1... d5 { [%eval 0.27] [%clk 0:02:00] } 2. Nf3 { [%eval 0.08] [%clk 0:02:01] } 2... Nf6 { [%eval 0.11] [%clk 0:02:00] } 3. e3 { [%eval 0.0] [%clk 0:02:01] } 3... e6 { [%eval 0.04] [%clk 0:02:01] } 4. Bd3 { [%eval 0.03] [%clk 0:02:01] } 4... Be7 { [%eval 0.0] [%clk 0:02:02] } 5. b3 { [%eval 0.06] [%clk 0:02:02] } 5... c5 { [%eval 0.13] [%clk 0:01:59] } 6. Bb2 { [%eval 0.06] [%clk 0:02:03] } 6... Nc6 { [%eval 0.28] [%clk 0:01:57] } 7. Nbd2 { [%eval 0.0] [%clk 0:02:02] } 7... a6 { [%eval 0.39] [%clk 0:01:53] } 8. a3 { [%eval 0.46] [%clk 0:02:01] } 8... b5 { [%eval 0.47] [%clk 0:01:53] } 9. c4?! { [%eval -0.13] [%clk 0:01:58] } 9... bxc4 { [%eval 0.01] [%clk 0:01:49] } 10. bxc4 { [%eval -0.01] [%clk 0:01:59] } 10... O-O?! { [%eval 0.9] [%clk 0:01:39] } 11. O-O?! { [%eval 0.2] [%clk 0:01:58] } 11... dxc4 { [%eval 0.49] [%clk 0:01:38] } 12. Nxc4 { [%eval 0.43] [%clk 0:01:58] } 12... cxd4 { [%eval 0.51] [%clk 0:01:38] } 13. exd4?! { [%eval -0.07] [%clk 0:01:59] } 13... Na5 { [%eval 0.01] [%clk 0:01:22] } 14. Nxa5 { [%eval -0.4] [%clk 0:01:56] } 14... Qxa5 { [%eval -0.41] [%clk 0:01:22] } 15. Ne5 { [%eval -0.5] [%clk 0:01:57] } 15... Nd5?! { [%eval 0.43] [%clk 0:01:16] } 16. f4?! { [%eval -0.47] [%clk 0:01:45] } 16... f5 { [%eval -0.09] [%clk 0:01:04] } 17. Rc1 { [%eval -0.24] [%clk 0:01:38] } 17... Ne3?! { [%eval 0.71] [%clk 0:01:03] } 18. Qh5? { [%eval -2.23] [%clk 0:01:28] } 18... Nxf1 { [%eval -2.05] [%clk 0:01:00] } 19. Kxf1?! { [%eval -2.99] [%clk 0:01:22] } 19... Bf6?! { [%eval -2.24] [%clk 0:01:00] } 20. Bc4? { [%eval -3.33] [%clk 0:01:08] } 20... Qd8? { [%eval -1.62] [%clk 0:00:59] } 21. Qxf5 { [%eval -1.59] [%clk 0:01:06] } 21... Kh8 { [%eval -1.65] [%clk 0:00:57] } 22. Qd3?? { [%eval -4.8] [%clk 0:01:04] } 22... Bxe5 { [%eval -4.47] [%clk 0:00:56] } 23. dxe5 { [%eval -4.91] [%clk 0:01:01] } 23... Qxd3+? { [%eval -2.94] [%clk 0:00:55] } 24. Bxd3 { [%eval -2.88] [%clk 0:01:02] } 24... Bb7? { [%eval -1.4] [%clk 0:00:53] } 25. Kg1? { [%eval -3.65] [%clk 0:01:01] } 25... Rad8 { [%eval -3.71] [%clk 0:00:52] } 26. Bf1 { [%eval -3.67] [%clk 0:00:54] } 26... Rxf4 { [%eval -3.71] [%clk 0:00:52] } 27. g3 { [%eval -3.61] [%clk 0:00:50] } 27... Rff8 { [%eval -3.56] [%clk 0:00:46] } 28. Bh3 { [%eval -3.9] [%clk 0:00:47] } 28... Bd5 { [%eval -3.79] [%clk 0:00:45] } 29. Bg2? { [%eval -5.65] [%clk 0:00:41] } 29... Bxg2 { [%eval -5.52] [%clk 0:00:43] } 30. Kxg2 { [%eval -5.44] [%clk 0:00:42] } 30... Rd2+ { [%eval -5.28] [%clk 0:00:43] } 0-1\n\n[Event \"Rated Bullet game\"]\n[Site \"https://lichess.org/game/a7xE3kF0\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"lousyknights\"]\n[Black \"wornaki\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:34\"]\n[WhiteElo \"1694\"]\n[BlackElo \"1703\"]\n[WhiteRatingDiff \"+5\"]\n[BlackRatingDiff \"-5\"]\n[ECO \"D10\"]\n[Opening \"Slav Defense: Exchange Variation\"]\n[TimeControl \"60+0\"]\n[Termination \"Time forfeit\"]\n\n1. d4 { [%eval 0.15] [%clk 0:01:00] } 1... c6 { [%eval 0.33] [%clk 0:01:00] } 2. c4 { [%eval 0.23] [%clk 0:00:59] } 2... d5 { [%eval 0.21] [%clk 0:01:00] } 3. cxd5 { [%eval 0.15] [%clk 0:00:59] } 3... cxd5 { [%eval 0.19] [%clk 0:00:59] } 4. Nc3 { [%eval 0.07] [%clk 0:00:59] } 4... e6 { [%eval 0.32] [%clk 0:00:59] } 5. Nf3 { [%eval 0.14] [%clk 0:00:59] } 5... Nf6 { [%eval 0.2] [%clk 0:00:59] } 6. e3 { [%eval 0.0] [%clk 0:00:58] } 6... Be7 { [%eval 0.17] [%clk 0:00:59] } 7. Bd3 { [%eval 0.17] [%clk 0:00:58] } 7... O-O { [%eval 0.16] [%clk 0:00:59] } 8. O-O { [%eval 0.15] [%clk 0:00:57] } 8... Nc6 { [%eval 0.18] [%clk 0:00:59] } 9. a3 { [%eval 0.21] [%clk 0:00:56] } 9... Nb4?? { [%eval 4.35] [%clk 0:00:59] } 10. axb4 { [%eval 4.36] [%clk 0:00:54] } 10... b5 { [%eval 4.53] [%clk 0:00:58] } 11. Nxb5 { [%eval 4.49] [%clk 0:00:52] } 11... a6 { [%eval 4.66] [%clk 0:00:57] } 12. Nc3 { [%eval 4.69] [%clk 0:00:49] } 12... Nd7 { [%eval 4.78] [%clk 0:00:52] } 13. Qc2 { [%eval 4.58] [%clk 0:00:48] } 13... f5 { [%eval 4.61] [%clk 0:00:51] } 14. b5 { [%eval 4.47] [%clk 0:00:46] } 14... Nb6 { [%eval 5.02] [%clk 0:00:47] } 15. bxa6 { [%eval 4.99] [%clk 0:00:44] } 15... Nc4 { [%eval 5.29] [%clk 0:00:46] } 16. Ne5 { [%eval 4.39] [%clk 0:00:40] } 16... Bxa6 { [%eval 5.03] [%clk 0:00:43] } 17. Nxc4 { [%eval 4.7] [%clk 0:00:38] } 17... Bxc4 { [%eval 4.43] [%clk 0:00:41] } 18. Bxc4?! { [%eval 3.44] [%clk 0:00:37] } 18... Rxa1 { [%eval 3.4] [%clk 0:00:40] } 19. Bb3?! { [%eval 2.65] [%clk 0:00:33] } 19... Bb4 { [%eval 2.93] [%clk 0:00:37] } 20. Na4 { [%eval 2.49] [%clk 0:00:29] } 20... Qa5?! { [%eval 3.2] [%clk 0:00:32] } 21. Nc5? { [%eval 1.22] [%clk 0:00:27] } 21... Bd2?? { [%eval 5.61] [%clk 0:00:29] } 22. Bxd2 { [%eval 5.6] [%clk 0:00:25] } 22... Rxf1+ { [%eval 5.57] [%clk 0:00:28] } 23. Kxf1 { [%eval 5.78] [%clk 0:00:25] } 23... Qa1+ { [%eval 5.92] [%clk 0:00:26] } 24. Ke2 { [%eval 5.71] [%clk 0:00:21] } 24... Qa8 { [%eval 5.93] [%clk 0:00:22] } 25. Nxe6 { [%eval 5.38] [%clk 0:00:20] } 25... Re8?? { [%eval 9.15] [%clk 0:00:21] } 26. Nf4 { [%eval 7.64] [%clk 0:00:16] } 26... g5 { [%eval 9.48] [%clk 0:00:20] } 27. Nxd5 { [%eval 8.82] [%clk 0:00:16] } 27... Kg7 { [%eval 9.69] [%clk 0:00:19] } 28. Nc7 { [%eval 9.53] [%clk 0:00:15] } 28... Rxe3+? { [%eval #9] [%clk 0:00:15] } 29. Bxe3 { [%eval 11.16] [%clk 0:00:13] } 29... Qb7?! { [%eval #7] [%clk 0:00:11] } 30. Qc4 { [%eval #6] [%clk 0:00:12] } 30... Qe4 { [%eval #2] [%clk 0:00:10] } 31. Qf7+ { [%eval #2] [%clk 0:00:11] } 31... Kh6 { [%eval #2] [%clk 0:00:10] } 32. Be6 { [%eval #12] [%clk 0:00:09] } 32... f4 { [%eval #5] [%clk 0:00:10] } 33. Bg4? { [%eval 9.48] [%clk 0:00:07] } 33... f3+ { [%eval 10.08] [%clk 0:00:07] } 34. gxf3?? { [%eval 0.0] [%clk 0:00:06] } 34... Qc2+ { [%eval 0.0] [%clk 0:00:06] } 35. Kf1 { [%eval 0.0] [%clk 0:00:05] } 35... Qd1+ { [%eval 0.0] [%clk 0:00:04] } 36. Kg2 { [%eval 0.0] [%clk 0:00:05] } 36... Qb3?? { [%eval #1] [%clk 0:00:03] } 37. Qh5+ { [%eval #4] [%clk 0:00:04] } 37... Kg7 { [%eval #4] [%clk 0:00:01] } 38. Ne6+ { [%eval #3] [%clk 0:00:03] } 38... Kf6 { [%eval #1] [%clk 0:00:01] } 39. Nf4 { [%eval #8] [%clk 0:00:02] } 39... gxf4 { [%eval #6] [%clk 0:00:00] } 40. Bxf4 { [%eval #5] [%clk 0:00:01] } 1-0\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/24jWW7WL\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"DIONISEQUEYRA\"]\n[Black \"umbreon5\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:34\"]\n[WhiteElo \"2019\"]\n[BlackElo \"2014\"]\n[WhiteRatingDiff \"+5\"]\n[BlackRatingDiff \"-5\"]\n[ECO \"B12\"]\n[Opening \"Caro-Kann Defense: Advance Variation, Botvinnik-Carls Defense\"]\n[TimeControl \"180+0\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:03:00] } 1... c6 { [%eval 0.31] [%clk 0:03:00] } 2. d4 { [%eval 0.24] [%clk 0:02:59] } 2... d5 { [%eval 0.24] [%clk 0:03:00] } 3. e5 { [%eval 0.33] [%clk 0:02:59] } 3... c5 { [%eval 0.32] [%clk 0:02:59] } 4. c3 { [%eval 0.25] [%clk 0:02:59] } 4... Nc6 { [%eval 0.15] [%clk 0:02:56] } 5. Nf3 { [%eval 0.0] [%clk 0:02:58] } 5... Bf5?! { [%eval 0.97] [%clk 0:02:53] } 6. Be3?! { [%eval 0.24] [%clk 0:02:57] } 6... cxd4 { [%eval 0.63] [%clk 0:02:51] } 7. cxd4 { [%eval 0.14] [%clk 0:02:52] } 7... e6 { [%eval 0.12] [%clk 0:02:50] } 8. a3 { [%eval 0.21] [%clk 0:02:51] } 8... Nh6 { [%eval 0.22] [%clk 0:02:47] } 9. h3 { [%eval -0.04] [%clk 0:02:49] } 9... Be7 { [%eval 0.27] [%clk 0:02:41] } 10. Nc3 { [%eval 0.09] [%clk 0:02:48] } 10... O-O { [%eval 0.28] [%clk 0:02:39] } 11. Rc1 { [%eval -0.01] [%clk 0:02:48] } 11... f6 { [%eval 0.15] [%clk 0:02:38] } 12. exf6 { [%eval 0.26] [%clk 0:02:46] } 12... Bxf6 { [%eval 0.23] [%clk 0:02:38] } 13. Be2 { [%eval -0.3] [%clk 0:02:44] } 13... Qe8?! { [%eval 0.65] [%clk 0:02:21] } 14. g4 { [%eval 0.59] [%clk 0:02:42] } 14... Be4 { [%eval 0.66] [%clk 0:02:07] } 15. g5 { [%eval 0.72] [%clk 0:02:33] } 15... Nf5?? { [%eval 4.01] [%clk 0:01:53] } 16. gxf6 { [%eval 3.56] [%clk 0:02:29] } 16... Rxf6?! { [%eval 4.51] [%clk 0:01:52] } 17. Rg1? { [%eval 3.28] [%clk 0:02:17] } 17... Nxe3?! { [%eval 4.27] [%clk 0:01:46] } 18. fxe3 { [%eval 4.6] [%clk 0:02:15] } 18... Qh5? { [%eval 6.18] [%clk 0:01:43] } 19. Nxe4 { [%eval 5.68] [%clk 0:02:10] } 19... dxe4 { [%eval 4.95] [%clk 0:01:39] } 20. Ne5?? { [%eval 0.0] [%clk 0:02:07] } 20... Qh4+ { [%eval 0.0] [%clk 0:01:25] } 21. Kd2 { [%eval 0.02] [%clk 0:02:02] } 21... Ne7?? { [%eval 7.08] [%clk 0:01:18] } 22. Rc7 { [%eval 6.82] [%clk 0:01:52] } 22... Nd5 { [%eval 8.37] [%clk 0:01:10] } 23. Rgxg7+ { [%eval 8.45] [%clk 0:01:46] } 23... Kf8? { [%eval #5] [%clk 0:01:03] } 24. Rxh7?! { [%eval 12.32] [%clk 0:01:42] } 24... Nxe3?! { [%eval #5] [%clk 0:00:53] } 25. Rxh4 { [%eval #4] [%clk 0:01:36] } 25... Nxd1 { [%eval #1] [%clk 0:00:52] } 26. Rh8# { [%eval #0] [%clk 0:01:35] } 1-0\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/RGpU4G8E\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Guerrerob\"]\n[Black \"Bright24\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:34\"]\n[WhiteElo \"2287\"]\n[BlackElo \"2233\"]\n[WhiteRatingDiff \"-7\"]\n[BlackRatingDiff \"+6\"]\n[ECO \"C00\"]\n[Opening \"French Defense: Normal Variation\"]\n[TimeControl \"180+0\"]\n[Termination \"Time forfeit\"]\n\n1. e4 { [%eval 0.18] [%clk 0:03:00] } 1... e6 { [%eval 0.22] [%clk 0:03:00] } 2. d4 { [%eval 0.29] [%clk 0:02:59] } 2... Ne7 { [%eval 0.69] [%clk 0:03:00] } 3. e5 { [%eval 0.17] [%clk 0:02:59] } 3... d5 { [%eval 0.39] [%clk 0:02:59] } 4. Qg4?! { [%eval -0.21] [%clk 0:02:58] } 4... c5 { [%eval -0.37] [%clk 0:02:59] } 5. Nf3 { [%eval -0.37] [%clk 0:02:57] } 5... Ng6? { [%eval 0.67] [%clk 0:02:58] } 6. Bd3?! { [%eval -0.12] [%clk 0:02:55] } 6... cxd4 { [%eval 0.0] [%clk 0:02:56] } 7. O-O { [%eval -0.09] [%clk 0:02:53] } 7... Nc6 { [%eval 0.0] [%clk 0:02:55] } 8. Re1 { [%eval -0.14] [%clk 0:02:52] } 8... Qc7 { [%eval 0.0] [%clk 0:02:52] } 9. Qg3 { [%eval 0.0] [%clk 0:02:51] } 9... Be7?! { [%eval 0.94] [%clk 0:02:50] } 10. h4 { [%eval 0.97] [%clk 0:02:50] } 10... Bf8 { [%eval 1.48] [%clk 0:02:43] } 11. Nbd2? { [%eval 0.27] [%clk 0:02:44] } 11... Bd7? { [%eval 1.86] [%clk 0:02:38] } 12. Nb3 { [%eval 1.9] [%clk 0:02:42] } 12... a5 { [%eval 2.38] [%clk 0:02:33] } 13. Nbxd4 { [%eval 2.43] [%clk 0:02:41] } 13... Ngxe5? { [%eval 4.7] [%clk 0:02:17] } 14. Rxe5 { [%eval 4.65] [%clk 0:02:22] } 14... Nxe5 { [%eval 4.38] [%clk 0:02:00] } 15. Qxe5 { [%eval 4.3] [%clk 0:02:20] } 15... Bd6 { [%eval 5.2] [%clk 0:01:54] } 16. Qxg7 { [%eval 5.39] [%clk 0:01:55] } 16... O-O-O { [%eval 5.79] [%clk 0:01:51] } 17. Bg5 { [%eval 5.58] [%clk 0:01:42] } 17... Rdf8 { [%eval 5.73] [%clk 0:01:43] } 18. Nb5 { [%eval 5.01] [%clk 0:01:34] } 18... Bxb5 { [%eval 5.35] [%clk 0:01:40] } 19. Bxb5 { [%eval 5.31] [%clk 0:01:34] } 19... h6 { [%eval 5.35] [%clk 0:01:35] } 20. Bf6?? { [%eval 2.0] [%clk 0:01:26] } 20... Rhg8? { [%eval 3.89] [%clk 0:01:32] } 21. Qh7 { [%eval 3.59] [%clk 0:01:23] } 21... Rg6? { [%eval 4.79] [%clk 0:01:30] } 22. Bg7 { [%eval 4.8] [%clk 0:01:12] } 22... Rd8 { [%eval 4.54] [%clk 0:01:18] } 23. Bd3 { [%eval 4.69] [%clk 0:01:11] } 23... Rg4 { [%eval 4.65] [%clk 0:01:16] } 24. Qxh6?? { [%eval 0.78] [%clk 0:00:55] } 24... Kb8?? { [%eval 4.84] [%clk 0:01:11] } 25. Bf6 { [%eval 4.72] [%clk 0:00:52] } 25... Rdg8 { [%eval 4.9] [%clk 0:01:10] } 26. Bg5 { [%eval 4.29] [%clk 0:00:51] } 26... e5 { [%eval 5.28] [%clk 0:00:52] } 27. Bf5 { [%eval 5.26] [%clk 0:00:48] } 27... Rb4 { [%eval 5.19] [%clk 0:00:49] } 28. Qh7 { [%eval 4.25] [%clk 0:00:39] } 28... Rf8 { [%eval 4.68] [%clk 0:00:43] } 29. b3? { [%eval 3.64] [%clk 0:00:35] } 29... e4 { [%eval 2.56] [%clk 0:00:39] } 30. Ne1?? { [%eval -0.88] [%clk 0:00:31] } 30... Be5 { [%eval -1.32] [%clk 0:00:36] } 31. Rd1 { [%eval -0.41] [%clk 0:00:30] } 31... Rh8 { [%eval -0.46] [%clk 0:00:33] } 32. Qxh8+ { [%eval -0.64] [%clk 0:00:23] } 32... Bxh8 { [%eval -1.38] [%clk 0:00:30] } 33. Rxd5? { [%eval -3.39] [%clk 0:00:23] } 33... Bc3?? { [%eval 0.52] [%clk 0:00:21] } 34. Rd8+ { [%eval 0.44] [%clk 0:00:15] } 34... Ka7 { [%eval 0.62] [%clk 0:00:20] } 35. Be3+ { [%eval 0.62] [%clk 0:00:00] } 35... b6?? { [%eval 6.62] [%clk 0:00:19] } 0-1\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/Qf5h1lWw\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Death_Ed\"]\n[Black \"Drovosek59\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:36\"]\n[WhiteElo \"1803\"]\n[BlackElo \"1742\"]\n[WhiteRatingDiff \"+4\"]\n[BlackRatingDiff \"-4\"]\n[ECO \"B56\"]\n[Opening \"Sicilian Defense: Classical Variation\"]\n[TimeControl \"300+3\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:05:00] } 1... c5 { [%eval 0.32] [%clk 0:05:00] } 2. Nf3 { [%eval 0.2] [%clk 0:05:01] } 2... Nc6 { [%eval 0.3] [%clk 0:05:01] } 3. d4 { [%eval 0.27] [%clk 0:05:03] } 3... cxd4 { [%eval 0.27] [%clk 0:05:03] } 4. Nxd4 { [%eval 0.21] [%clk 0:05:06] } 4... d6 { [%eval 0.38] [%clk 0:05:03] } 5. Nc3 { [%eval 0.39] [%clk 0:05:01] } 5... Nf6 { [%eval 0.3] [%clk 0:05:03] } 6. f3 { [%eval 0.15] [%clk 0:05:02] } 6... g6 { [%eval 0.52] [%clk 0:05:02] } 7. Be3 { [%eval 0.5] [%clk 0:05:02] } 7... a6 { [%eval 0.67] [%clk 0:05:03] } 8. Qd2 { [%eval 0.86] [%clk 0:05:04] } 8... Bd7 { [%eval 1.26] [%clk 0:05:02] } 9. g4 { [%eval 1.53] [%clk 0:05:02] } 9... Bg7 { [%eval 1.55] [%clk 0:05:01] } 10. O-O-O { [%eval 1.39] [%clk 0:05:04] } 10... h5 { [%eval 1.59] [%clk 0:04:53] } 11. g5 { [%eval 1.69] [%clk 0:04:55] } 11... Nh7 { [%eval 1.53] [%clk 0:04:44] } 12. f4 { [%eval 1.25] [%clk 0:04:56] } 12... Rc8 { [%eval 1.58] [%clk 0:04:42] } 13. Kb1? { [%eval 0.41] [%clk 0:04:54] } 13... Bg4 { [%eval 0.42] [%clk 0:04:31] } 14. Be2 { [%eval 0.51] [%clk 0:04:51] } 14... f5?? { [%eval 7.19] [%clk 0:03:22] } 15. Bxg4 { [%eval 7.08] [%clk 0:04:38] } 15... fxg4 { [%eval 7.32] [%clk 0:03:09] } 16. f5?? { [%eval 3.4] [%clk 0:04:39] } 16... gxf5?? { [%eval 6.99] [%clk 0:03:02] } 17. Ne6 { [%eval 6.3] [%clk 0:04:38] } 1-0\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/Pw6k34hH\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"hardleo\"]\n[Black \"Schablonski1\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:36\"]\n[WhiteElo \"1973\"]\n[BlackElo \"1955\"]\n[WhiteRatingDiff \"-6\"]\n[BlackRatingDiff \"+6\"]\n[ECO \"B12\"]\n[Opening \"Caro-Kann Defense: Maróczy Variation\"]\n[TimeControl \"300+3\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:05:00] } 1... c6 { [%eval 0.31] [%clk 0:05:00] } 2. d4 { [%eval 0.24] [%clk 0:05:02] } 2... d5 { [%eval 0.24] [%clk 0:05:03] } 3. f3 { [%eval 0.19] [%clk 0:05:03] } 3... Nd7 { [%eval 0.41] [%clk 0:05:02] } 4. Nc3 { [%eval 0.18] [%clk 0:05:02] } 4... e6 { [%eval 0.24] [%clk 0:05:03] } 5. e5 { [%eval 0.14] [%clk 0:04:26] } 5... c5 { [%eval 0.16] [%clk 0:05:03] } 6. f4 { [%eval 0.1] [%clk 0:04:23] } 6... cxd4 { [%eval 0.14] [%clk 0:05:02] } 7. Qxd4 { [%eval 0.0] [%clk 0:04:22] } 7... Ne7 { [%eval 0.01] [%clk 0:05:04] } 8. g4? { [%eval -1.18] [%clk 0:03:58] } 8... Nc6 { [%eval -0.92] [%clk 0:05:03] } 9. Qf2 { [%eval -1.1] [%clk 0:03:35] } 9... Bc5 { [%eval -0.99] [%clk 0:05:02] } 10. Qg3?! { [%eval -1.62] [%clk 0:03:36] } 10... a6? { [%eval -0.6] [%clk 0:03:49] } 11. Bd2 { [%eval -0.6] [%clk 0:03:34] } 11... b5 { [%eval -0.32] [%clk 0:03:35] } 12. O-O-O { [%eval -0.24] [%clk 0:03:27] } 12... Nb6 { [%eval 0.07] [%clk 0:02:59] } 13. Nf3? { [%eval -1.25] [%clk 0:01:52] } 13... b4 { [%eval -1.24] [%clk 0:02:55] } 14. Nb1?! { [%eval -2.07] [%clk 0:01:43] } 14... a5 { [%eval -1.47] [%clk 0:02:56] } 15. Bb5 { [%eval -1.33] [%clk 0:01:37] } 15... Bd7 { [%eval -1.45] [%clk 0:02:54] } 16. f5 { [%eval -1.98] [%clk 0:01:39] } 16... Qc7 { [%eval -1.94] [%clk 0:02:36] } 17. fxe6 { [%eval -2.06] [%clk 0:01:39] } 17... fxe6 { [%eval -2.03] [%clk 0:02:33] } 18. Qh4? { [%eval -3.48] [%clk 0:00:53] } 18... Be7?? { [%eval -0.25] [%clk 0:02:17] } 19. Bg5 { [%eval -0.19] [%clk 0:00:39] } 19... Rc8 { [%eval 0.11] [%clk 0:02:13] } 20. Bxc6? { [%eval -2.82] [%clk 0:00:08] } 20... Bxc6?! { [%eval -1.98] [%clk 0:02:11] } 21. Bxe7 { [%eval -1.92] [%clk 0:00:09] } 21... Qxe7 { [%eval -1.8] [%clk 0:01:45] } 22. Qxe7+ { [%eval -1.73] [%clk 0:00:07] } 22... Kxe7 { [%eval -1.95] [%clk 0:01:48] } 23. Nd4 { [%eval -1.84] [%clk 0:00:09] } 23... Nc4? { [%eval -0.48] [%clk 0:01:19] } 24. b3? { [%eval -1.92] [%clk 0:00:09] } 24... Nxe5 { [%eval -2.09] [%clk 0:01:20] } 25. Rhe1 { [%eval -2.0] [%clk 0:00:10] } 25... Kd6 { [%eval -1.96] [%clk 0:01:21] } 26. Rxe5?? { [%eval -6.26] [%clk 0:00:10] } 26... Kxe5 { [%eval -5.9] [%clk 0:01:21] } 27. Nxc6+ { [%eval -6.66] [%clk 0:00:11] } 27... Rxc6 { [%eval -6.41] [%clk 0:01:22] } 28. Re1+ { [%eval -6.56] [%clk 0:00:13] } 28... Kf4 { [%eval -6.67] [%clk 0:01:20] } 0-1\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/NvH3V7mr\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"tekis97\"]\n[Black \"Kumar18VC\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:36\"]\n[WhiteElo \"1496\"]\n[BlackElo \"1575\"]\n[WhiteRatingDiff \"+7\"]\n[BlackRatingDiff \"-6\"]\n[ECO \"C29\"]\n[Opening \"Vienna Game: Vienna Gambit\"]\n[TimeControl \"300+3\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:05:00] } 1... e5 { [%eval 0.22] [%clk 0:05:00] } 2. Nc3 { [%eval 0.08] [%clk 0:05:01] } 2... Nf6 { [%eval 0.03] [%clk 0:05:01] } 3. f4 { [%eval -0.21] [%clk 0:05:03] } 3... exf4?! { [%eval 0.48] [%clk 0:05:03] } 4. e5 { [%eval 0.62] [%clk 0:05:06] } 4... Ng8 { [%eval 0.57] [%clk 0:04:58] } 5. Nf3 { [%eval 0.52] [%clk 0:05:07] } 5... d6 { [%eval 0.74] [%clk 0:04:57] } 6. Qe2 { [%eval 0.42] [%clk 0:04:57] } 6... Bg4? { [%eval 1.7] [%clk 0:04:50] } 7. exd6+ { [%eval 2.2] [%clk 0:04:27] } 7... Kd7?? { [%eval 5.55] [%clk 0:04:34] } 8. Ne5+ { [%eval 5.38] [%clk 0:04:21] } 8... Kxd6? { [%eval 7.5] [%clk 0:04:27] } 9. Nb5+? { [%eval 5.46] [%clk 0:03:51] } 9... Kd5? { [%eval 8.43] [%clk 0:04:06] } 10. Qd3+ { [%eval 8.56] [%clk 0:03:33] } 10... Kxe5 { [%eval 8.23] [%clk 0:03:55] } 11. Qxd8 { [%eval 7.75] [%clk 0:03:33] } 11... Bd7? { [%eval #12] [%clk 0:03:20] } 12. Qxf8? { [%eval 8.85] [%clk 0:03:21] } 1-0\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/1IyErXrG\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"Ramsay__Bolton\"]\n[Black \"moisesdog\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:37\"]\n[WhiteElo \"2092\"]\n[BlackElo \"2132\"]\n[WhiteRatingDiff \"-6\"]\n[BlackRatingDiff \"+5\"]\n[ECO \"B90\"]\n[Opening \"Sicilian Defense: Najdorf Variation, English Attack\"]\n[TimeControl \"300+0\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:05:00] } 1... c5 { [%eval 0.32] [%clk 0:05:00] } 2. Nf3 { [%eval 0.2] [%clk 0:04:59] } 2... d6 { [%eval 0.31] [%clk 0:05:00] } 3. d4 { [%eval 0.22] [%clk 0:04:58] } 3... cxd4 { [%eval 0.19] [%clk 0:05:00] } 4. Nxd4 { [%eval 0.18] [%clk 0:04:57] } 4... Nf6 { [%eval 0.31] [%clk 0:05:00] } 5. Nc3 { [%eval 0.32] [%clk 0:04:57] } 5... a6 { [%eval 0.25] [%clk 0:04:59] } 6. Be3 { [%eval 0.25] [%clk 0:04:56] } 6... e5 { [%eval 0.15] [%clk 0:04:59] } 7. Be2? { [%eval -2.29] [%clk 0:04:55] } 7... exd4 { [%eval -2.18] [%clk 0:04:57] } 8. Bxd4? { [%eval -4.57] [%clk 0:04:55] } 8... Be7 { [%eval -4.43] [%clk 0:04:56] } 9. Bxf6? { [%eval -5.65] [%clk 0:04:53] } 9... Bxf6 { [%eval -5.8] [%clk 0:04:55] } 10. f4 { [%eval -5.93] [%clk 0:04:53] } 10... Bxc3+ { [%eval -5.91] [%clk 0:04:53] } 11. bxc3 { [%eval -5.87] [%clk 0:04:51] } 11... O-O { [%eval -5.91] [%clk 0:04:49] } 12. O-O { [%eval -5.95] [%clk 0:04:50] } 12... Re8 { [%eval -5.97] [%clk 0:04:47] } 13. Bf3 { [%eval -6.14] [%clk 0:04:48] } 13... Qc7 { [%eval -5.91] [%clk 0:04:45] } 14. Qd4 { [%eval -6.12] [%clk 0:04:47] } 14... Nc6 { [%eval -6.06] [%clk 0:04:44] } 15. Qd5 { [%eval -6.25] [%clk 0:04:46] } 15... Be6 { [%eval -6.36] [%clk 0:04:43] } 16. Qg5 { [%eval -6.56] [%clk 0:04:45] } 16... Bc4 { [%eval -6.26] [%clk 0:04:40] } 17. Rfd1 { [%eval -6.2] [%clk 0:04:43] } 17... Rad8 { [%eval -6.35] [%clk 0:04:35] } 18. f5 { [%eval -6.91] [%clk 0:04:41] } 18... Ne5 { [%eval -6.74] [%clk 0:04:33] } 19. f6 { [%eval -6.56] [%clk 0:04:40] } 19... Nxf3+ { [%eval -6.41] [%clk 0:04:00] } 20. gxf3 { [%eval -6.47] [%clk 0:04:40] } 20... Qc5+ { [%eval -6.19] [%clk 0:03:59] } 21. Qxc5 { [%eval -6.44] [%clk 0:04:32] } 21... dxc5 { [%eval -6.42] [%clk 0:03:59] } 22. fxg7 { [%eval -7.25] [%clk 0:04:27] } 22... Kxg7 { [%eval -6.91] [%clk 0:03:56] } 23. Kf2 { [%eval -6.98] [%clk 0:04:25] } 23... Rxd1 { [%eval -6.78] [%clk 0:03:50] } 24. Rxd1 { [%eval -6.81] [%clk 0:04:25] } 24... Be6 { [%eval -5.88] [%clk 0:03:49] } 25. f4 { [%eval -6.55] [%clk 0:04:20] } 25... Bxa2 { [%eval -6.43] [%clk 0:03:45] } 26. Ke3 { [%eval -6.68] [%clk 0:04:16] } 26... Re7 { [%eval -6.73] [%clk 0:03:34] } 27. Rg1+ { [%eval -6.6] [%clk 0:04:10] } 27... Kf8 { [%eval -6.49] [%clk 0:03:32] } 28. Rd1 { [%eval -6.6] [%clk 0:04:08] } 28... f6 { [%eval -6.82] [%clk 0:03:21] } 29. Rd8+ { [%eval -6.93] [%clk 0:04:03] } 29... Kf7 { [%eval -6.72] [%clk 0:03:20] } 30. Rc8 { [%eval -6.87] [%clk 0:04:02] } 30... Bb1 { [%eval -6.7] [%clk 0:03:07] } 31. Rxc5 { [%eval -6.69] [%clk 0:04:00] } 31... Bxc2 { [%eval -6.66] [%clk 0:03:06] } 32. Rc4 { [%eval -7.1] [%clk 0:03:53] } 32... a5 { [%eval -7.1] [%clk 0:02:59] } 33. Rd4 { [%eval -7.14] [%clk 0:03:48] } 0-1\n\n[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/6PpX7x19\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"edgarsandy\"]\n[Black \"DARCK_KING\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:17\"]\n[WhiteElo \"1838\"]\n[BlackElo \"1816\"]\n[WhiteRatingDiff \"-6\"]\n[BlackRatingDiff \"+6\"]\n[ECO \"C01\"]\n[Opening \"French Defense: Exchange Variation\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:10:00] } 1... e6 { [%eval 0.22] [%clk 0:10:00] } 2. d4 { [%eval 0.29] [%clk 0:09:57] } 2... d5 { [%eval 0.38] [%clk 0:10:00] } 3. exd5 { [%eval 0.13] [%clk 0:09:55] } 3... exd5 { [%eval 0.14] [%clk 0:09:56] } 4. Nc3 { [%eval 0.0] [%clk 0:09:54] } 4... Nc6 { [%eval 0.15] [%clk 0:09:53] } 5. Nf3 { [%eval 0.17] [%clk 0:09:52] } 5... Nf6 { [%eval 0.18] [%clk 0:09:50] } 6. Be3 { [%eval -0.13] [%clk 0:09:51] } 6... Bg4 { [%eval 0.24] [%clk 0:09:40] } 7. h3 { [%eval 0.17] [%clk 0:09:49] } 7... Bh5 { [%eval 0.27] [%clk 0:09:38] } 8. Be2 { [%eval 0.02] [%clk 0:09:43] } 8... Bb4 { [%eval -0.04] [%clk 0:09:29] } 9. a3 { [%eval -0.58] [%clk 0:09:39] } 9... Bxc3+ { [%eval -0.7] [%clk 0:09:27] } 10. bxc3 { [%eval -0.67] [%clk 0:09:37] } 10... O-O { [%eval -0.51] [%clk 0:09:18] } 11. O-O { [%eval -0.77] [%clk 0:09:33] } 11... Ne4 { [%eval -0.81] [%clk 0:09:08] } 12. Qd3 { [%eval -0.84] [%clk 0:08:52] } 12... Bg6 { [%eval -0.86] [%clk 0:09:04] } 13. Qb5?? { [%eval -4.62] [%clk 0:08:38] } 13... Nxc3 { [%eval -4.63] [%clk 0:08:57] } 14. Qxb7 { [%eval -4.77] [%clk 0:08:10] } 14... Nxe2+ { [%eval -5.03] [%clk 0:08:55] } 15. Kh1 { [%eval -4.97] [%clk 0:08:06] } 15... Qd7 { [%eval -5.1] [%clk 0:08:40] } 16. Rfe1 { [%eval -5.08] [%clk 0:07:56] } 16... Nc3 { [%eval -4.9] [%clk 0:08:16] } 17. Rec1 { [%eval -5.71] [%clk 0:07:34] } 17... Rfe8 { [%eval -5.28] [%clk 0:07:50] } 18. Bf4 { [%eval -5.45] [%clk 0:07:05] } 18... Ne4 { [%eval -4.77] [%clk 0:07:34] } 19. Kg1 { [%eval -5.0] [%clk 0:06:32] } 19... Rac8 { [%eval -4.99] [%clk 0:07:24] } 20. c4 { [%eval -4.85] [%clk 0:06:28] } 20... Na5 { [%eval -5.18] [%clk 0:06:02] } 21. Qxd5 { [%eval -5.14] [%clk 0:05:52] } 21... Qxd5 { [%eval -5.24] [%clk 0:05:52] } 22. cxd5 { [%eval -5.28] [%clk 0:05:50] } 22... Nb3 { [%eval -5.25] [%clk 0:05:19] } 23. Rab1 { [%eval -5.25] [%clk 0:05:04] } 23... Nxc1 { [%eval -5.26] [%clk 0:05:14] } 24. Rxc1 { [%eval -5.22] [%clk 0:05:02] } 24... Nf6 { [%eval -5.06] [%clk 0:05:03] } 25. d6 { [%eval -5.71] [%clk 0:04:49] } 25... cxd6 { [%eval -5.72] [%clk 0:05:00] } 26. Rxc8 { [%eval -5.64] [%clk 0:04:47] } 26... Rxc8 { [%eval -5.64] [%clk 0:05:00] } 27. Bxd6 { [%eval -5.83] [%clk 0:04:46] } 27... Ne4 { [%eval -5.75] [%clk 0:04:54] } 28. Bb4 { [%eval -5.76] [%clk 0:04:22] } 28... Rc1+ { [%eval -5.51] [%clk 0:04:50] } 29. Kh2 { [%eval -5.76] [%clk 0:04:20] } 29... Nxf2 { [%eval -5.71] [%clk 0:04:47] } 30. d5 { [%eval -6.03] [%clk 0:04:11] } 30... h6 { [%eval -5.05] [%clk 0:04:14] } 31. d6 { [%eval -5.61] [%clk 0:04:04] } 31... a5?? { [%eval 1.25] [%clk 0:04:10] } 32. Bd2?? { [%eval -5.9] [%clk 0:04:00] } 32... Rh1+ { [%eval -5.98] [%clk 0:03:59] } 33. Kg3 { [%eval -5.81] [%clk 0:03:57] } 33... Ne4+ { [%eval -5.84] [%clk 0:03:58] } 0-1\n\n[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/U9oMOv7t\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"birdl\"]\n[Black \"CAPallanvicuna\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:17\"]\n[WhiteElo \"1370\"]\n[BlackElo \"1328\"]\n[WhiteRatingDiff \"+5\"]\n[BlackRatingDiff \"-5\"]\n[ECO \"C30\"]\n[Opening \"King's Gambit\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:10:00] } 1... e5 { [%eval 0.22] [%clk 0:10:00] } 2. f4?! { [%eval -0.34] [%clk 0:09:58] } 2... f6? { [%eval 1.19] [%clk 0:09:55] } 3. Nf3 { [%eval 0.71] [%clk 0:09:54] } 3... d6?! { [%eval 1.31] [%clk 0:09:52] } 4. fxe5?! { [%eval 0.74] [%clk 0:09:52] } 4... fxe5 { [%eval 0.69] [%clk 0:09:50] } 5. d3 { [%eval 0.18] [%clk 0:09:51] } 5... Nf6 { [%eval 0.02] [%clk 0:09:45] } 6. c3 { [%eval -0.08] [%clk 0:09:49] } 6... Nc6 { [%eval -0.03] [%clk 0:09:43] } 7. Bg5 { [%eval -0.26] [%clk 0:09:46] } 7... Bg4 { [%eval 0.08] [%clk 0:09:40] } 8. Be2 { [%eval 0.03] [%clk 0:09:41] } 8... h6 { [%eval 0.23] [%clk 0:09:38] } 9. Bxf6 { [%eval 0.13] [%clk 0:09:39] } 9... Qxf6 { [%eval 0.19] [%clk 0:09:34] } 10. O-O { [%eval 0.17] [%clk 0:09:37] } 10... O-O-O { [%eval 0.62] [%clk 0:09:32] } 11. Nd4 { [%eval 0.41] [%clk 0:09:32] } 11... Qe7?? { [%eval 7.26] [%clk 0:08:52] } 12. Bxg4+ { [%eval 7.19] [%clk 0:09:30] } 12... Kb8 { [%eval 7.38] [%clk 0:08:49] } 13. Qb3?? { [%eval 0.34] [%clk 0:09:22] } 13... h5?? { [%eval 10.71] [%clk 0:08:46] } 14. Nxc6+ { [%eval 10.59] [%clk 0:09:20] } 14... Ka8 { [%eval 10.36] [%clk 0:08:27] } 15. Nxe7 { [%eval 10.17] [%clk 0:09:17] } 15... hxg4 { [%eval 10.7] [%clk 0:08:24] } 16. Ng6 { [%eval 10.8] [%clk 0:09:12] } 16... Rh6 { [%eval 11.94] [%clk 0:08:13] } 17. Nxf8 { [%eval 11.95] [%clk 0:09:07] } 17... Rb8 { [%eval 12.99] [%clk 0:07:38] } 18. Nd7 { [%eval 12.03] [%clk 0:09:03] } 18... Rd8 { [%eval 12.95] [%clk 0:07:34] } 19. Rf7 { [%eval 12.76] [%clk 0:09:00] } 19... Rf6 { [%eval 16.92] [%clk 0:07:06] } 20. Rxg7 { [%eval 18.02] [%clk 0:08:57] } 20... c5?! { [%eval #4] [%clk 0:06:56] } 21. Rg8?! { [%eval 15.74] [%clk 0:08:54] } 21... Rxg8?! { [%eval #2] [%clk 0:06:50] } 22. Qxg8+ { [%eval #1] [%clk 0:08:52] } 22... Rf8 { [%eval #1] [%clk 0:06:45] } 23. Qxf8# { [%clk 0:08:52] } 1-0\n\n[Event \"Rated Rapid game\"]\n[Site \"https://lichess.org/game/HOTJuDei\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"alaeprof\"]\n[Black \"Grandmaster777JL\"]\n[Result \"0-1\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:17\"]\n[WhiteElo \"1492\"]\n[BlackElo \"1494\"]\n[WhiteRatingDiff \"-6\"]\n[BlackRatingDiff \"+6\"]\n[ECO \"D10\"]\n[Opening \"Slav Defense: Diemer Gambit\"]\n[TimeControl \"600+0\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:10:00] } 1... c6 { [%eval 0.31] [%clk 0:10:00] } 2. d4 { [%eval 0.24] [%clk 0:09:55] } 2... d5 { [%eval 0.24] [%clk 0:09:58] } 3. c4?! { [%eval -0.46] [%clk 0:09:53] } 3... dxe4 { [%eval -0.51] [%clk 0:09:47] } 4. Nc3 { [%eval -0.52] [%clk 0:09:49] } 4... Nf6 { [%eval -0.45] [%clk 0:09:43] } 5. Bg5 { [%eval -0.92] [%clk 0:09:41] } 5... Bf5 { [%eval -0.69] [%clk 0:09:35] } 6. Bxf6 { [%eval -1.05] [%clk 0:09:38] } 6... exf6 { [%eval -0.82] [%clk 0:09:30] } 7. Qe2? { [%eval -2.3] [%clk 0:09:37] } 7... Qxd4 { [%eval -2.26] [%clk 0:09:22] } 8. Rd1? { [%eval -3.5] [%clk 0:09:26] } 8... Qb6? { [%eval -2.35] [%clk 0:09:07] } 9. Nxe4 { [%eval -2.3] [%clk 0:09:25] } 9... Nd7?? { [%eval 1.07] [%clk 0:08:31] } 10. Nxf6+ { [%eval 1.19] [%clk 0:09:21] } 10... Kd8 { [%eval 1.08] [%clk 0:08:11] } 11. Qe8+ { [%eval 0.85] [%clk 0:09:14] } 11... Kc7 { [%eval 0.39] [%clk 0:08:06] } 12. Qxa8?? { [%eval -8.94] [%clk 0:09:11] } 12... Bb4+ { [%eval -8.48] [%clk 0:08:02] } 13. Rd2 { [%eval -8.88] [%clk 0:08:58] } 13... Rxa8 { [%eval -8.69] [%clk 0:07:58] } 14. Nxd7? { [%eval #-7] [%clk 0:08:35] } 14... Bxd2+ { [%eval #-6] [%clk 0:07:44] } 15. Kxd2 { [%eval #-7] [%clk 0:08:35] } 15... Qd4+? { [%eval -8.33] [%clk 0:07:42] } 16. Bd3? { [%eval #-4] [%clk 0:08:32] } 16... Qxd3+ { [%eval #-3] [%clk 0:07:39] } 0-1\n\n[Event \"Rated Blitz game\"]\n[Site \"https://lichess.org/game/jWheTjkL\"]\n[Date \"2026.10.01\"]\n[Round \"-\"]\n[White \"dajeneshahmatist\"]\n[Black \"ghoulm\"]\n[Result \"1-0\"]\n[UTCDate \"2026.10.01\"]\n[UTCTime \"00:00:18\"]\n[WhiteElo \"1595\"]\n[BlackElo \"1629\"]\n[WhiteRatingDiff \"+6\"]\n[BlackRatingDiff \"-6\"]\n[ECO \"C02\"]\n[Opening \"French Defense: Advance Variation, Nimzowitsch System\"]\n[TimeControl \"300+0\"]\n[Termination \"Normal\"]\n\n1. e4 { [%eval 0.18] [%clk 0:05:00] } 1... e6 { [%eval 0.22] [%clk 0:05:00] } 2. Nf3 { [%eval 0.11] [%clk 0:04:59] } 2... d5 { [%eval 0.14] [%clk 0:04:58] } 3. e5 { [%eval 0.19] [%clk 0:04:57] } 3... c5 { [%eval 0.15] [%clk 0:04:57] } 4. d4 { [%eval -0.16] [%clk 0:04:54] } 4... a6 { [%eval 0.26] [%clk 0:04:55] } 5. c4 { [%eval -0.18] [%clk 0:04:52] } 5... Nc6 { [%eval 0.0] [%clk 0:04:53] } 6. Be3?! { [%eval -0.72] [%clk 0:04:44] } 6... cxd4 { [%eval -0.64] [%clk 0:04:45] } 7. Bxd4 { [%eval -0.72] [%clk 0:04:43] } 7... Nxd4 { [%eval -0.18] [%clk 0:04:35] } 8. Qxd4 { [%eval 0.0] [%clk 0:04:43] } 8... Bb4+ { [%eval -0.01] [%clk 0:04:23] } 9. Nc3 { [%eval -0.27] [%clk 0:04:40] } 9... Qa5?! { [%eval 0.53] [%clk 0:04:19] } 10. cxd5 { [%eval 0.51] [%clk 0:04:36] } 10... Bc5?? { [%eval 4.26] [%clk 0:04:16] } 11. Qd3?? { [%eval 0.06] [%clk 0:04:29] } 11... Ne7? { [%eval 1.97] [%clk 0:04:09] } 12. dxe6? { [%eval 0.03] [%clk 0:04:27] } 12... Bxe6 { [%eval 0.05] [%clk 0:04:09] } 13. Be2 { [%eval 0.05] [%clk 0:04:19] } 13... Rd8 { [%eval 0.05] [%clk 0:04:08] } 14. Qc2 { [%eval 0.0] [%clk 0:04:14] } 14... Bf5 { [%eval 0.09] [%clk 0:03:37] } 15. Qc1 { [%eval -0.01] [%clk 0:04:13] } 15... Qb6?! { [%eval 0.54] [%clk 0:03:33] } 16. O-O { [%eval 0.49] [%clk 0:04:07] } 16... O-O?? { [%eval 6.62] [%clk 0:03:26] } 17. a3?? { [%eval -0.08] [%clk 0:04:05] } 17... a5?? { [%eval 6.65] [%clk 0:03:17] } 18. Qf4?? { [%eval 0.15] [%clk 0:03:47] } 18... Qxb2 { [%eval 0.1] [%clk 0:02:52] } 19. Na4 { [%eval 0.05] [%clk 0:03:20] } 19... Qxe2 { [%eval -0.04] [%clk 0:02:46] } 20. Nxc5 { [%eval 0.0] [%clk 0:03:16] } 20... Nd5?? { [%eval 6.88] [%clk 0:02:41] } 21. Qxf5 { [%eval 6.85] [%clk 0:03:04] } 21... Nc3 { [%eval 7.26] [%clk 0:02:28] } 22. Nxb7 { [%eval 7.73] [%clk 0:02:51] } 22... Rd1 { [%eval 7.94] [%clk 0:02:17] } 23. Nd6?? { [%eval #-1] [%clk 0:02:44] } 23... Rxf1+?? { [%eval 7.72] [%clk 0:02:04] } 24. Rxf1 { [%eval 7.74] [%clk 0:02:42] } 24... Qa6 { [%eval 7.97] [%clk 0:01:50] } 25. Re1 { [%eval 8.05] [%clk 0:02:31] } 25... Ne2+ { [%eval 8.06] [%clk 0:01:47] } 26. Kh1 { [%eval 8.21] [%clk 0:02:29] } 26... g6 { [%eval 9.5] [%clk 0:01:16] } 27. Qc2 { [%eval 7.9] [%clk 0:01:54] } 27... Nf4 { [%eval 7.61] [%clk 0:01:09] } 28. g3 { [%eval 7.41] [%clk 0:01:42] } 28... Nh3 { [%eval 8.81] [%clk 0:01:03] } 29. Kg2 { [%eval 8.65] [%clk 0:01:36] } 29... Qa8 { [%eval 8.63] [%clk 0:00:49] } 30. Qe4 { [%eval 8.29] [%clk 0:01:01] } 30... Qxe4 { [%eval 8.84] [%clk 0:00:30] } 31. Rxe4 { [%eval 8.44] [%clk 0:00:54] } 31... Ng5 { [%eval 9.91] [%clk 0:00:30] } 32. Nxg5 { [%eval 9.38] [%clk 0:00:53] } 32... h6 { [%eval 11.68] [%clk 0:00:30] } 33. Nf3 { [%eval 9.59] [%clk 0:00:51] } 33... h5 { [%eval 9.96] [%clk 0:00:28] } 34. Ng5 { [%eval 9.7] [%clk 0:00:49] } 34... f6 { [%eval 9.68] [%clk 0:00:26] } 35. exf6 { [%eval 9.36] [%clk 0:00:48] } 35... Rxf6 { [%eval 8.87] [%clk 0:00:26] } 36. Re6 { [%eval 8.28] [%clk 0:00:44] } 36... Rf8? { [%eval #7] [%clk 0:00:22] } 37. Rxg6+ { [%eval #6] [%clk 0:00:40] } 37... Kh8 { [%eval #6] [%clk 0:00:22] } 38. Ngf7+? { [%eval 9.33] [%clk 0:00:36] } 38... Rxf7? { [%eval #10] [%clk 0:00:22] } 39. Nxf7+ { [%eval #9] [%clk 0:00:35] } 39... Kh7 { [%eval #9] [%clk 0:00:20] } 40. Rg5 { [%eval #8] [%clk 0:00:32] } 40... h4 { [%eval #7] [%clk 0:00:18] } 41. gxh4 { [%eval #6] [%clk 0:00:29] } 41... a4 { [%eval #6] [%clk 0:00:16] } 42. Ra5 { [%eval #10] [%clk 0:00:28] } 42... Kg6 { [%eval #10] [%clk 0:00:15] } 43. Ne5+ { [%eval #12] [%clk 0:00:27] } 43... Kf5 { [%eval #13] [%clk 0:00:14] } 44. Nf3+ { [%eval 13.48] [%clk 0:00:27] } 44... Kg4?! { [%eval #5] [%clk 0:00:13] } 45. Rxa4+?! { [%eval 10.54] [%clk 0:00:26] } 45... Kh5?! { [%eval #3] [%clk 0:00:12] } 46. Rb4 { [%eval #7] [%clk 0:00:26] } 46... Kh6 { [%eval #7] [%clk 0:00:11] } 47. a4 { [%eval #7] [%clk 0:00:26] } 47... Kh7 { [%eval #7] [%clk 0:00:11] } 48. a5 { [%eval #6] [%clk 0:00:25] } 48... Kh6 { [%eval #6] [%clk 0:00:11] } 49. a6 { [%eval #5] [%clk 0:00:25] } 49... Kh5 { [%eval #3] [%clk 0:00:11] } 50. a7 { [%eval #4] [%clk 0:00:23] } 50... Kh6 { [%eval #4] [%clk 0:00:10] } 51. Rb5 { [%eval #4] [%clk 0:00:23] } 51... Kg6 { [%eval #4] [%clk 0:00:09] } 52. a8=Q { [%eval #3] [%clk 0:00:21] } 52... Kf7 { [%eval #3] [%clk 0:00:09] } 53. Qa6 { [%eval #2] [%clk 0:00:20] } 53... Ke7 { [%eval #2] [%clk 0:00:08] } 54. Rb7+ { [%eval #1] [%clk 0:00:19] } 54... Kd8 { [%eval #1] [%clk 0:00:07] } 55. Qa8# { [%eval #0] [%clk 0:00:19] } 1-0\n"
+  },
+  {
+   "copy_line": [[[],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 *\n"],[[0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 *\n"],[[0,1,0],"[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n1. e4 e5 2. Nf3 *\n"]],
+   "name": "edits",
+   "ops": [
+    ["play_line",[],["e2e4","e7e5","g1f3"]],
+    ["play_line",[0],["c7c5","g1f3","d7d6"]],
+    ["comment",[0,0],"The main line"],
+    ["comment",[],"A game comment"],
+    ["nag",[0],1],
+    ["nag",[0],16],
+    ["nag",[0,1],4],
+    ["nag",[0],3],
+    ["shapes",[0,0],[[12,28,"green"],[28,28,"red"],[6,21,"blue"]]],
+    [
+     "headers",
+     {
+      "Black": "Bob",
+      "Event": "",
+      "White": "Ann",
+      "WhiteElo": "1500"
+     }
+    ],
+    ["play",[0,1,0],"b8c6"],
+    ["promote",[0,1,0,1]],
+    ["make_main_line",[0,1,0,1]],
+    ["play_line",[0,0,0,0],["d2d4","c5d4","f3d4"]],
+    ["delete",[0,0,0,0,0,0]],
+    ["undo"],
+    ["undo"],
+    ["redo"],
+    ["comment",[0,0,0,0],"{braces} and [%clk 0:00:01] text"],
+    ["shapes",[0,0,0,0],[[3,3,"yellow"]]]
+   ],
+   "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6\n{ [%csl Yd1] {braces and [%clk 0:00:01] text } ( 2... Nc6 ) 3. d4 cxd4 4. Nxd4\n*\n",
+   "steps": ["[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 ( 1... c5 2. Nf3 d6 ) 2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 { The main line } ( 1... c5 2. Nf3 d6 ) 2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n{ A game comment } 1. e4 e5 { The main line } ( 1... c5 2. Nf3 d6 ) 2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n{ A game comment } 1. e4 $1 e5 { The main line } ( 1... c5 2. Nf3 d6 ) 2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n{ A game comment } 1. e4 $1 $16 e5 { The main line } ( 1... c5 2. Nf3 d6 ) 2.\nNf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n{ A game comment } 1. e4 $1 $16 e5 { The main line } ( 1... c5 $4 2. Nf3 d6 )\n2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n{ A game comment } 1. e4 $3 $16 e5 { The main line } ( 1... c5 $4 2. Nf3 d6 )\n2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n{ A game comment } 1. e4 $3 $16 e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } ( 1... c5 $4 2. Nf3 d6 ) 2. Nf3\n*\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } ( 1... c5 $4 2. Nf3 d6 ) 2. Nf3\n*\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } ( 1... c5 $4 2. Nf3 d6 ( 2...\nNc6 ) ) 2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } ( 1... c5 $4 2. Nf3 Nc6 ( 2...\nd6 ) ) 2. Nf3 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6 ( 2... Nc6 )\n*\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6 ( 2... Nc6 )\n3. d4 cxd4 4. Nxd4 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6 ( 2... Nc6 )\n3. d4 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6 ( 2... Nc6 )\n3. d4 cxd4 4. Nxd4 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6 ( 2... Nc6 )\n*\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6 ( 2... Nc6 )\n3. d4 cxd4 4. Nxd4 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6\n{ {braces and [%clk 0:00:01] text } ( 2... Nc6 ) 3. d4 cxd4 4. Nxd4 *\n","[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ann\"]\n[Black \"Bob\"]\n[Result \"*\"]\n[WhiteElo \"1500\"]\n\n{ A game comment } 1. e4 $3 $16 c5 $4 ( 1... e5\n{ [%csl Re4][%cal Ge2e4,Bg1f3] The main line } 2. Nf3 ) 2. Nf3 d6\n{ [%csl Yd1] {braces and [%clk 0:00:01] text } ( 2... Nc6 ) 3. d4 cxd4 4. Nxd4\n*\n"]
+  }
+ ],
+ "format": "analysis: AnalysisTree(files.load_game(text).game) or the ops on AnalysisTree() (steps = pgn() after each op), pgn = AnalysisTree.pgn(), copy_line = [path, 'Copy PGN from here' text]; load: files.load_game / fen_game / looks_like_pgn / decode + list_games; setfile: decode_position (then re-encoded), encode_position, encode_move / decode_move, decode_payload: ok or the SetFileError text; wpset: stderr of `wpset <command> <file> -o out.wpset --new-id`; uci: storage.events._uci; indices: setfile move indices, the decoded-set cache's 14 ints and move ints of decode_position(position)",
+ "indices": [
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fields": [71776119061282560,4755801206503243842,2594073385365405732,9295429630892703873,576460752303423496,1152921504606846992,65535,18446462598732840960,0,1,9295429630892703873,-1,0,1],
+   "move_ints": [1025,1153,1350,1478,1032,1544,1097,1609,1162,1674,1227,1739,1292,1804,1357,1869,1422,1934,1487,1999],
+   "moves": ["b1a3","b1c3","g1f3","g1h3","a2a3","a2a4","b2b3","b2b4","c2c3","c2c4","d2d3","d2d4","e2e3","e2e4","f2f3","f2f4","g2g3","g2g4","h2h3","h2h4"],
+   "position": "ffff00000000ffff245336421111111199999999acdbbeca1e"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "fields": [0,0,0,9295429630892703873,0,1152921504606846992,145,10448351135499550720,0,1,9295429630892703873,-1,0,1],
+   "move_ints": [64,128,192,512,1024,1536,2048,2560,3072,3584,132,196,324,388,708,772,836,327,391,967,1479,1991,2503,3015,3527,4039],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","e1c1","e1d1","e1f1","e1g1","e1d2","e1e2","e1f2","h1f1","h1g1","h1h2","h1h3","h1h4","h1h5","h1h6","h1h7","h1h8"],
+   "position": "910000000000009164c4ce1e"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/5r2/R3K2R w KQkq - 0 1",
+   "fields": [0,0,0,9295429630892712065,0,1152921504606846992,145,10448351135499558912,0,1,9295429630892703873,-1,0,1],
+   "move_ints": [64,128,192,512,1024,1536,2048,2560,3072,3584,132,196,836,327,391,967,1479,1991,2503,3015,3527,4039],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","e1c1","e1d1","e1f2","h1f1","h1g1","h1h2","h1h3","h1h4","h1h5","h1h6","h1h7","h1h8"],
+   "position": "912000000000009164c4ec0c1e"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/4r3/R3K2R w KQkq - 0 1",
+   "fields": [0,0,0,9295429630892707969,0,1152921504606846992,145,10448351135499554816,0,1,9295429630892703873,-1,0,1],
+   "move_ints": [196,324,772],
+   "moves": ["e1d1","e1f1","e1e2"],
+   "position": "911000000000009164c4ec0c1e"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/7b/R3K2R w KQkq - 0 1",
+   "fields": [0,0,32768,9295429630892703873,0,1152921504606846992,145,10448351135499583488,0,1,9295429630892703873,-1,0,1],
+   "move_ints": [64,128,192,512,1024,1536,2048,2560,3072,3584,132,196,324,708,772,836,327,391,967],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","e1c1","e1d1","e1f1","e1d2","e1e2","e1f2","h1f1","h1g1","h1h2"],
+   "position": "918000000000009164b4ec0c1e"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/b7/R3K2R w KQkq - 0 1",
+   "fields": [0,0,256,9295429630892703873,0,1152921504606846992,145,10448351135499550976,0,1,9295429630892703873,-1,0,1],
+   "move_ints": [64,128,192,512,132,196,324,388,708,772,836,327,391,967,1479,1991,2503,3015,3527,4039],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","e1c1","e1d1","e1f1","e1g1","e1d2","e1e2","e1f2","h1f1","h1g1","h1h2","h1h3","h1h4","h1h5","h1h6","h1h7","h1h8"],
+   "position": "910100000000009164b4ec0c1e"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/8/RN2K2R w KQkq - 0 1",
+   "fields": [0,2,0,9295429630892703873,0,1152921504606846992,147,10448351135499550720,0,1,9295429630892703873,-1,0,1],
+   "move_ints": [512,1024,1536,2048,2560,3072,3584,705,1025,1153,196,324,388,708,772,836,327,391,967,1479,1991,2503,3015,3527,4039],
+   "moves": ["a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","b1d2","b1a3","b1c3","e1d1","e1f1","e1g1","e1d2","e1e2","e1f2","h1f1","h1g1","h1h2","h1h3","h1h4","h1h5","h1h6","h1h7","h1h8"],
+   "position": "93000000000000912446ec0c1e"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/1b6/R3K2R b KQkq - 0 1",
+   "fields": [0,0,512,9295429630892703873,0,1152921504606846992,145,10448351135499551232,0,0,9295429630892703873,-1,0,1],
+   "move_ints": [9,137,1033,1161,1737,2313,2889,3465,56,568,1080,1592,2104,2616,3128,3704,3768,3832,3324,3388,3452,3772,3836,3964,4028,511,1023,1535,2047,2559,3071,3583,3967,4031],
+   "moves": ["b2a1","b2c1","b2a3","b2c3","b2d4","b2e5","b2f6","b2g7","a8a1","a8a2","a8a3","a8a4","a8a5","a8a6","a8a7","a8b8","a8c8","a8d8","e8d7","e8e7","e8f7","e8c8","e8d8","e8f8","e8g8","h8h1","h8h2","h8h3","h8h4","h8h5","h8h6","h8h7","h8f8","h8g8"],
+   "position": "910200000000009164b4ec0c1f"
+  },
+  {
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
+   "fields": [103079215104,0,0,0,0,1152921504606846992,68719476752,1152921538966585344,0,1,0,43,0,1],
+   "move_ints": [196,324,708,772,836,2788,2852],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2","e5d6","e5e6"],
+   "position": "100000001800001096e120"
+  },
+  {
+   "fen": "4k3/8/8/KPp4r/8/8/8/8 w - - 0 1",
+   "fields": [25769803776,0,0,549755813888,0,1152921508901814272,12884901888,1152922071542530048,0,1,0,42,0,1],
+   "move_ints": [1568,2592,2656,2657],
+   "moves": ["a5a4","a5a6","a5b6","b5b6"],
+   "position": "000000008700001016c90e20"
+  },
+  {
+   "fen": "1b2k3/8/8/3pP3/8/8/7K/8 w - d6 0 1",
+   "fields": [103079215104,0,144115188075855872,0,0,1152921504606879744,68719509504,1297036727042441216,0,1,0,43,0,1],
+   "move_ints": [399,463,911,1423,1487,2788],
+   "moves": ["h2g1","h2h1","h2g2","h2g3","h2h3","e5d6"],
+   "position": "008000001800001296b10e20"
+  },
+  {
+   "fen": "k7/8/8/3pP3/8/8/8/4K2B w - d6 0 1",
+   "fields": [103079215104,0,128,0,0,72057594037927952,68719476880,72057628397666304,0,1,0,43,0,1],
+   "move_ints": [196,324,708,772,836,903,1351,1799,2247,2788,2852],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2","h1g2","h1f3","h1e4","h1d5","e5d6","e5e6"],
+   "position": "900000001800000136190e20"
+  },
+  {
+   "fen": "4k3/8/8/3pP3/4K3/8/8/8 w - d6 0 1",
+   "fields": [103079215104,0,0,0,0,1152921504875282432,68987912192,1152921538966585344,0,1,0,43,0,1],
+   "move_ints": [1244,1308,1372,1756,1884,2268,2396,2788],
+   "moves": ["e4d3","e4e3","e4f3","e4d4","e4f4","e4d5","e4f5","e5d6"],
+   "position": "000000101800001096e120"
+  },
+  {
+   "fen": "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1",
+   "fields": [402653184,0,0,0,0,1152921504606846992,134217744,1152921504875282432,0,0,0,19,0,1],
+   "move_ints": [1244,1308,3324,3388,3452,3836,3964],
+   "moves": ["e4d3","e4e3","e8d7","e8e7","e8f7","e8d8","e8f8"],
+   "position": "100000180000001016e921"
+  },
+  {
+   "fen": "4k3/8/8/2PpP3/8/8/8/4K3 w - d6 0 1",
+   "fields": [120259084288,0,0,0,0,1152921504606846992,85899345936,1152921538966585344,0,1,0,43,0,1],
+   "move_ints": [196,324,708,772,836,2722,2786,2788,2852],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2","c5c6","c5d6","e5d6","e5e6"],
+   "position": "100000001c00001016190e20"
+  },
+  {
+   "fen": "4r1k1/8/8/8/1b6/8/8/4K3 w - - 0 1",
+   "fields": [0,0,33554432,1152921504606846976,0,4611686018427387920,16,5764607523067789312,0,1,0,-1,0,1],
+   "move_ints": [196,324,836],
+   "moves": ["e1d1","e1f1","e1f2"],
+   "position": "1000000200000050b6ec00"
+  },
+  {
+   "fen": "4k3/8/8/8/8/3p1p2/4K3/8 w - - 0 1",
+   "fields": [2621440,0,0,0,0,1152921504606851072,4096,1152921504609468416,0,1,0,-1,0,1],
+   "move_ints": [204,268,332,716,844,1228,1292,1356],
+   "moves": ["e2d1","e2e1","e2f1","e2d2","e2f2","e2d3","e2e3","e2f3"],
+   "position": "001028000000001096e900"
+  },
+  {
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "fields": [281474976710656,144115188075855872,0,0,0,1152921504606846992,281474976710672,1297036692682702848,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,772,836,11824,15920,20016,24112,11888,15984,20080,24176],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2","a7a8n","a7a8b","a7a8r","a7a8q","a7b8n","a7b8b","a7b8r","a7b8q"],
+   "position": "100000000000011216ea00"
+  },
+  {
+   "fen": "4k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "fields": [281474976710656,0,0,0,0,1152921504606846992,281474976710672,1152921504606846976,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,772,836,11824,15920,20016,24112],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2","a7a8n","a7a8b","a7a8r","a7a8q"],
+   "position": "1000000000000110160e00"
+  },
+  {
+   "fen": "4k3/8/8/8/8/8/p7/4K3 b - - 0 1",
+   "fields": [256,0,0,0,0,1152921504606846992,16,1152921504606847232,0,0,0,-1,0,1],
+   "move_ints": [8200,12296,16392,20488,3324,3388,3452,3836,3964],
+   "moves": ["a2a1n","a2a1b","a2a1r","a2a1q","e8d7","e8e7","e8f7","e8d8","e8f8"],
+   "position": "1001000000000010960e01"
+  },
+  {
+   "fen": "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1",
+   "fields": [0,0,0,0,9007199254740992,9223442405598953472,9077567998918656,9223372036854775808,0,0,0,-1,0,1],
+   "move_ints": [],
+   "moves": [],
+   "position": "0000000000402080560e01"
+  },
+  {
+   "fen": "7k/8/6K1/8/8/8/8/5Q2 w - - 0 1",
+   "fields": [0,0,0,0,32,9223442405598953472,70368744177696,9223372036854775808,0,1,0,-1,0,1],
+   "move_ints": [5,69,133,197,261,389,453,773,837,901,1221,1349,1477,1669,1861,2117,2373,2565,2885,3397,3909,2414,2478,2542,2926,3054,3438],
+   "moves": ["f1a1","f1b1","f1c1","f1d1","f1e1","f1g1","f1h1","f1e2","f1f2","f1g2","f1d3","f1f3","f1h3","f1c4","f1f4","f1b5","f1f5","f1a6","f1f6","f1f7","f1f8","g6f5","g6g5","g6h5","g6f6","g6h6","g6f7"],
+   "position": "2000000000400080650e00"
+  },
+  {
+   "fen": "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+   "fields": [63050394783186944,0,0,1,0,4611686018427387968,65,4674736413210574848,0,1,0,-1,0,1],
+   "move_ints": [64,128,192,256,320,512,1024,1536,2048,2560,3072,3584,326,454,838,902,966],
+   "moves": ["a1b1","a1c1","a1d1","a1e1","a1f1","a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","g1f1","g1h1","g1f2","g1g2","g1h2"],
+   "position": "410000000000e0406499e900"
+  },
+  {
+   "fen": "4k3/8/8/8/8/8/8/R3K3 w - - 0 1",
+   "fields": [0,0,0,1,0,1152921504606846992,17,1152921504606846976,0,1,0,-1,0,1],
+   "move_ints": [64,128,192,512,1024,1536,2048,2560,3072,3584,196,324,708,772,836],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "1100000000000010640e00"
+  },
+  {
+   "fen": "4k3/8/8/8/4p3/8/3P4/4K3 w - - 0 1",
+   "fields": [268437504,0,0,0,0,1152921504606846992,2064,1152921504875282432,0,1,0,-1,0,1],
+   "move_ints": [196,324,772,836,1227,1739],
+   "moves": ["e1d1","e1f1","e1e2","e1f2","d2d3","d2d4"],
+   "position": "100800100000001016e900"
+  },
+  {
+   "fen": "4k3/8/8/8/8/8/3P4/4K3 w - - 0 1",
+   "fields": [2048,0,0,0,0,1152921504606846992,2064,1152921504606846976,0,1,0,-1,0,1],
+   "move_ints": [196,324,772,836,1227,1739],
+   "moves": ["e1d1","e1f1","e1e2","e1f2","d2d3","d2d4"],
+   "position": "1008000000000010160e00"
+  },
+  {
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "fields": [0,4456448,0,0,0,1152921504606846992,4456464,1152921504606846976,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,772,836,82,210,530,786,1554,1810,2130,2258,342,470,790,1814,2390,2518],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2","c3b1","c3d1","c3a2","c3e2","c3a4","c3e4","c3b5","c3d5","g3f1","g3h1","g3e2","g3e4","g3f5","g3h5"],
+   "position": "100044000000001026e200"
+  },
+  {
+   "fen": "4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1",
+   "fields": [0,17180131328,0,0,0,1152921504606846992,17180131344,1152921504606846976,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,772,836,82,210,530,786,1554,1810,2130,2258,1122,1250,1570,1826,2594,2850,3170,3298],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2","c3b1","c3d1","c3a2","c3e2","c3a4","c3e4","c3b5","c3d5","c5b3","c5d3","c5a4","c5e4","c5a6","c5e6","c5b7","c5d7"],
+   "position": "100004000400001026e200"
+  },
+  {
+   "fen": "4k3/R7/8/8/8/8/R7/4K3 w - - 0 1",
+   "fields": [0,0,0,281474976710912,0,1152921504606846992,281474976710928,1152921504606846976,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,772,836,8,584,648,712,776,840,904,968,1032,1544,2056,2568,1072,1584,2096,2608,3184,3248,3312,3376,3440,3504,3568,3632],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2","a2a1","a2b2","a2c2","a2d2","a2e2","a2f2","a2g2","a2h2","a2a3","a2a4","a2a5","a2a6","a7a3","a7a4","a7a5","a7a6","a7b7","a7c7","a7d7","a7e7","a7f7","a7g7","a7h7","a7a8"],
+   "position": "100100000000011046e400"
+  },
+  {
+   "fen": "4k3/8/8/8/7b/2N5/5N2/4K3 w - - 0 1",
+   "fields": [0,270336,2147483648,0,0,1152921504606846992,270352,1152921506754330624,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,772,82,210,530,786,1554,1810,2130,2258],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","c3b1","c3d1","c3a2","c3e2","c3a4","c3e4","c3b5","c3d5"],
+   "position": "102004800000001026b20e00"
+  },
+  {
+   "fen": "r6r/8/8/4k3/8/8/8/4K3 b - - 0 1",
+   "fields": [0,0,0,9295429630892703744,0,68719476752,16,9295429699612180480,0,0,0,-1,0,1],
+   "move_ints": [1764,1828,1892,2276,2404,2788,2852,2916,56,568,1080,1592,2104,2616,3128,3704,3768,3832,3896,3960,4024,511,1023,1535,2047,2559,3071,3583,3711,3775,3839,3903,3967,4031],
+   "moves": ["e5d4","e5e4","e5f4","e5d5","e5f5","e5d6","e5e6","e5f6","a8a1","a8a2","a8a3","a8a4","a8a5","a8a6","a8a7","a8b8","a8c8","a8d8","a8e8","a8f8","a8g8","h8h1","h8h2","h8h3","h8h4","h8h5","h8h6","h8h7","h8b8","h8c8","h8d8","h8e8","h8f8","h8g8"],
+   "position": "1000000010000081e6cc01"
+  },
+  {
+   "fen": "3k4/8/8/8/8/8/8/R3K3 w Q - 0 1",
+   "fields": [0,0,0,1,0,576460752303423504,17,576460752303423488,0,1,1,-1,0,1],
+   "move_ints": [64,128,192,512,1024,1536,2048,2560,3072,3584,132,196,324,708,772,836],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","e1c1","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "1100000000000008640e04"
+  },
+  {
+   "fen": "8/8/8/8/8/8/6pp/R3K2k w Q - 0 1",
+   "fields": [49152,0,0,1,0,144,17,49280,0,1,1,-1,0,1],
+   "move_ints": [64,128,192,512,1024,1536,2048,2560,3072,3584,132,196,708,772,836],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","e1c1","e1d1","e1d2","e1e2","e1f2"],
+   "position": "91c0000000000000649e0904"
+  },
+  {
+   "fen": "8/8/8/4k3/8/8/8/4K3 w - - 0 1",
+   "fields": [0,0,0,0,0,68719476752,16,68719476736,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,772,836],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "1000000010000000e600"
+  },
+  {
+   "fen": "8/8/8/4k3/8/8/8/2B1K3 w - - 0 1",
+   "fields": [0,0,4,0,0,68719476752,20,68719476736,0,1,0,-1,0,1],
+   "move_ints": [578,706,1026,1282,1858,2434,3010,196,324,708,772,836],
+   "moves": ["c1b2","c1d2","c1a3","c1e3","c1f4","c1g5","c1h6","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "1400000010000000630e00"
+  },
+  {
+   "fen": "8/8/8/4k3/8/8/8/1N2K3 w - - 0 1",
+   "fields": [0,2,0,0,0,68719476752,18,68719476736,0,1,0,-1,0,1],
+   "move_ints": [705,1025,1153,196,324,708,772,836],
+   "moves": ["b1d2","b1a3","b1c3","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "1200000010000000620e00"
+  },
+  {
+   "fen": "8/8/8/4k3/8/8/8/1N2K1N1 w - - 0 1",
+   "fields": [0,66,0,0,0,68719476752,82,68719476736,0,1,0,-1,0,1],
+   "move_ints": [705,1025,1153,196,324,708,772,836,774,1350,1478],
+   "moves": ["b1d2","b1a3","b1c3","e1d1","e1f1","e1d2","e1e2","e1f2","g1e2","g1f3","g1h3"],
+   "position": "520000001000000062e200"
+  },
+  {
+   "fen": "2b5/8/8/4k3/8/8/8/4KB2 w - - 0 1",
+   "fields": [0,0,288230376151711776,0,0,68719476752,48,288230444871188480,0,1,0,-1,0,1],
+   "move_ints": [196,708,772,836,773,901,1221,1477,1669,2117,2565],
+   "moves": ["e1d1","e1d2","e1e2","e1f2","f1e2","f1g2","f1d3","f1h3","f1c4","f1b5","f1a6"],
+   "position": "300000001000000436be00"
+  },
+  {
+   "fen": "5b2/8/8/4k3/8/8/8/4KB2 w - - 0 1",
+   "fields": [0,0,2305843009213693984,0,0,68719476752,48,2305843077933170688,0,1,0,-1,0,1],
+   "move_ints": [196,708,772,836,773,901,1221,1477,1669,2117,2565],
+   "moves": ["e1d1","e1d2","e1e2","e1f2","f1e2","f1g2","f1d3","f1h3","f1c4","f1b5","f1a6"],
+   "position": "300000001000002036be00"
+  },
+  {
+   "fen": "8/8/8/4k3/8/1b6/8/2B1KB2 w - - 0 1",
+   "fields": [0,0,131108,0,0,68719476752,52,68719607808,0,1,0,-1,0,1],
+   "move_ints": [578,706,1026,1282,1858,2434,3010,708,772,836,773,901,1221,1477,1669,2117,2565],
+   "moves": ["c1b2","c1d2","c1a3","c1e3","c1f4","c1g5","c1h6","e1d2","e1e2","e1f2","f1e2","f1g2","f1d3","f1h3","f1c4","f1b5","f1a6"],
+   "position": "340002001000000063b30e00"
+  },
+  {
+   "fen": "6n1/8/8/4k3/8/8/8/1N2K3 w - - 0 1",
+   "fields": [0,4611686018427387906,0,0,0,68719476752,18,4611686087146864640,0,1,0,-1,0,1],
+   "move_ints": [705,1025,1153,196,324,708,772,836],
+   "moves": ["b1d2","b1a3","b1c3","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "120000001000004062ae00"
+  },
+  {
+   "fen": "5b2/8/8/4k3/8/8/8/1N2K3 w - - 0 1",
+   "fields": [0,2,2305843009213693952,0,0,68719476752,18,2305843077933170688,0,1,0,-1,0,1],
+   "move_ints": [705,1025,1153,196,324,708,772,836],
+   "moves": ["b1d2","b1a3","b1c3","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "120000001000002062be00"
+  },
+  {
+   "fen": "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1",
+   "fields": [4096,0,0,0,0,68719476752,4112,68719476736,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,836,1292,1804],
+   "moves": ["e1d1","e1f1","e1d2","e1f2","e2e3","e2e4"],
+   "position": "1010000010000000160e00"
+  },
+  {
+   "fen": "8/8/8/4k3/8/8/8/R3K3 w - - 0 1",
+   "fields": [0,0,0,1,0,68719476752,17,68719476736,0,1,0,-1,0,1],
+   "move_ints": [64,128,192,512,1024,1536,2048,2560,3072,3584,196,324,708,772,836],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","a1a3","a1a4","a1a5","a1a6","a1a7","a1a8","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "1100000010000000640e00"
+  },
+  {
+   "fen": "8/8/8/4k3/8/8/8/1NB1K3 w - - 0 1",
+   "fields": [0,2,4,0,0,68719476752,22,68719476736,0,1,0,-1,0,1],
+   "move_ints": [705,1025,1153,578,706,1026,1282,1858,2434,3010,196,324,708,772,836],
+   "moves": ["b1d2","b1a3","b1c3","c1b2","c1d2","c1a3","c1e3","c1f4","c1g5","c1h6","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "160000001000000032e600"
+  },
+  {
+   "fen": "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1",
+   "fields": [0,0,0,0,1,1152921504606846992,17,1152921504606846976,0,1,0,-1,0,1],
+   "move_ints": [64,128,192,512,576,1024,1152,1536,1728,2048,2304,2560,2880,3072,3456,3584,4032,196,324,708,772,836],
+   "moves": ["a1b1","a1c1","a1d1","a1a2","a1b2","a1a3","a1c3","a1a4","a1d4","a1a5","a1e5","a1a6","a1f6","a1a7","a1g7","a1a8","a1h8","e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "1100000000000010650e00"
+  },
+  {
+   "fen": "4k3/8/8/3p4/8/8/8/4K3 w - - 0 1",
+   "fields": [34359738368,0,0,0,0,1152921504606846992,16,1152921538966585344,0,1,0,-1,0,1],
+   "move_ints": [196,324,708,772,836],
+   "moves": ["e1d1","e1f1","e1d2","e1e2","e1f2"],
+   "position": "1000000008000010960e00"
+  },
+  {
+   "fen": "8/2P5/8/8/8/8/2p5/K1k5 w - - 0 1",
+   "fields": [1125899906843648,0,0,0,0,5,1125899906842625,1028,0,1,0,-1,0,1],
+   "move_ints": [512,11954,16050,20146,24242],
+   "moves": ["a1a2","c7c8n","c7c8b","c7c8r","c7c8q"],
+   "position": "0504000000000400e61900"
+  }
+ ],
+ "initial_position": "ffff00000000ffff245336421111111199999999acdbbeca1e",
+ "load": {
+  "decode": [
+   {
+    "games": [[0,"Ørsted","?","Réti","?","*"]],
+    "hex": "5b4576656e74202252c3a97469225d0a5b57686974652022c3987273746564225d0a0a312e204e6633202a0a",
+    "pgn": "[Event \"Réti\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ørsted\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. Nf3 *\n",
+    "text": "[Event \"Réti\"]\n[White \"Ørsted\"]\n\n1. Nf3 *\n"
+   },
+   {
+    "games": [[0,"?","?","BOM","?","*"]],
+    "hex": "efbbbf5b4576656e742022424f4d225d0a0a312e206534207b636166c3a97d202a0a",
+    "pgn": "[Event \"BOM\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 { café } *\n",
+    "text": "[Event \"BOM\"]\n\n1. e4 {café} *\n"
+   },
+   {
+    "games": [[0,"Ørsted","?","Réti","?","*"]],
+    "hex": "5b4576656e74202252e97469225d0a5b57686974652022d87273746564225d0a0a312e204e6633207b636166e97d202a0a",
+    "pgn": "[Event \"Réti\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"Ørsted\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. Nf3 { café } *\n",
+    "text": "[Event \"Réti\"]\n[White \"Ørsted\"]\n\n1. Nf3 {café} *\n"
+   },
+   {
+    "games": [[0,"?","?","bad ÿ byte","?","*"]],
+    "hex": "5b4576656e74202262616420ff2062797465225d0a0a312e206434202a0a",
+    "pgn": "[Event \"bad ÿ byte\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. d4 *\n",
+    "text": "[Event \"bad ÿ byte\"]\n\n1. d4 *\n"
+   }
+  ],
+  "fen_game": [
+   {
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"8/8/8/4k3/8/8/4P3/4K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"
+   },
+   {
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"8/8/8/4k3/8/8/4P3/4K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "  8/8/8/4k3/8/8/4P3/4K3 w - - 0 1  \n"
+   },
+   {
+    "pgn": null,
+    "text": "8/8/8/4k3/8/8/4P3/4K3 w - - 0 1\n8/8/8/4k3/8/8/4P3/4K3 w - - 0 1"
+   },
+   {
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"8/8/8/4k3/8/8/4P3/4K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "8/8/8/4k3/8/8/4P3/4K3"
+   },
+   {
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"8/8/8/4k3/8/8/4P3/4K3 w - - 10 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "8/8/8/4k3/8/8/4P3/4K3 w - - 1_0 1"
+   },
+   {
+    "pgn": null,
+    "text": "not a fen"
+   },
+   {
+    "pgn": null,
+    "text": "4k3/8/8/8/8/8/8/R7 w - - 0 1"
+   },
+   {
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"
+   },
+   {
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"4k3/8/8/3p4/8/8/8/4K3 w - - 0 2\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2"
+   },
+   {
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
+   },
+   {
+    "pgn": null,
+    "text": "1r2k1r1/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
+   }
+  ],
+  "load_game": [
+   {
+    "error": "no game found",
+    "offset": 0,
+    "text": ""
+   },
+   {
+    "error": "no game found",
+    "offset": 0,
+    "text": "   \n\n"
+   },
+   {
+    "error": "not standard chess (Atomic)",
+    "offset": 0,
+    "text": "[Variant \"Atomic\"]\n\n1. e4 *"
+   },
+   {
+    "error": "not standard chess (Chess960)",
+    "offset": 0,
+    "text": "[Variant \"Chess960\"]\n\n1. e4 *"
+   },
+   {
+    "error": "not standard chess (Crazyhouse)",
+    "offset": 0,
+    "text": "[Variant \"Crazyhouse\"]\n[FEN \"8/8/8/8/8/8/8/8 w - - 0 1\"]\n\n*"
+   },
+   {
+    "dropped": true,
+    "offset": 0,
+    "pgn_error": ["ValueError","unsupported variant:  Standard "],
+    "text": "[Variant \" Standard \"]\n\n1. e4 *"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[Variant \"from position\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *\n",
+    "text": "[Variant \"from position\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 *"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[Variant \"CHESS\"]\n\n1. e4 *\n",
+    "text": "[Variant \"CHESS\"]\n\n1. e4 *"
+   },
+   {
+    "dropped": true,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 e5 *\n",
+    "text": "1. e4 e5 2. Qxe7 Nc6 *"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n*\n",
+    "text": "hello world"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"One\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. e4 *\n",
+    "text": "[Event \"One\"]\n\n1. e4 *\n\n[Event \"Two\"]\n\n1. d4 *\n"
+   },
+   {
+    "dropped": false,
+    "offset": 23,
+    "pgn": "[Event \"Two\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n1. d4 *\n",
+    "text": "[Event \"One\"]\n\n1. e4 *\n\n[Event \"Two\"]\n\n1. d4 *\n"
+   },
+   {
+    "error": "no game found",
+    "offset": 46,
+    "text": "[Event \"One\"]\n\n1. e4 *\n\n[Event \"Two\"]\n\n1. d4 *\n"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 5\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 5\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"  rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR   w  KQkq  -  0  1 \"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"  rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR   w  KQkq  -  0  1 \"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\tw\tKQkq\t-\t0\t1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\tw\tKQkq\t-\t0\t1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\n\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 12 40\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 12 40\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (fen string has more parts than expected: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 extra')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 extra\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (fen string has more parts than expected: \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 it's\")",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 it's\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid fullmove number in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1;')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1;\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (expected 8 rows in position part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (expected 8 rows in position part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/8')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR/8 w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (expected 8 columns per row in position part of fen: 'rnbqkbnr/ppppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/ppppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (expected 8 columns per row in position part of fen: 'rnbqkbnr/ppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/ppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (two subsequent digits in position part of fen: 'rnbqkbnr/pppppppp/44/8/8/8/PPPPPPPP/RNBQKBNR')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/44/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid character in position part of fen: 'rnbqkbnr/pppppppp/9/8/8/8/PPPPPPPP/RNBQKBNR')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/9/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid character in position part of fen: 'rnbqkbnr/pppppppp/0/8/8/8/PPPPPPPP/RNBQKBNR')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/0/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid character in position part of fen: 'rnbqkbnx/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnx/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBN~R w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBN~R w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (expected 8 columns per row in position part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB~R')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB~R w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"4k3/8/8/8/8/8/8/Q~3K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"4k3/8/8/8/8/8/8/Q~3K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (expected 'w' or 'b' for turn part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR x KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (expected 'w' or 'b' for turn part of fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR W KQkq - 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR W KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid castling part in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkqX - 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkqX - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid castling part in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w qkQK - 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w qkQK - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid castling part in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KKQ - 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KKQ - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w Kk - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w Kk - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w kq - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w kq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAha - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAha - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid castling part in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w e4 - 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w e4 - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"r3k2r/8/8/8/8/8/8/R3K2R w AH - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"r3k2r/8/8/8/8/8/8/R3K2R w AH - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"r3k2r/8/8/8/8/8/8/R3K2R w Bb - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"1r2k1r1/8/8/8/8/8/8/R3K2R w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/4K3 w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: invalid ep square)",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e4 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid en passant part in fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq z9 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq z9 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid en passant part in fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq E3 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq E3 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid en passant part in fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -- 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -- 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid en passant part in fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3e4 0 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3e4 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (half-move clock cannot be negative: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - -1 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - -1 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid half-move clock in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - x 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - x 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 0\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 0\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (fullmove number cannot be negative: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 -3')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 -3\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid fullmove number in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 x')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 x\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - +3 +4\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - +3 +4\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 1_0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 1_0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - ０ 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - ０ 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid half-move clock in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - ¹ 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - ¹ 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 99999999999 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 99999999999 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (invalid half-move clock in fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0.5 1')",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0.5 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: no white king, no black king, empty)",
+    "offset": 0,
+    "text": "[FEN \"8/8/8/8/8/8/8/8 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: no white king, no black king, empty)",
+    "offset": 0,
+    "text": "[FEN \"8/8/8/8/8/8/8/8\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: no white king)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/8 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: no black king)",
+    "offset": 0,
+    "text": "[FEN \"8/8/8/8/8/8/8/4K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many kings)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/3KK3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many white pawns)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/P7/8/PPPPPPPP/4K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many black pawns)",
+    "offset": 0,
+    "text": "[FEN \"4k3/pppppppp/8/p7/8/8/8/4K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: pawns on backrank)",
+    "offset": 0,
+    "text": "[FEN \"P3k3/8/8/8/8/8/8/4K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: pawns on backrank)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/p3K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many white pieces)",
+    "offset": 0,
+    "text": "[FEN \"4k3/4p3/8/8/8/QQQQQQQQ/PPPPPPPP/4K3 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many black pieces)",
+    "offset": 0,
+    "text": "[FEN \"4k3/pppppppp/qqqqqqqq/8/8/8/4P3/4K3 b - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/4K3 w K - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"r3k2r/8/8/8/8/8/8/R4K1R w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: invalid ep square)",
+    "offset": 0,
+    "text": "[FEN \"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq e3 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: opposite check)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/4R1K1 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: no white king, no black king, empty)",
+    "offset": 0,
+    "text": "[FEN \"8/8/8/8/8/8/8/8 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many checkers, impossible check)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/3n1n2/8/4K2r w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: impossible check)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/r3K2r w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: impossible check)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/3pP3/8/8/8/r3K3 w - d6 0 2\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many white pieces, bad castling rights, invalid ep square, opposite check)",
+    "offset": 0,
+    "text": "[FEN \"QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/k6K w KQ e3 0 1\"]\n[SetUp \"1\"]\n\n*"
+   }
+  ],
+  "looks_like_pgn": [["",false],["hello world",false],["[Event \"x\"]",true],["1. e4 e5",true],["e4",true],["1. Qxe7 *",false],["  [White \"x\"",true],["Nf3 d5 c4",true]]
+ },
+ "meta": {
+  "generator": "scripts/generate_chess_golden.py (native DESIGN §5.6)",
+  "python_chess": "1.11.2",
+  "sources": "the app's own code on project-authored inputs (in the generator), scripts/openings/alien_gambit.pgn, tests/data/endgame_pool/games.pgn, the chess.com fixture and inputs/lichess_2026-10_sample.pgn"
+ },
+ "setfile": {
+  "decode_payload": [
+   {
+    "error": "puzzle 0: move index 250 out of range (20 legal) in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "hex": "5750535401001234567812345678123456781234567806476f6c64656e000104546965720103416c6c00011cffff00000000ffff245336421111111199999999acdbbeca1efa0108"
+   },
+   {
+    "error": "puzzle 0: move index 99 out of range (20 legal) in rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+    "hex": "5750535401001234567812345678123456781234567806476f6c64656e000104546965720103416c6c00011cffff00000000ffff245336421111111199999999acdbbeca1e0d0163"
+   },
+   {
+    "error": "puzzle 0: ply count must be odd and ≥ 1: 2",
+    "hex": "5750535401001234567812345678123456781234567806476f6c64656e000104546965720103416c6c00011cffff00000000ffff245336421111111199999999acdbbeca1e0d0208"
+   },
+   {
+    "hex": "5750535401001234567812345678123456781234567806476f6c64656e000104546965720103416c6c00011cffff00000000ffff245336421111111199999999acdbbeca020d0108",
+    "ok": "Golden"
+   }
+  ],
+  "decode_position": [
+   {
+    "error": "invalid position: 8/8/8/8/8/8/8/8 w - - 0 1 (<Status.NO_WHITE_KING|NO_BLACK_KING|EMPTY: 2051>)",
+    "hex": "000000000000000000"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/8/8/R7 w - - 0 1 (<Status.NO_WHITE_KING: 1>)",
+    "hex": "0100000000000010e400"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/8/8/R7 b - - 0 1 (<Status.NO_WHITE_KING: 1>)",
+    "hex": "0100000000000010e401"
+   },
+   {
+    "error": "invalid position: P3k3/8/8/8/8/8/8/4K3 w - - 0 1 (<Status.PAWNS_ON_BACKRANK: 32>)",
+    "hex": "1000000000000011160e00"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/8/8/4R1K1 w - - 0 1 (<Status.OPPOSITE_CHECK: 1024>)",
+    "hex": "5000000000000010640e00"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/3n1n2/8/4K2r w - - 0 1 (<Status.TOO_MANY_CHECKERS|IMPOSSIBLE_CHECK: 98304>)",
+    "hex": "9000280000000010c6aa0e00"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/8/8/r3K2r w - - 0 1 (<Status.IMPOSSIBLE_CHECK: 65536>)",
+    "hex": "91000000000000106cec00"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/8/8/3KK3 w - - 0 1 (<Status.TOO_MANY_KINGS: 4>)",
+    "hex": "1800000000000010660e00"
+   },
+   {
+    "error": "castling rights are not clean: 4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+    "hex": "1000000000000010e602"
+   },
+   {
+    "error": "castling rights are not clean: r3k2r/8/8/8/8/8/8/R4K1R w kq - 0 1",
+    "hex": "a10000000000009164c4ce1e"
+   },
+   {
+    "error": "en passant index 1 out of range: 4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+    "hex": "1000000000000010e620"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/3pP3/8/8/8/r3K3 w - - 0 1 (<Status.IMPOSSIBLE_CHECK: 65536>)",
+    "hex": "11000000180000106c190e20"
+   },
+   {
+    "error": "en passant index 2 out of range: 4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1",
+    "hex": "100000001800001096e140"
+   },
+   {
+    "hex": "100000001800001096e120",
+    "ok": "100000001800001096e120"
+   },
+   {
+    "error": "invalid piece code 7 on e4",
+    "hex": "1000001000000010760e00"
+   },
+   {
+    "error": "invalid piece code 15 on e4",
+    "hex": "1000001000000010f60e00"
+   },
+   {
+    "error": "invalid piece code 0 on e1",
+    "hex": "1000000000000010e000"
+   },
+   {
+    "hex": "0100000000000010e600",
+    "ok": "0100000000000010e600"
+   }
+  ],
+  "encode_position": [
+   {
+    "error": "invalid position: 8/8/8/8/8/8/8/8 w - - 0 1 (<Status.NO_WHITE_KING|NO_BLACK_KING|EMPTY: 2051>)",
+    "fen": "8/8/8/8/8/8/8/8 w - - 0 1"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/8/8/R7 w - - 0 1 (<Status.NO_WHITE_KING: 1>)",
+    "fen": "4k3/8/8/8/8/8/8/R7 w - - 0 1"
+   },
+   {
+    "error": "invalid position: P3k3/8/8/8/8/8/8/4K3 w - - 0 1 (<Status.PAWNS_ON_BACKRANK: 32>)",
+    "fen": "P3k3/8/8/8/8/8/8/4K3 w - - 0 1"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/8/8/4R1K1 w - - 0 1 (<Status.OPPOSITE_CHECK: 1024>)",
+    "fen": "4k3/8/8/8/8/8/8/4R1K1 w - - 0 1"
+   },
+   {
+    "error": "invalid position: 1r2k1r1/8/8/8/8/8/8/R3K2R w KQ - 0 1 (<Status.BAD_CASTLING_RIGHTS: 256>)",
+    "fen": "1r2k1r1/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/3pP3/8/8/8/r3K3 w - - 0 2 (<Status.IMPOSSIBLE_CHECK: 65536>)",
+    "fen": "4k3/8/8/3pP3/8/8/8/r3K3 w - d6 0 2"
+   },
+   {
+    "error": "invalid position: QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/k6K w - - 0 1 (<Status.TOO_MANY_WHITE_PIECES|BAD_CASTLING_RIGHTS|INVALID_EP_SQUARE|OPPOSITE_CHECK: 1856>)",
+    "fen": "QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/k6K w KQ e3 0 1"
+   },
+   {
+    "error": "invalid position: 4k3/8/8/8/8/3n1n2/8/4K2r w - - 0 1 (<Status.TOO_MANY_CHECKERS|IMPOSSIBLE_CHECK: 98304>)",
+    "fen": "4k3/8/8/8/8/3n1n2/8/4K2r w - - 0 1"
+   },
+   {
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "ok": "ffff00000000ffff245336421111111199999999acdbbeca1e"
+   },
+   {
+    "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "ok": "100000001800001096e120"
+   },
+   {
+    "fen": "4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2",
+    "ok": "1000000008000010960e00"
+   },
+   {
+    "fen": "4k3/8/8/KPp4r/8/8/8/8 w - c6 0 2",
+    "ok": "000000008700001016c90e20"
+   }
+  ],
+  "moves": [
+   {
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "ok": 13,
+    "uci": "e2e4"
+   },
+   {
+    "error": "illegal move e2e5 in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "uci": "e2e5"
+   },
+   {
+    "error": "illegal move e1g1 in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "uci": "e1g1"
+   },
+   {
+    "error": "illegal move e7e5 in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "uci": "e7e5"
+   },
+   {
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "index": 0,
+    "ok": "b1a3"
+   },
+   {
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "index": 19,
+    "ok": "h2h4"
+   },
+   {
+    "error": "move index 20 out of range (20 legal) in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "index": 20
+   },
+   {
+    "error": "move index 255 out of range (20 legal) in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    "index": 255
+   },
+   {
+    "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "ok": 5,
+    "uci": "e5d6"
+   },
+   {
+    "error": "illegal move e5f6 in 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "uci": "e5f6"
+   },
+   {
+    "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "index": 0,
+    "ok": "e1d1"
+   },
+   {
+    "error": "move index 99 out of range (7 legal) in 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+    "index": 99
+   },
+   {
+    "error": "illegal move a7a8 in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    "uci": "a7a8"
+   },
+   {
+    "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    "ok": 12,
+    "uci": "a7b8q"
+   },
+   {
+    "error": "illegal move a7a8k in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    "uci": "a7a8k"
+   },
+   {
+    "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    "index": 0,
+    "ok": "e1d1"
+   },
+   {
+    "error": "move index 13 out of range (13 legal) in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+    "index": 13
+   }
+  ]
+ },
+ "uci": [
+  {
+   "in": "e2e4",
+   "out": "e2e4"
+  },
+  {
+   "in": "e7e8q",
+   "out": "e7e8q"
+  },
+  {
+   "error": "not a UCI move: 'e7e8Q'",
+   "in": "e7e8Q"
+  },
+  {
+   "in": "e7e8k",
+   "out": "e7e8k"
+  },
+  {
+   "in": "e7e8p",
+   "out": "e7e8p"
+  },
+  {
+   "in": "P@e4",
+   "out": "P@e4"
+  },
+  {
+   "in": "p@e4",
+   "out": "P@e4"
+  },
+  {
+   "error": "the null move cannot be attempted",
+   "in": "0000"
+  },
+  {
+   "error": "not a UCI move: 'a1a1'",
+   "in": "a1a1"
+  },
+  {
+   "error": "not a UCI move: ''",
+   "in": ""
+  },
+  {
+   "error": "not a UCI move: 'E2E4'",
+   "in": "E2E4"
+  },
+  {
+   "error": "not a UCI move: 'e2e4 '",
+   "in": "e2e4 "
+  },
+  {
+   "error": "not a UCI move: 'e7e8=q'",
+   "in": "e7e8=q"
+  },
+  {
+   "in": "e1h1",
+   "out": "e1h1"
+  }
+ ],
+ "wpset": [
+  {
+   "command": "from-lichess",
+   "file": "puzzles.csv",
+   "status": 0,
+   "stderr": "skipped puzzles.csv:3 (bad1): bad FEN 'not a fen': expected 'w' or 'b' for turn part of fen: 'not a fen'\nskipped puzzles.csv:4 (bad2): bad FEN 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 x': fen string has more parts than expected: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 x'\nskipped puzzles.csv:5 (bad3): bad move 'e7e4' in rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1: illegal uci: 'e7e4' in rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\nskipped puzzles.csv:6 (bad4): bad move 'zz' in rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1: expected uci string to be of length 4 or 5: 'zz'\nskipped puzzles.csv:7 (bad5): bad move 'E7E5' in rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1: invalid uci: 'E7E5'\nskipped puzzles.csv:8 (bad6): invalid position: 4k3/8/8/8/8/8/8/R7 w - - 0 1 (<Status.NO_WHITE_KING: 1>)\n",
+   "text": "PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags\nok1,r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3,f1b5 a7a6,1500,75,90,100,opening,,\nbad1,not a fen,e2e4 e7e5,1500,75,90,100,,,\nbad2,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1 x,e2e4 e7e5,1500,75,90,100,,,\nbad3,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e2e4 e7e4,1500,75,90,100,,,\nbad4,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e2e4 zz,1500,75,90,100,,,\nbad5,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e2e4 E7E5,1500,75,90,100,,,\nbad6,4k3/8/8/8/8/8/8/R7 w - - 0 1,a1a2 e8d8,1500,75,90,100,,,\ncastle,4k3/8/8/8/8/8/8/4K2R b K - 0 1,e8d8 e1h1,1500,75,90,100,,,\nbad7,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,e2e4 e7e5 g1f3 b8c6,1500,75,90,100,,,\n"
+  },
+  {
+   "command": "from-pgn",
+   "file": "studies.pgn",
+   "status": 0,
+   "stderr": "skipped studies.pgn game 1: PGN error: illegal san: 'Qxe7' in 8/3k4/8/8/4P3/8/8/4K3 w - - 1 2\nskipped studies.pgn game 2: PGN error: ambiguous san: 'Ne4' in 8/3k4/8/8/8/2N3N1/8/4K3 w - - 1 2\nskipped studies.pgn game 3: PGN error: expected 8 rows in position part of fen: 'nonsense'\nskipped studies.pgn game 4: invalid position: 4k3/8/8/8/8/8/8/R7 b - - 0 1 (<Status.NO_WHITE_KING: 1>)\nskipped studies.pgn game 5: no FEN header\n",
+   "text": "[Event \"illegal\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1\"]\n\n1. e4 Kd7 2. Qxe7 *\n\n[Event \"ambiguous\"]\n[FEN \"4k3/8/8/8/8/2N3N1/8/4K3 b - - 0 1\"]\n\n1... Kd7 2. Ne4 Kc7 *\n\n[Event \"bad fen\"]\n[FEN \"nonsense\"]\n\n1. e4 *\n\n[Event \"kingless\"]\n[FEN \"4k3/8/8/8/8/8/8/R7 b - - 0 1\"]\n\n1... Kd7 2. Ra7+ *\n\n[Event \"no fen\"]\n\n1. e4 e5 *\n\n[Event \"good\"]\n[FEN \"4k3/8/8/8/8/8/4P3/4K3 b - - 0 1\"]\n\n1... Kd7 2. e4 *\n"
+  }
+ ]
+}

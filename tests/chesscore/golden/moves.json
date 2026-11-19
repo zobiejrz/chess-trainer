@@ -1,0 +1,1291 @@
+{
+ "constructed": [
+  {
+   "args": [4,6,null,null],
+   "bool": true,
+   "uci": "e1g1"
+  },
+  {
+   "args": [60,58,null,null],
+   "bool": true,
+   "uci": "e8c8"
+  },
+  {
+   "args": [52,60,5,null],
+   "bool": true,
+   "uci": "e7e8q"
+  },
+  {
+   "args": [8,0,2,null],
+   "bool": true,
+   "uci": "a2a1n"
+  },
+  {
+   "args": [28,28,null,1],
+   "bool": true,
+   "uci": "P@e4"
+  },
+  {
+   "args": [0,0,null,null],
+   "bool": false,
+   "uci": "0000"
+  },
+  {
+   "args": [63,63,null,null],
+   "bool": true,
+   "uci": "h8h8"
+  }
+ ],
+ "copies": [
+  {
+   "after_pops": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "copy": {
+    "equal": true,
+    "ply": 5,
+    "repetition2": false,
+    "stack": ["g1f3","g8f6","f3g1","f6g8","e2e4"]
+   },
+   "copy_no_stack": {
+    "equal": true,
+    "ply": 5,
+    "repetition2": false,
+    "stack": []
+   },
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": ["g1f3","g8f6","f3g1","f6g8","e2e4"],
+   "peek": "e2e4",
+   "popped": ["e2e4","f6g8","f3g1","g8f6","g1f3"]
+  },
+  {
+   "after_pops": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "copy": {
+    "equal": true,
+    "ply": 4,
+    "repetition2": true,
+    "stack": ["g1f3","g8f6","f3g1","f6g8"]
+   },
+   "copy_no_stack": {
+    "equal": true,
+    "ply": 4,
+    "repetition2": false,
+    "stack": []
+   },
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": ["g1f3","g8f6","f3g1","f6g8"],
+   "peek": "f6g8",
+   "popped": ["f6g8","f3g1","g8f6","g1f3"]
+  }
+ ],
+ "equality": [
+  {
+   "a": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",[]],
+   "b": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",[]],
+   "equal": true
+  },
+  {
+   "a": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",["g1f3","g8f6","f3g1","f6g8"]],
+   "b": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",[]],
+   "equal": false
+  },
+  {
+   "a": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",[]],
+   "b": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 2",[]],
+   "equal": false
+  },
+  {
+   "a": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",[]],
+   "b": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 1 1",[]],
+   "equal": false
+  },
+  {
+   "a": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",[]],
+   "b": ["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1",[]],
+   "equal": false
+  },
+  {
+   "a": ["4k3/8/8/3p4/8/8/8/4K3 w - d6 0 2",[]],
+   "b": ["4k3/8/8/3p4/8/8/8/4K3 w - - 0 2",[]],
+   "equal": true
+  },
+  {
+   "a": ["4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",[]],
+   "b": ["4k3/8/8/3pP3/8/8/8/4K3 w - - 0 2",[]],
+   "equal": false
+  },
+  {
+   "a": ["1r2k1r1/8/8/8/8/8/8/R3K2R w KQkq - 0 1",[]],
+   "b": ["1r2k1r1/8/8/8/8/8/8/R3K2R w KQ - 0 1",[]],
+   "equal": true
+  },
+  {
+   "a": ["4k3/8/8/8/8/8/8/Q~3K3 w - - 0 1",[]],
+   "b": ["4k3/8/8/8/8/8/8/Q3K3 w - - 0 1",[]],
+   "equal": true
+  }
+ ],
+ "format": "parse_uci / parse_san: push_uci / push_san on Board(fen) give move and the board's fen after, or raise error (parse_uci / parse_san raise the same); constructed: Move(*args)",
+ "from_uci": [
+  {
+   "bool": true,
+   "in": "e2e4",
+   "move": [12,28,null,null],
+   "str": "e2e4",
+   "uci": "e2e4"
+  },
+  {
+   "bool": true,
+   "in": "e7e8q",
+   "move": [52,60,5,null],
+   "str": "e7e8q",
+   "uci": "e7e8q"
+  },
+  {
+   "bool": true,
+   "in": "e7e8r",
+   "move": [52,60,4,null],
+   "str": "e7e8r",
+   "uci": "e7e8r"
+  },
+  {
+   "bool": true,
+   "in": "e7e8b",
+   "move": [52,60,3,null],
+   "str": "e7e8b",
+   "uci": "e7e8b"
+  },
+  {
+   "bool": true,
+   "in": "e7e8n",
+   "move": [52,60,2,null],
+   "str": "e7e8n",
+   "uci": "e7e8n"
+  },
+  {
+   "bool": true,
+   "in": "e7e8k",
+   "move": [52,60,6,null],
+   "str": "e7e8k",
+   "uci": "e7e8k"
+  },
+  {
+   "bool": true,
+   "in": "e7e8p",
+   "move": [52,60,1,null],
+   "str": "e7e8p",
+   "uci": "e7e8p"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: 'e7e8Q'"],
+   "in": "e7e8Q"
+  },
+  {
+   "error": ["InvalidMoveError","expected uci string to be of length 4 or 5: 'e7e8=q'"],
+   "in": "e7e8=q"
+  },
+  {
+   "bool": true,
+   "in": "h7h8r",
+   "move": [55,63,4,null],
+   "str": "h7h8r",
+   "uci": "h7h8r"
+  },
+  {
+   "bool": true,
+   "in": "P@e4",
+   "move": [28,28,null,1],
+   "str": "P@e4",
+   "uci": "P@e4"
+  },
+  {
+   "bool": true,
+   "in": "p@e4",
+   "move": [28,28,null,1],
+   "str": "P@e4",
+   "uci": "P@e4"
+  },
+  {
+   "bool": true,
+   "in": "K@e4",
+   "move": [28,28,null,6],
+   "str": "K@e4",
+   "uci": "K@e4"
+  },
+  {
+   "bool": true,
+   "in": "Q@a1",
+   "move": [0,0,null,5],
+   "str": "Q@a1",
+   "uci": "Q@a1"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: 'P@E4'"],
+   "in": "P@E4"
+  },
+  {
+   "error": ["InvalidMoveError","expected uci string to be of length 4 or 5: '@e4'"],
+   "in": "@e4"
+  },
+  {
+   "bool": false,
+   "in": "0000",
+   "move": [0,0,null,null],
+   "str": "0000",
+   "uci": "0000"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci (use 0000 for null moves): 'a1a1'"],
+   "in": "a1a1"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci (use 0000 for null moves): 'e2e2'"],
+   "in": "e2e2"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: 'E2E4'"],
+   "in": "E2E4"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: 'e2e4 '"],
+   "in": "e2e4 "
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: ' e2e4'"],
+   "in": " e2e4"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: 'e2e4\\n'"],
+   "in": "e2e4\n"
+  },
+  {
+   "error": ["InvalidMoveError","expected uci string to be of length 4 or 5: ''"],
+   "in": ""
+  },
+  {
+   "error": ["InvalidMoveError","expected uci string to be of length 4 or 5: 'e2'"],
+   "in": "e2"
+  },
+  {
+   "error": ["InvalidMoveError","expected uci string to be of length 4 or 5: 'e2e4q5'"],
+   "in": "e2e4q5"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: 'e2e9'"],
+   "in": "e2e9"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: 'i2i4'"],
+   "in": "i2i4"
+  },
+  {
+   "bool": true,
+   "in": "e1g1",
+   "move": [4,6,null,null],
+   "str": "e1g1",
+   "uci": "e1g1"
+  },
+  {
+   "bool": true,
+   "in": "e1h1",
+   "move": [4,7,null,null],
+   "str": "e1h1",
+   "uci": "e1h1"
+  }
+ ],
+ "is_legal": [
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": true,
+   "uci": "e2e4"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": false,
+   "uci": "e2e5"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": false,
+   "uci": "0000"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": false,
+   "uci": "P@e4"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": false,
+   "uci": "e3e4"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": false,
+   "uci": "e7e5"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": true,
+   "uci": "g1f3"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": false,
+   "uci": "e1g1"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": false,
+   "uci": "e2e4q"
+  },
+  {
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "legal": false,
+   "uci": "e2e4n"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "legal": true,
+   "uci": "e1g1"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "legal": true,
+   "uci": "e1h1"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "legal": true,
+   "uci": "e1c1"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "legal": true,
+   "uci": "e1a1"
+  },
+  {
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "legal": true,
+   "uci": "e1f1"
+  },
+  {
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "legal": false,
+   "uci": "a7a8"
+  },
+  {
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "legal": true,
+   "uci": "a7a8q"
+  },
+  {
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "legal": false,
+   "uci": "a7a8k"
+  },
+  {
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "legal": false,
+   "uci": "a7a8p"
+  },
+  {
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "legal": true,
+   "uci": "a7b8n"
+  },
+  {
+   "fen": "4k3/8/8/KPp4r/8/8/8/8 w - c6 0 2",
+   "legal": false,
+   "uci": "b5c6"
+  },
+  {
+   "fen": "4k3/8/8/KPp4r/8/8/8/8 w - c6 0 2",
+   "legal": true,
+   "uci": "b5b6"
+  },
+  {
+   "fen": "4k3/8/8/KPp4r/8/8/8/8 w - c6 0 2",
+   "legal": true,
+   "uci": "a5b6"
+  }
+ ],
+ "meta": {
+  "generator": "scripts/generate_chess_golden.py (native DESIGN §5.6)",
+  "python_chess": "1.11.2",
+  "sources": "project-authored moves and positions (in the generator)"
+ },
+ "parse_san": [
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "e2e4",
+   "san": "e4"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "e2e4",
+   "san": "e2e4"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "e2e4",
+   "san": "e2-e4"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'Pe4'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "Pe4"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'pe4'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "pe4"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "e2e4",
+   "san": "e4+"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "e2e4",
+   "san": "e4#"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'e4!'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "e4!"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'e4?!'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "e4?!"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "g1f3",
+   "san": "Nf3"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "g1f3",
+   "san": "Ngf3"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "g1f3",
+   "san": "Ng1f3"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "g1f3",
+   "san": "N1f3"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "g1f3",
+   "san": "Ng1-f3"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "g1f3",
+   "san": "Ng1xf3"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'nf3'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "nf3"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'NF3'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "NF3"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "g1f3",
+   "san": "Nf3+"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Nd2' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "Nd2"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'e5' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "e5"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e3e4 (e3 -> e4) in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "e3e4"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e2e5 (e2 -> e5) in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "e2e5"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "e2e4",
+   "san": "e2xe4"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "e2e4",
+   "san": "xe4"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'exd5' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "exd5"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Ke2' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "Ke2"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Kxe2' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "Kxe2"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'N@f3'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "N@f3"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "0000",
+   "san": "--"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "0000",
+   "san": "Z0"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "0000",
+   "san": "0000"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "0000",
+   "san": "@@@@"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'O-O' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "O-O"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: '0-0' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "0-0"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: ''"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": ""
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: '  '"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "  "
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'e'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "e"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'Nf3 '"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": "Nf3 "
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: ' Nf3'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "san": " Nf3"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1g1",
+   "san": "O-O"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1g1",
+   "san": "0-0"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/2KR3R b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1c1",
+   "san": "O-O-O"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/2KR3R b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1c1",
+   "san": "0-0-0"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'o-o'"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "san": "o-o"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'OO'"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "san": "OO"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1g1",
+   "san": "O-O+"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/2KR3R b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1c1",
+   "san": "O-O-O#"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Kg1' in r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "san": "Kg1"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Ke1g1' in r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "san": "Ke1g1"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1g1",
+   "san": "e1g1"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1g1",
+   "san": "e1h1"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Kxh1' in r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "san": "Kxh1"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/7R/R3K3 b Qkq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "h1h2",
+   "san": "Rh2"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/7R/R3K3 b Qkq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "h1h2",
+   "san": "Rhh2"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/7R/R3K3 b Qkq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "h1h2",
+   "san": "R1h2"
+  },
+  {
+   "after": "Qn2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7a8q",
+   "san": "a8=Q"
+  },
+  {
+   "after": "Qn2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7a8q",
+   "san": "a8Q"
+  },
+  {
+   "after": "Qn2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7a8q",
+   "san": "a8q"
+  },
+  {
+   "after": "Qn2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7a8q",
+   "san": "a8=q"
+  },
+  {
+   "after": "1N2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7b8n",
+   "san": "axb8=N"
+  },
+  {
+   "after": "1N2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7b8n",
+   "san": "axb8N"
+  },
+  {
+   "after": "1N2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7b8n",
+   "san": "ab8=N"
+  },
+  {
+   "after": "1N2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7b8n",
+   "san": "ab8N"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'xb8=N' in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "san": "xb8=N"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'a8' in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "san": "a8"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'a8=K' in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "san": "a8=K"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'a8=P'"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "san": "a8=P"
+  },
+  {
+   "after": "Qn2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7a8q",
+   "san": "a7a8q"
+  },
+  {
+   "error": ["IllegalMoveError","missing promotion piece type: 'a7a8' in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "san": "a7a8"
+  },
+  {
+   "after": "1Q2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7b8q",
+   "san": "axb8=Q+"
+  },
+  {
+   "after": "Qn2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7a8q",
+   "san": "a8=Q+"
+  },
+  {
+   "after": "Qn2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7a8q",
+   "san": "a8=Q#"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'Pa8=Q'"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "san": "Pa8=Q"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'a8/Q'"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "san": "a8/Q"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'a8(Q)'"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "san": "a8(Q)"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Ne4' in 4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "san": "Ne4"
+  },
+  {
+   "after": "4k3/8/8/8/4N3/6N1/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "move": "c3e4",
+   "san": "Nce4"
+  },
+  {
+   "after": "4k3/8/8/8/4N3/2N5/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "move": "g3e4",
+   "san": "Nge4"
+  },
+  {
+   "after": "4k3/8/8/8/4N3/6N1/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "move": "c3e4",
+   "san": "Nc3e4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'N3e4' in 4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "san": "N3e4"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Nde4' in 4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "san": "Nde4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Nxe4' in 4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "san": "Nxe4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Ne2' in 4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/8/8/2N3N1/8/4K3 w - - 0 1",
+   "san": "Ne2"
+  },
+  {
+   "after": "4k3/8/8/2NN4/8/8/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1",
+   "move": "c3d5",
+   "san": "Nd5"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Ne4' in 4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1",
+   "san": "Ne4"
+  },
+  {
+   "after": "4k3/8/8/8/4N3/2N5/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1",
+   "move": "c5e4",
+   "san": "N5e4"
+  },
+  {
+   "after": "4k3/8/8/2N5/4N3/8/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1",
+   "move": "c3e4",
+   "san": "N3e4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Nce4' in 4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1",
+   "san": "Nce4"
+  },
+  {
+   "after": "4k3/8/8/8/4N3/2N5/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/2N5/8/2N5/8/4K3 w - - 0 1",
+   "move": "c5e4",
+   "san": "Nc5e4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Qc4' in 4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "san": "Qc4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Qbc4' in 4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "san": "Qbc4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Q5c4' in 4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "san": "Q5c4"
+  },
+  {
+   "after": "4k3/8/8/3Q4/2Q5/1Q6/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "move": "b5c4",
+   "san": "Qb5c4"
+  },
+  {
+   "after": "4k3/8/8/1Q6/2Q5/1Q6/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "move": "d5c4",
+   "san": "Qd5c4"
+  },
+  {
+   "after": "4k3/8/8/1Q1Q4/2Q5/8/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "move": "b3c4",
+   "san": "Qb3c4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Qb4' in 4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "san": "Qb4"
+  },
+  {
+   "after": "4k3/8/8/1Q6/3Q4/1Q6/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "move": "d5d4",
+   "san": "Qd4"
+  },
+  {
+   "after": "4k3/8/8/1Q1Q4/1Q6/8/8/4K3 b - - 1 1",
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "move": "b3b4",
+   "san": "Q3b4"
+  },
+  {
+   "error": ["AmbiguousMoveError","ambiguous san: 'Qbd3' in 4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/1Q1Q4/8/1Q6/8/4K3 w - - 0 1",
+   "san": "Qbd3"
+  },
+  {
+   "after": "4k3/8/8/8/4N2b/8/5N2/4K3 b - - 1 1",
+   "fen": "4k3/8/8/8/7b/2N5/5N2/4K3 w - - 0 1",
+   "move": "c3e4",
+   "san": "Ne4"
+  },
+  {
+   "after": "4k3/8/8/8/4N2b/8/5N2/4K3 b - - 1 1",
+   "fen": "4k3/8/8/8/7b/2N5/5N2/4K3 w - - 0 1",
+   "move": "c3e4",
+   "san": "Nce4"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Nfe4' in 4k3/8/8/8/7b/2N5/5N2/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/8/7b/2N5/5N2/4K3 w - - 0 1",
+   "san": "Nfe4"
+  },
+  {
+   "after": "4k3/8/8/8/7b/8/5N2/3NK3 b - - 1 1",
+   "fen": "4k3/8/8/8/7b/2N5/5N2/4K3 w - - 0 1",
+   "move": "c3d1",
+   "san": "Nd1"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'Nf2e4' in 4k3/8/8/8/7b/2N5/5N2/4K3 w - - 0 1"],
+   "fen": "4k3/8/8/8/7b/2N5/5N2/4K3 w - - 0 1",
+   "san": "Nf2e4"
+  },
+  {
+   "after": "4k3/8/3P4/8/8/8/8/4K3 b - - 0 2",
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "move": "e5d6",
+   "san": "exd6"
+  },
+  {
+   "after": "4k3/8/3P4/8/8/8/8/4K3 b - - 0 2",
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "move": "e5d6",
+   "san": "ed6"
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'exd6e.p.'"],
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "san": "exd6e.p."
+  },
+  {
+   "error": ["InvalidMoveError","invalid san: 'exd6 e.p.'"],
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "san": "exd6 e.p."
+  },
+  {
+   "after": "4k3/8/3P4/8/8/8/8/4K3 b - - 0 2",
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "move": "e5d6",
+   "san": "e5d6"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'dxe6' in 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"],
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "san": "dxe6"
+  },
+  {
+   "error": ["IllegalMoveError","illegal san: 'xd6' in 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"],
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "san": "xd6"
+  },
+  {
+   "after": "4k3/8/8/8/8/3p4/8/4K3 w - - 0 2",
+   "fen": "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1",
+   "move": "e4d3",
+   "san": "exd3"
+  },
+  {
+   "after": "4k3/8/8/8/8/3p4/8/4K3 w - - 0 2",
+   "fen": "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1",
+   "move": "e4d3",
+   "san": "ed3"
+  },
+  {
+   "after": "8/3k4/8/8/3Pp3/8/8/4K3 w - - 1 2",
+   "fen": "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1",
+   "move": "e8d7",
+   "san": "Kd7"
+  },
+  {
+   "after": "8/3k4/8/8/3Pp3/8/8/4K3 w - - 1 2",
+   "fen": "4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1",
+   "move": "e8d7",
+   "san": "Kxd7"
+  }
+ ],
+ "parse_uci": [
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "e2e4",
+   "uci": "e2e4"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "g1f3",
+   "uci": "g1f3"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e2e5' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "uci": "e2e5"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e7e5' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "uci": "e7e5"
+  },
+  {
+   "error": ["InvalidMoveError","expected uci string to be of length 4 or 5: 'zz'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "uci": "zz"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e2e4q' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "uci": "e2e4q"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci: 'E2E4'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "uci": "E2E4"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 1 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "move": "0000",
+   "uci": "0000"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'P@e4' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "uci": "P@e4"
+  },
+  {
+   "error": ["InvalidMoveError","invalid uci (use 0000 for null moves): 'a1a1'"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "uci": "a1a1"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e1g1' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"],
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "uci": "e1g1"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1g1",
+   "uci": "e1g1"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1g1",
+   "uci": "e1h1"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/2KR3R b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1c1",
+   "uci": "e1c1"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/2KR3R b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1c1",
+   "uci": "e1a1"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e1b1' in r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "uci": "e1b1"
+  },
+  {
+   "after": "r3k2r/8/8/8/8/8/8/R2K3R b kq - 1 1",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "move": "e1d1",
+   "uci": "e1d1"
+  },
+  {
+   "after": "r4rk1/8/8/8/8/8/8/R3K2R w - - 1 2",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1",
+   "move": "e8g8",
+   "uci": "e8g8"
+  },
+  {
+   "after": "r4rk1/8/8/8/8/8/8/R3K2R w - - 1 2",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1",
+   "move": "e8g8",
+   "uci": "e8h8"
+  },
+  {
+   "after": "2kr3r/8/8/8/8/8/8/R3K2R w - - 1 2",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1",
+   "move": "e8c8",
+   "uci": "e8a8"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e1g1' in r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R b kq - 0 1",
+   "uci": "e1g1"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e1g1' in 4k3/8/8/8/8/8/8/R3K2R w - - 0 1"],
+   "fen": "4k3/8/8/8/8/8/8/R3K2R w - - 0 1",
+   "uci": "e1g1"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e1h1' in 4k3/8/8/8/8/8/8/R3K2R w - - 0 1"],
+   "fen": "4k3/8/8/8/8/8/8/R3K2R w - - 0 1",
+   "uci": "e1h1"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'a7a8' in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "uci": "a7a8"
+  },
+  {
+   "after": "Qn2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7a8q",
+   "uci": "a7a8q"
+  },
+  {
+   "after": "1N2k3/8/8/8/8/8/8/4K3 b - - 0 1",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "move": "a7b8n",
+   "uci": "a7b8n"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'a7a8k' in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "uci": "a7a8k"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'a7a8p' in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "uci": "a7a8p"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'a7b8' in 1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"],
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "uci": "a7b8"
+  },
+  {
+   "after": "4k3/8/3P4/8/8/8/8/4K3 b - - 0 2",
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "move": "e5d6",
+   "uci": "e5d6"
+  },
+  {
+   "after": "4k3/8/4P3/3p4/8/8/8/4K3 b - - 0 2",
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "move": "e5e6",
+   "uci": "e5e6"
+  },
+  {
+   "error": ["IllegalMoveError","illegal uci: 'e5f6' in 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"],
+   "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+   "uci": "e5f6"
+  }
+ ],
+ "variations": [
+  {
+   "after": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": ["e2e4","e7e5","g1f3","b8c6","f1b5"],
+   "san_and_push": ["e4","e5","Nf3","Nc6","Bb5"],
+   "variation_san": "1. e4 e5 2. Nf3 Nc6 3. Bb5"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": [],
+   "san_and_push": [],
+   "variation_san": ""
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": ["e2e4"],
+   "san_and_push": ["e4"],
+   "variation_san": "1. e4"
+  },
+  {
+   "after": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+   "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "moves": ["e7e5","g1f3","b8c6"],
+   "san_and_push": ["e5","Nf3","Nc6"],
+   "variation_san": "1...e5 2. Nf3 Nc6"
+  },
+  {
+   "after": "2k4r/8/8/8/8/8/8/R2R2K1 b - - 0 39",
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 5 37",
+   "moves": ["e8c8","e1g1","d8d1","f1d1"],
+   "san_and_push": ["O-O-O","O-O","Rd1","Rfxd1"],
+   "variation_san": "37...O-O-O 38. O-O Rd1 39. Rfxd1"
+  },
+  {
+   "after": "8/1Q1k4/8/8/8/8/8/4K3 b - - 2 2",
+   "fen": "1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1",
+   "moves": ["a7b8q","e8d7","b8b7"],
+   "san_and_push": ["axb8=Q+","Kd7","Qb7+"],
+   "variation_san": "1. axb8=Q+ Kd7 2. Qb7+"
+  },
+  {
+   "after": "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": ["f2f3","e7e5","g2g4","d8h4"],
+   "san_and_push": ["f3","e5","g4","Qh4#"],
+   "variation_san": "1. f3 e5 2. g4 Qh4#"
+  },
+  {
+   "after": "rnbqkbnr/pppppppp/8/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2",
+   "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+   "moves": ["e2e4","0000","d2d4"],
+   "san_and_push": ["e4","--","d4"],
+   "variation_san_error": ["IllegalMoveError","illegal move 0000 in position rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"]
+  }
+ ]
+}
