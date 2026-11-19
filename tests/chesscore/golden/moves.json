@@ -393,6 +393,31 @@
    "uci": "a7b8n"
   },
   {
+   "fen": "7k/8/8/3P1P2/8/8/8/K7 w - e6 0 1",
+   "legal": true,
+   "uci": "d5e6"
+  },
+  {
+   "fen": "7k/8/8/3P1P2/8/8/8/K7 w - e6 0 1",
+   "legal": true,
+   "uci": "f5e6"
+  },
+  {
+   "fen": "7k/8/8/3P1P2/8/8/8/K7 w - e6 0 1",
+   "legal": true,
+   "uci": "d5d6"
+  },
+  {
+   "fen": "7k/8/8/K2Pn2r/8/8/8/8 w - e6 0 1",
+   "legal": false,
+   "uci": "d5e6"
+  },
+  {
+   "fen": "7k/8/8/K2Pn2r/8/8/8/8 w - e6 0 1",
+   "legal": true,
+   "uci": "d5d6"
+  },
+  {
    "fen": "4k3/8/8/KPp4r/8/8/8/8 w - c6 0 2",
    "legal": false,
    "uci": "b5c6"
@@ -1027,6 +1052,71 @@
    "error": ["IllegalMoveError","illegal san: 'xd6' in 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"],
    "fen": "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
    "san": "xd6"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for b2g8q (b2 -> g8) in 2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1"],
+   "fen": "2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1",
+   "san": "b2g8"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for h2h1q (h2 -> h1) in 2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1"],
+   "fen": "2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1",
+   "san": "h2h1"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for b2g8n (b2 -> g8) in 2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1"],
+   "fen": "2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1",
+   "san": "b2g8=N"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for b2g8q (b2 -> g8) in 2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1"],
+   "fen": "2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1",
+   "san": "b2xg8"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for a1a8 (a1 -> a8) in 2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1"],
+   "fen": "2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1",
+   "san": "a1a8"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for b1h1 (b1 -> h1) in 2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1"],
+   "fen": "2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1",
+   "san": "b1h1"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e8c8 (e8 -> a8) in r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "san": "e8a8"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e8g8 (e8 -> h8) in r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "san": "e8h8"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e1a8 (e1 -> a8) in r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1",
+   "san": "e1a8"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e8a8q (e8 -> a8) in r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1"],
+   "fen": "r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1",
+   "san": "e8a8q"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e1g1 (e1 -> h1) in 8/8/8/8/8/8/8/K3k3 w - - 0 1"],
+   "fen": "8/8/8/8/8/8/8/K3k3 w - - 0 1",
+   "san": "e1h1"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e1c1 (e1 -> a1) in 8/8/8/8/8/8/8/K3k3 w - - 0 1"],
+   "fen": "8/8/8/8/8/8/8/K3k3 w - - 0 1",
+   "san": "e1a1"
+  },
+  {
+   "error": ["IllegalMoveError","no matching legal move for e1a1 (e1 -> a1) in r3q2r/8/8/8/8/8/8/R3Q2R w - - 0 1"],
+   "fen": "r3q2r/8/8/8/8/8/8/R3Q2R w - - 0 1",
+   "san": "e1a1"
   },
   {
    "after": "4k3/8/8/8/8/3p4/8/4K3 w - - 0 2",

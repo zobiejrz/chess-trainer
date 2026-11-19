@@ -459,6 +459,16 @@ SCENARIOS: list[tuple[str, str, str]] = [
     ("status: two rooks check along one rank", "4k3/8/8/8/8/8/8/r3K2r w - - 0 1", ""),
     ("status: a check the double push cannot explain", "4k3/8/8/3pP3/8/8/8/r3K3 w - d6 0 2", ""),
     ("status: many flags", "QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/k6K w KQ e3 0 1", ""),
+    # card 05b's differential fuzz (native DESIGN §11.4, observed): a push cleans the castling
+    # rights, en passant onto an empty sixth-rank square with no pushed pawn in front, an aligned
+    # double check through another king
+    ("a push cleans unclean castling rights", "r3k3/8/8/8/8/8/8/1R2K2R w BHq - 0 1", "h1h2 a8a7"),
+    ("a null move cleans castling rights", "4k3/8/8/8/8/8/8/4K3 b K - 0 1", "0000"),
+    ("en passant with no pawn in front", "7k/8/8/3P1P2/8/8/8/K7 w - e6 0 1", "d5e6"),
+    ("en passant takes an own pawn in front", "7k/4n3/8/3PPP2/8/8/8/K7 w - e6 0 1", "d5e6"),
+    ("en passant with no pawn in front exposes the king", "7k/8/8/K2Pn2r/8/8/8/8 w - e6 0 1", ""),
+    ("status: a double check aligned through another king", "R7/8/k1Q5/8/7K/8/6k1/8 b - - 0 1", ""),
+    ("status: the same double check without it", "R7/8/k1Q5/8/7K/8/8/8 b - - 0 1", ""),
     ("promoted marker in the FEN", "4k3/8/8/8/8/8/8/Q~3K3 w - - 0 1", ""),
 ]
 
@@ -549,6 +559,24 @@ FEN_INPUTS: list[str | None] = [
     "   ",
     "8/8/8/8/8/8/8/8 w - - 0 1",
     "8/8/8/8/8/8/8/8",
+    # card 05b's differential fuzz (native DESIGN §11.4, observed): castling letters by where
+    # the king stands, castling written with the king on the a-file, en passant onto an empty
+    # sixth-rank square
+    "4k3/8/8/8/8/8/8/R3K3 w K - 0 1",
+    "4k3/8/8/8/8/8/8/4K2R w Q - 0 1",
+    "4k3/8/8/8/8/8/8/4K3 w Q - 0 1",
+    "4k3/8/8/8/8/8/8/R3Kr2 w K - 0 1",
+    "4k3/8/8/8/8/8/4K3/7R w Q - 0 1",
+    "4k3/8/8/8/8/8/K7/1R6 w KQ - 0 1",
+    "4k3/8/8/8/8/8/8/1K1R2K1 w KQ - 0 1",
+    "4k3/8/8/8/8/8/8/2R5 w KQ - 0 1",
+    "8/8/8/8/8/8/8/R3K3 w KQkq - 0 1",
+    "1r6/8/8/8/8/8/8/k7 b kq - 0 1",
+    "4k3/8/8/8/8/8/K7/R3K2R w KQ - 0 1",
+    "4k3/K7/8/8/8/8/8/R1R1K3 w Q - 0 1",
+    "4k3/K7/8/8/8/8/8/R3K3 w Q - 0 1",
+    "7k/8/8/3P1P2/8/8/8/K7 w - e6 0 1",
+    "7k/8/8/K2Pn2r/8/8/8/8 w - e6 0 1",
     None,
 ]
 
@@ -863,6 +891,16 @@ SAN_INPUTS: list[tuple[str, list[str]]] = [
         "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
         ["exd6", "ed6", "exd6e.p.", "exd6 e.p.", "e5d6", "dxe6", "xd6"],
     ),
+    # card 05b's differential fuzz (native DESIGN §11.5, observed): the move a "no matching
+    # legal move" message names
+    (
+        "2k4r/ppp1r1pp/3p3n/4p3/2B5/8/PP3PPP/1Q3RK1 w - - 0 1",
+        ["b2g8", "h2h1", "b2g8=N", "b2xg8", "a1a8", "b1h1"],
+    ),
+    ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", ["e8a8", "e8h8"]),
+    ("r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1", ["e1a8", "e8a8q"]),
+    ("8/8/8/8/8/8/8/K3k3 w - - 0 1", ["e1h1", "e1a1"]),
+    ("r3q2r/8/8/8/8/8/8/R3Q2R w - - 0 1", ["e1a1"]),
     ("4k3/8/8/8/3Pp3/8/8/4K3 b - d3 0 1", ["exd3", "ed3", "Kd7", "Kxd7"]),
 ]
 
@@ -881,6 +919,9 @@ IS_LEGAL: list[tuple[str, list[str]]] = [
     (START, ["e2e4", "e2e5", "0000", "P@e4", "e3e4", "e7e5", "g1f3", "e1g1", "e2e4q", "e2e4n"]),
     ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", ["e1g1", "e1h1", "e1c1", "e1a1", "e1f1"]),
     ("1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1", ["a7a8", "a7a8q", "a7a8k", "a7a8p", "a7b8n"]),
+    # card 05b (native DESIGN §11.4, observed): en passant with no pushed pawn in front
+    ("7k/8/8/3P1P2/8/8/8/K7 w - e6 0 1", ["d5e6", "f5e6", "d5d6"]),
+    ("7k/8/8/K2Pn2r/8/8/8/8 w - e6 0 1", ["d5e6", "d5d6"]),
     ("4k3/8/8/KPp4r/8/8/8/8 w - c6 0 2", ["b5c6", "b5b6", "a5b6"]),
 ]
 

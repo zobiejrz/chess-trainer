@@ -425,6 +425,13 @@
    "position": "160000001000000032e600"
   },
   {
+   "fen": "R7/8/k1Q5/8/7K/8/8/8 b - - 0 1",
+   "fields": [0,0,0,72057594037927936,4398046511104,1101659111424,72061994231922688,1099511627776,0,0,0,-1,0,1],
+   "move_ints": [],
+   "moves": [],
+   "position": "0000008000050001e64501"
+  },
+  {
    "fen": "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1",
    "fields": [0,0,0,0,1,1152921504606846992,17,1152921504606846976,0,1,0,-1,0,1],
    "move_ints": [64,128,192,512,576,1024,1152,1536,1728,2048,2304,2560,2880,3072,3456,3584,4032,196,324,708,772,836],
@@ -914,6 +921,82 @@
     "text": "[FEN \"8/8/8/8/8/8/8/8\"]\n[SetUp \"1\"]\n\n*"
    },
    {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/R3K3 w K - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/4K2R w Q - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"4k3/8/8/8/8/8/8/4K3 w Q - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"4k3/8/8/8/8/8/8/4K3 w Q - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/R3Kr2 w K - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/4K3/7R w Q - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/K7/1R6 w KQ - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many kings, bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/1K1R2K1 w KQ - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: no white king, bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/8/2R5 w KQ - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: no black king, bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"8/8/8/8/8/8/8/R3K3 w KQkq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: no white king, bad castling rights)",
+    "offset": 0,
+    "text": "[FEN \"1r6/8/8/8/8/8/8/k7 b kq - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many kings)",
+    "offset": 0,
+    "text": "[FEN \"4k3/8/8/8/8/8/K7/R3K2R w KQ - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many kings)",
+    "offset": 0,
+    "text": "[FEN \"4k3/K7/8/8/8/8/8/R1R1K3 w Q - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many kings)",
+    "offset": 0,
+    "text": "[FEN \"4k3/K7/8/8/8/8/8/R3K3 w Q - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: invalid ep square)",
+    "offset": 0,
+    "text": "[FEN \"7k/8/8/3P1P2/8/8/8/K7 w - e6 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: invalid ep square)",
+    "offset": 0,
+    "text": "[FEN \"7k/8/8/K2Pn2r/8/8/8/8 w - e6 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
     "error": "invalid FEN (not a legal position: no white king)",
     "offset": 0,
     "text": "[FEN \"4k3/8/8/8/8/8/8/8 w - - 0 1\"]\n[SetUp \"1\"]\n\n*"
@@ -1002,6 +1085,17 @@
     "error": "invalid FEN (not a legal position: too many white pieces, bad castling rights, invalid ep square, opposite check)",
     "offset": 0,
     "text": "[FEN \"QQQQQQQQ/QQQQQQQQ/8/8/8/8/8/k6K w KQ e3 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "error": "invalid FEN (not a legal position: too many kings, impossible check)",
+    "offset": 0,
+    "text": "[FEN \"R7/8/k1Q5/8/7K/8/6k1/8 b - - 0 1\"]\n[SetUp \"1\"]\n\n*"
+   },
+   {
+    "dropped": false,
+    "offset": 0,
+    "pgn": "[Event \"?\"]\n[Site \"?\"]\n[Date \"????.??.??\"]\n[Round \"?\"]\n[White \"?\"]\n[Black \"?\"]\n[Result \"*\"]\n[FEN \"R7/8/k1Q5/8/7K/8/8/8 b - - 0 1\"]\n[SetUp \"1\"]\n\n*\n",
+    "text": "[FEN \"R7/8/k1Q5/8/7K/8/8/8 b - - 0 1\"]\n[SetUp \"1\"]\n\n*"
    }
   ],
   "looks_like_pgn": [["",false],["hello world",false],["[Event \"x\"]",true],["1. e4 e5",true],["e4",true],["1. Qxe7 *",false],["  [White \"x\"",true],["Nf3 d5 c4",true]]

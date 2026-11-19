@@ -38,6 +38,15 @@ Nothing users see may change. The refactor serves four goals:
 - **Packaging**: Nuitka replaces PyInstaller for both the app and the wpset CLI.
 - **Out of scope**: choosing a licence or EULA, a Qt/LGPL source-offer page, app-store work, any
   new feature.
+- **User-approved exception to invariant 2 (2026-11-19): kings marked promoted.** A `~` after a
+  king in a FEN (`K~`, `k~`) is accepted and ignored: the piece is an ordinary king for every
+  query (status, check, pins, castling rights, en passant, SAN, game end), where python-chess
+  treats it as "not the king" in some places and as the king in others. Why: a promoted king is
+  impossible in any chess game; the mark arises only from hand-typed FEN; and python-chess is
+  inconsistent about it (its `legal_moves` and `is_legal` disagree, so do its two en passant
+  paths), so there is no single behaviour to match. Entry points and details: §11.4; pinned by
+  `rust/core/tests/decided.rs`, deliberately not by the golden fixtures (those record
+  python-chess).
 
 Decisions this file adds (§8, §9): the crate lives in `rust/`; the compiled module is
 `chess_trainer._chesscore`; hatchling stays the build backend and a build hook runs maturin, so
@@ -120,7 +129,7 @@ exact file lists, §A.2 the card of every file); 05 is split into the Rust core 
 | 03 | done | 151f896 | Removed `resources/pieces/mpchess/` (12 SVGs, `manifest.json`, `LICENSE.md`; 14 files, 50.7 KB), its THIRD_PARTY_NOTICES.md row (and "Six further piece sets" there is now "Five") and its `BUNDLED` entry in `tests/pieceset/test_pieceset.py`. No app code: `PieceSetScan.resolve` already falls back to `cburnett`, the settings model accepts any valid id, the settings dialog selects the default without writing, and nothing rewrites `settings.json` (SPEC §8, §9.1 already say so); the About credit went with the manifest. SPEC names no piece set but cburnett (examples): unchanged. New tests: `tests/pieceset/test_pieceset.py` (a setting naming mpchess loads with no warning or problem and resolves to cburnett; a user folder `mpchess` loads as a user set) and `tests/test_app.py` (boards, settings dialog and preview show cburnett, About lists no MPChess, `settings.json` bytes unchanged; a user `mpchess` folder is used). **The one behavioural consequence besides the removal**: a user folder named `mpchess` was reported as a collision ("already used by a bundled piece set") and is now a user set the setting resolves to, which is how users get the set back. `git grep -i mpchess`: this file and those fallback tests only. +4 tests, −1 parametrized case (mpchess's licence file): 4,264 default tests pass. |
 | 04 | done | 053656d | Rust workspace `rust/` (`core` = crate `chesscore`, placeholder + 1 unit test; `py` = crate `chesscore-py`, cdylib `_chesscore` with `build_id()`, test-only `_panic_for_tests`, re-exported `PanicException`), `Cargo.lock` committed; facade `chess_trainer.chesscore` (`_native`, `NativePanicError`, `build_id`), imported by no app module; stub `_chesscore.pyi`; `hatch_build.py` (§8.3). Pins: Rust **1.100.0** (`rust-toolchain.toml`, exact, user's decision), **PyO3 0.30.1**, **maturin 1.16.0**, **hatchling 1.33.0** (`[build-system] requires`, exact); maturin and hatchling also in `dev`. **Deviations from §8 (all recorded there):** `rust-toolchain.toml` at the repo root, not in `rust/` (rustup reads it from the cwd up); crate rows are constants in `about.CRATES`, checked against `Cargo.lock`, not a list the module embeds; `py` doesn't depend on `core` yet (05 adds it); `py` has `test = false`; one crate-scoped cargo-deny exception the user approved, `target-lexicon` (Apache-2.0 WITH LLVM-exception, build-only, no About row, no precedent, §8.6). The maturin-in-hook design worked, no fallback. About/notices: Rust standard library, PyO3, pyo3-ffi, libc, once_cell. PyInstaller: both specs have `chess_trainer._chesscore` in `hiddenimports`; dist +5.72 MB (the 5.7 MB `.so` has line tables; 395 KB stripped, §10.7); frozen app launches; a probe loads the module. First `pip install -e ".[dev]"` in a fresh venv 20 s (Rust 6 s cold); incremental `maturin develop` 0.4 s. Windows/macOS hook paths unverified. **For 05–08**: add a function = Rust in `core`, binding in `py/src/lib.rs`, stub signature **and** `__all__` entry, facade wrapper via `_native`, rebuild (`maturin develop --skip-install --release`; `tests/chesscore/test_native.py` fails on a stale build); a new linked crate → `about.CRATES` + notices crate table, a build-only one → `NOT_LINKED` in `tests/test_about.py`; `cc` (08) is build-only. +10 default tests. |
 | 05a | done | 426cf4d | The chess core in `rust/core` only (§11): `types`, `bitboard`, `attacks` (compile-time tables), `position` (the 14 integers; `from_raw`/`to_raw` exact), `movegen`, `fen`, `uci`, `san`, `status`, `board` (move stack), `error`. **Legal-move order** implemented as the rule of §11.3; it matches **every** fixture position (164 valid edge positions, all 24,410 sweep records, in and out of check) with no special case. `cargo test` (≈ 8 s): 27 unit tests; `tests/golden.rs` reads card 02's fixtures in place (`fen`, `edge`, the whole sweep via ruzstd, `queries`, `moves`, `names`) and rebuilds every pinned message from the error enums; published perft (deep depths `#[ignore]`d: `--release -- --ignored`, 5.4 s); seeded garbage input. Crate-wide (not only parsers) `deny(unwrap_used, expect_used, panic, indexing_slicing)` outside tests, `forbid(unsafe_code)`. Dev-dependencies ruzstd 0.9.1 (MIT) and serde_json 1.0.154 (MIT OR Apache-2.0): **05b adds their nine locked crates to `NOT_LINKED`** in `tests/test_about.py` once `py` depends on `core` (§11.7). **FEN clocks:** `from_fen_with(fen, clock)`, 05b passes Python's `int()` (§11.6); the one deviation: clocks above `u64::MAX` are refused. Unpinned choices are marked in §11.4 (castling-field corner cases, orphan `~`, two kings of one colour, `push` of odd moves, `Board::set_piece_at` clears the stack, the `no matching legal move` text). Speed (release): perft(6) 0.93 s, 249 ns per `legal_moves()` over the sweep (§11.9). No Python change; `rust/py` untouched; CLAUDE.md gains the deep-perft and bench commands. pytest unchanged at 4,274. |
-| 05b | done | (this change) | Bindings in `rust/py` (`board.rs`: one `#[pyclass]` `Board` over `chesscore::Board`, every field a getter/setter *method*; `convert.rs`: packed moves `from \| to << 6 \| promotion << 12 \| drop << 15`, piece codes type + 8 for white; `errors.rs`: FEN errors raised as `ValueError` with the final text, move errors as `MoveError(kind, message)`, messages quoting the original Python string with Python's `repr`); facade split into `chesscore/_guard.py` (`_native`, the error classes), `_types.py` (constants, interned immutable `Move`/`Piece`, `SquareSet`, `Status`, tables) and `_board.py` (`Board`, `LegalMoveGenerator`), public names on `chesscore` (§11.10). Golden tests: 751 default and 12 slow per implementation, all passing for `chesscore` except the 165 pgn (card 09) and syzygy (card 08) skips; `test_golden_app.py` unchanged; **no test edited** (the empty-board rays are partial tables `BB_*_ATTACKS[sq][0]`). **Core changes found by a differential fuzz against python-chess** (cases no fixture covers, now pinned by `rust/core/tests/observed.rs` from python-chess's observed outputs, §11.4): castling letters `K`/`Q` depend on the king's square; every push cleans the castling rights; an aligned double check counts through any king of the side to move; en passant is generated (and written by `fen()`) on any empty sixth-rank square a pawn attacks; the `no matching legal move` text shows `q` for a pawn reaching the last rank and castling for a king's corner move from e1/e8. **Not matched, left open (§11.4):** kings marked promoted (`K~` in a FEN). Bridge `src/chess_trainer/_chess_bridge.py` added unused (§9.3; root by the 14 integers, not FEN). `tests/test_about.py` `NOT_LINKED` += chesscore's 9 dev crates (`cargo tree` confirms none linked). Facade vs python-chess (§11.9): 6–50× faster on every board operation, the sweep pass 34×; plain field reads are slower (`turn` 0.12 vs 0.01 µs). API gaps for 06b–07b in §11.11. Rust: +`tests/observed.rs` (6 tests), `tests/golden.rs` adapted mechanically to the reshaped `SanError::NoMatchingLegalMove`. pytest 5,108 passed (+834: 586 native golden, 247 bridge, 1 package check), 165 skipped; `-m slow` +12. |
+| 05b | done | 7546871 | Bindings in `rust/py` (`board.rs`: one `#[pyclass]` `Board` over `chesscore::Board`, every field a getter/setter *method*; `convert.rs`: packed moves `from \| to << 6 \| promotion << 12 \| drop << 15`, piece codes type + 8 for white; `errors.rs`: FEN errors raised as `ValueError` with the final text, move errors as `MoveError(kind, message)`, messages quoting the original Python string with Python's `repr`); facade split into `chesscore/_guard.py` (`_native`, the error classes), `_types.py` (constants, interned immutable `Move`/`Piece`, `SquareSet`, `Status`, tables) and `_board.py` (`Board`, `LegalMoveGenerator`), public names on `chesscore` (§11.10). Golden tests: 751 default and 12 slow per implementation, all passing for `chesscore` except the 165 pgn (card 09) and syzygy (card 08) skips; `test_golden_app.py` unchanged; **no test edited** (the empty-board rays are partial tables `BB_*_ATTACKS[sq][0]`). **Core changes found by a differential fuzz against python-chess** (cases no fixture covers, now pinned by `rust/core/tests/observed.rs` from python-chess's observed outputs, §11.4): castling letters `K`/`Q` depend on the king's square; every push cleans the castling rights; an aligned double check counts through any king of the side to move; en passant is generated (and written by `fen()`) on any empty sixth-rank square a pawn attacks; the `no matching legal move` text shows `q` for a pawn reaching the last rank and castling for a king's corner move from e1/e8. Kings marked promoted (`K~` in a FEN): **user-approved exception to invariant 2** (§2, §11.4), decided in the follow-up below. Bridge `src/chess_trainer/_chess_bridge.py` added unused (§9.3; root by the 14 integers, not FEN). `tests/test_about.py` `NOT_LINKED` += chesscore's 9 dev crates (`cargo tree` confirms none linked). Facade vs python-chess (§11.9): 6–50× faster on every board operation, the sweep pass 34×; plain field reads are slower (`turn` 0.12 vs 0.01 µs). API gaps for 06b–07b in §11.11. Rust: +`tests/observed.rs` (6 tests), `tests/golden.rs` adapted mechanically to the reshaped `SanError::NoMatchingLegalMove`. pytest 5,108 passed (+834: 586 native golden, 247 bridge, 1 package check), 165 skipped; `-m slow` +12. **Follow-up** (`05b follow-up: fuzz-found cases pinned, promoted kings decided`, commit: (this change)): the six fuzz-found behaviours added to card 02's fixtures as new hand-written inputs, additions only (§5.6; `tests/golden.rs` counts updated mechanically); promoted kings decided and pinned by `rust/core/tests/decided.rs`; one more divergence noted, invalid positions only (castling with several kings, §11.4). |
 | 06a | not started | — | |
 | 06b | not started | — | |
 | 07a | not started | — | |
@@ -483,6 +492,19 @@ mechanically:
 **Runtime on the reference machine.** The default suite gains 1,038 tests, 12.2 s. `-m slow`
 gains 12 tests, 52 s: perft to depth 5 or 6, SAN and flags of every sweep record, and all pool
 FENs.
+
+**Added by card 05b's follow-up** (inputs appended before each list's last entry, so every
+fixture diff was additions only; python-chess 1.11.2 wrote them like the rest): the six
+behaviours 05b's differential fuzz found (§11.4, §11.5, *observed*). `fen.json` +15 strings
+(castling letters by the king's square, castling written with the king on the a-file, en
+passant onto an empty sixth-rank square), `edge.json` +7 scenarios (a push and a null move
+cleaning the castling rights, en passant with no pushed pawn in front, taking an own pawn,
+exposing the king, the aligned double check through another king and without it),
+`moves.json` +13 `parse_san` cases (the `no matching legal move` text) and +5 `is_legal` cases;
+`queries.json` (+1) and `app.json` (+94 lines: the app's `PgnError`/`SetFileError` texts for the
+new FENs, e.g. `invalid FEN (not a legal position: bad castling rights)` for
+`4k3/8/8/8/8/8/8/R3K3 w K`) grew with them, as they derive from these lists. Nothing involving a
+king marked promoted (§2: the core decides those, not python-chess).
 
 **Surprises pinned** (cards 05a/05b and later reproduce them from these outputs, never from
 python-chess's code; 05a's core reproduces every one, §11.4):
@@ -1403,7 +1425,8 @@ rust/core/
                    san_and_push, is_repetition, is_game_over; is_checkmate, is_stalemate
   src/error.rs     FenError (+ FenQuote), UciError, ParseUciError, SanError, IllegalMoveInLine
   tests/golden.rs  card 02's fixtures (§11.8); tests/perft.rs; tests/garbage.rs;
-                   tests/observed.rs (05b: python-chess's observed outputs, §11.4)
+                   tests/observed.rs (05b: python-chess's observed outputs, §11.4);
+                   tests/decided.rs (05b follow-up: kings marked promoted, §2, §11.4)
   examples/bench.rs  the timings of §11.9
 ```
 
@@ -1572,14 +1595,37 @@ python-chess's code):
   castling rights and en passant alone. *Unpinned:* `Board::set_piece_at` and `remove_piece_at`
   clear the move stack (the app only edits fresh `copy(stack=False)` boards).
 - `ply()` = 2 × (fullmove − 1) + 1 if black to move, saturating.
-- **Not matched: kings marked promoted** (`K~` in a FEN; nothing else makes one, since a
-  promotion to king is never legal). python-chess's outputs show such a king is not "the king"
-  for `king()`, check, pins, clean castling rights and `status()`'s `OPPOSITE_CHECK`, yet counts
-  for `NO_*_KING`/`TOO_MANY_KINGS`, and its own moves still avoid attacked squares. The core
-  treats it as an ordinary king. A faithful model needs more probing than 05b did; it differs
-  only for FENs with `K~`/`k~` (e.g. `k7/8/8/8/8/8/8/K~5r1 w`: python-chess not in check, the
-  core in check; SAN `+` suffixes and the check highlight follow). Reported to the coordinator,
-  open.
+- **Kings marked promoted** (*decided, not observed*: the user's exception to invariant 2 of
+  2026-11-19, §2). The core reads `K~`/`k~` as an ordinary king that keeps its promoted mark
+  (`promoted`, `board_fen(promoted=True)`, `mirror`/`transform`): `king()`, check, pins,
+  evasions, castling (a marked king on e1 castles), en passant safety, `status()`, SAN `+`/`#`
+  and game end all treat it as the king. python-chess (05b's probes) splits it: the highest
+  *unmarked* king is "the king" for `king()`, `is_check()`, checkmate/stalemate, SAN suffixes,
+  `gives_check`, `OPPOSITE_CHECK`/`TOO_MANY_CHECKERS`/`IMPOSSIBLE_CHECK`, clean castling rights,
+  castling as written, `has_legal_en_passant()`/`generate_legal_ep()` (hence `fen()`'s ep field,
+  `==`, repetition) and `is_legal()`; the highest king *marked or not* is the king for
+  `legal_moves` (pins, evasions, its own safety, en passant there), castling comes from the
+  unmarked king on e1/e8; the status king counts include marked kings. So its `is_legal` and
+  `legal_moves` disagree (`k7/8/8/8/8/8/1q6/K~7 w`: `is_legal` takes a1b1, `legal_moves` only
+  a1b2), and so do its en passant paths (`4k3/8/8/K~2pP2r/8/8/8/8 w - d6`). Visible differences,
+  only for FENs with the mark: `r3k2r/8/8/8/8/8/8/R3K~2R w KQkq` python-chess refuses (bad
+  castling rights), the core accepts and castles; `k7/8/8/8/8/8/8/K~5r1 b` python-chess accepts,
+  the core refuses (`OPPOSITE_CHECK`); check highlights and `+` suffixes follow. **Where a marked
+  king can enter the app** (nothing else makes one: a promotion to king is never legal, and the
+  `.wpset`/`.wpend` encodings carry no promoted marks): the analysis board's pasted FEN
+  (`analysis/files.fen_game` → the `_position` status gate) and PGN `FEN` headers
+  (`load_game` → the same gate, then the tree plays on `game.board()`); `opening.fen` metadata of
+  a user-supplied opening set (`openings/library.representative_board`, no status gate); the
+  wpset CLI's Lichess CSV `FEN` column (`setbuild/lichess.py`) and PGN `FEN` headers
+  (`setbuild/pgn.py`); `FEN` headers of chess.com/lichess games (never produced in practice); a
+  hand-edited decoded-set cache entry (14 ints with a promoted bit on a king; the cache is
+  disposable). No golden fixture entry has a marked king (checked when this was decided), and
+  none may be added: fixtures record python-chess.
+- **Not matched, invalid positions only:** with several unmarked kings of a colour (always
+  `TOO_MANY_KINGS` or `NO_*_KING`), python-chess generates castling from the king on e1/e8 even
+  when another king is higher (`4k3/8/8/8/8/8/K7/R3K2R w KQ`: it lists `e1g1`, `e1c1`); the core
+  generates from `king()`, the highest. Legal moves of invalid positions reach no app path (every
+  gate refuses them first) and no fixture compares them.
 
 ### 11.5 Errors and messages
 
@@ -1682,6 +1728,12 @@ files in about 8 s (debug profile, reference machine), so the test profile keeps
   with the king on the a-file, rights cleaned by every push, the aligned double check through
   another king, en passant on an empty sixth-rank square, the move a `NoMatchingLegalMove`
   message shows.
+- `tests/decided.rs` (05b follow-up, 4 tests): kings marked promoted behave as ordinary kings
+  (the user's decision, §2, §11.4): `king()`, castling from e1, check and evasions, status
+  flags, SAN `+`, en passant safety, the mark kept by `board_fen(promoted=True)` and `mirror`.
+- Since 05b's follow-up the fixture counts `tests/golden.rs` asserts are 75 FEN cases, 83 edge
+  scenarios (197 positions, 170 valid, 2,779 legal moves), 158 query positions and 128
+  `parse_san` cases (§5.6).
 - `tests/garbage.rs`: seeded SplitMix64 input, no dependency: random bytes and strings into
   `from_fen`, `from_uci`, `parse_uci`, `parse_san`; mutated real FENs and SAN; random impossible
   positions (any number of kings, pawns on back ranks, random castling bits, en passant squares,
@@ -1844,7 +1896,8 @@ attacks, `piece_map`, `mirror`/`transform`, legal moves, SAN, `gives_check`, gam
 repetition after every push and pop; and 600,000 SAN/UCI strings (random and near-SAN) through
 `parse_san`, `parse_uci` and `Move.from_uci`, comparing results and exact messages. It found the
 *observed* rows of §11.4/§11.5, fixed in the core with `tests/observed.rs`, after which nothing
-differed but the kings marked promoted (§11.4, open).
+differed but the kings marked promoted (§11.4: decided by the user, 2026-11-19). The six
+behaviours are also pinned in card 02's fixtures since 05b's follow-up (§5.6).
 
 ### 11.11 API gaps for 06b, 07a and 07b
 

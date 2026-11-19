@@ -306,7 +306,7 @@ fn check_full(board: &Board, record: &Value) {
 fn fen_parsing() {
     let fixture = load("fen.json");
     let cases = fixture["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 60);
+    assert_eq!(cases.len(), 75);
     for case in cases {
         let input = case["in"].as_str();
         let parsed = match input {
@@ -361,7 +361,7 @@ fn fen_parsing() {
 fn edge_scenarios() {
     let fixture = load("edge.json");
     let scenarios = fixture["scenarios"].as_array().unwrap();
-    assert_eq!(scenarios.len(), 76);
+    assert_eq!(scenarios.len(), 83);
     let mut records = 0;
     for scenario in scenarios {
         let name = s(&scenario["name"]);
@@ -388,7 +388,7 @@ fn edge_scenarios() {
             assert_eq!(board.move_stack().len(), 0);
         }
     }
-    assert_eq!(records, 185);
+    assert_eq!(records, 197);
 }
 
 // --- sweep.jsonl.zst ----------------------------------------------------------------------
@@ -460,7 +460,7 @@ fn sweep_in_full() {
 fn queries() {
     let fixture = load("queries.json");
     let positions = fixture["positions"].as_array().unwrap();
-    assert_eq!(positions.len(), 157);
+    assert_eq!(positions.len(), 158);
     for case in positions {
         let input = s(&case["in"]);
         let p = Position::from_fen(input).unwrap();
@@ -634,7 +634,7 @@ fn parse_and_push_uci() {
 fn parse_and_push_san() {
     let fixture = load("moves.json");
     let cases = fixture["parse_san"].as_array().unwrap();
-    assert_eq!(cases.len(), 115);
+    assert_eq!(cases.len(), 128);
     for case in cases {
         let fen = s(&case["fen"]);
         let text = s(&case["san"]);
