@@ -27,6 +27,8 @@ cargo fmt --manifest-path rust/Cargo.toml --all --check          # Rust format (
 cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings  # Rust lint
 cargo test --manifest-path rust/Cargo.toml --workspace           # Rust tests
 cargo deny --manifest-path rust/Cargo.toml check licenses bans sources  # crate licences + sources
+cargo test --manifest-path rust/Cargo.toml -p chesscore --release --test perft -- --ignored  # deep perft (native DESIGN §11.8)
+cargo run --manifest-path rust/Cargo.toml -p chesscore --release --example bench  # chess core timings (native DESIGN §11.9)
 .venv/bin/wpset --help                                           # set builder CLI (SPEC §10)
 .venv/bin/python scripts/build_default_set.py                    # rebuild bundled default set (SPEC §10.4)
 .venv/bin/python scripts/build_hard_endgames_set.py             # rebuild bundled Hard Endgames Set (SPEC §10.5)

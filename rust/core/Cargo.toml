@@ -6,3 +6,9 @@ publish.workspace = true
 
 [lib]
 crate-type = ["rlib"]
+
+# Test-only: the fixture-driven tests read card 02's JSON and zstd fixtures in
+# tests/chesscore/golden/ (native DESIGN §11.8). Never linked into the module.
+[dev-dependencies]
+ruzstd = "0.9.1"
+serde_json = "1.0.154"
