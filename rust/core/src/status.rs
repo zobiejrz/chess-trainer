@@ -93,7 +93,8 @@ impl Position {
     /// - the side not to move in check;
     /// - no pieces at all;
     /// - the side to move checked by more than two pieces (`TOO_MANY_CHECKERS` and
-    ///   `IMPOSSIBLE_CHECK`), by two on one line through its king, or, after a double push
+    ///   `IMPOSSIBLE_CHECK`), by two on one line through one of its kings (`king()` or, in an
+    ///   invalid position, another), or, after a double push
     ///   (valid en passant square), by a piece that is neither the pushed pawn nor uncovered
     ///   by it (`IMPOSSIBLE_CHECK`). Two pawns giving check is valid.
     pub fn status(&self) -> Status {
@@ -148,7 +149,7 @@ impl Position {
                 status |= Status::TOO_MANY_CHECKERS | Status::IMPOSSIBLE_CHECK;
             } else if let (2, Some(a), Some(b)) =
                 (checkers.count_ones(), lsb(checkers), msb(checkers))
-                && Position::aligned(a, b, king)
+                && crate::attacks::line(a, b) & kings & self.occupied_co(self.turn) != 0
             {
                 status |= Status::IMPOSSIBLE_CHECK;
             }

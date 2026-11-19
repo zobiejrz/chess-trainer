@@ -8,6 +8,7 @@ import pytest
 import chess_trainer
 
 CORE_PACKAGES = [
+    "chess_trainer._chess_bridge",
     "chess_trainer.about",
     "chess_trainer.analysis",
     "chess_trainer.audio",

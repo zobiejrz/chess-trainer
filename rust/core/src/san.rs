@@ -10,7 +10,7 @@
 //! piece letter (`e2e4`, `e2-e4`, `e1h1` castling), and `--`, `Z0`, `0000`, `@@@@` as the
 //! null move.
 
-use crate::bitboard::BB_ALL;
+use crate::bitboard::{BB_ALL, BB_BACKRANKS};
 use crate::error::{IllegalMoveInLine, SanError};
 use crate::fen::EnPassantMode;
 use crate::position::Position;
@@ -211,9 +211,32 @@ impl Position {
         if promotion.is_none() && legal.iter().any(|m| m.promotion.is_some()) {
             return Err(SanError::MissingPromotion);
         }
-        Err(SanError::NoMatchingLegalMove(Move::new(
-            from, to, promotion, None,
-        )))
+        Err(SanError::NoMatchingLegalMove {
+            shown: self.shown_move(from, to, promotion),
+            from,
+            to,
+        })
+    }
+
+    /// The move a `NoMatchingLegalMove` message names for these squares (python-chess's text,
+    /// native DESIGN §11.5): given without a promotion, a pawn's move to rank 1 or 8 as a queen
+    /// promotion, and a king's move from e1 or e8 to a corner of its rank as castling (`e1c1`),
+    /// whatever the colours and the corner's piece; otherwise as given.
+    fn shown_move(&self, from: Square, to: Square, promotion: Option<PieceType>) -> Move {
+        let on_from = self.piece_type_at(from);
+        let castling = [Square::E1, Square::E8].contains(&from)
+            && to.rank() == from.rank()
+            && matches!(to.file(), 0 | 7);
+        match (promotion, on_from) {
+            (None, Some(PieceType::Pawn)) if BB_BACKRANKS & to.bb() != 0 => {
+                Move::promoting(from, to, PieceType::Queen)
+            }
+            (None, Some(PieceType::King)) if castling => {
+                let file = if to.file() == 0 { 2 } else { 6 };
+                Move::normal(from, Square::from_coords(file, to.rank()).unwrap_or(to))
+            }
+            _ => Move::new(from, to, promotion, None),
+        }
     }
 
     /// `variation_san`: the moves as SAN with move numbers (`1. e4 e5 2. Nf3`, `1...e5` when
@@ -276,7 +299,7 @@ mod tests {
         assert_eq!(start.parse_san("O-O"), Err(SanError::Illegal));
         assert!(matches!(
             start.parse_san("e3e4"),
-            Err(SanError::NoMatchingLegalMove(_))
+            Err(SanError::NoMatchingLegalMove { .. })
         ));
         let promotion = position("1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1");
         assert_eq!(promotion.parse_san("a7a8"), Err(SanError::MissingPromotion));

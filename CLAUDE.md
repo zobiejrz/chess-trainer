@@ -101,6 +101,7 @@ src/chess_trainer/
                goes through `_native`, which turns a Rust panic into `NativePanicError`
                (native DESIGN §8.2)
   _chesscore.pyi  stub of the compiled module `_chesscore.<EXT_SUFFIX>` (built, gitignored)
+  _chess_bridge.py  temporary python-chess ↔ native adapters, until card 11 (native DESIGN §9.3)
   about.py     asset/library credits for the About dialog (SPEC §8, §9.3)
   settings/    settings.json + platformdirs    (SPEC §4.1, §9.1)
   pieceset/    piece-set folders + manifests   (SPEC §9.2)

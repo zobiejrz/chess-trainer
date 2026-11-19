@@ -188,10 +188,16 @@ impl Position {
         Ok(())
     }
 
-    /// The rook squares a valid castling field names on this board: `K` the highest rook on
-    /// white's back rank (h1 when it has none), `Q` the lowest (nothing when it has none),
-    /// `A`–`H` the square of that file on the back rank whatever stands there; lowercase for
-    /// black.
+    /// The rook squares a valid castling field names on this board (native DESIGN §11.4), for
+    /// white with its rooks on rank 1 and its king where it stands (the highest, if several),
+    /// squares compared by number:
+    /// - `K`: the highest rook if it stands above the king, else h1 (no rook, no king, or the
+    ///   highest rook below the king);
+    /// - `Q`: the lowest rook if it stands below the king; nothing if there is no rook; else
+    ///   a1 (the lowest rook above the king, or no king at all);
+    /// - `A`–`H`: the square of that file on rank 1 whatever stands there;
+    ///
+    /// lowercase the same for black on rank 8.
     fn castling_from_fen(&self, part: &str) -> u64 {
         let mut rights = 0;
         for c in part.chars().filter(|&c| c != '-') {
@@ -202,9 +208,16 @@ impl Position {
                 (BB_RANK_8, 7)
             };
             let rooks = self.pieces_mask(PieceType::Rook, color) & back;
+            let king = self.king(color);
             let square = match c.to_ascii_lowercase() {
-                'k' => msb(rooks).or(Square::from_coords(7, rank)),
-                'q' => lsb(rooks),
+                'k' => msb(rooks)
+                    .filter(|&rook| king.is_some_and(|king| rook > king))
+                    .or(Square::from_coords(7, rank)),
+                'q' => match (king, lsb(rooks)) {
+                    (Some(_), None) => None,
+                    (Some(king), Some(rook)) if rook < king => Some(rook),
+                    _ => Square::from_coords(0, rank),
+                },
                 file @ 'a'..='h' => Square::from_coords(file as u8 - b'a', rank),
                 _ => None,
             };
@@ -247,19 +260,37 @@ impl Position {
         text
     }
 
-    /// The castling field from the clean castling rights: `KQkq`, a subset, or `-`.
+    /// The castling field from the clean castling rights: `KQkq`, a subset, or `-`. With
+    /// several kings of a colour (an invalid position) `king()` may stand on the a-file; then
+    /// the a-file corner counts as on the king's side: `K` if it is that colour's highest rook
+    /// on its back rank, else its file letter (`A`), after `K` for the h-file corner (native
+    /// DESIGN §11.4).
     pub fn castling_fen(&self) -> String {
         let clean = self.clean_castling_rights();
-        let text: String = [
-            (Square::H1, 'K'),
-            (Square::A1, 'Q'),
-            (Square::H8, 'k'),
-            (Square::A8, 'q'),
-        ]
-        .into_iter()
-        .filter(|(square, _)| clean & square.bb() != 0)
-        .map(|(_, c)| c)
-        .collect();
+        let mut text = String::new();
+        for (color, back, kingside, queenside) in [
+            (Color::White, BB_RANK_1, Square::H1, Square::A1),
+            (Color::Black, BB_RANK_8, Square::H8, Square::A8),
+        ] {
+            let letter = |c: char| {
+                if color.is_white() {
+                    c.to_ascii_uppercase()
+                } else {
+                    c
+                }
+            };
+            if clean & kingside.bb() != 0 {
+                text.push(letter('k'));
+            }
+            if clean & queenside.bb() != 0 {
+                let rooks = self.pieces_mask(PieceType::Rook, color) & back;
+                text.push(match self.king(color) {
+                    Some(king) if king.file() == 0 && msb(rooks) == Some(queenside) => letter('k'),
+                    Some(king) if king.file() == 0 => letter('a'),
+                    _ => letter('q'),
+                });
+            }
+        }
         if text.is_empty() {
             "-".to_owned()
         } else {

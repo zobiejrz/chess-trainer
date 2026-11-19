@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use crate::types::Move;
+use crate::types::{Move, Square};
 
 /// What follows a FEN error message's fixed text.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -147,10 +147,17 @@ pub enum SanError {
     Illegal,
     /// `ambiguous san: {san!r} in {fen}` (`AmbiguousMoveError`): several legal moves match.
     Ambiguous,
-    /// `no matching legal move for {uci} ({from} -> {to}) in {fen}` (`IllegalMoveError`):
-    /// a from-square and target without a piece letter (`e2e4`, `e2-e4`) that no legal move
-    /// has; the move carries the squares and promotion, `uci` is its UCI text.
-    NoMatchingLegalMove(Move),
+    /// `no matching legal move for {shown.uci()} ({from} -> {to}) in {fen}`
+    /// (`IllegalMoveError`): a from-square and target without a piece letter (`e2e4`,
+    /// `e2-e4`) that no legal move has. `from` and `to` are the squares given; `shown` is the
+    /// move with them and the promotion given, except that a pawn's move to rank 1 or 8
+    /// without a promotion shows as a queen promotion and a king's move from e1 or e8 to a
+    /// corner of its rank as castling (`e8a8` as `e8c8`).
+    NoMatchingLegalMove {
+        shown: Move,
+        from: Square,
+        to: Square,
+    },
     /// `missing promotion piece type: {san!r} in {fen}` (`IllegalMoveError`): such a move
     /// that is only legal with a promotion.
     MissingPromotion,
@@ -162,13 +169,11 @@ impl fmt::Display for SanError {
             SanError::Invalid => f.write_str("invalid san: <san>"),
             SanError::Illegal => f.write_str("illegal san: <san> in <fen>"),
             SanError::Ambiguous => f.write_str("ambiguous san: <san> in <fen>"),
-            SanError::NoMatchingLegalMove(m) => {
+            SanError::NoMatchingLegalMove { shown, from, to } => {
                 write!(
                     f,
-                    "no matching legal move for {} ({} -> {}) in <fen>",
-                    m.uci(),
-                    m.from,
-                    m.to
+                    "no matching legal move for {} ({from} -> {to}) in <fen>",
+                    shown.uci()
                 )
             }
             SanError::MissingPromotion => {

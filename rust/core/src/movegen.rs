@@ -206,11 +206,14 @@ impl Position {
 
     /// Plays `m` without checking it, with python-chess's `push` semantics: the clocks move on
     /// (half-move clock reset by a pawn move or capture, fullmove number after black), the en
-    /// passant square is the square a double push passes, castling rights are lost for every
-    /// square the move touches and for both corners of a side whose king moves. Castling is
-    /// the king's two-square move or the king taking its own rook. The null move only passes
-    /// the turn; a move from an empty square moves no piece; a drop puts the piece down.
+    /// passant square is the square a double push passes, the castling rights become the clean
+    /// ones less every square the move touches and both corners of a side whose king moves.
+    /// Castling is the king's two-square move or the king taking its own rook. The null move
+    /// only passes the turn (and cleans the castling rights); a move from an empty square
+    /// moves no piece; a drop puts the piece down.
     pub fn play_unchecked(&mut self, m: Move) {
+        // Rights that standard chess cannot use go first, whatever the move (null included).
+        self.castling_rights = self.clean_castling_rights();
         let us = self.turn;
         let ep_before = self.ep_square.take();
         self.halfmove_clock = self.halfmove_clock.saturating_add(1);
@@ -477,7 +480,7 @@ impl Position {
         let Some(king) = self.king(us) else {
             return true;
         };
-        let Some(captured) = self.valid_ep_pawn() else {
+        let Some(captured) = self.ep_target(ep) else {
             return false;
         };
         let occupied = (self.occupied() & !from.bb() & !captured.bb()) | ep.bb();

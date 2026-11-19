@@ -13,4 +13,5 @@ test = false
 doctest = false
 
 [dependencies]
+chesscore = { path = "../core" }
 pyo3 = "0.30.1"

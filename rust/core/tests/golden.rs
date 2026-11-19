@@ -168,13 +168,11 @@ fn san_error(error: SanError, san: &str, fen: &str) -> (String, String) {
             "AmbiguousMoveError".to_owned(),
             format!("ambiguous san: {r} in {fen}"),
         ),
-        SanError::NoMatchingLegalMove(m) => (
+        SanError::NoMatchingLegalMove { shown, from, to } => (
             "IllegalMoveError".to_owned(),
             format!(
-                "no matching legal move for {} ({} -> {}) in {fen}",
-                m.uci(),
-                m.from,
-                m.to
+                "no matching legal move for {} ({from} -> {to}) in {fen}",
+                shown.uci()
             ),
         ),
         SanError::MissingPromotion => (

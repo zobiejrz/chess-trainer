@@ -14,6 +14,7 @@ dependencies = [
 name = "chesscore-py"
 version = "0.0.0"
 dependencies = [
+ "chesscore",
  "pyo3",
 ]
 

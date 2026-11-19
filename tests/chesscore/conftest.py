@@ -27,7 +27,10 @@ class Implementation:
     """The core module; its submodules `pgn`, `syzygy` and `svg` mirror python-chess's."""
 
 
-IMPLEMENTATIONS = (Implementation("python-chess", "chess"),)
+IMPLEMENTATIONS = (
+    Implementation("python-chess", "chess"),
+    Implementation("chesscore", "chess_trainer.chesscore"),
+)
 
 ADDED_BY = {"pgn": "card 09", "svg": "card 09", "syzygy": "card 08"}
 """The card that gives the native core each submodule (native DESIGN §4.1)."""

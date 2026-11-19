@@ -7,7 +7,7 @@
 //! blocks; `Board` (board.rs) adds the move stack.
 
 use crate::attacks::{
-    between, bishop_attacks, king_attacks, knight_attacks, line, pawn_attacks, queen_attacks,
+    between, bishop_attacks, king_attacks, knight_attacks, pawn_attacks, queen_attacks,
     rook_attacks,
 };
 use crate::bitboard::{
@@ -459,14 +459,27 @@ impl Position {
         (ep.rank() == rank && pushed && free).then_some(front)
     }
 
-    /// The pawns of the side to move that attack a valid en passant square.
+    /// The pawns of the side to move that may take en passant: the en passant square is on the
+    /// sixth rank seen from the side to move, empty, and they attack it. This asks less than a
+    /// valid en passant square does (`valid_ep_pawn`, `status()`), as python-chess does: what
+    /// stands in front of the square need not be the pushed pawn, nor the square it came from
+    /// empty, and the capture takes whatever stands there (`ep_target`). In a valid position
+    /// the two agree.
     pub(crate) fn ep_capturers(&self) -> Bitboard {
-        match (self.valid_ep_pawn(), self.ep_square) {
-            (Some(_), Some(ep)) => {
-                pawn_attacks(self.turn.other(), ep) & self.pieces_mask(PieceType::Pawn, self.turn)
-            }
-            _ => 0,
+        let Some(ep) = self.ep_square else {
+            return 0;
+        };
+        let rank = if self.turn.is_white() { 5 } else { 2 };
+        if ep.rank() != rank || self.occupied() & ep.bb() != 0 {
+            return 0;
         }
+        pawn_attacks(self.turn.other(), ep) & self.pieces_mask(PieceType::Pawn, self.turn)
+    }
+
+    /// The square an en passant capture on `ep` empties: the one in front of it, seen from the
+    /// side to move.
+    pub(crate) fn ep_target(&self, ep: Square) -> Option<Square> {
+        ep.offset(if self.turn.is_white() { -8 } else { 8 })
     }
 
     /// Whether an en passant capture is pseudo-legal (it may still leave the king in check).
@@ -561,13 +574,6 @@ impl Position {
             return knights.count_ones() == 1 && bishops == 0;
         }
         bishops & BB_DARK_SQUARES == 0 || bishops & BB_LIGHT_SQUARES == 0
-    }
-
-    // --- Helpers for the other modules ------------------------------------------------------
-
-    /// Whether two checkers and the king stand on one line (an impossible double check).
-    pub(crate) fn aligned(a: Square, b: Square, king: Square) -> bool {
-        line(a, b) & king.bb() != 0
     }
 }
 

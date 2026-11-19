@@ -198,6 +198,17 @@ NOT_LINKED = {
     "target-lexicon",
     # PyO3 uses it only on targets without 64-bit atomics, none of which is shipped
     "portable-atomic",
+    # chesscore's dev-dependencies (its fixture tests and bench only; Cargo.lock does not
+    # separate them): ruzstd and serde_json with what they pull in
+    "itoa",
+    "memchr",
+    "ruzstd",
+    "serde",
+    "serde_core",
+    "serde_derive",
+    "serde_json",
+    "twox-hash",
+    "zmij",
 }
 """Crates in the native module's locked dependency graph that are not linked into it, with
 why (`cargo tree -p chesscore-py -e normal,no-proc-macro --target all` lists the linked ones;

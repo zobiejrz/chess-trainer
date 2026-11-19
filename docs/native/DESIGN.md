@@ -119,8 +119,8 @@ exact file lists, §A.2 the card of every file); 05 is split into the Rust core 
 | 02 | done | 7dad0c5 | Golden fixtures and tests in `tests/chesscore/` (§5.6), generator `scripts/generate_chess_golden.py` (card 11 deletes it): every later card runs `--check` (≈ 30 s) and the tests. Card 05 adds `Implementation("chesscore", "chess_trainer.chesscore")` to `tests/chesscore/conftest.py` (pgn/svg/syzygy tests skip until 09/08) and reproduces the observed `legal_moves` order, in check and out (§5.6); the tests also use `Board(None)`, `fen(en_passant="fen")`, `ply()`, `promoted` and `BB_*_ATTACKS[sq][0]` (§5.6). `test_golden_app.py` must pass unchanged on every card. H22 left to card 10 (§5.6). Found and pinned: `[Variant " Standard "]` let a `ValueError` reach the analysis page, fixed after this card with its pin changed (§5.6), landed separately as `3c243c0` (not a card); not fixed: python-chess's raw `probe_dtz` on a mate is −1 where SPEC §12.3 says DTZ 0 (the service's own value, which is right). +1,038 default tests (12.2 s), +12 slow (52 s). |
 | 03 | done | 151f896 | Removed `resources/pieces/mpchess/` (12 SVGs, `manifest.json`, `LICENSE.md`; 14 files, 50.7 KB), its THIRD_PARTY_NOTICES.md row (and "Six further piece sets" there is now "Five") and its `BUNDLED` entry in `tests/pieceset/test_pieceset.py`. No app code: `PieceSetScan.resolve` already falls back to `cburnett`, the settings model accepts any valid id, the settings dialog selects the default without writing, and nothing rewrites `settings.json` (SPEC §8, §9.1 already say so); the About credit went with the manifest. SPEC names no piece set but cburnett (examples): unchanged. New tests: `tests/pieceset/test_pieceset.py` (a setting naming mpchess loads with no warning or problem and resolves to cburnett; a user folder `mpchess` loads as a user set) and `tests/test_app.py` (boards, settings dialog and preview show cburnett, About lists no MPChess, `settings.json` bytes unchanged; a user `mpchess` folder is used). **The one behavioural consequence besides the removal**: a user folder named `mpchess` was reported as a collision ("already used by a bundled piece set") and is now a user set the setting resolves to, which is how users get the set back. `git grep -i mpchess`: this file and those fallback tests only. +4 tests, −1 parametrized case (mpchess's licence file): 4,264 default tests pass. |
 | 04 | done | 053656d | Rust workspace `rust/` (`core` = crate `chesscore`, placeholder + 1 unit test; `py` = crate `chesscore-py`, cdylib `_chesscore` with `build_id()`, test-only `_panic_for_tests`, re-exported `PanicException`), `Cargo.lock` committed; facade `chess_trainer.chesscore` (`_native`, `NativePanicError`, `build_id`), imported by no app module; stub `_chesscore.pyi`; `hatch_build.py` (§8.3). Pins: Rust **1.100.0** (`rust-toolchain.toml`, exact, user's decision), **PyO3 0.30.1**, **maturin 1.16.0**, **hatchling 1.33.0** (`[build-system] requires`, exact); maturin and hatchling also in `dev`. **Deviations from §8 (all recorded there):** `rust-toolchain.toml` at the repo root, not in `rust/` (rustup reads it from the cwd up); crate rows are constants in `about.CRATES`, checked against `Cargo.lock`, not a list the module embeds; `py` doesn't depend on `core` yet (05 adds it); `py` has `test = false`; one crate-scoped cargo-deny exception the user approved, `target-lexicon` (Apache-2.0 WITH LLVM-exception, build-only, no About row, no precedent, §8.6). The maturin-in-hook design worked, no fallback. About/notices: Rust standard library, PyO3, pyo3-ffi, libc, once_cell. PyInstaller: both specs have `chess_trainer._chesscore` in `hiddenimports`; dist +5.72 MB (the 5.7 MB `.so` has line tables; 395 KB stripped, §10.7); frozen app launches; a probe loads the module. First `pip install -e ".[dev]"` in a fresh venv 20 s (Rust 6 s cold); incremental `maturin develop` 0.4 s. Windows/macOS hook paths unverified. **For 05–08**: add a function = Rust in `core`, binding in `py/src/lib.rs`, stub signature **and** `__all__` entry, facade wrapper via `_native`, rebuild (`maturin develop --skip-install --release`; `tests/chesscore/test_native.py` fails on a stale build); a new linked crate → `about.CRATES` + notices crate table, a build-only one → `NOT_LINKED` in `tests/test_about.py`; `cc` (08) is build-only. +10 default tests. |
-| 05a | done | (this change) | The chess core in `rust/core` only (§11): `types`, `bitboard`, `attacks` (compile-time tables), `position` (the 14 integers; `from_raw`/`to_raw` exact), `movegen`, `fen`, `uci`, `san`, `status`, `board` (move stack), `error`. **Legal-move order** implemented as the rule of §11.3; it matches **every** fixture position (164 valid edge positions, all 24,410 sweep records, in and out of check) with no special case. `cargo test` (≈ 8 s): 27 unit tests; `tests/golden.rs` reads card 02's fixtures in place (`fen`, `edge`, the whole sweep via ruzstd, `queries`, `moves`, `names`) and rebuilds every pinned message from the error enums; published perft (deep depths `#[ignore]`d: `--release -- --ignored`, 5.4 s); seeded garbage input. Crate-wide (not only parsers) `deny(unwrap_used, expect_used, panic, indexing_slicing)` outside tests, `forbid(unsafe_code)`. Dev-dependencies ruzstd 0.9.1 (MIT) and serde_json 1.0.154 (MIT OR Apache-2.0): **05b adds their nine locked crates to `NOT_LINKED`** in `tests/test_about.py` once `py` depends on `core` (§11.7). **FEN clocks:** `from_fen_with(fen, clock)`, 05b passes Python's `int()` (§11.6); the one deviation: clocks above `u64::MAX` are refused. Unpinned choices are marked in §11.4 (castling-field corner cases, orphan `~`, two kings of one colour, `push` of odd moves, `Board::set_piece_at` clears the stack, the `no matching legal move` text). Speed (release): perft(6) 0.93 s, 249 ns per `legal_moves()` over the sweep (§11.9). No Python change; `rust/py` untouched; CLAUDE.md gains the deep-perft and bench commands. pytest unchanged at 4,274. |
-| 05b | not started | — | |
+| 05a | done | 426cf4d | The chess core in `rust/core` only (§11): `types`, `bitboard`, `attacks` (compile-time tables), `position` (the 14 integers; `from_raw`/`to_raw` exact), `movegen`, `fen`, `uci`, `san`, `status`, `board` (move stack), `error`. **Legal-move order** implemented as the rule of §11.3; it matches **every** fixture position (164 valid edge positions, all 24,410 sweep records, in and out of check) with no special case. `cargo test` (≈ 8 s): 27 unit tests; `tests/golden.rs` reads card 02's fixtures in place (`fen`, `edge`, the whole sweep via ruzstd, `queries`, `moves`, `names`) and rebuilds every pinned message from the error enums; published perft (deep depths `#[ignore]`d: `--release -- --ignored`, 5.4 s); seeded garbage input. Crate-wide (not only parsers) `deny(unwrap_used, expect_used, panic, indexing_slicing)` outside tests, `forbid(unsafe_code)`. Dev-dependencies ruzstd 0.9.1 (MIT) and serde_json 1.0.154 (MIT OR Apache-2.0): **05b adds their nine locked crates to `NOT_LINKED`** in `tests/test_about.py` once `py` depends on `core` (§11.7). **FEN clocks:** `from_fen_with(fen, clock)`, 05b passes Python's `int()` (§11.6); the one deviation: clocks above `u64::MAX` are refused. Unpinned choices are marked in §11.4 (castling-field corner cases, orphan `~`, two kings of one colour, `push` of odd moves, `Board::set_piece_at` clears the stack, the `no matching legal move` text). Speed (release): perft(6) 0.93 s, 249 ns per `legal_moves()` over the sweep (§11.9). No Python change; `rust/py` untouched; CLAUDE.md gains the deep-perft and bench commands. pytest unchanged at 4,274. |
+| 05b | done | (this change) | Bindings in `rust/py` (`board.rs`: one `#[pyclass]` `Board` over `chesscore::Board`, every field a getter/setter *method*; `convert.rs`: packed moves `from \| to << 6 \| promotion << 12 \| drop << 15`, piece codes type + 8 for white; `errors.rs`: FEN errors raised as `ValueError` with the final text, move errors as `MoveError(kind, message)`, messages quoting the original Python string with Python's `repr`); facade split into `chesscore/_guard.py` (`_native`, the error classes), `_types.py` (constants, interned immutable `Move`/`Piece`, `SquareSet`, `Status`, tables) and `_board.py` (`Board`, `LegalMoveGenerator`), public names on `chesscore` (§11.10). Golden tests: 751 default and 12 slow per implementation, all passing for `chesscore` except the 165 pgn (card 09) and syzygy (card 08) skips; `test_golden_app.py` unchanged; **no test edited** (the empty-board rays are partial tables `BB_*_ATTACKS[sq][0]`). **Core changes found by a differential fuzz against python-chess** (cases no fixture covers, now pinned by `rust/core/tests/observed.rs` from python-chess's observed outputs, §11.4): castling letters `K`/`Q` depend on the king's square; every push cleans the castling rights; an aligned double check counts through any king of the side to move; en passant is generated (and written by `fen()`) on any empty sixth-rank square a pawn attacks; the `no matching legal move` text shows `q` for a pawn reaching the last rank and castling for a king's corner move from e1/e8. **Not matched, left open (§11.4):** kings marked promoted (`K~` in a FEN). Bridge `src/chess_trainer/_chess_bridge.py` added unused (§9.3; root by the 14 integers, not FEN). `tests/test_about.py` `NOT_LINKED` += chesscore's 9 dev crates (`cargo tree` confirms none linked). Facade vs python-chess (§11.9): 6–50× faster on every board operation, the sweep pass 34×; plain field reads are slower (`turn` 0.12 vs 0.01 µs). API gaps for 06b–07b in §11.11. Rust: +`tests/observed.rs` (6 tests), `tests/golden.rs` adapted mechanically to the reshaped `SanError::NoMatchingLegalMove`. pytest 5,108 passed (+834: 586 native golden, 247 bridge, 1 package check), 165 skipped; `-m slow` +12. |
 | 06a | not started | — | |
 | 06b | not started | — | |
 | 07a | not started | — | |
@@ -448,8 +448,9 @@ boards (`parse_uci`). They cover:
   50000`) and `test_maia.py` (Maia's command line).
 
 **Adding an implementation.** It is one line in `IMPLEMENTATIONS` in `tests/chesscore/conftest.py`:
-card 05b adds `Implementation("chesscore", "chess_trainer.chesscore")`, and card 11 removes the
-python-chess line.
+card 05b added `Implementation("chesscore", "chess_trainer.chesscore")` (the native core, now
+run by every library-level test next to python-chess), and card 11 removes the python-chess
+line.
 - Tests reach the library only through the fixtures `chess`, `chess_pgn`, `chess_svg` (the
   module with `Arrow`) and `chess_syzygy`.
 - A submodule the implementation lacks makes its tests skip, naming the card that adds it: `pgn`
@@ -464,7 +465,8 @@ mechanically:
   use it);
 - `ply()` and the `promoted` field;
 - `BB_DIAG/RANK/FILE_ATTACKS[sq][0]` in `test_empty_board_rays`: card 05b may offer its own ray
-  API (§9.4) and point that one test at it.
+  API (§9.4) and point that one test at it. (05b kept the name: the facade's tables hold only
+  the key 0, §11.10, so the test runs unchanged.)
 
 **Running the generator.**
 - `.venv/bin/python scripts/generate_chess_golden.py` rewrites all fixtures (about 30 s).
@@ -794,16 +796,20 @@ rust/                        Cargo workspace (not a Python package)
                              test = false): PyO3 bindings only — argument conversion, GIL
                              release, error mapping; tested from Python (a Rust test binary
                              would have to link libpython). Depends on `chesscore` from card 05b
-                             (card 04 left the dependency out: cargo 1.100 warns on an unused one)
+                             (card 04 left the dependency out: cargo 1.100 warns on an unused
+                             one): src/lib.rs (the module, free functions), board.rs (`Board`),
+                             convert.rs (what crosses), errors.rs (§11.10)
     build.rs                 embeds the build id, a hash of the sources (§8.4)
 src/chess_trainer/
   _chesscore.pyi             hand-written stub of the compiled module (incl. its `__all__`)
   _chesscore.<EXT_SUFFIX>    the compiled module (built, gitignored: e.g.
                              _chesscore.cpython-314-x86_64-linux-gnu.so, .pyd on Windows)
-  chesscore/                 the facade package (core, Qt-free): __init__.py (`_native`,
-                             `NativePanicError`, `build_id`; board, moves, constants from 05b),
-                             and from later cards syzygy.py (08), pgn.py (09), engine.py (10,
-                             pure Python UCI client)
+  chesscore/                 the facade package (core, Qt-free): __init__.py (the public
+                             names, `build_id`), and from card 05b _guard.py (`_native`,
+                             `NativePanicError`, the move error classes), _types.py
+                             (constants, `Move`, `Piece`, `SquareSet`, `Status`, tables),
+                             _board.py (`Board`) (§11.10); from later cards syzygy.py (08),
+                             pgn.py (09), engine.py (10, pure Python UCI client)
   _chess_bridge.py           temporary adapters (§9.3), from card 05b until card 11
   py.typed                   already present
 hatch_build.py               build hook (§8.3)
@@ -1108,9 +1114,19 @@ Two kinds, both gone by card 11 (11 deletes the module and adds the guard that n
   `chess.pgn.Game`). Every call site carries `# bridge: removed by card NN`, so
   `grep -rn "_chess_bridge\|bridge: removed" src tests scripts` lists them all. Colours, squares,
   piece types and masks are never converted.
+- **As built (05b):** the root position crosses as the decoded-set cache's 14 integers
+  (`chesscore.Board.from_raw` / `to_raw`, python-chess's own fields), not as FEN, so unclean
+  castling rights, promoted marks and an en passant square nobody can take survive too; then
+  the stack is replayed move by move (python-chess's `root()`; the native root by popping a copy).
+  A Chess960 board is a `ValueError`. Moves cross as `Move(from, to, promotion, drop)` both ways;
+  `moves_to_native` / `moves_from_native` return tuples; `mainline_to_native` returns
+  `(game.board() as native, mainline moves)`. Tests: `tests/chesscore/test_bridge.py` (every
+  accepted fixture FEN and query position without a stack, every edge and variation line with
+  it, repetition history, an exact root, null moves, promotions and drops, a mainline).
 
 | ID | Site | Converts | Added | Removed |
 |---|---|---|---|---|
+| — | `_chess_bridge.py` itself, no call site yet (05b) | the functions above; `tests/chesscore/test_bridge.py` | 05b | 11 |
 | A0 | `setfile/codec.py` | native codec ints ↔ python-chess `Board`/`Move` | 06a | 06b |
 | B1 | `setbuild/pgn.py` | a `chess.pgn.Game`'s root and mainline → native, for `puzzle_from_game` | 06b | 09 |
 | B2 | `endgames/pool.py` | its calls into `setfile.position` (`encode_position`, `normalize_board`, `read_position`) | 06b | 07b |
@@ -1172,7 +1188,8 @@ are import changes plus the few renames noted:
   `InvalidMoveError`, `IllegalMoveError`, `AmbiguousMoveError` as `ValueError` subclasses; FEN
   `ValueError` messages as card 02 pins them.
 - Not in card 05b: `chess.pgn` (09), `chess.syzygy` (08), `chess.engine` (10).
-- 05a's core provides all of it, the extras of §5.6 included; §11.7 maps it onto the bindings.
+- 05a's core provides all of it, the extras of §5.6 included; §11.7 maps it onto the bindings;
+  §11.10 is the facade as built and §11.11 what still differs for 06b–07b.
 
 ## 10. Baselines (e)
 
@@ -1341,13 +1358,25 @@ test` (27 unit tests, 13 golden, 7 perft + 1 ignored, 4 garbage) and `cargo deny
 root, `timeout 10`) — ran until the timeout, no traceback. `pytest -m slow` not run (no
 save-file, merge, event-log or set-cache change). Core timings in §11.9.
 
+Card 05b: `pytest` — 5,108 passed (+834), 165 skipped (the native core's pgn and syzygy golden
+tests, cards 09 and 08), 325 deselected (7 min 32 s); `pytest -m slow tests/chesscore` — 24
+passed (12 per implementation, 61 s); ruff, ruff format and mypy clean (407 files); stubtest
+clean after `maturin develop`; `cargo fmt --check`, `clippy -D warnings`, `cargo test` (27 unit,
+4 garbage, 13 golden, 6 observed, 7 perft + 1 ignored; the ignored deep perft passes in 5.45 s)
+and `cargo deny` pass; `cargo tree -p chesscore-py -e normal,no-proc-macro --target all` lists
+`chesscore`, `pyo3`, `pyo3-ffi`, `libc`, `once_cell`, `portable-atomic` (no dev crate);
+`generate_chess_golden.py --check` up to date; launch smoke check (offscreen, fresh scratch data
+root, `timeout 12`) — ran until the timeout, no traceback. Full `pytest -m slow` not run (no
+save-file, merge, event-log or set-cache change).
+
 ## 11. The chess core (card 05a)
 
 Card 05a wrote the chess core in `rust/core` (crate `chesscore`) from the rules of chess and the
 FEN, SAN and UCI conventions, and proved it with `cargo test` against card 02's fixtures, read in
-place. Nothing in Python changed and `rust/py` doesn't depend on it yet. This section is what
-card 05b binds: the representation, the move order, every behaviour decision, the error model
-and the binding surface. The code cites "native DESIGN §11.n".
+place. This section is what card 05b binds: the representation, the move order, every behaviour
+decision, the error model and the binding surface; 05b's bindings and facade are §11.10, and
+the behaviour 05b matched to python-chess beyond the fixtures is marked *observed* in §11.4 and
+§11.5. The code cites "native DESIGN §11.n".
 
 ### 11.1 Modules
 
@@ -1373,7 +1402,8 @@ rust/core/
   src/board.rs     Board = Position + move stack: push/pop/peek, copies, push_uci/push_san/
                    san_and_push, is_repetition, is_game_over; is_checkmate, is_stalemate
   src/error.rs     FenError (+ FenQuote), UciError, ParseUciError, SanError, IllegalMoveInLine
-  tests/golden.rs  card 02's fixtures (§11.8); tests/perft.rs; tests/garbage.rs
+  tests/golden.rs  card 02's fixtures (§11.8); tests/perft.rs; tests/garbage.rs;
+                   tests/observed.rs (05b: python-chess's observed outputs, §11.4)
   examples/bench.rs  the timings of §11.9
 ```
 
@@ -1436,7 +1466,10 @@ all 24,410 of `sweep.jsonl.zst` (559,636 moves, 2,930 in check), with no special
 ### 11.4 Behaviour decisions
 
 From the fixtures, unless marked *unpinned* (a choice 05a made where no fixture decides;
-05b may revisit any of them, and card 02's generator can pin one if it matters):
+05b may revisit any of them, and card 02's generator can pin one if it matters) or *observed*
+(05b: matched to python-chess's outputs on probe inputs where a differential fuzz found the core
+disagreeing; pinned by `rust/core/tests/observed.rs` with the recorded values, never from
+python-chess's code):
 
 - **FEN reading.** Fields split on Python's `str.split()` whitespace (Unicode White_Space plus
   U+001C–U+001F); 1 to 6 fields, missing ones `w - - 0 1`. Checks in this order: empty, turn
@@ -1447,19 +1480,33 @@ From the fixtures, unless marked *unpinned* (a choice 05a made where no fixture 
   marks the piece before it promoted), the column count at the row's end. *Unpinned:* `~` not
   directly after a piece is an invalid character.
 - **Castling field.** `-`, or at most two of `KQA–H` followed by at most two of `kqa–h` (so
-  `qkQK`, `KKQ`, `e4` are refused). `K` is the highest rook of that colour on its back rank, or
-  the h-file corner if it has none; `Q` the lowest rook there, or nothing if it has none; a file
-  letter that square of the back rank whatever stands there; lowercase for black. *Unpinned:*
-  `Q` with no rook, `K`/`Q` with one rook on the other side of the king, `QK` (accepted).
-- **FEN writing.** Castling from the clean rights (`KQkq` order); the en passant square by mode
+  `qkQK`, `KKQ`, `e4` are refused). With that colour's rooks on its back rank and its king where
+  it stands (`king()`: the highest if several), squares compared by number: `K` is the highest
+  rook if it stands above the king, else the h-file corner (no rook, no king, or the highest rook
+  below the king); `Q` is the lowest rook if it stands below the king, nothing if there is no
+  rook, else the a-file corner (also with no king at all); a file letter is that square of the
+  back rank whatever stands there; lowercase for black. *Observed* (05a took the highest/lowest
+  rook whatever the king): `R3K3 w K` gives h1 (unclean, so `BAD_CASTLING_RIGHTS`), not a usable
+  a1; `4K2R w Q` gives a1; a king off the back rank compares by square (`K7/1R6`, king a2: `K`
+  h1, `Q` b1). `QK` is accepted.
+- **FEN writing.** Castling from the clean rights (`KQkq` order; *observed*: when `king()`
+  stands on the a-file, which takes several kings of a colour, an a-file corner right is written
+  `K` if it is that colour's highest back-rank rook, else `A`, after `K` for the h-file corner);
+  the en passant square by mode
   (`EnPassantMode::Legal` default: only if a legal capture exists; `Fen`: whenever set; `Xfen`:
   if a pseudo-legal capture exists); `board_fen(promoted)` writes `~` only when asked; `epd` is
   the first four fields.
 - **Clean castling rights:** a right on a corner with that side's own rook, while that side's
   king stands on e1/e8. `has_kingside/queenside_castling_rights` read the clean rights.
-- **Valid en passant square:** on rank 6 (white to move) or 3, empty, an enemy pawn on the square
-  in front of it, the square behind it empty. Pseudo-legal en passant needs a valid square and a
-  capturer; legal en passant also a safe king.
+- **Valid en passant square** (for `status()` only): on rank 6 (white to move) or 3, empty, an
+  enemy pawn on the square in front of it, the square behind it empty. **En passant captures**
+  ask less (*observed*): the square on rank 6 (3), empty, and a pawn of the side to move
+  attacking it. That is pseudo-legal en passant; legal en passant also a safe king with the
+  square in front emptied whatever stood there; the generator emits those captures, `fen()` /
+  `epd()` / equality / repetition use that square, and `push` takes whatever stands in front. In
+  a valid position (`INVALID_EP_SQUARE` not set) the two agree; 05a's stricter capture test
+  dropped the square from `fen()` of an invalid position python-chess writes it into (e.g. the
+  `SetFileError` "invalid position: <fen>" text).
 - **SAN writing:** piece letter, disambiguation among the *legal* moves of that piece type to
   that square (file if no rival shares it, else rank if none shares that, else both), `x`,
   target, `=Q`, `O-O`/`O-O-O`, then `#` (no legal reply) or `+`; `--` for the null move. Not
@@ -1489,16 +1536,19 @@ From the fixtures, unless marked *unpinned* (a choice 05a made where no fixture 
 - **Playing (`push`)**, not checked: clocks first (half-move clock reset by a pawn move or
   capture, fullmove number after black), the en passant square is the square a double push
   passed (whether or not anyone can take), castling rights lost for every square the move touches
-  and for the whole back rank of a side whose king moves; castling is the king moving more than
-  one file or onto its own rook; a promotion marks the new piece promoted and a moving piece keeps
-  its mark. *Unpinned:* the null move only passes the turn; a move from an empty square moves
-  nothing; a drop puts the piece down.
+  and for the whole back rank of a side whose king moves, starting from the **clean** rights
+  (*observed*: every push, the null move included, drops rights standard chess cannot use, as
+  python-chess does); castling is the king moving more than one file or onto its own rook; a
+  promotion marks the new piece promoted and a moving piece keeps its mark. *Unpinned:* the null
+  move otherwise only passes the turn; a move from an empty square moves nothing; a drop puts the
+  piece down.
 - **Status** (`Status` bits are python-chess's): no king of a colour; *more than two kings in
   all* (unpinned for two of one colour and none of the other); more than 8 pawns or 16 pieces of
   a colour; a pawn on rank 1 or 8; raw ≠ clean castling rights; an en passant square that isn't
   valid; the side not to move in check; no pieces (`EMPTY`, with both no-king flags = 2051). For
   the side to move: more than two checkers → `TOO_MANY_CHECKERS | IMPOSSIBLE_CHECK`; two checkers
-  on one line through the king (`r3K2r`) → `IMPOSSIBLE_CHECK`; with a valid en passant square,
+  on one line through the king (`r3K2r`), or through another king of that side in an invalid
+  position (*observed*), → `IMPOSSIBLE_CHECK`; with a valid en passant square,
   a checker that is neither the pushed pawn nor uncovered through the square the pawn left →
   `IMPOSSIBLE_CHECK`. Two pawns giving check, or any two checkers off one line, are valid;
   `RACE_*` are never set.
@@ -1522,6 +1572,14 @@ From the fixtures, unless marked *unpinned* (a choice 05a made where no fixture 
   castling rights and en passant alone. *Unpinned:* `Board::set_piece_at` and `remove_piece_at`
   clear the move stack (the app only edits fresh `copy(stack=False)` boards).
 - `ply()` = 2 × (fullmove − 1) + 1 if black to move, saturating.
+- **Not matched: kings marked promoted** (`K~` in a FEN; nothing else makes one, since a
+  promotion to king is never legal). python-chess's outputs show such a king is not "the king"
+  for `king()`, check, pins, clean castling rights and `status()`'s `OPPOSITE_CHECK`, yet counts
+  for `NO_*_KING`/`TOO_MANY_KINGS`, and its own moves still avoid attacked squares. The core
+  treats it as an ordinary king. A faithful model needs more probing than 05b did; it differs
+  only for FENs with `K~`/`k~` (e.g. `k7/8/8/8/8/8/8/K~5r1 w`: python-chess not in check, the
+  core in check; SAN `+` suffixes and the check highlight follow). Reported to the coordinator,
+  open.
 
 ### 11.5 Errors and messages
 
@@ -1540,7 +1598,7 @@ mapping below is checked against the fixtures.
 | `SanError::Invalid` | `InvalidMoveError` | `invalid san: {repr(san)}` |
 | `SanError::Illegal` | `IllegalMoveError` | `illegal san: {repr(san)} in {fen}` |
 | `SanError::Ambiguous` | `AmbiguousMoveError` | `ambiguous san: {repr(san)} in {fen}` |
-| `SanError::NoMatchingLegalMove(m)` | `IllegalMoveError` | `no matching legal move for {m.uci()} ({from} -> {to}) in {fen}` (*unpinned:* the UCI of the squares given, which is the SAN text in every pinned case) |
+| `SanError::NoMatchingLegalMove { shown, from, to }` | `IllegalMoveError` | `no matching legal move for {shown.uci()} ({from} -> {to}) in {fen}`: `from`/`to` as given; `shown` (*observed*, 05b) the squares and promotion given, except a pawn's move to rank 1 or 8 without a promotion shows `q` (`b2g8q`) and a king's move from e1/e8 to a corner of its rank shows as castling (`e8c8 (e8 -> a8)`), whatever the colours |
 | `SanError::MissingPromotion` | `IllegalMoveError` | `missing promotion piece type: {repr(san)} in {fen}` |
 | `IllegalMoveInLine` (`variation_san`) | `IllegalMoveError` | its `Display`: `illegal move {uci} in position {fen}` (index, move and FEN included) |
 | `RawPositionError` | 06b's choice (stale cache) | — |
@@ -1619,6 +1677,11 @@ files in about 8 s (debug profile, reference machine), so the test profile keeps
   and a stack-based perft through `push`/`pop`. All published depths (up to 193,690,690 leaves)
   run with `cargo test --manifest-path rust/Cargo.toml -p chesscore --release --test perft --
   --ignored` (5.4 s).
+- `tests/observed.rs` (05b, 6 tests): the *observed* rows of §11.4 and §11.5 with the values
+  python-chess gave on the probe inputs: castling letters by the king's square, castling written
+  with the king on the a-file, rights cleaned by every push, the aligned double check through
+  another king, en passant on an empty sixth-rank square, the move a `NoMatchingLegalMove`
+  message shows.
 - `tests/garbage.rs`: seeded SplitMix64 input, no dependency: random bytes and strings into
   `from_fen`, `from_uci`, `parse_uci`, `parse_san`; mutated real FENs and SAN; random impossible
   positions (any number of kings, pawns on back ranks, random castling bits, en passant squares,
@@ -1639,7 +1702,189 @@ files in about 8 s (debug profile, reference machine), so the test profile keeps
 | SAN of every legal move over the sweep | 2.0 µs per position |
 | FEN written and parsed over the sweep | 0.81 µs per position |
 
-There is no target yet; 05b compares with python-chess through the facade.
+Card 05b, after its core changes (§11.4, *observed*): perft(6) 0.96 s (123.8 M leaves/s);
+perft(5) with push and pop 0.132 s (36.7 M moves/s: every push now cleans the castling rights);
+`legal_moves()` 255 ns, SAN 2.0 µs, FEN 0.79 µs per sweep position; the deep perft 5.45 s.
+
+There is no target yet; 05b compares with python-chess through the facade (below).
+
+**Through the facade (card 05b),** `chess_trainer.chesscore` against python-chess 1.11.2, same
+machine, release build. Each operation runs over the same 2,035 sweep positions (every 12th
+record of `sweep.jsonl.zst`; per-move rows: their 45,865 legal moves); a run is one pass,
+the table shows the median of 7 runs divided by the number of operations, `gc.collect()` before
+each run and the inputs frozen (`gc.freeze()`: Python 3.14's incremental collector otherwise
+rescans the 24,410 loaded records on every burst of new objects, which inflated both sides'
+numbers 2–3×). The script, `bench_facade.py`, is kept outside the repo with card 05b's notes;
+rerun it from the repo root with `.venv/bin/python bench_facade.py`.
+
+| Operation | python-chess | facade | ratio |
+|---|---|---|---|
+| `Board(fen)` | 24.1 µs | 0.87 µs | 27.8× |
+| `fen()` | 20.1 µs | 0.59 µs | 34.1× |
+| `epd()` | 20.0 µs | 0.45 µs | 44.9× |
+| `copy()`, no stack | 1.16 µs | 0.38 µs | 3.0× |
+| `copy()`, 20-move stack | 25.0 µs | 0.50 µs | 50.4× |
+| `copy(stack=False)`, 20-move stack | 0.98 µs | 0.34 µs | 2.9× |
+| `list(legal_moves)` | 26.2 µs | 1.71 µs | 15.4× |
+| `legal_moves.count()` | 24.1 µs | 0.52 µs | 46.8× |
+| `move in legal_moves` | 4.69 µs | 0.39 µs | 12.1× |
+| `push` + `pop` | 3.16 µs | 0.35 µs | 9.0× |
+| `san(move)` | 9.59 µs | 0.29 µs | 33.2× |
+| `parse_san(san)` | 7.39 µs | 0.33 µs | 22.6× |
+| `is_checkmate()` | 1.85 µs | 0.15 µs | 12.1× |
+| `is_game_over()`, no stack / 20-move stack | 7.55 / 14.1 µs | 0.41 / 0.45 µs | 18× / 31× |
+| `status()` | 3.15 µs | 0.36 µs | 8.8× |
+| `Move.from_uci` | 1.42 µs | 0.26 µs | 5.4× |
+| `piece_at(e4)` | 0.13 µs | 0.16 µs | **0.8×** |
+| `turn` (a field read) | 0.01 µs | 0.12 µs | **0.1×** |
+| **one pass over the sweep**: `Board(fen)`, SAN of every legal move, `fen()`, all 24,410 positions | 8.15 s | 0.244 s | 33.5× |
+
+**Slower than python-chess:** plain field reads (`turn`, `ep_square`, the bitboards, `castling_rights`,
+the clocks …) are a plain attribute in python-chess and a property plus `_native` plus a native
+call here (≈ 0.12 µs, of which the native call is 0.03 µs); `piece_at` is about even. Every
+per-call operation costs ≈ 0.1–0.2 µs of Python overhead on top of the native work (the property
+or method frame, `_native`, PyO3's argument conversion): a native `legal_moves()` returning
+packed ints takes 0.59 µs on a middlegame, `list(board.legal_moves)` 2.0 µs (building the list
+of interned `Move`s through a dict). Bulk paths that later cards add (06a: a whole set payload
+per call; 07b/09: a line per call) avoid both.
+
+### 11.10 The facade (card 05b)
+
+**Bindings (`rust/py`).** `lib.rs` declares the module: `build_id`, `_panic_for_tests`,
+`move_from_uci` (UCI text → packed move), `move_uci` (packed move → text), `flip_vertical` /
+`flip_horizontal` / `flip_diagonal` / `flip_anti_diagonal`, `scan_forward` (a list),
+`attack_tables` (the knight, king, black and white pawn tables and the three empty-board ray
+tables, one call at import), the classes `Board` and `MoveError`, and the re-exported
+`PanicException`. The crate has the core's deny lints (`unwrap`, `expect`, `panic!`,
+indexing). What crosses (`convert.rs`):
+- a move as one int, `from | to << 6 | promotion << 12 | drop << 15` (0 = none; the null move is
+  0); a square as an int, `IndexError` beyond 63; a piece as its type plus 8 for white; a colour
+  as a bool (`True` white); bitboards as ints below 2**64;
+- text as the Python `str` itself: parsed as UTF-8 (a lone surrogate, which UTF-8 cannot hold,
+  becomes U+FFFD, which no field accepts either), while messages quote the *original* string with
+  Python's own `repr` (`PyString::repr`), and the board part of a FEN message is Python's
+  `fen.split()[0]`;
+- FEN clocks (§11.6): `parse_clock_ascii` first, and whatever it calls invalid goes to Python's
+  `int()`; the ASCII parser agrees with `int()` on everything it accepts, so the result is exactly
+  `int()`'s, and the common case makes no Python call.
+
+`board.rs`: one `#[pyclass] Board` holding a `chesscore::Board`. Every field is a pair of
+*methods* (`turn()` / `set_turn(white)`, `castling_rights()`, `ep_square()`, the clocks,
+`promoted()`, `by_type(piece_type)`, `occupied()`, `occupied_co()` → `(black, white)`), not PyO3
+getters, so the facade's `_native` wraps every entry point. Then `from_raw(list of 14 ints)` /
+`to_raw()`, `copy(keep)` (`None` = whole stack), `board_eq`, the stack (`move_stack()`, `push`,
+`pop`/`peek` → int or `None`), legal moves (`legal_moves()` one list per call,
+`generate_legal(from_mask, to_mask)`, `legal_captures`, `legal_ep`, `count_legal_moves`,
+`has_legal_moves`), one-move queries (`is_legal`, `is_capture`, `is_en_passant`,
+`is_castling`, `is_kingside_castling`, `is_queenside_castling`, `is_zeroing`, `gives_check`,
+`san`, `san_and_push`), `variation_san(list)` one call per line, parsing (`parse_uci`,
+`push_uci`, `parse_san`, `push_san`), text (`fen(mode)` / `epd(mode)` with 0 legal, 1 fen,
+2 xfen, `board_fen(promoted)`, `diagram(unicode, invert_color, white)`), state (`is_check`,
+`is_checkmate`, `is_stalemate`, `is_insufficient_material`, `is_repetition(n)`,
+`is_game_over`, `status()` → bits, `is_valid`, `clean_castling_rights`, the en passant and
+castling-right queries, `ply`), pieces (`piece_at` → code, `piece_type_at`, `color_at`, `king`,
+`pieces_mask`, `piece_map(mask)` → `(square, code)` pairs h8 → a1, `attacks_mask`,
+`set_piece_at(square, code, promoted)`, `remove_piece_at`), `mirror()`, `transform(flip)` (0–3:
+the core's four flips) and `transform_with(callable)` (called from Rust once per bitboard, its
+first error raised). No call is long, so none releases the GIL yet (invariant 6 is for the bulk
+calls of 06a onwards).
+
+**Errors as built** (`errors.rs`, §11.5's table): a FEN error is raised by the binding as the
+builtin `ValueError` with its final text; a move error as `_chesscore.MoveError(kind, message)`
+(0 invalid, 1 illegal, 2 ambiguous) with its final text, which `_native` re-raises as the
+facade's `InvalidMoveError` / `IllegalMoveError` / `AmbiguousMoveError` (`ValueError`
+subclasses, `from None`); a panic as `NativePanicError`. `Board.from_raw` raises `ValueError`
+(PyO3's `OverflowError` / `TypeError` for absurd ints mapped to it by the facade); `pop()` and
+`peek()` on an empty stack `IndexError`.
+
+**Facade (`chess_trainer.chesscore`)**, public names on the package, code in `_guard.py`,
+`_types.py` and `_board.py`:
+- constants and functions with python-chess's names and values (§9.4); `Color`, `PieceType`,
+  `Square`, `Bitboard` are `type` aliases of `bool`/`int`; `SQUARES` and `PIECE_TYPES` are
+  `range`s, the tables tuples; `popcount` is `int.bit_count`; `scan_forward` and the flips call
+  the core (masking their argument to 64 bits);
+- `BB_DIAG_ATTACKS`, `BB_RANK_ATTACKS`, `BB_FILE_ATTACKS`: per square a read-only mapping that
+  holds only the key 0 (the empty-board ray; any other occupancy is a `KeyError`), so
+  `[square][0]`, all the app reads, and `test_empty_board_rays` work unchanged;
+- `Move` and `Piece`: frozen slotted dataclasses, **interned** (one object per value, built on
+  first use from a dict keyed by the packed int or code), so the board turns its packed ints
+  into moves by dictionary lookup; `==` and `hash` on the packed int; `Move(...)` raises
+  `ValueError` for a square outside 0–63 or a piece type outside 1–6 (python-chess takes
+  anything); `str`/`repr` as python-chess (`Move.from_uci('e2e4')`); copies return the object;
+- `SquareSet`: immutable and hashable (python-chess's is a mutable set), from a mask (masked to
+  64 bits) or squares; iteration ascending, `len`, `in`, `int`, `bool`, `==` with an int, the
+  set operators;
+- `Status`: an `enum.IntFlag` with `VALID = 0` and the 17 members in order; `STATUS_VALID`;
+- `Board` (slots, subclassable; copies keep the subclass): `Board(fen=STARTING_FEN)`,
+  `Board(None)`, `Board.empty()`, `Board.from_raw(14 ints)` and `to_raw()` (the decoded-set
+  cache's form), `copy(stack=True | False | n)`, `__copy__`/`__deepcopy__`, `==`
+  (unhashable, like python-chess's); the fields as properties, `turn`, `castling_rights`,
+  `ep_square`, the clocks and `promoted` settable; `pawns` … `kings`, `occupied`,
+  `occupied_co` (a tuple), `move_stack` (a fresh list) and `chess960` (always `False`)
+  read-only; `legal_moves` → `LegalMoveGenerator` (iteration: one native call; `in` →
+  `is_legal`; `count()`; `bool`); `generate_legal_*` return iterators over a list made when
+  called (python-chess's generators are lazy: the same moves unless the board changes during
+  the iteration); `fen`/`epd(en_passant=...)` only (no `shredder`, `promoted` or EPD
+  operations); `board_fen(promoted=)`; `unicode(invert_color=, orientation=)` and `str(board)`
+  (borders: `NotImplementedError`); `set_piece_at(square, None)` empties the square;
+  `transform(f)` hands the facade's four flips to the core by index, any other callable runs
+  from Rust per bitboard with its result masked to 64 bits.
+
+**Deviations from §11.7:** fields are methods rather than getters (above); the rays stay under
+python-chess's names as partial tables instead of a ray API; messages are built in the binding
+(with Python's `repr`) rather than in the facade; one native exception type with a kind carries
+every move error.
+
+**The differential check.** Beyond the golden tests, 05b ran a throw-away fuzz against
+python-chess (scripts kept outside the repo with card 05b's notes, not committed): 32,000 random
+positions (random pieces, `~` marks, castling fields, en passant squares, clocks) with random
+legal playouts and null moves,
+comparing the 14 integers, `status()`, every FEN form, castling and en passant queries, check,
+attacks, `piece_map`, `mirror`/`transform`, legal moves, SAN, `gives_check`, game end and
+repetition after every push and pop; and 600,000 SAN/UCI strings (random and near-SAN) through
+`parse_san`, `parse_uci` and `Move.from_uci`, comparing results and exact messages. It found the
+*observed* rows of §11.4/§11.5, fixed in the core with `tests/observed.rs`, after which nothing
+differed but the kings marked promoted (§11.4, open).
+
+### 11.11 API gaps for 06b, 07a and 07b
+
+Every python-chess name §A lists for `src/` modules of these cards is offered by the facade
+(the pgn, syzygy, engine and svg modules belong to 08–10). What differs, by card:
+
+**06b**
+- `storage/set_cache.board_from_json` assigns `pawns` … `kings`, `occupied_co[…]` and `occupied`
+  on `Board.empty()`: those fields are read-only. Use `Board.from_raw(values)` (the same 14
+  integers in the same order; `ValueError` for overlapping or out-of-range ones, the checks
+  `board_from_json` makes itself) and `board.to_raw()` for `board_to_json`.
+- `tests/setfile/test_position.py` builds `chess.Board(chess960=True)` to see `encode_position`
+  refuse it: the facade has no Chess960 board (no `chess960` parameter; `board.chess960` is always
+  `False`), so that case only exercised python-chess's variant support.
+- `type(board) is not chess.Board` (`setfile/position.py`, `setbuild/pgn.py`) becomes
+  `chesscore.Board`; subclasses of the facade's `Board` are possible but none exists.
+- `Move(...)` validates its arguments (`move_from_json` already checks them); `Move`, `Piece` and
+  `SquareSet` are immutable (nothing in `src/` assigns to them); `SquareSet` has no
+  `add`/`discard` (unused).
+- `generate_legal_moves()` snapshots the moves when called (no caller pushes during iteration).
+- A field read costs ≈ 0.12 µs (§11.9): code reading many fields per position (the `.wpset`
+  encoder, `board_to_json`) should read `to_raw()` once instead.
+- python-chess's `Board.root()` is not offered (only the bridge needed it; it pops a copy).
+
+**07a**
+- Nothing missing by name. `move_stack` builds a fresh list on every access, so
+  `len(board.move_stack)` (`ui/board.py`, `endgames/attempt.py`) is O(stack); fine at game length,
+  a cheap length call can be added if profiling asks for it.
+- `Piece`'s hash differs from python-chess's (pixmap cache keys in `ui/pieces.py`); equality is
+  the same.
+
+**07b**
+- Nothing missing by name (`mirror`, `transform`, `is_game_over`, `generate_legal_captures(to_mask=…)`,
+  `generate_legal_ep`, `attacks`, `piece_name`, `PIECE_TYPES`, `popcount`, `scan_forward` are all
+  there). `endgames/pool.py` must pass the facade's own `flip_horizontal` to `transform` to get
+  the native path (another callable works, one call per bitboard).
+- Kings marked promoted behave as ordinary kings (§11.4): no pool, game or engine path makes one.
+
+**Later cards:** `chess.pgn` and `chess.svg.Arrow` (09), `chess.syzygy` (08), `chess.engine`
+(10), `chess.__version__` in `tests/test_about.py` (11).
 
 ## A. Inventory tables
 
