@@ -21,13 +21,15 @@ macOS, Windows and Linux (Python 3.14, PySide6 and its own chess core in Rust) a
 Part of the app is a compiled module written in Rust, which the install step
 builds. Before the first install you need:
 
-- Rust, installed with [rustup](https://rustup.rs). It downloads the Rust
-  version the project pins (in `rust-toolchain.toml`) the first time it's
-  needed.
-- A C compiler and linker: `gcc` or `clang` on Linux (on Debian/Ubuntu,
-  `sudo apt install build-essential`), the Xcode Command Line Tools on macOS
-  (`xcode-select --install`), or on Windows the Visual Studio Build Tools
-  with the "Desktop development with C++" workload.
+- Rust, installed with [rustup](https://rustup.rs) (not your distribution's
+  `cargo` or `rustup` package). It downloads the Rust version the project pins
+  (in `rust-toolchain.toml`) the first time it's needed. Open a new terminal
+  afterwards, or run `. "$HOME/.cargo/env"`, so `cargo` is on your `PATH`.
+- A C compiler and linker, which also builds the bundled Syzygy prober:
+  `gcc` or `clang` on Linux (on Debian/Ubuntu, `sudo apt install
+  build-essential`), the Xcode Command Line Tools on macOS
+  (`xcode-select --install`), or on Windows the Visual Studio 2022 Build Tools
+  (17.5 or later) with the "Desktop development with C++" workload.
 
 Then:
 
@@ -40,9 +42,11 @@ python3.14 -m venv .venv
 On Windows, use `py -3.14 -m venv .venv`, then `.venv\Scripts\pip` and
 `.venv\Scripts\python` instead.
 
-After changing anything in `rust/`, rebuild the module with
-`.venv/bin/maturin develop --skip-install --release` (or rerun the install
-step). [CLAUDE.md](CLAUDE.md) has the Rust checks.
+The first install takes a little longer while Rust compiles the module.
+After changing anything in `rust/`, or pulling commits that do, rebuild it
+with `.venv/bin/maturin develop --skip-install --release` (or rerun the
+install step); until then a test reports the module as out of date.
+[CLAUDE.md](CLAUDE.md) has the Rust checks.
 
 ## Using the board
 
