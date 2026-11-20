@@ -13,10 +13,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-import chess
-import chess.pgn
-
+from chess_trainer import chesscore
 from chess_trainer.analysis.tree import NodePath, is_standard, read_game
+from chess_trainer.chesscore import pgn
 from chess_trainer.player_eval.storage import write_text_atomic
 
 MAX_FILE_BYTES = 16 * 1024 * 1024
@@ -54,7 +53,7 @@ class GameHeader:
 
 @dataclass(frozen=True, slots=True)
 class LoadedGame:
-    game: chess.pgn.Game
+    game: pgn.Game
     dropped: bool
     """Moves that are not legal were left out (the analysis starts changed)."""
 
@@ -82,7 +81,7 @@ def list_games(text: str) -> list[GameHeader]:
     games: list[GameHeader] = []
     while True:
         offset = stream.tell()
-        headers = chess.pgn.read_headers(stream)
+        headers = pgn.read_headers(stream)
         if headers is None:
             return games
         games.append(
@@ -104,7 +103,7 @@ def load_game(text: str, offset: int = 0) -> LoadedGame:
     stream.seek(offset)
     try:
         game = read_game(stream)
-    except Exception as exc:  # python-chess records errors, but a bug must not reach the UI
+    except Exception as exc:  # the reader records errors, but a bug must not reach the UI
         raise PgnError(str(exc)) from exc
     if game is None:
         raise PgnError("no game found")
@@ -118,18 +117,18 @@ def load_game(text: str, offset: int = 0) -> LoadedGame:
     return LoadedGame(game, dropped=bool(game.errors))
 
 
-def _position(fen: str) -> chess.Board:
+def _position(fen: str) -> chesscore.Board:
     """The board of `fen`; `ValueError` if it does not parse or is not a legal position
-    (`chess.Board.is_valid`: e.g. a missing king). A game's `FEN` and a pasted FEN alike."""
-    board = chess.Board(fen)
+    (`Board.is_valid`: e.g. a missing king). A game's `FEN` and a pasted FEN alike."""
+    board = chesscore.Board(fen)
     status = board.status()
-    if status != chess.STATUS_VALID:
+    if status != chesscore.STATUS_VALID:
         reasons = ", ".join(str(flag.name).lower().replace("_", " ") for flag in status)
         raise ValueError(f"not a legal position: {reasons}")
     return board
 
 
-def fen_game(text: str) -> chess.pgn.Game | None:
+def fen_game(text: str) -> pgn.Game | None:
     """A new game from the position of `text` if it is one valid FEN, else `None`."""
     lines = text.strip().splitlines()
     if len(lines) != 1:
@@ -138,7 +137,7 @@ def fen_game(text: str) -> chess.pgn.Game | None:
         board = _position(lines[0].strip())
     except ValueError:
         return None
-    game = chess.pgn.Game()
+    game = pgn.Game()
     game.setup(board)
     return game
 
@@ -197,7 +196,7 @@ class AutosaveState:
     """The bound file's name in the folder; `None`: unbound."""
     changed: bool
     node: NodePath
-    orientation: chess.Color
+    orientation: chesscore.Color
 
 
 def write_autosave(folder: Path, pgn: str, state: AutosaveState) -> None:
@@ -206,13 +205,13 @@ def write_autosave(folder: Path, pgn: str, state: AutosaveState) -> None:
         "file": state.file,
         "changed": state.changed,
         "node": list(state.node),
-        "orientation": "white" if state.orientation == chess.WHITE else "black",
+        "orientation": "white" if state.orientation == chesscore.WHITE else "black",
     }
     save_pgn(folder / AUTOSAVE_PGN, pgn)
     write_text_atomic(folder / AUTOSAVE_STATE, json.dumps(data) + "\n")
 
 
-def read_autosave(folder: Path) -> tuple[chess.pgn.Game, AutosaveState] | None:
+def read_autosave(folder: Path) -> tuple[pgn.Game, AutosaveState] | None:
     """The autosaved analysis; `None` without one, or (logged) when it is unreadable."""
     pgn_path, state_path = folder / AUTOSAVE_PGN, folder / AUTOSAVE_STATE
     if not pgn_path.exists() and not state_path.exists():

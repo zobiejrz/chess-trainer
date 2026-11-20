@@ -9,15 +9,12 @@ parsing (name and book depth from the `eco` URL) are here too.
 
 from __future__ import annotations
 
-import io
 import re
 from collections.abc import Generator, Mapping
 from typing import Any
 
-import chess.pgn
-
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import move_to_native
+from chess_trainer.chesscore import pgn
 from chess_trainer.player_eval.adapters.base import (
     AccountError,
     AccountProblem,
@@ -303,18 +300,15 @@ def _parse(raw: Mapping[str, Any], account: Account, game_id: str | None) -> Gam
     initial = raw.get("initial_setup")
     if isinstance(initial, str) and initial and initial != chesscore.STARTING_FEN:
         raise _Exclude(ExclusionReason.START_POSITION)
-    pgn = chess.pgn.read_game(io.StringIO(text(raw["pgn"])))
-    if pgn is None or pgn.errors:
+    record = next(pgn.read_mainlines(text(raw["pgn"])), None)  # the text's first game
+    if record is None or record.errors:
         raise _Exclude(ExclusionReason.BAD_MOVES)
-    if pgn.headers.get("SetUp") == "1" or pgn.headers.get("FEN", chesscore.STARTING_FEN) != (
+    headers = record.headers
+    if headers.get("SetUp") == "1" or headers.get("FEN", chesscore.STARTING_FEN) != (
         chesscore.STARTING_FEN
     ):
         raise _Exclude(ExclusionReason.START_POSITION)
-    moves, clocks = [], []
-    for node in pgn.mainline():
-        moves.append(move_to_native(node.move))  # bridge: removed by card 09
-        seconds = node.clock()
-        clocks.append(None if seconds is None else round(seconds * 100))
+    clocks = [None if seconds is None else round(seconds * 100) for seconds in record.clocks]
 
     game = Game(
         id=game_id,
@@ -329,10 +323,10 @@ def _parse(raw: Mapping[str, Any], account: Account, game_id: str | None) -> Gam
         end_time=integer(raw["end_time"]) * 1000,
         opening=Opening(
             opening_name(raw.get("eco")),
-            text(pgn.headers.get("ECO", "")),
+            text(headers.get("ECO", "")),
             book_depth(raw.get("eco")),
         ),
-        moves=tuple(moves),
+        moves=record.moves,
         clocks=tuple(clocks) if any(c is not None for c in clocks) else (),
     )
     game.color_of(account)  # raises ValueError (→ MALFORMED) if the player is not a side

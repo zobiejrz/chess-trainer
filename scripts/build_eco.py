@@ -11,12 +11,10 @@ is deterministic (same sources, same bytes); rerun after changing `COMMIT`.
 
 from __future__ import annotations
 
-import io
 import urllib.request
 from pathlib import Path
 
-import chess
-import chess.pgn
+from chess_trainer.chesscore import pgn
 
 COMMIT = "a6189a30dc273ccb21fc2536a9a2fefd5592a67a"
 BASE_URL = f"https://raw.githubusercontent.com/lichess-org/chess-openings/{COMMIT}"
@@ -37,16 +35,20 @@ def rows(text: str) -> list[tuple[str, str, str]]:
     lines = text.splitlines()
     if not lines or lines[0].split("\t") != ["eco", "name", "pgn"]:
         raise ValueError("unexpected header")
-    return [(eco, name, pgn) for eco, name, pgn in (line.split("\t") for line in lines[1:] if line)]
+    return [
+        (eco, name, moves) for eco, name, moves in (line.split("\t") for line in lines[1:] if line)
+    ]
 
 
 def table(sources: list[tuple[str, str, str]]) -> str:
     best: dict[str, tuple[int, str, str]] = {}  # epd → (-plies, eco, name): smallest wins
-    for eco, name, pgn in sources:
-        game = chess.pgn.read_game(io.StringIO(pgn))
+    for eco, name, moves in sources:
+        game = next(pgn.read_mainlines(moves), None)
         if game is None or game.errors:
-            raise ValueError(f"unreadable moves for {eco} {name}: {pgn}")
-        board = game.end().board()
+            raise ValueError(f"unreadable moves for {eco} {name}: {moves}")
+        board = game.board()
+        for move in game.moves:
+            board.push(move)
         key = (-board.ply(), eco, name)
         epd = board.epd()
         if epd not in best or key < best[epd]:

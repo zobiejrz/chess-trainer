@@ -9,7 +9,6 @@ from typing import Any
 
 import chess
 import chess.engine
-import chess.pgn
 import pytest
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
@@ -17,6 +16,7 @@ from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
 from chess_trainer.analysis import AnalysisTree, NodePath, comment_text, from_line, line_game
+from chess_trainer.chesscore import pgn
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.player_eval.positions import position_key
 from chess_trainer.settings import SettingsStore
@@ -218,7 +218,7 @@ def test_navigation_follows_the_lines(qtbot: QtBot, tmp_path: Path, pieces: Piec
 
 
 def test_the_move_text_puts_two_alternatives_on_rows() -> None:
-    game = chess.pgn.read_game(
+    game = pgn.read_game(
         __import__("io").StringIO("1. e4 e5 (1... c5 2. Nf3) 2. Nf3 (2. Nc3) (2. f4 exf4) Nc6 *")
     )
     assert game is not None
@@ -253,13 +253,13 @@ def test_comments_and_nags_are_edits(qtbot: QtBot, tmp_path: Path, pieces: Piece
 def test_shapes_belong_to_their_move(qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan) -> None:
     page, _, _ = make_page(qtbot, tmp_path, pieces)
     play(page, "e2e4", "e7e5")
-    page.board.annotations().toggle_arrow(chess.G1, chess.F3, AnnotationColor.GREEN)
+    page.board.annotations().toggle_arrow(chesscore.G1, chesscore.F3, AnnotationColor.GREEN)
     page.board.annotations_changed.emit()
-    assert page.tree.shapes((0, 0)) == [(chess.G1, chess.F3, "green")]
+    assert page.tree.shapes((0, 0)) == [(chesscore.G1, chesscore.F3, "green")]
     page.go_to((0,))
     assert not page.board.annotations()
     page.go_to((0, 0))
-    assert page.board.annotations().arrows == {(chess.G1, chess.F3): AnnotationColor.GREEN}
+    assert page.board.annotations().arrows == {(chesscore.G1, chesscore.F3): AnnotationColor.GREEN}
 
 
 def test_restructuring_keeps_the_shown_move(
@@ -313,7 +313,7 @@ def test_the_autosave_brings_the_analysis_back(
     page.autosave()
     again, _, _ = make_page(qtbot, tmp_path, pieces)
     assert again.file == "Open game.pgn" and again.tree.changed
-    assert again.path == (0, 0) and again.board.orientation() == chess.BLACK
+    assert again.path == (0, 0) and again.board.orientation() == chesscore.BLACK
     assert len(list(again.tree.game.mainline_moves())) == 3
 
 
@@ -368,7 +368,7 @@ def test_a_padded_standard_variant_opens_from_a_file_and_a_paste(
     QGuiApplication.clipboard().setText(text)
     page.paste()
     assert page.file is None and page.tree.changed and not page.status_label.isVisible()
-    assert page.path == () and page.tree.board(()) == chess.Board()
+    assert page.path == () and page.tree.board(()) == chesscore.Board()
     page.copy_line((0, 0))
     assert QGuiApplication.clipboard().text() == text
 
@@ -401,14 +401,14 @@ def test_paste_a_fen_or_a_pgn(qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan
     fen = "8/8/8/4k3/8/8/4P3/4K3 b - - 0 1"
     clipboard.setText(fen)
     page.paste()
-    assert page.tree.game.headers["FEN"] == fen and page.board.orientation() == chess.BLACK
+    assert page.tree.game.headers["FEN"] == fen and page.board.orientation() == chesscore.BLACK
     assert page.tree.changed and not page.status_label.isVisible()
     clipboard.setText("1. e4 e5 2. Qxe7 *")
     page.paste()
     assert len(list(page.tree.game.mainline_moves())) == 2
     assert page.status_label.text() == "Some moves were not legal and were left out."
     page.copy_fen()
-    assert clipboard.text() == chess.STARTING_FEN
+    assert clipboard.text() == chesscore.STARTING_FEN
     page.copy_pgn()
     assert clipboard.text().endswith("1. e4 e5 *\n")
 
@@ -440,10 +440,10 @@ def test_game_info_edits_the_headers(qtbot: QtBot, tmp_path: Path, pieces: Piece
 def test_open_in_analysis_board(qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan) -> None:
     page, _, _ = make_page(qtbot, tmp_path, pieces)
     moves = [chesscore.Move.from_uci(u) for u in ("e2e4", "e7e5", "g1f3")]
-    opened = from_line(chesscore.Board(), moves, 2, chess.BLACK, "Puzzle 4")
+    opened = from_line(chesscore.Board(), moves, 2, chesscore.BLACK, "Puzzle 4")
     assert page.open_opened(opened)
     assert shown(page) == (0, 0) and page.file is None and not page.tree.changed
-    assert page.board.orientation() == chess.BLACK and page.suggested_name == "Puzzle 4"
+    assert page.board.orientation() == chesscore.BLACK and page.suggested_name == "Puzzle 4"
 
 
 def test_the_engine_shows_lines_the_bar_and_the_best_move(
@@ -455,7 +455,7 @@ def test_the_engine_shows_lines_the_bar_and_the_best_move(
     assert page.engine_box.info_label.text() == "Fake 1 · Depth 20"
     assert page.engine_box.line_labels[0].toolTip() == "1. a3 a5"
     assert page.eval_bar.value is not None and page.eval_bar.value.white_cp == 29
-    assert page.board.fixed_arrows() == [(chess.A2, chess.A3, AnnotationColor.BLUE)]
+    assert page.board.fixed_arrows() == [(chesscore.A2, chesscore.A3, AnnotationColor.BLUE)]
     page.engine_box.move_chosen.emit(1, 2)  # play the second line's two moves
     assert [m.uci() for m in page.tree.moves(page.path)] == ["a2a4", "a7a5"]
     qtbot.waitUntil(lambda: len(fake.searches) >= 2)
@@ -513,7 +513,7 @@ def test_without_an_engine_the_box_says_so(
     page, _, _ = make_page(qtbot, tmp_path, pieces)
     assert page.engine_box.message_label.text().startswith("No engine to analyse with.")
     page.open_opened(
-        from_line(chesscore.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"), [], 0, chess.WHITE, "mate")
+        from_line(chesscore.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1"), [], 0, chesscore.WHITE, "mate")
     )
     assert page.engine_box.message_label.text() == "Checkmate"
 
@@ -526,7 +526,7 @@ def test_copying_a_line(qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan) -> N
     page.copy_line((0, 1))
     text = QApplication.clipboard().text()
     assert text.endswith("1. e4 c5 2. Nf3 *\n")
-    assert str(line_game(chess.Board(), [])).endswith("*")
+    assert str(line_game(chesscore.Board(), [])).endswith("*")
 
 
 def test_the_quick_pass_pauses_while_the_page_is_hidden(
@@ -544,7 +544,7 @@ def test_the_quick_pass_pauses_while_the_page_is_hidden(
 
     page, _, _ = make_page(qtbot, tmp_path, pieces, engine=engine_file, fake=Gated())
     line = [chesscore.Move.from_uci(m) for m in ("e2e4", "e7e5", "g1f3", "b8c6", "f1b5")]
-    page.open_opened(from_line(chesscore.Board(), line, 0, chess.WHITE, "line"))
+    page.open_opened(from_line(chesscore.Board(), line, 0, chesscore.WHITE, "line"))
     qtbot.waitUntil(lambda: len(searched) >= 3)
     first = page._pass
     page.hide()

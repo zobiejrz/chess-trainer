@@ -2,20 +2,20 @@
 
 import io
 
-import chess
-import chess.pgn
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.analysis import AnalysisTree, comment_text, header_value, nag_suffix, player
 from chess_trainer.analysis.tree import with_comment_text
+from chess_trainer.chesscore import pgn
 
 E4, E5, C5, NF3, NC6, D4 = (
-    chess.Move.from_uci(u) for u in ("e2e4", "e7e5", "c7c5", "g1f3", "b8c6", "d2d4")
+    chesscore.Move.from_uci(u) for u in ("e2e4", "e7e5", "c7c5", "g1f3", "b8c6", "d2d4")
 )
 
 
-def tree_of(pgn: str) -> AnalysisTree:
-    game = chess.pgn.read_game(io.StringIO(pgn))
+def tree_of(text: str) -> AnalysisTree:
+    game = pgn.read_game(io.StringIO(text))
     assert game is not None
     return AnalysisTree(game)
 
@@ -106,7 +106,7 @@ def test_nags_one_per_group() -> None:
 
 def test_shapes_round_trip_through_the_pgn() -> None:
     tree = tree_of("1. e4 { keep } *")
-    shapes = [(chess.E2, chess.E4, "green"), (chess.D4, chess.D4, "red")]
+    shapes = [(chesscore.E2, chesscore.E4, "green"), (chesscore.D4, chesscore.D4, "red")]
     tree.set_shapes((0,), shapes)
     again = tree_of(tree.pgn())
     assert sorted(again.shapes((0,))) == sorted(shapes)
@@ -122,7 +122,9 @@ def test_headers_keep_the_seven_tag_roster() -> None:
     headers = tree.game.headers
     assert headers["White"] == "?" and "WhiteElo" not in headers and headers["Event"] == "Casual"
     assert header_value(headers, "White") == ""
-    assert player(tree_of('[Black "Anand"]\n[BlackElo "x"]\n\n*').game.headers, chess.BLACK) == (
+    assert player(
+        tree_of('[Black "Anand"]\n[BlackElo "x"]\n\n*').game.headers, chesscore.BLACK
+    ) == (
         "Anand",
         "",
     )

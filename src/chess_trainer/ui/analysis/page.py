@@ -18,8 +18,6 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 
-import chess
-import chess.pgn
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import (
     QAction,
@@ -45,12 +43,6 @@ from PySide6.QtWidgets import (
 )
 
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import (
-    board_to_native,
-    move_from_native,
-    move_to_native,
-    moves_to_native,
-)
 from chess_trainer.analysis import (
     INFO_HEADERS,
     MOVE_NAGS,
@@ -89,6 +81,7 @@ from chess_trainer.analysis.engine import (
     popen_analysis_engine,
     quick_pass_boards,
 )
+from chess_trainer.chesscore import pgn
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.player_eval.engine_pass import (
@@ -156,7 +149,7 @@ OVER_KEYS = {
 }
 
 
-def _over(board: chess.Board) -> str | None:
+def _over(board: chesscore.Board) -> str | None:
     """The message key for a finished position; `None` while play goes on."""
     if board.is_checkmate():
         return OVER_KEYS["checkmate"]
@@ -213,7 +206,7 @@ class AnalysisPage(QWidget):
         """The bound file's name in `folder`; `None`: unbound."""
         self.suggested_name = ""
         """The name offered on an unbound analysis's first save."""
-        self._orientation = chess.WHITE
+        self._orientation = chesscore.WHITE
         self._restored = False
         self.known = KnownResults()
         self._live_engine = live_engine
@@ -466,37 +459,25 @@ class AnalysisPage(QWidget):
         old, tree = self.path, self.tree
         self.board.finish_animations()
         if path[:-1] == old:
-            move = move_to_native(tree.moves(path)[-1])  # bridge: removed by card 09
-            self._sounds.play(move_sound(self._native_board(old), move))
+            move = tree.moves(path)[-1]
+            self._sounds.play(move_sound(tree.board(old), move))
             self.path = path
             self.board.play_move(move, animate=True)
         elif old[:-1] == path:
-            move = move_to_native(tree.moves(old)[-1])  # bridge: removed by card 09
-            self._sounds.play(move_sound(self._native_board(path), move))
+            move = tree.moves(old)[-1]
+            self._sounds.play(move_sound(tree.board(path), move))
             self.path = path
             self.board.undo_move(animate=True)
         else:
             self.path = path
-            self.board.set_board(self._native_board(path), orientation=self._orientation)
+            self.board.set_board(tree.board(path), orientation=self._orientation)
         self._refresh_node()
 
     def _show(self, path: NodePath) -> None:
         """Show `path` at once (after an edit, an undo or opening an analysis)."""
         self.path = path if self.tree.has(path) else ()
-        self.board.set_board(self._native_board(self.path), orientation=self._orientation)
+        self.board.set_board(self.tree.board(self.path), orientation=self._orientation)
         self._refresh_node()
-
-    def _native_board(self, path: NodePath) -> chesscore.Board:
-        """The position at `path` for the board, `move_sound`, `position_key` and
-        `terminal_eval`: the tree's starting board, its clocks reset (none of them reads them,
-        and the core refuses clocks above 2^64 - 1), then the moves from the root, so the last
-        move and repetitions are as in `tree.board`."""
-        start = self.tree.game.board()  # bridge: removed by card 09
-        start.halfmove_clock, start.fullmove_number = 0, 1
-        board = board_to_native(start)  # bridge: removed by card 09
-        for move in moves_to_native(self.tree.moves(path)):  # bridge: removed by card 09
-            board.push(move)
-        return board
 
     def _refresh_node(self) -> None:
         """Everything that follows the shown node."""
@@ -532,7 +513,7 @@ class AnalysisPage(QWidget):
         self.name_label.setText(("● " if tree.changed else "") + name)
         self.name_label.setToolTip(name)
         headers = tree.game.headers
-        (white, white_elo), (black, black_elo) = (player(headers, c) for c in chess.COLORS)
+        (white, white_elo), (black, black_elo) = (player(headers, c) for c in chesscore.COLORS)
         white_name, black_name = self._shown_names(white, black)
         self.players_label.setText(
             tr(
@@ -542,10 +523,7 @@ class AnalysisPage(QWidget):
             )
         )
         self.players_label.setVisible(bool(white or black))
-        start = tree.game.board()  # bridge: removed by card 09
-        start.halfmove_clock, start.fullmove_number = 0, 1  # in the core's range; EPD has none
-        line = moves_to_native(tree.moves(self.path))  # bridge: removed by card 09
-        name_of_opening = opening_name(board_to_native(start), line)  # bridge: removed by card 09
+        name_of_opening = opening_name(tree.game.board(), tree.moves(self.path))
         self.opening_label.setText(name_of_opening or "")
         self.opening_label.setVisible(name_of_opening is not None)
         self.undo_action.setEnabled(tree.can_undo)
@@ -588,8 +566,8 @@ class AnalysisPage(QWidget):
         if not isinstance(move, chesscore.Move):
             return
         self._commit_comment()
-        self._sounds.play(move_sound(self._native_board(self.path), move))
-        self.path = self.tree.play(self.path, move_from_native(move))  # bridge: removed by card 09
+        self._sounds.play(move_sound(self.tree.board(self.path), move))
+        self.path = self.tree.play(self.path, move)
         self._set_status("")
         self._refresh_node()  # the board shows the move already
 
@@ -639,8 +617,7 @@ class AnalysisPage(QWidget):
 
     def play_engine_line(self, line: int, count: int) -> None:
         """Play the shown position's engine line `line` up to its `count`th move."""
-        native = self._native_board(self.path)  # bridge: removed by card 09
-        result = self.known.get(position_key(native))
+        result = self.known.get(position_key(self.tree.board(self.path)))
         if result is None or line >= len(result.lines):
             return
         self._commit_comment()
@@ -701,9 +678,9 @@ class AnalysisPage(QWidget):
 
     def _load(
         self,
-        game: chess.pgn.Game,
+        game: pgn.Game,
         node: NodePath,
-        orientation: chess.Color,
+        orientation: chesscore.Color,
         file: str | None,
         *,
         changed: bool = False,
@@ -736,7 +713,7 @@ class AnalysisPage(QWidget):
 
     def new_analysis(self) -> None:
         if self._confirm_replace():
-            self._load(chess.pgn.Game(), (), chess.WHITE, None)
+            self._load(pgn.Game(), (), chesscore.WHITE, None)
 
     def open_opened(self, opened: Opened) -> bool:
         """Show `opened` as a new, unbound analysis (§15.6); `False` if the user kept the
@@ -762,7 +739,7 @@ class AnalysisPage(QWidget):
             return
         loaded, count = picked
         file = path.name if count <= 1 and _same_folder(path.parent, self.folder) else None
-        self._load(loaded.game, (), chess.WHITE, file, changed=loaded.dropped, name=path.stem)
+        self._load(loaded.game, (), chesscore.WHITE, file, changed=loaded.dropped, name=path.stem)
         if loaded.dropped:
             self._set_status(tr("analysis.dropped"))
 
@@ -916,14 +893,13 @@ class AnalysisPage(QWidget):
     def _restart_search(self) -> None:
         settings = self._settings.current
         board = self.tree.board(self.path)
-        native = self._native_board(self.path)  # bridge: removed by card 09
         config = engine_config_from_settings(settings)
         engine = config.engine_path()
         wanted = (
             self._active()
             and settings.analysis_engine
             and engine is not None
-            and terminal_eval(native) is None
+            and terminal_eval(board) is None
         )
         if not wanted:
             self._search_key = None
@@ -932,7 +908,7 @@ class AnalysisPage(QWidget):
         else:
             assert engine is not None
             self._token += 1
-            self._search_key = position_key(native)
+            self._search_key = position_key(board)
             self._live_search().search(
                 self._token, board, settings.analysis_lines, engine, config.thread_budget
             )
@@ -1015,8 +991,7 @@ class AnalysisPage(QWidget):
         position, not to the pass (a resumed pass then skips it)."""
         if not isinstance(value, PositionEval):
             return
-        native = self._native_board(self.path)  # bridge: removed by card 09
-        shown = key == position_key(native)
+        shown = key == position_key(self.tree.board(self.path))
         kept = self.known.offer(key, SearchResult.of(value, QUICK_DEPTH))
         if kept and shown and not self._engine_timer.isActive():
             self._engine_timer.start()
@@ -1025,9 +1000,8 @@ class AnalysisPage(QWidget):
         """The engine box, the bar and the best-move arrow for the shown position."""
         settings = self._settings.current
         board = self.tree.board(self.path)
-        native = self._native_board(self.path)  # bridge: removed by card 09
-        result = self.known.get(position_key(native))
-        terminal = terminal_eval(native)
+        result = self.known.get(position_key(board))
+        terminal = terminal_eval(board)
         value = terminal or (PositionEval(result.best.white_cp) if result is not None else None)
         if value is not None and value != self.eval_bar.value:
             self.eval_bar.set_value(value)

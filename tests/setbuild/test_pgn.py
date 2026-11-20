@@ -1,9 +1,9 @@
 import io
 
-import chess.pgn
 import pytest
 
 from chess_trainer import chesscore
+from chess_trainer.chesscore import pgn
 from chess_trainer.setbuild.pgn import SetupMode, puzzle_from_game, read_pgn
 from chess_trainer.setbuild.source import ConversionError, ImportResult, SourcePuzzle
 
@@ -141,7 +141,7 @@ def test_bad_games_are_reported(pgn: str, message: str) -> None:
 
 
 def test_puzzle_from_game_reports_synthetic_flag() -> None:
-    game = chess.pgn.read_game(io.StringIO(f'[FEN "{BACK_RANK}"]\n\n1. Rd8# *'))
+    game = next(pgn.read_mainlines(io.StringIO(f'[FEN "{BACK_RANK}"]\n\n1. Rd8# *')), None)
     assert game is not None
     puzzle, synthetic = puzzle_from_game(game, "ref")
     assert synthetic

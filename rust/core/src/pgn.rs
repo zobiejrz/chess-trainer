@@ -9,7 +9,8 @@
 //! start of the first line are dropped. Before a game, blank lines (only Python whitespace)
 //! and lines starting with `%` or `;` are skipped; a line starting with `[` begins the headers,
 //! any other line the movetext. In the headers, each `[`-line is a tag pair if it matches
-//! `[Name "value"]` whole (else it is dropped), `%` and `;` lines are skipped, and any other
+//! `[Name "value"]` whole with no `\r` in the value (else it is dropped), `%` and `;` lines
+//! are skipped, and any other
 //! line begins the movetext; after a blank line (consumed) a `[`-line continues the headers
 //! and another blank line ends the game. The movetext ends after a blank line (consumed)
 //! outside a brace comment, or at the end of the text; a `%` line outside a comment is
@@ -185,9 +186,10 @@ fn char_len(s: &str, i: usize) -> usize {
         .map_or(1, char::len_utf8)
 }
 
-/// `[Name "value"]` as the whole line, with Python's `\s` around and `.` for the value: the
-/// name starts with an ASCII letter or digit and goes on with those and `_+#=:-`; the value
-/// runs to the last `"]` that only whitespace follows (and holds no `\n`).
+/// `[Name "value"]` as the whole line, with Python's `\s` around: the name starts with an
+/// ASCII letter or digit and goes on with those and `_+#=:-`; the value runs to the last `"]`
+/// that only whitespace follows, and holds no `\n` or `\r` (a line whose value would hold one
+/// is no tag pair, as observed: card 09b).
 fn tag_pair(line: &str) -> Option<(&str, &str)> {
     let rest = line.strip_prefix('[')?;
     if !rest
@@ -204,7 +206,9 @@ fn tag_pair(line: &str) -> Option<(&str, &str)> {
         return None;
     }
     let value_and_tail = after_space.strip_prefix('"')?;
-    let limit = value_and_tail.find('\n').unwrap_or(value_and_tail.len());
+    let limit = value_and_tail
+        .find(['\n', '\r'])
+        .unwrap_or(value_and_tail.len());
     let mut end = value_and_tail.len();
     while let Some(k) = value_and_tail.get(..end).and_then(|s| s.rfind("\"]")) {
         let tail = value_and_tail.get(k + 2..).unwrap_or_default();
@@ -947,6 +951,11 @@ mod tests {
         assert_eq!(tag_pair("[=A \"x\"]\n"), None);
         assert_eq!(tag_pair("[1+#=:-_ \"x\"]\n"), Some(("1+#=:-_", "x")));
         assert_eq!(tag_pair("[A \"\"]\r\n"), Some(("A", "")));
+        assert_eq!(tag_pair("[A \"a\rb\"]\n"), None);
+        assert_eq!(tag_pair("[A \"a\r\"]\n"), None);
+        assert_eq!(tag_pair("[A \"\r\"]\n"), None);
+        assert_eq!(tag_pair("[A\r\"x\"]\r\n"), Some(("A", "x")));
+        assert_eq!(tag_pair("[A \"x\"] \r\n"), Some(("A", "x")));
     }
 
     #[test]

@@ -3961,12 +3961,12 @@ graph, move review or book).
 
 ### 15.2 The game tree
 
-The tree is a `chess.pgn.Game`: a root (the start position: the initial one, or the `FEN`
-header's) and, per node, its child moves, the first being the main continuation and the
-others its variations, in order. A node is addressed by its *path*, the child indices from
-the root. Per node: a comment (after the move; the root's is the game's comment), NAGs, and
-comment commands: `[%cal]` / `[%csl]` (the node's arrows and highlights, below), and any
-others (`[%clk]`, `[%eval]`, …) kept as read but not shown.
+The tree is a game tree as read from PGN (§15.1), with its headers: a root (the start
+position: the initial one, or the `FEN` header's) and, per node, its child moves, the first
+being the main continuation and the others its variations, in order. A node is addressed by
+its *path*, the child indices from the root. Per node: a comment (after the move; the root's
+is the game's comment), NAGs, and comment commands: `[%cal]` / `[%csl]` (the node's arrows
+and highlights, below), and any others (`[%clk]`, `[%eval]`, …) kept as read but not shown.
 
 **Edits** (each one undo step, the shown node restored with it):
 - *Move*: a move made on the board at the shown node goes to the child that plays it, if any

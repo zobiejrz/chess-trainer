@@ -9,7 +9,8 @@ uses (§5.2) with the same names, over the native reader (`chesscore::pgn`).
 - `Game`, `GameNode`, `ChildNode` and `Headers` are the tree; every walk over it is iterative,
   so a variation nested 100,000 deep reads, writes and walks (invariant 5).
 - `StringExporter` writes python-chess's PGN byte for byte (§5.4 row 11): the SAN of the whole
-  tree comes from one native call, the layout is Python.
+  tree comes from one native call, the layout is Python. `tree_sans` gives the same SAN (with
+  move numbers) to the analysis board's move list.
 - `read_mainlines` is the bulk path (setbuild, chess.com archives, the pool splitter,
   `build_eco.py`): many games per native call, only headers, root, main line, clocks and errors.
 - `Arrow` is the value type of `[%cal]` / `[%csl]` (python-chess's `chess.svg.Arrow`).
@@ -57,6 +58,7 @@ __all__ = [
     "read_game",
     "read_headers",
     "read_mainlines",
+    "tree_sans",
 ]
 
 TAG_ROSTER: Final = ("Event", "Site", "Date", "Round", "White", "Black", "Result")
@@ -536,6 +538,46 @@ class Game(GameNode):
 # --- Writing --------------------------------------------------------------------------------
 
 
+def _sans(game: Game, variations: bool) -> dict[int, tuple[str, int, bool]]:
+    """SAN, fullmove number and side to move (`True`: White) of every node of `game` (only the
+    main line's without `variations`), by `id`, from one native call. `ValueError` as
+    `game.board()`."""
+    root = game.board()
+    order: list[ChildNode] = []
+    index: dict[int, int] = {}
+    stack: list[GameNode] = [game]
+    while stack:
+        node = stack.pop()
+        children = node.variations if variations else node.variations[:1]
+        for child in reversed(children):
+            stack.append(child)
+        if isinstance(node, ChildNode):
+            index[id(node)] = len(order)
+            order.append(node)
+    parents = [index.get(id(node.parent), -1) for node in order]
+    moves = [node.move._packed for node in order]
+    sans, numbers, turns = _native(_chesscore.pgn_tree_sans, list(root.to_raw()), parents, moves)
+    return {
+        id(node): (san, number, turn)
+        for node, san, number, turn in zip(order, sans, numbers, turns, strict=True)
+    }
+
+
+def tree_sans(game: Game) -> dict[ChildNode, tuple[str, int, bool]]:
+    """Every move of `game`: its SAN (`ChildNode.san()`), the fullmove number and whether
+    White makes it (its parent's `board()`), from one native call however large the tree
+    (`san()` replays the moves from the start for each node). `ValueError` as `game.board()`."""
+    info = _sans(game, True)
+    result: dict[ChildNode, tuple[str, int, bool]] = {}
+    stack: list[GameNode] = [game]
+    while stack:
+        node = stack.pop()
+        stack.extend(node.variations)
+        if isinstance(node, ChildNode):
+            result[node] = info[id(node)]
+    return result
+
+
 _LINE: Final = 0
 _VARIATION: Final = 1
 _TOKEN: Final = 2
@@ -568,32 +610,8 @@ class StringExporter:
         self.comments = comments
         self.variations = variations
 
-    def _sans(self, game: Game, root: Board) -> dict[int, tuple[str, int, bool]]:
-        """SAN, fullmove number and side to move of every node written, by `id`, from one
-        native call."""
-        order: list[ChildNode] = []
-        index: dict[int, int] = {}
-        stack: list[GameNode] = [game]
-        while stack:
-            node = stack.pop()
-            children = node.variations if self.variations else node.variations[:1]
-            for child in reversed(children):
-                stack.append(child)
-            if isinstance(node, ChildNode):
-                index[id(node)] = len(order)
-                order.append(node)
-        parents = [index.get(id(node.parent), -1) for node in order]
-        moves = [node.move._packed for node in order]
-        sans, numbers, turns = _native(
-            _chesscore.pgn_tree_sans, list(root.to_raw()), parents, moves
-        )
-        return {
-            id(node): (san, number, turn)
-            for node, san, number, turn in zip(order, sans, numbers, turns, strict=True)
-        }
-
     def _movetext(self, game: Game) -> list[str]:
-        info = self._sans(game, game.board())
+        info = _sans(game, self.variations)
         comments = self.comments
         tokens: list[str] = []
         if comments and game.comment:

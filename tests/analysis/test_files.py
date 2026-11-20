@@ -3,9 +3,9 @@
 import json
 from pathlib import Path
 
-import chess
 import pytest
 
+from chess_trainer import chesscore
 from chess_trainer.analysis import (
     AnalysisTree,
     AutosaveState,
@@ -87,18 +87,42 @@ def test_every_standard_spelling_opens_as_standard_chess(
     loaded = load_game(f"{headers}\n1. e4 *\n")
     assert not loaded.dropped
     tree = AnalysisTree(loaded.game)
-    start = chess.Board(fen) if fen else chess.Board()
+    start = chesscore.Board(fen) if fen else chesscore.Board()
     assert tree.board(()) == start
     assert tree.pgn() == f"{ROSTER}{headers}\n1. e4 *\n"
     reply = next(iter(tree.board((0,)).legal_moves))
     assert tree.play((0,), reply) == (0, 0)
     assert tree.undo((0, 0)) == (0,) and tree.board((0,)).fullmove_number == 1
     assert tree.redo((0,)) == (0, 0) and tree.board((0, 0)).fullmove_number == 2
-    write_autosave(tmp_path, tree.pgn(), AutosaveState(None, True, (0, 0), chess.WHITE))
+    write_autosave(tmp_path, tree.pgn(), AutosaveState(None, True, (0, 0), chesscore.WHITE))
     found = read_autosave(tmp_path)
     assert found is not None and found[0].board() == start
     line = str(line_game(tree.board(()), tree.moves((0, 0)), tree.game.headers))
     assert f'[Variant "{variant}"]\n' in line and "\n\n1. e4 " in line
+
+
+def test_broken_variations_open_up_to_the_damage(tmp_path: Path) -> None:
+    """The broken-PGN exception (native DESIGN §2, §12.4 classes 1 and 2): after an illegal move
+    in a variation, a `)` too many ends the game, and moves of the parent line read in the
+    variation's position stay as the core writes them; writing and reading back never raises
+    and settles after one round."""
+    unbalanced = load_game("1. e4 (1. d4 Qxd2) e5 ) Nc6 *")
+    assert unbalanced.dropped
+    assert AnalysisTree(unbalanced.game).pgn().endswith("\n\n1. e4 ( 1. d4 ) 1... e5 *\n")
+    misplaced = load_game("1. e4 (1. Nf3 Qxd2) Nc6 2. Ne5 Nf6 *")
+    assert misplaced.dropped
+    tree = AnalysisTree(misplaced.game)
+    assert [m.uci() for m in tree.moves((0, 0, 0, 0))] == ["e2e4", "b8c6", "f3e5", "g8f6"]
+    saved = tree.pgn()
+    assert saved.endswith("\n\n1. e4 ( 1. Nf3 ) 1... Nc6 2. f3e5 Nf6 *\n")
+    tree.toggle_nag((0,), 1)
+    assert tree.undo((0,)) == (0,)  # the snapshot reads back without the misplaced moves
+    assert tree.pgn().endswith("\n\n1. e4 ( 1. Nf3 ) 1... Nc6 *\n")
+    write_autosave(tmp_path, saved, AutosaveState(None, True, (), chesscore.WHITE))
+    found = read_autosave(tmp_path)
+    assert found is not None
+    again = AnalysisTree(found[0]).pgn()
+    assert again == tree.pgn() and AnalysisTree(load_game(again).game).pgn() == again
 
 
 KINGLESS = '[FEN "4k3/8/8/8/8/8/8/R7 w - - 0 1"]\n[SetUp "1"]\n\n1. Ra8+ *\n'
@@ -176,8 +200,8 @@ def test_large_or_missing_files_are_problems(
 def test_autosave_round_trip(tmp_path: Path) -> None:
     assert read_autosave(tmp_path) is None
     tree = AnalysisTree()
-    tree.play_line((), [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")])
-    state = AutosaveState("Ruy.pgn", True, (0, 0), chess.BLACK)
+    tree.play_line((), [chesscore.Move.from_uci("e2e4"), chesscore.Move.from_uci("e7e5")])
+    state = AutosaveState("Ruy.pgn", True, (0, 0), chesscore.BLACK)
     write_autosave(tmp_path, tree.pgn(), state)
     found = read_autosave(tmp_path)
     assert found is not None
@@ -199,7 +223,7 @@ def test_autosave_round_trip(tmp_path: Path) -> None:
     ],
 )
 def test_a_damaged_autosave_is_ignored(tmp_path: Path, change: dict[str, object]) -> None:
-    write_autosave(tmp_path, "*\n", AutosaveState(None, False, (), chess.WHITE))
+    write_autosave(tmp_path, "*\n", AutosaveState(None, False, (), chesscore.WHITE))
     path = tmp_path / ".autosave.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**data, **change}), encoding="utf-8")
@@ -207,11 +231,11 @@ def test_a_damaged_autosave_is_ignored(tmp_path: Path, change: dict[str, object]
 
 
 def test_an_autosave_without_its_pgn_is_ignored(tmp_path: Path) -> None:
-    write_autosave(tmp_path, "*\n", AutosaveState(None, False, (), chess.WHITE))
+    write_autosave(tmp_path, "*\n", AutosaveState(None, False, (), chesscore.WHITE))
     (tmp_path / ".autosave.pgn").unlink()
     assert read_autosave(tmp_path) is None
 
 
 def test_an_autosave_from_an_impossible_position_is_ignored(tmp_path: Path) -> None:
-    write_autosave(tmp_path, KINGLESS, AutosaveState(None, False, (), chess.WHITE))
+    write_autosave(tmp_path, KINGLESS, AutosaveState(None, False, (), chesscore.WHITE))
     assert read_autosave(tmp_path) is None

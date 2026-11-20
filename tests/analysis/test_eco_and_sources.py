@@ -2,8 +2,6 @@
 
 import datetime
 
-import chess
-
 from chess_trainer import chesscore
 from chess_trainer.analysis import from_eval_game, from_line, line_game
 from chess_trainer.analysis.eco import opening_name
@@ -18,8 +16,8 @@ from chess_trainer.player_eval.models import (
 )
 
 
-def moves(*uci: str) -> list[chess.Move]:
-    return [chess.Move.from_uci(u) for u in uci]
+def moves(*uci: str) -> list[chesscore.Move]:
+    return [chesscore.Move.from_uci(u) for u in uci]
 
 
 def native_moves(*uci: str) -> list[chesscore.Move]:
@@ -46,15 +44,15 @@ def test_transpositions_meet() -> None:
 def test_a_line_from_a_position() -> None:
     start = chesscore.Board("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1")
     opened = from_line(
-        start, native_moves("e2e4", "e5e4"), 1, chess.BLACK, "KPK", event="Set", round_number=3
+        start, native_moves("e2e4", "e5e4"), 1, chesscore.BLACK, "KPK", event="Set", round_number=3
     )
     game = opened.game
     assert game.headers["FEN"] == start.fen() and game.headers["SetUp"] == "1"
     assert game.headers["Event"] == "Set" and game.headers["Round"] == "3"
     assert [m.uci() for m in game.mainline_moves()] == ["e2e4", "e5e4"]
-    assert opened.node == (0,) and opened.orientation == chess.BLACK and opened.name == "KPK"
-    assert "FEN" not in line_game(chess.Board(), []).headers
-    assert from_line(start, [], 5, chess.WHITE, "").node == ()
+    assert opened.node == (0,) and opened.orientation == chesscore.BLACK and opened.name == "KPK"
+    assert "FEN" not in line_game(chesscore.Board(), []).headers
+    assert from_line(start, [], 5, chesscore.WHITE, "").node == ()
 
 
 def test_a_downloaded_game_keeps_its_details_and_clocks() -> None:
@@ -74,7 +72,7 @@ def test_a_downloaded_game_keeps_its_details_and_clocks() -> None:
         tuple(native_moves("e2e4", "c7c5")),
         (17900, None),
     )
-    opened = from_eval_game(game, 1, chess.BLACK, utc_offset_s=3600)
+    opened = from_eval_game(game, 1, chesscore.BLACK, utc_offset_s=3600)
     headers = opened.game.headers
     assert headers["Event"] == "Rated blitz game" and headers["Site"] == "lichess"
     assert headers["Date"] == "2026.03.05"  # the end in local time

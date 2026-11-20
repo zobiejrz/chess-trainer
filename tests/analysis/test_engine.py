@@ -8,7 +8,6 @@ from typing import Any
 
 import chess
 import chess.engine
-import chess.pgn
 
 from chess_trainer import chesscore
 from chess_trainer.analysis import (
@@ -23,6 +22,7 @@ from chess_trainer.analysis.engine import (
     SearchResult,
     quick_pass_boards,
 )
+from chess_trainer.chesscore import pgn
 from chess_trainer.player_eval.engine_pass import EngineError
 from chess_trainer.player_eval.live_eval import EnginePool
 from chess_trainer.player_eval.positions import PositionEval, position_key
@@ -52,12 +52,12 @@ def test_known_results_keep_the_deepest() -> None:
 
 def test_a_quick_result_has_its_best_move() -> None:
     quick = SearchResult.of(PositionEval(35, "e2e4"), QUICK_DEPTH)
-    assert quick.depth == QUICK_DEPTH and quick.best == Line(35, (chess.Move.from_uci("e2e4"),))
+    assert quick.depth == QUICK_DEPTH and quick.best == Line(35, (chesscore.Move.from_uci("e2e4"),))
     assert SearchResult.of(PositionEval(0), 12).best.moves == ()
 
 
 def test_the_pass_takes_the_main_line_first_each_position_once() -> None:
-    game = chess.pgn.read_game(
+    game = pgn.read_game(
         io.StringIO("1. e4 (1. Nf3 Nf6 2. Ng1 Ng8) e5 2. Nf3 (2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7#) *")
     )
     assert game is not None
@@ -223,7 +223,7 @@ def test_the_live_search_reports_each_depth_white_relative() -> None:
     engine = LiveEngine()
     seen = Collector()
     live = LiveSearch(seen.result, seen.error, lambda _path: engine)
-    board = chess.Board()
+    board = chesscore.Board()
     board.push_uci("e2e4")  # Black to move: scores turn negative for White
     live.search(7, board, 2, "stub", 4)
     seen.wait_for(lambda: len(seen.results) == 3)
@@ -241,9 +241,9 @@ def test_a_new_search_replaces_the_old_one() -> None:
     engine = LiveEngine(depths=1)
     seen = Collector()
     live = LiveSearch(seen.result, seen.error, lambda _path: engine)
-    live.search(1, chess.Board(), 1, "stub", 1)
+    live.search(1, chesscore.Board(), 1, "stub", 1)
     seen.wait_for(lambda: len(seen.results) == 1)
-    board = chess.Board()
+    board = chesscore.Board()
     board.push_uci("d2d4")
     live.search(2, board, 9, "stub", 2)  # more lines than legal moves: all of them
     seen.wait_for(lambda: len(seen.results) == 2)
@@ -269,7 +269,7 @@ def test_closing_while_the_engine_starts_stops_its_search() -> None:
 
     seen = Collector()
     live = LiveSearch(seen.result, seen.error, factory)
-    live.search(1, chess.Board(), 1, "stub", 1)
+    live.search(1, chesscore.Board(), 1, "stub", 1)
     assert starting.wait(WAIT_S)
     live.close(timeout=0)
     started.set()
@@ -283,7 +283,7 @@ def test_a_finished_position_is_not_searched() -> None:
     engine = LiveEngine()
     seen = Collector()
     live = LiveSearch(seen.result, seen.error, lambda _path: engine)
-    mated = chess.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")
+    mated = chesscore.Board("7k/6Q1/6K1/8/8/8/8/8 b - - 0 1")
     live.search(1, mated, 3, "stub", 1)
     time.sleep(0.05)
     assert engine.searches == [] and seen.results == []
@@ -296,7 +296,7 @@ def test_an_engine_that_cannot_start_is_reported() -> None:
 
     seen = Collector()
     live = LiveSearch(seen.result, seen.error, factory)
-    live.search(3, chess.Board(), 1, "stub", 1)
+    live.search(3, chesscore.Board(), 1, "stub", 1)
     seen.wait_for(lambda: len(seen.errors) == 1)
     assert seen.errors[0][0] == 3 and "could not start" in str(seen.errors[0][1])
     live.close()

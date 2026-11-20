@@ -4,44 +4,44 @@ The main line flows as text; a move with one alternative is followed by it inlin
 parentheses; a move with two or more ends the row, each alternative gets a row of its own one
 level deeper, and the main line goes on in a new row. Comments follow their move, muted; comment
 commands are never shown. Rendered as rich text in a `QTextBrowser`: every move is a link to its
-node's path, the shown one highlighted and kept in view.
+node, the shown one highlighted and kept in view.
+
+Nothing here recurses on the tree's depth (the layout keeps the lines it is inside on a stack of
+its own), and the moves' SAN and numbers come from one call for the whole tree (`tree_sans`), so
+a variation nested thousands deep renders too.
 """
 
 from __future__ import annotations
 
 import html
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-import chess.pgn
 from PySide6.QtCore import QPoint, QUrl, Signal
 from PySide6.QtGui import QContextMenuEvent, QPalette, QTextCursor
 from PySide6.QtWidgets import QFrame, QTextBrowser, QWidget
 
 from chess_trainer.analysis import AnalysisTree, NodePath, comment_text, nag_suffix
+from chess_trainer.chesscore import pgn
 
 INDENT_PX = 14
 """Each level of variation rows is indented by this much."""
 
 
 HREF_FORMAT = "n:{}"
-"""A move's link: its node's path, child indices joined by dots."""
+"""A move's link: its number in the move text, in reading order (`MoveText` keeps the nodes, so
+a link's length does not grow with the move's depth)."""
 MAIN_STYLE = "font-weight:600"
 CURRENT_STYLE = ";background-color:{};color:{}"
 
 
-def path_href(path: NodePath) -> str:
-    return HREF_FORMAT.format(".".join(map(str, path)))
-
-
-def href_path(href: str) -> NodePath | None:
+def href_number(href: str) -> int | None:
+    """The move number of a link's `href`; `None` for anything else."""
     prefix = HREF_FORMAT.format("")
-    if not href.startswith(prefix):
-        return None
     body = href[len(prefix) :]
-    try:
-        return tuple(int(part) for part in body.split(".")) if body else ()
-    except ValueError:
+    if not href.startswith(prefix) or not body.isascii() or not body.isdigit():
         return None
+    return int(body)
 
 
 @dataclass
@@ -53,19 +53,39 @@ class _Row:
 class _Builder:
     """Lays the tree out as rows of HTML fragments (see the module)."""
 
-    def __init__(self, current: NodePath, highlight: tuple[str, str], muted: str) -> None:
+    def __init__(
+        self,
+        game: pgn.Game,
+        current: pgn.GameNode | None,
+        highlight: tuple[str, str],
+        muted: str,
+    ) -> None:
         self.rows: list[_Row] = []
         self.row = _Row(0)
+        self.nodes: list[pgn.ChildNode] = []
+        """The moves linked, by their number (`HREF_FORMAT`)."""
+        self.current: int | None = None
+        """The number of the `current` move (`None`: the start is shown)."""
+        self._game = game
+        self._sans = pgn.tree_sans(game)
         self._current = current
         self._highlight = highlight
         self._muted = muted
         self._opening = False
         """The next part opens a parenthesis."""
 
-    def build(self, game: chess.pgn.Game) -> str:
+    def build(self) -> str:
+        game = self._game
         self._comment(game.comment)
         if game.variations:
-            self._line(game, 0, 0, main=True)
+            lines = [self._line(game, 0, 0, main=True)]
+            while lines:  # each line yields the alternatives it opens, laid out before it goes on
+                opened = next(lines[-1], None)
+                if opened is None:
+                    lines.pop()
+                else:
+                    parent, index, depth = opened
+                    lines.append(self._line(parent, index, depth, main=False))
         self._flush()
         return "".join(
             f'<div style="margin-left:{row.depth * INDENT_PX}px">{" ".join(row.parts)}</div>'
@@ -93,19 +113,24 @@ class _Builder:
             self.row.parts.append(f'<span style="color:{self._muted}">{html.escape(text)}</span>')
         return bool(text)
 
-    def _move(self, node: chess.pgn.ChildNode, numbered: bool, main: bool) -> None:
-        board = node.parent.board()
-        number = board.fullmove_number
-        prefix = f"{number}. " if board.turn == chess.WHITE else f"{number}… " if numbered else ""
-        text = html.escape(prefix + node.san() + nag_suffix(node.nags))
-        path = AnalysisTree.path_of(node)
+    def _move(self, node: pgn.ChildNode, numbered: bool, main: bool) -> None:
+        san, number, white = self._sans[node]
+        prefix = f"{number}. " if white else f"{number}… " if numbered else ""
+        text = html.escape(prefix + san + nag_suffix(node.nags))
         style = MAIN_STYLE if main else ""
-        if path == self._current:
+        if node is self._current:
             style += CURRENT_STYLE.format(*self._highlight)
-        self._add(f'<a href="{path_href(path)}" style="{style}">{text}</a>')
+            self.current = len(self.nodes)
+        href = HREF_FORMAT.format(len(self.nodes))
+        self.nodes.append(node)
+        self._add(f'<a href="{href}" style="{style}">{text}</a>')
 
-    def _line(self, parent: chess.pgn.GameNode, index: int, depth: int, *, main: bool) -> None:
-        """`parent.variations[index]` and its main continuations, with their alternatives."""
+    def _line(
+        self, parent: pgn.GameNode, index: int, depth: int, *, main: bool
+    ) -> Iterator[tuple[pgn.GameNode, int, int]]:
+        """`parent.variations[index]` and its main continuations, with their alternatives: each
+        alternative line is yielded as `(parent, index, depth)` and laid out by the caller
+        before this line goes on."""
         node = parent.variations[index]
         numbered = True
         first = True
@@ -117,14 +142,14 @@ class _Builder:
             first = False
             if len(alternatives) == 1:
                 self._opening = True
-                self._line(parent, 1, depth, main=False)
+                yield parent, 1, depth
                 self._close()
                 numbered = True
             elif alternatives:
                 self._flush()
                 for alternative in alternatives:
                     self.row = _Row(depth + 1)
-                    self._line(parent, alternative, depth + 1, main=False)
+                    yield parent, alternative, depth + 1
                     self._flush()
                 self.row = _Row(depth)
                 numbered = True
@@ -133,12 +158,22 @@ class _Builder:
             parent, node, index = node, node.variations[0], 0
 
 
+def _render(
+    tree: AnalysisTree, current: NodePath, highlight: tuple[str, str], muted: str
+) -> tuple[str, list[pgn.ChildNode], int | None]:
+    """The rich text, the moves linked (by number) and the number of the `current` move."""
+    shown = tree.node(current) if tree.has(current) else None
+    builder = _Builder(tree.game, shown, highlight, muted)
+    text = builder.build()
+    return text, builder.nodes, builder.current
+
+
 def move_text_html(
     tree: AnalysisTree, current: NodePath, highlight: tuple[str, str], muted: str
 ) -> str:
     """The tree as rich text, the node at `current` in `highlight`'s (background, text)
     colours."""
-    return _Builder(current, highlight, muted).build(tree.game)
+    return _render(tree, current, highlight, muted)[0]
 
 
 class MoveText(QTextBrowser):
@@ -157,6 +192,8 @@ class MoveText(QTextBrowser):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.anchorClicked.connect(self._on_anchor)
         self._current: NodePath = ()
+        self._nodes: list[pgn.ChildNode] = []
+        """The moves shown, by their link's number."""
 
     def show_tree(self, tree: AnalysisTree, current: NodePath) -> None:
         """Render `tree`, keep the scroll position and bring `current` into view."""
@@ -169,15 +206,16 @@ class MoveText(QTextBrowser):
         )
         self.document().setDefaultStyleSheet(f"a {{ text-decoration: none; color: {text}; }}")
         scroll = self.verticalScrollBar().value()
-        self.setHtml(move_text_html(tree, current, highlight, muted))
+        html_text, self._nodes, number = _render(tree, current, highlight, muted)
+        self.setHtml(html_text)
         self.verticalScrollBar().setValue(scroll)
         self._current = current
-        self._reveal(path_href(current))
+        self._reveal(None if number is None else HREF_FORMAT.format(number))
 
-    def _reveal(self, href: str) -> None:
+    def _reveal(self, href: str | None) -> None:
         """Scroll as little as needed to show the move linked to `href` (none: the top)."""
         block = self.document().begin()
-        while block.isValid():
+        while href is not None and block.isValid():
             it = block.begin()
             while not it.atEnd():
                 fragment = it.fragment()
@@ -192,12 +230,22 @@ class MoveText(QTextBrowser):
         if not self._current:
             self.verticalScrollBar().setValue(0)
 
+    def _path(self, href: str) -> NodePath | None:
+        """The path of the move linked to `href`, if any."""
+        number = href_number(href)
+        if number is None or number >= len(self._nodes):
+            return None
+        try:
+            return AnalysisTree.path_of(self._nodes[number])
+        except ValueError:  # no longer in the tree (the text is redrawn after every edit)
+            return None
+
     def _on_anchor(self, url: QUrl) -> None:
-        path = href_path(url.toString())
+        path = self._path(url.toString())
         if path is not None:
             self.node_chosen.emit(path)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
-        path = href_path(self.anchorAt(event.pos()))
+        path = self._path(self.anchorAt(event.pos()))
         if path is not None and path:
             self.menu_requested.emit(path, event.globalPos())

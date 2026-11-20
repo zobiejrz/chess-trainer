@@ -11,9 +11,9 @@ without limit. SPEC.md §15.4.
 - `KnownResults` keeps the deepest result per position for the run of the app.
 
 Results arrive through callbacks from worker threads; the caller hands them to its own thread.
-Nothing here imports Qt. The tree's boards stay python-chess until the tree moves over (card 09);
-the quick pass converts each position once for the native `player_eval` functions (bridge B15,
-native DESIGN §9.3). The live search hands its board to the engine as it is (card 10).
+Nothing here imports Qt. Boards and moves are the core's; the live search's engine still takes
+python-chess's, converted at one place each way until the engine client moves over (card 10,
+native DESIGN §9.3).
 """
 
 from __future__ import annotations
@@ -26,11 +26,10 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-import chess
-import chess.engine
+import chess  # the live engine's board type (`AnalysisEngine`) until card 10
 
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import board_to_native, moves_to_native
+from chess_trainer._chess_bridge import board_from_native, moves_to_native
 from chess_trainer.analysis.tree import AnalysisTree
 from chess_trainer.engines import process
 from chess_trainer.player_eval.engine_pass import EngineError, search_eval, split_threads
@@ -43,15 +42,13 @@ _log = logging.getLogger(__name__)
 QUICK_DEPTH = 12
 LIVE_HASH_MB = 128
 MAX_LINES = 5
-_MAX_COUNTER = 2**64 - 1
-"""The core's largest move counter (native DESIGN §11.6)."""
 
 
 @dataclass(frozen=True, slots=True)
 class Line:
     white_cp: int
     """White-relative centipawns, mates as ±(`MATE_SCORE_CP` - moves)."""
-    moves: tuple[chess.Move, ...]
+    moves: tuple[chesscore.Move, ...]
     """The principal variation from the searched position (may be empty)."""
 
 
@@ -67,7 +64,7 @@ class SearchResult:
 
     @classmethod
     def of(cls, value: PositionEval, depth: int) -> SearchResult:
-        moves = (chess.Move.from_uci(value.best_uci),) if value.best_uci else ()
+        moves = (chesscore.Move.from_uci(value.best_uci),) if value.best_uci else ()
         return cls(depth, (Line(value.white_cp, moves),))
 
 
@@ -104,28 +101,16 @@ class KnownResults:
         return len(self._items)
 
 
-def _native_board(board: chess.Board) -> chesscore.Board:
-    """A tree board as the core's, with its move stack, so the engine still sees the moves that
-    led to it (bridge B15, until card 09). Move counters the core refuses (above 2^64 - 1, native
-    DESIGN §2) are reset to 0/1 first, as for the board (B8)."""
-    root = board.root()
-    if max(root.halfmove_clock, root.fullmove_number) > _MAX_COUNTER:
-        root.halfmove_clock, root.fullmove_number = 0, 1
-    native = board_to_native(root)  # bridge: removed by card 09
-    for move in moves_to_native(board.move_stack):  # bridge: removed by card 09
-        native.push(move)
-    return native
-
-
 def quick_pass_boards(tree: AnalysisTree, known: KnownResults) -> list[chesscore.Board]:
     """The positions of `tree` the quick pass searches: the main line from the root, then the
-    variations depth first; each position once, none that is known or finished."""
+    variations depth first; each position once, none that is known or finished. Each board has
+    the moves from the root on its stack, so the engine sees the moves that led to it."""
     seen: set[str] = set()
     boards: list[chesscore.Board] = []
     main = [tree.game, *tree.game.mainline()]
     others = (node for node in tree.nodes() if not node.is_mainline())
     for node in (*main, *others):
-        board = _native_board(node.board())  # bridge: removed by card 09
+        board = node.board()
         key = position_key(board)
         if key in seen or known.get(key) is not None or terminal_eval(board) is not None:
             continue
@@ -250,7 +235,7 @@ def popen_analysis_engine(path: str) -> AnalysisEngine:
 @dataclass(frozen=True, slots=True)
 class _Request:
     generation: int
-    board: chess.Board
+    board: chesscore.Board
     lines: int
     path: str
     threads: int
@@ -285,7 +270,9 @@ class LiveSearch:
         self._thread = threading.Thread(target=self._run, name="live-search", daemon=True)
         self._thread.start()
 
-    def search(self, token: int, board: chess.Board, lines: int, path: str, threads: int) -> None:
+    def search(
+        self, token: int, board: chesscore.Board, lines: int, path: str, threads: int
+    ) -> None:
         """Search `board` (with its move stack) at `lines` lines with the engine at `path` on
         `threads` threads, reporting under `token`."""
         count = min(lines, board.legal_moves.count())
@@ -347,7 +334,7 @@ class LiveSearch:
 
     def _search(self, token: int, request: _Request) -> None:
         engine = self._engine_for(request.path, request.threads)
-        board = request.board
+        board = board_from_native(request.board)  # bridge: removed by card 10
         with engine.analysis(board, multipv=request.lines) as analysis:
             with self._lock:
                 self._analysis = analysis
@@ -373,8 +360,9 @@ class LiveSearch:
                 continue
             index = int(info.get("multipv", 1))
             score = info["score"].pov(turn).score(mate_score=MATE_SCORE_CP)
-            white_cp = int(score) if turn == chess.WHITE else -int(score)
-            lines[index] = Line(white_cp, tuple(info["pv"]))
+            white_cp = int(score) if turn == chesscore.WHITE else -int(score)
+            pv = moves_to_native(info["pv"])  # bridge: removed by card 10
+            lines[index] = Line(white_cp, pv)
             if index == request.lines and all(i in lines for i in range(1, request.lines + 1)):
                 result = SearchResult(
                     int(info["depth"]), tuple(lines[i] for i in range(1, request.lines + 1))

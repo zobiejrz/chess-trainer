@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import html
 
-import chess
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QSpinBox, QVBoxLayout, QWidget
 
+from chess_trainer import chesscore
 from chess_trainer.analysis.engine import MAX_LINES, SearchResult
 from chess_trainer.i18n import tr
 from chess_trainer.ui.i18n import Texts
@@ -24,7 +24,7 @@ SHOWN_MOVES = 16
 """Moves of a line put in its row (the row is cut at the panel's edge anyway)."""
 
 
-def san_line(board: chess.Board, moves: tuple[chess.Move, ...]) -> list[str]:
+def san_line(board: chesscore.Board, moves: tuple[chesscore.Move, ...]) -> list[str]:
     """`moves` from `board` as numbered SAN (`12. Nf3`, `12… Nc6` first, then `Nc6`); stops at
     a move that is not legal."""
     work = board.copy()
@@ -33,7 +33,7 @@ def san_line(board: chess.Board, moves: tuple[chess.Move, ...]) -> list[str]:
         if not work.is_legal(move):
             break
         san = work.san(move)
-        if work.turn == chess.WHITE:
+        if work.turn == chesscore.WHITE:
             texts.append(f"{work.fullmove_number}. {san}")
         else:
             texts.append(f"{work.fullmove_number}… {san}" if not texts else san)
@@ -104,7 +104,7 @@ class EngineBox(QWidget):
         for label in self.line_labels:
             label.hide()
 
-    def show_result(self, board: chess.Board, result: SearchResult | None, engine: str) -> None:
+    def show_result(self, board: chesscore.Board, result: SearchResult | None, engine: str) -> None:
         """The lines of `result` for `board` (`None`: none yet); `engine` names the engine."""
         self.message_label.hide()
         lines = result.lines if result is not None else ()

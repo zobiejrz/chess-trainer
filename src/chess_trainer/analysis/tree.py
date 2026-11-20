@@ -1,9 +1,10 @@
 """The analysis board's game tree: moves, variations, comments, NAGs, shapes. SPEC.md §15.2.
 
-A thin layer over `chess.pgn.Game`: nodes are addressed by their *path* (the child indices from
-the root), edits are undoable (each keeps the PGN text before it, so an undo restores the tree
-exactly), and comment commands (`[%cal]`, `[%clk]`, …) stay out of the comment text the user
-edits. Nothing here imports Qt.
+A thin layer over the core's PGN game tree (`chesscore.pgn.Game`, native DESIGN §12): nodes are
+addressed by their *path* (the child indices from the root), edits are undoable (each keeps the
+PGN text before it, so an undo restores the tree exactly), and comment commands (`[%cal]`,
+`[%clk]`, …) stay out of the comment text the user edits. Nothing here imports Qt or recurses on
+the tree's depth.
 """
 
 from __future__ import annotations
@@ -13,9 +14,8 @@ import re
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from typing import TextIO
 
-import chess
-import chess.pgn
-import chess.svg
+from chess_trainer import chesscore
+from chess_trainer.chesscore import pgn
 
 NodePath = tuple[int, ...]
 """Child indices from the root: `()` is the root, `(0, 0)` the main line's second move."""
@@ -81,29 +81,35 @@ def is_standard(variant: str) -> bool:
     return variant.strip().casefold() in STANDARD_VARIANTS
 
 
-class _Headers(chess.pgn.Headers):
-    """Headers that build every standard `Variant` (`is_standard`) as standard chess, its value
-    kept as written. python-chess ignores only case in the name and raises for the other
-    spellings (`[Variant " Standard "]`, `[Variant ""]`) whenever it builds a board."""
+class AnalysisHeaders(pgn.Headers):
+    """Headers that play every standard `Variant` (`is_standard`) as standard chess, its value
+    kept as written, besides the names the reader plays itself. The reader ignores only case in
+    the name: other spellings (`" Standard "`, `""`) would get an `unsupported variant` error and
+    a board that raises (native DESIGN §5.6, §12.7)."""
 
-    def variant(self) -> type[chess.Board]:
-        return chess.Board if is_standard(self.get("Variant", "")) else super().variant()
+    __slots__ = ()
+
+    def is_supported_variant(self) -> bool:
+        return is_standard(self.get("Variant", "")) or super().is_supported_variant()
 
 
-class AnalysisGame(chess.pgn.Game):
-    """A game whose headers are `_Headers`: every game read from a text (`read_game`), and
-    `line_game`'s, which copies the tree's headers for "Copy PGN from here"."""
+class AnalysisGame(pgn.Game):
+    """A game whose headers are `AnalysisHeaders`: every game read from a text (`read_game`),
+    and `line_game`'s, which copies the tree's headers for "Copy PGN from here"."""
+
+    __slots__ = ()
 
     def __init__(
         self, headers: Mapping[str, str] | Iterable[tuple[str, str]] | None = None
     ) -> None:
         super().__init__(headers)
-        self.headers = _Headers(self.headers)
+        self.headers = AnalysisHeaders(self.headers)
 
 
 def read_game(stream: TextIO) -> AnalysisGame | None:
-    """The next game of `stream` (python-chess's reader); `None` at the end."""
-    return chess.pgn.read_game(stream, Visitor=lambda: chess.pgn.GameBuilder(Game=AnalysisGame))
+    """The next game of `stream`, `AnalysisHeaders` applying while it is read; `None` at the
+    end."""
+    return pgn.read_game(stream, Game=AnalysisGame)
 
 
 def header_value(headers: Mapping[str, str], key: str) -> str:
@@ -112,16 +118,16 @@ def header_value(headers: Mapping[str, str], key: str) -> str:
     return "" if value in UNKNOWN_VALUES else value
 
 
-def player(headers: Mapping[str, str], color: chess.Color) -> tuple[str, str]:
+def player(headers: Mapping[str, str], color: chesscore.Color) -> tuple[str, str]:
     """A side's name (empty if unknown) and rating (empty unless a number)."""
-    side = "White" if color == chess.WHITE else "Black"
+    side = "White" if color == chesscore.WHITE else "Black"
     rating = headers.get(f"{side}Elo", "")
     return header_value(headers, side), rating if rating.isdigit() else ""
 
 
-Shape = tuple[chess.Square, chess.Square, str]
+Shape = tuple[chesscore.Square, chesscore.Square, str]
 """An arrow `(from, to, colour)`, or a highlight when both squares are the same; colours are
-python-chess's: green, red, blue, yellow."""
+`pgn.Arrow`'s: green, red, blue, yellow."""
 SHAPE_COLORS = ("green", "red", "blue", "yellow")
 
 
@@ -149,8 +155,8 @@ def nag_suffix(nags: Iterable[int]) -> str:
 class AnalysisTree:
     """One analysis: a game tree with undo and redo."""
 
-    def __init__(self, game: chess.pgn.Game | None = None) -> None:
-        self.game = game if game is not None else chess.pgn.Game()
+    def __init__(self, game: pgn.Game | None = None) -> None:
+        self.game = game if game is not None else pgn.Game()
         self._undo: list[tuple[str, NodePath]] = []
         self._redo: list[tuple[str, NodePath]] = []
         self.changed = False
@@ -158,9 +164,9 @@ class AnalysisTree:
 
     # -- reading ------------------------------------------------------------------------------
 
-    def node(self, path: Sequence[int]) -> chess.pgn.GameNode:
+    def node(self, path: Sequence[int]) -> pgn.GameNode:
         """The node at `path`; `IndexError` if there is none."""
-        node: chess.pgn.GameNode = self.game
+        node: pgn.GameNode = self.game
         for index in path:
             node = node.variations[index]
         return node
@@ -173,36 +179,36 @@ class AnalysisTree:
         return True
 
     @staticmethod
-    def path_of(node: chess.pgn.GameNode) -> NodePath:
+    def path_of(node: pgn.GameNode) -> NodePath:
         path: list[int] = []
-        while isinstance(node, chess.pgn.ChildNode):
+        while isinstance(node, pgn.ChildNode):
             path.append(node.parent.variations.index(node))
             node = node.parent
         return tuple(reversed(path))
 
-    def board(self, path: Sequence[int]) -> chess.Board:
+    def board(self, path: Sequence[int]) -> chesscore.Board:
         """The position at `path`, with the moves from the root on its stack (repetitions)."""
         return self.node(path).board()
 
-    def moves(self, path: Sequence[int]) -> list[chess.Move]:
+    def moves(self, path: Sequence[int]) -> list[chesscore.Move]:
         """The moves from the root to `path`."""
         node = self.node(path)
-        moves: list[chess.Move] = []
-        while isinstance(node, chess.pgn.ChildNode):
+        moves: list[chesscore.Move] = []
+        while isinstance(node, pgn.ChildNode):
             moves.append(node.move)
             node = node.parent
         return moves[::-1]
 
-    def nodes(self) -> Iterator[chess.pgn.GameNode]:
+    def nodes(self) -> Iterator[pgn.GameNode]:
         """Every node, depth first, the main continuation before the variations."""
-        stack: list[chess.pgn.GameNode] = [self.game]
+        stack: list[pgn.GameNode] = [self.game]
         while stack:
             node = stack.pop()
             yield node
             stack.extend(reversed(node.variations))
 
     def pgn(self) -> str:
-        exporter = chess.pgn.StringExporter(headers=True, variations=True, comments=True)
+        exporter = pgn.StringExporter(headers=True, variations=True, comments=True)
         return self.game.accept(exporter) + "\n"
 
     # -- navigation ---------------------------------------------------------------------------
@@ -234,11 +240,11 @@ class AnalysisTree:
 
     # -- edits --------------------------------------------------------------------------------
 
-    def play(self, path: NodePath, move: chess.Move) -> NodePath:
+    def play(self, path: NodePath, move: chesscore.Move) -> NodePath:
         """Go to the child of `path` that plays `move`, adding it (last) when there is none."""
         return self.play_line(path, [move])
 
-    def play_line(self, path: NodePath, moves: Sequence[chess.Move]) -> NodePath:
+    def play_line(self, path: NodePath, moves: Sequence[chesscore.Move]) -> NodePath:
         """Play `moves` from `path`, following the children that play them and adding the rest
         as one new variation (one undo step); the path after the last move."""
         board = self.board(path)
@@ -276,7 +282,7 @@ class AnalysisTree:
             return path
         self._checkpoint(path)
         node = self.node(path)
-        while node.parent is not None:
+        while isinstance(node, pgn.ChildNode):
             node.parent.promote_to_main(node)
             node = node.parent
         return (0,) * len(path)
@@ -287,7 +293,7 @@ class AnalysisTree:
             return path
         self._checkpoint(path)
         node = self.node(path)
-        assert node.parent is not None
+        assert isinstance(node, pgn.ChildNode)
         node.parent.remove_variation(node)
         return path[:-1]
 
@@ -317,7 +323,7 @@ class AnalysisTree:
     def set_shapes(self, path: NodePath, shapes: Iterable[Shape]) -> None:
         """The node's arrows and highlights (`[%cal]` / `[%csl]`); unknown colours dropped."""
         node = self.node(path)
-        arrows = [chess.svg.Arrow(t, h, color=c) for t, h, c in shapes if c in SHAPE_COLORS]
+        arrows = [pgn.Arrow(t, h, color=c) for t, h, c in shapes if c in SHAPE_COLORS]
         if [(a.tail, a.head, a.color) for a in arrows] == self.shapes(path):
             return
         self._checkpoint(path)

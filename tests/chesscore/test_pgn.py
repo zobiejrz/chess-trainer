@@ -2,8 +2,9 @@
 stream (line by line, so a stream that cannot seek works and ends up right after each game),
 the bulk path `read_mainlines` against `read_game` on every fixture text, the `Variant` hook
 (§12.7), the FEN refusals that become recorded errors (§2's counters above 2^64 - 1, and clocks
-only Python's `int()` reads), variations nested 100,000 deep, seeded garbage, and the tree,
-`Arrow` and exporter API the golden tests do not reach."""
+only Python's `int()` reads), variations nested 100,000 deep, seeded garbage, header values
+holding a carriage return and `tree_sans` (card 09b), and the tree, `Arrow` and exporter API the
+golden tests do not reach."""
 
 from __future__ import annotations
 
@@ -68,6 +69,42 @@ def test_read_headers_lists_only_the_headers_written() -> None:
     assert headers is not None
     assert list(headers.items()) == [("Event", "e"), ("Zeta", "z")]
     assert pgn.read_headers(io.StringIO("\n\n% only skipped lines\n")) is None
+
+
+@pytest.mark.parametrize("value", ["a\rb", "a\r", "\r", "\ra", "a\r\r"])
+def test_a_header_value_holding_a_carriage_return_is_no_tag_pair(value: str) -> None:
+    """As observed in python-chess 1.11.2 (found by card 09b): the line is dropped like any
+    other line that is no tag pair. A carriage return around the value is whitespace."""
+    text = f'[White "W"]\n[Foo "{value}"]\n[Black\r"B"] \r\n\n1. e4 *\n'
+    game = pgn.read_game(io.StringIO(text))
+    assert game is not None and game.errors == []
+    assert "Foo" not in game.headers and game.headers["Black"] == "B"
+    headers = pgn.read_headers(io.StringIO(text))
+    assert headers is not None and list(headers) == ["White", "Black"]
+    (bulk,) = pgn.read_mainlines(text)
+    assert "Foo" not in bulk.headers and bulk.headers["White"] == "W"
+
+
+def test_tree_sans_gives_every_moves_san_and_number() -> None:
+    """One call for the whole tree, equal to `san()` and the parent's board at every node."""
+    for text in TEXTS:
+        for game in games_of(text):
+            try:
+                game.board()
+            except ValueError:
+                continue
+            sans = pgn.tree_sans(game)
+            nodes = []
+            stack: list[pgn.GameNode] = [game]
+            while stack:
+                node = stack.pop()
+                stack.extend(node.variations)
+                if isinstance(node, pgn.ChildNode):
+                    nodes.append(node)
+            assert len(sans) == len(nodes)
+            for node in nodes:
+                board = node.parent.board()
+                assert sans[node] == (node.san(), board.fullmove_number, board.turn)
 
 
 def summary(game: pgn.Game | pgn.MainlineGame) -> tuple[Any, ...]:
