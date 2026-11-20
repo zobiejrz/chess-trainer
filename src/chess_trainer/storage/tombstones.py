@@ -80,14 +80,19 @@ class Coverage:
     def __init__(self, tombstones: Iterable[CoveringTombstone]) -> None:
         self._erase: LogKey | None = None
         """The latest `erase_all`'s key: events and endgame attempts before it are covered."""
-        self._runs: dict[uuid.UUID, list[tuple[frozenset[int], LogKey]]] = defaultdict(list)
+        self._runs: dict[int, list[tuple[frozenset[int], LogKey]]] = defaultdict(list)
+        """Per set (`UUID.int`), each `delete_run`'s cycles and key."""
         for t in tombstones:
             if t.kind is TombstoneKind.ERASE_ALL:
                 if self._erase is None or t.log_key > self._erase:
                     self._erase = t.log_key
             elif t.set_id is not None and t.cycles:
-                self._runs[t.set_id].append((frozenset(t.cycles), t.log_key))
-        self._covered: set[Identity] = set()
+                self._runs[t.set_id.int].append((frozenset(t.cycles), t.log_key))
+        self._covered: set[tuple[int, int]] = set()
+        """The covered events' identities, the origin as `UUID.int` (hashed in C)."""
+        self.empty = self._erase is None and not self._runs
+        """No tombstone that covers anything: `covers` and `covers_attempt` are always false,
+        so callers may skip asking."""
 
     def covers(self, event: CoverableEvent) -> bool:
         """Whether `event` is covered, remembering it if so (its moves and solve follow)."""
@@ -95,12 +100,15 @@ class Coverage:
         hit = (
             (self._erase is not None and key < self._erase)
             or any(
-                event.cycle in cycles and key < bound for cycles, bound in self._runs[event.set_id]
+                event.cycle in cycles and key < bound
+                for cycles, bound in self._runs.get(event.set_id.int, ())
             )
-            or (event.shown_seq is not None and (event.origin, event.shown_seq) in self._covered)
+            or (
+                event.shown_seq is not None and (event.origin.int, event.shown_seq) in self._covered
+            )
         )
         if hit:
-            self._covered.add((event.origin, event.origin_seq))
+            self._covered.add((event.origin.int, event.origin_seq))
         return hit
 
     def covers_attempt(self, key: LogKey) -> bool:
@@ -112,8 +120,11 @@ class Coverage:
 def covered(
     events: Iterable[CoverableEvent], tombstones: Iterable[CoveringTombstone]
 ) -> set[Identity]:
-    """The identities of `events` (in log order) that `tombstones` cover (§16.3)."""
+    """The identities of `events` (in log order) that `tombstones` cover (§16.3); nothing is
+    walked when no tombstone covers anything."""
     coverage = Coverage(tombstones)
+    if coverage.empty:
+        return set()
     return {(e.origin, e.origin_seq) for e in events if coverage.covers(e)}
 
 

@@ -445,10 +445,10 @@ def test_a_failed_export_leaves_the_destination(
     destination = tmp_path / "keep.wpsave"
     destination.write_bytes(b"the previous file")
 
-    def broken(path: Path) -> SaveFile:
+    def broken(path: Path) -> fmt.Manifest:
         raise fmt.MemberMismatchError("SHA-256 does not match", member="events.jsonl.zst")
 
-    monkeypatch.setattr(fmt, "read", broken)
+    monkeypatch.setattr(fmt, "verify", broken)
     result = export_to(destination, desk.store, desk.paths)
     assert not result.ok
     assert [p.kind for p in result.problems] == [ProblemKind.NOT_WRITTEN]

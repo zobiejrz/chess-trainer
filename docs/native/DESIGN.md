@@ -4,7 +4,7 @@ The app is turning into largely closed-source software through a sequence of num
 (§4). This file is the plan of record that every card reads first: the inventory of what has to
 change (§5–§7), the layout of the Rust module (§8), the migration order with every temporary
 adapter (§9), the baselines later cards compare against (§10), the chess core as built (§11), the
-PGN layer as built (§12), the UCI client as built (§13), the save-file profile and card 13's
+PGN layer as built (§12), the UCI client as built (§13), the save-file profile and card 13b's
 native boundary (§14), and the **Status** of every card (§4.2). It records *why* and *in which order*; the behaviour stays fixed in SPEC.md, which wins
 when the two differ. Cite as "native DESIGN §n". Below, a bare number (§5) is a section of this
 file and "SPEC §3.5" a section of SPEC.md.
@@ -109,13 +109,21 @@ Nothing users see may change. The refactor serves four goals:
   file by path with this reason and fails if any other file imports python-chess or if this one
   stops doing so; mypy treats the missing module as untyped (a `chess`/`chess.*` override in
   `pyproject.toml`), since the project's environments no longer have it.
+- **User decision (2026-11-20): card 13 is split into 13a and 13b.** 13a is §14.6's five
+  Python-level fixes, landed and measured on their own (§14.9); 13b is the native events codec of
+  §14.7. **For 13b only**, the plan's "leave one implementation" (a card that moves work to Rust
+  leaves one implementation of it behind) becomes: a native fast path for the ordinary event lines,
+  plus the existing Python line reader as the fallback for lines with free-form data (`d`, or
+  anything else the fast path does not take) and for the wording of every error, the two proven
+  equal by equivalence tests (§14.7's plan, §14.8 risk 1). Every other card keeps the rule.
 
 Decisions this file adds (§8, §9): the crate lives in `rust/`; the compiled module is
 `chess_trainer._chesscore`; hatchling stays the build backend and a build hook runs maturin, so
 `__version__` stays the only version; cards 05, 06 and 07 are each split in two (05a/05b,
 06a/06b, 07a/07b), 07b again into 07b and 07c (endgames, player evaluation) while 07a landed,
-09 into 09a and 09b (the PGN layer, then the app on it), and 10 into 10a and 10b (the UCI client
-and the engine transcripts, then the app on the client);
+09 into 09a and 09b (the PGN layer, then the app on it), 10 into 10a and 10b (the UCI client
+and the engine transcripts, then the app on the client), and 13 into 13a and 13b (the save-file
+Python fixes, then the native events codec; the user's decision above);
 the temporary adapters are one module of conversion functions, `chess_trainer._chess_bridge`,
 called from a listed set of sites, each with the card that removes it (§9.3; card 11 deleted the
 module once no site was left).
@@ -164,7 +172,9 @@ reasons and the exact file lists, §A.2 the card of every file); 05 is split int
 (05a, proven by `cargo test` alone) and its Python facade (05b), 09 likewise into the PGN
 layer (09a, proven by the golden tests, not wired in) and the app on it (09b), and 10 into the UCI
 client with the engine transcripts (10a, not wired in) and the engine users on it (10b). Where an
-older section or table says "card 10" for a migration (§5, §9.2, §A), it is 10b's.
+older section or table says "card 10" for a migration (§5, §9.2, §A), it is 10b's. 13 is split
+into §14.6's Python fixes (13a, measured on their own) and the native events codec (13b), the
+user's decision of 2026-11-20 (§2); where §14 says "card 13" for the native codec, it is 13b's.
 
 | # | Title | Scope |
 |---|---|---|
@@ -186,7 +196,8 @@ older section or table says "card 10" for a migration (§5, §9.2, §A), it is 1
 | 10b | Engines, player evaluation and analysis on the own UCI client | `engines/process.py`, `maia.py`, `stockfish.py`; `player_eval/engine_pass.py`, `live_eval.py` (if needed), `missed_tactics/lines.py`, `generate.py`; `analysis/engine.py`, `ui/analysis/engine_box.py` if needed; `scripts/endgame_pool/label.py`, `maia_worker.py` (§13.8); `tests/conftest.py`'s engine fixtures and the tests' engine stubs; B12, B13 and B17 removed (§9.3); the transcript tests pass unchanged; real-engine runs outside the tests (rated-endgame demo, a report, the analysis board); the doc mentions of §7. |
 | 11 | python-chess removed from the repo | Last references (`tests/test_about.py`, leftover constants), `scripts/spikes/` (delete, §9.2), delete the bridge module and card 02's generator; remove `chess` from pyproject, notices, `about.LIBRARIES`, `requirements-build.txt`; guard test that no file in src/tests/scripts imports module `chess` (exact module name); rewrite CLAUDE.md's python-chess conventions rule; SPEC/docs mentions (§7); full suite incl. slow in a venv without python-chess. |
 | 12 | Save-file profiling at year scale (docs only) | Profile export, restore, merge preview, merge on ~300k events (the scripts of §10.5); split time into validation, JSON parsing, canonical encoding, database, zstd, backups, read-back; recommend a native boundary in this doc. |
-| 13 | Native save-file validation and encoding | Card 12's boundary (§14.7), after §14.6's Python fixes (contents encoded once, a reused `JSONEncoder`, a verify-only read-back, bytes keys, plans that skip what cannot apply), measured on their own first. Native, for the **events member only**: `decode_events` (framing, then a fast path for plain lines; lines with `d` or anything unusual go through the existing Python line reader, which also words every per-line error), `EventsTable.check` (cross-record checks and manifest tallies) and `encode_events` (typed fields; `d` pre-encoded by Python's `json`), one call per member or file, GIL released; `encode` checks its own output with the reader. Canonical JSON byte-identical: no float or free-form string formatted natively (§14.5); same exception classes with member, line and message; a `NativePanicError` becomes a `SaveFileError`; vectors, round-trip, rejection, slow tests; old vs new path compared during the card (§14.7's plan), then the old reading loop removed, the Python line reader kept for the slow path (§14.8, risk 1); before/after with `bench_save.py` and `quit_app.py` (§B.2, §B.4) against the export-on-quit wait (SPEC §16.14): expected export ≈ 2.8 s, within the 5 s wait. |
+| 13a | Save-file Python fixes (no format change) | §14.6's five fixes, no Rust: `SaveFile.build` keeps the contents, tallies and digests it made and `encode` reuses them while the save holds the same record objects (every line encoded once); one prebuilt `json.JSONEncoder` for `canonical_json` (same options and errors; not the private `c_make_encoder`); a verify-only read for the export's read-back (every check, no `EventRecord`s kept); keys hashed in C instead of `uuid.UUID` objects in the cross-checks, tallies, *copied data*, the restore preview's per-set counts and tombstone coverage; plans that skip what cannot apply (content compared only for identities held here, coverage not walked when no tombstone covers anything). No change to `.wpsave` bytes, members, records or SPEC §16's behaviour, proven by byte, result and problem comparisons against `5d98a22`; each fix measured alone and together with `bench_save.py` and `quit_app.py` (§B.2, §B.4), peak memory before and after. |
+| 13b | Native events codec for save files | §14.7's boundary, after 13a, for the **events member only**: a native fast-path decoder of event lines (`decode_events`: framing, then plain lines; a line with `d` or anything unusual goes through the existing Python line reader, which also words every per-line error), the cross-record checks and manifest tallies (`EventsTable.check`), and an encoder of the typed fields (`encode_events`; `d` encoded by Python's `json` and spliced in); one call per member or file, GIL released; `encode` checks its own output with the reader. Canonical JSON byte-identical: no float or free-form string formatted natively (§14.5); same exception classes with member, line and message; a `NativePanicError` becomes a `SaveFileError`. The Python line reader stays for lines with free-form data and for every error's wording, old against new proven equal by equivalence tests (the user's decision of 2026-11-20, §2; §14.7's plan); vectors, round-trip, rejection and slow tests. Before/after with `bench_save.py` and `quit_app.py` (§B.2, §B.4): an export of the year should finish within the 5 s export-on-quit wait (SPEC §16.14). |
 | 14 | SVG charts in the report view, PDF unchanged | Qt-free SVG drawing of the 8 report charts (§6.1: same design, colours, hatching, whiskers, log axis, empty states, `tr()` labels, `ChartStyle` light/dark); text measured with fontTools against bundled DejaVu Sans (LICENSE.md, notices, About); report view renders via QtSvg; port chart tests; golden structure only if needed; before/after images of every chart shown to the user before staging. |
 | 15 | SVG charts in the PDF; matplotlib and numpy removed | PDF embeds SVG charts as vectors via fpdf2 (check SVG support for text, hatching, clipping, dashes; else fpdf2 drawing calls); PDF font = bundled DejaVu Sans; remove matplotlib and confirm numpy/kiwisolver/contourpy go (and `cycler`, `pyparsing`, `python-dateutil`, `tzdata`, `packaging` with them, §6.1); About/notices/requirements-build/test_about; SPEC §13.14/§13.15; before/after page renders, installed and packaged size (§10.7). |
 | 16 | Nuitka builds replace PyInstaller | Nuitka builds of app and wpset CLI with PySide6 plugin, resources, Rust module, miniaudio's cffi module, zstandard, distribution metadata the About dialog reads; Qt/PySide6 stay shared libraries and fpdf2 ships as plain replaceable `.py` files (verify); icons and macOS bundle; the frozen-build engine environment of `engines/process.py` (§6.2); build + launch-check on Linux, compare size and startup vs PyInstaller (§10.6, §10.7); document macOS/Windows steps as unverified; remove PyInstaller specs and dependency, re-pin, update SPEC §11, CLAUDE.md, README. |
@@ -213,8 +224,9 @@ older section or table says "card 10" for a migration (§5, §9.2, §A), it is 1
 | 10a | done | bb9d091 | **The UCI client and the engine transcripts, not wired in** (§13; the coordinator split card 10 like 05 and 09). **Invariant 8 fixed**: `tests/player_eval/test_player_eval_engine.py::test_real_stockfish_smoke` ran the real Stockfish whenever it was on `PATH`; a run with tripwire executables named `stockfish` and `maia3-uci` first on `PATH` (logging `PYTEST_CURRENT_TEST`) found three more tests reaching real engines through the app: `tests/test_app.py::test_the_endgame_page_names_a_missing_engine_and_opens_the_engines_tab` (the Engines tab's checks, Stockfish and Maia-3), `test_a_page_built_after_a_rescan_gets_the_new_piece_sets` and `test_a_setting_naming_the_removed_mpchess_set_starts_with_the_default` (the analysis page's engine), timing-dependent. Fixed by an opt-in marker `real_engines` (deselected in `addopts` like `slow`; `pytest -m real_engines`, CLAUDE.md) on the smoke test (assertions unchanged) and an autouse fixture in `tests/conftest.py` that makes `shutil.which` find no `stockfish`/`maia3-uci` outside pytest's temporary folder unless the test is marked (the app tests keep running, as on a computer without engines; `tests/engines/test_no_real_engines.py`); rerun with the tripwire: no hit. **Transcripts** (§13.6): `fake_uci.py` gains `FAKE_UCI_TRANSCRIPT`/`--transcript` and the mode words `hold`, `lines`, `varied` (default behaviour unchanged); `tests/engines/uci_transcripts.py` (11 scenarios through the app's wrappers, a POSIX launcher and an unverified Windows `.cmd`), fixtures `tests/engines/transcripts/*.txt` (753 lines), generator `scripts/generate_engine_transcripts.py [--check]` (temporary, card 11 deletes it), `tests/engines/test_engine_transcripts.py`; deterministic (three `--check` runs). **Client** `src/chess_trainer/chesscore/engine.py` (§13.2–§13.5) with `tests/chesscore/test_engine.py`, `test_engine_misbehaving.py` (scripted fake `tests/engines/scripted_uci.py`) and `test_engine_differential.py` (real Stockfish 17.1 output recorded once by hand, `tests/engines/data/stockfish_17_1.json`, plus synthetic edge cases: python-chess's and our parsed values and commands equal); `tests/test_package.py`: the client is a core module and no app module imports it yet. No Rust change, no new dependency, no SPEC change (SPEC names no engine module; the doc mentions for 10b are in §7 and §13.8). **Cost**: building the `position` command from a native board, 24.7 µs for 80 plies, against 231 µs for B13's conversion of the same board (§13.8). **Checks**: pytest 5,503 passed, 327 deselected (325 `slow`, 2 `real_engines`; `3828017`: 5,393 + 111 new − the gated smoke test: library 60, misbehaving 19, differential 14, transcripts 13, gating 3, package rules 2); the same suite with the tripwire on `PATH`: no hit; ruff check and format, mypy (422 files), stubtest, the four cargo checks clean; `generate_chess_golden.py --check` and `generate_engine_transcripts.py --check` up to date; smoke launch clean. `pytest -m slow` not run (no save file, merge or event-log change); `pytest -m real_engines` not run (it starts the real Stockfish: the user's manual run). |
 | 10b | done | 7c9d6ce | **Every engine user on the core's UCI client; B12, B13, B17 removed** (§9.3, §13.8 as built). `engines/process.py` (`start`, `popen_uci` on `chesscore.engine.popen_uci` inside `spawning()`, `on_spawned=restore`, the frozen-build `child_environment` unchanged; `EngineProcess.call` and the asyncio plumbing gone, `close` = `quit(timeout=CLOSE_TIMEOUT_S)`), `maia.py`, `stockfish.py`, `player_eval/engine_pass.py`, `missed_tactics/lines.py`, `generate.py`, `analysis/engine.py` (Protocols on `chesscore.Board`, boards to the engine as they are, moves back native), `scripts/endgame_pool/label.py`; `live_eval.py` and `ui/analysis/engine_box.py` needed nothing. An AST scan finds `import chess` in `src/` only in `_chess_bridge.py`, which no file calls any more (its own test aside). **Client changes** (§13.3, each with a test proven to fail without it): an exit reaches waiters only after the stderr reader has ended (bounded), so Maia-3's `not_cached` check and a crash's last stderr line no longer race the exit; a write that fails on a dead process waits briefly so the error names the exit code; `configure` on an ended engine raises even with nothing to send (as chess.engine, observed); a command's `timeout` is one deadline for the whole command and `analysis` takes one for what precedes the search (the bounds `EngineProcess.call` gave: Maia's `go` within `GO_TIMEOUT_S`, the judge's check within `CHECK_TIMEOUT_S`). **Transcripts**: `tests/engines/test_engine_transcripts.py` passes unchanged and `generate_engine_transcripts.py --check` is up to date with no fixture rewritten. **Errors** (§13.5, as mapped): same `EngineProblem` kinds and texts; the tests for crashes, timeouts, a missing executable, the options check and Maia's checkpoint line pass unchanged. **Cleanup**: `tests/conftest.py`'s `no_engine_left_running` wraps `UciEngine.popen`, keeps each engine's connection only (so an engine nobody holds can still be collected) and fails a test that leaves a process or a reader thread; new `tests/engines/test_engine_cleanup.py` (live search closed mid-search, engine pass cancelled, Python quitting mid-search with an engine deaf to its input); by hand with `ps` and the real engines: analysis board closed, endgame session closed during a spare's start, report cancelled with four Stockfish processes, process exit mid-search: nothing left (§10.13). **`scripts/endgame_pool/maia_worker.py`: option (a) impossible, file unchanged; the user decides for card 11** (§13.8: exempt it in the guard with its reason, move it out of the repo, or one of two variants that drop the import but either still call python-chess's API on Maia-3's board or change ~half the policy probabilities in the last bit). **Stockfish sample**: provenance note in `tests/engines/data/stockfish_17_1.json` (`provenance`) and §13.7, §6.3. **Numbers** (§10.13): fresh stub-engine report 36.1 → 6.95 s (07c: 28.5 s before B13); with fixed-answer stubs the app's own cost: engine pass over 1,000 games 10.32 → 0.91 s, quick pass 1.81 → 0.034 s, live evaluation 2.18 → 0.22 s, live search 0.73 → 0.23 s; against an engine process (the fake) 10.52 → 6.42 s for 100 games. Outputs byte-identical with stubs (reports, analysis rows, puzzles, live evaluation, quick pass, live search, 13,198 engine commands) and with the real Stockfish (07c's 20-game depth-10 report: report, 1,434 rows, 6 puzzles and `.wpset`; 20.31 → 18.86 s); the rated-endgame demo: same six positions and rating path (33 → 39 moves, two-thread Stockfish). **Docs**: `docs/endgames/DESIGN.md` §5.1/§5.4 and `docs/player_eval/DESIGN.md` (§7 rows done), module docstrings; no SPEC change (SPEC names no engine module). **Tests** (mechanical): the stubs in `tests/player_eval/test_player_eval_{engine,live_eval,report_job,missed_tactics}.py`, `tests/ui/test_player_eval_{new_report,page}.py`, `tests/ui/test_analysis_page.py`, `tests/analysis/test_engine.py` take native boards and return core moves and `chesscore.engine` scores (every python-chess name in those files became the core's); `tests/engines/test_process_environment.py` patches `UciEngine.popen` and checks `restore` is handed over as `on_spawned` (for `start` and `popen_uci`); `test_package.py::test_no_app_module_uses_the_uci_client_yet` removed; no assertion weakened. **Checks**: pytest 5,511 passed, 327 deselected (5,503 + 8 new + 1 parametrised case − 1 removed); `pytest -m real_engines` 2 passed (by hand); ruff check and format, mypy (423 files), stubtest, the four cargo checks clean (no Rust change); `generate_chess_golden.py --check` and `generate_engine_transcripts.py --check` up to date; smoke launch clean. `pytest -m slow` not run (no save-file, merge, event-log or set-cache change). **For card 11**: python-chess left in `src/_chess_bridge.py`; `scripts/generate_chess_golden.py`, `scripts/spikes/` (delete), `scripts/endgame_pool/maia_worker.py` (the user's decision); `tests/chesscore/test_bridge.py`, `test_engine_differential.py` (delete), `tests/engines/fake_uci.py` (legal moves, EPD, FEN replay for the fake's answers: the facade can replace it, the transcripts then prove it), `tests/test_about.py`; `about.py`'s python-chess row; mentions in `chesscore/*` docstrings (what the facade mirrors) and the §7 rows marked 11. |
 | 11 | done | 75c61a7 | **python-chess is gone from the repo** except the one exemption the user decided (`scripts/endgame_pool/maia_worker.py`, §2); §5.1's AST count is src 0, tests 0, scripts 1. **Deleted:** `src/chess_trainer/_chess_bridge.py` with `tests/chesscore/test_bridge.py` (267 cases that only exercised the bridge's interop with python-chess; `chess_trainer._chess_bridge` left `CORE_PACKAGES`), `scripts/generate_chess_golden.py`, `scripts/generate_engine_transcripts.py`, `scripts/spikes/` (17 files, 13 of them importing python-chess; results stay in `docs/endgames/spike.md`, which now says so) and the ruff/mypy excludes for it. **Kept, rewritten:** `tests/chesscore/test_engine_differential.py` compares `chesscore.engine` with a recording of `chess.engine`'s values (`tests/engines/data/python_chess_engine_1_11_2.json`, made once on `7c9d6ce` by a throw-away script; same comparisons, plus a check that the recording matches the test's inputs; the off-by-one-node parser still fails three tests; §13.7); `tests/engines/fake_uci.py` answers from `chesscore.Board` (the 11 transcript tests pass unchanged, and they hold the fake's own output; §13.6); `tests/chesscore/conftest.py` lost the python-chess `Implementation` (792 default and 12 slow parametrized cases gone; every library-level golden test runs for `chesscore`; **no fixture byte changed**, they are frozen, §5.6); `tests/test_about.py` and `tests/test_app.py` check platformdirs' credit where they checked python-chess's (version from the package itself, licence, the dialog's text). No leftover python-chess constants were found (§4.1). **Dependencies:** `chess>=1.11` out of `pyproject.toml`, the row out of `about.LIBRARIES` and `THIRD_PARTY_NOTICES.md`; `requirements-build.txt` re-pinned: only `chess==1.11.2` left it. mypy: a `chess`/`chess.*` override (`ignore_missing_imports`) for the exempt worker, since no project environment has python-chess. **Guard** (`tests/test_package.py`): `test_nothing_imports_python_chess` (AST, exact module name, `import_module`/`__import__` with a literal name too; src, tests, scripts, root `*.py`, `packaging/*.spec`; fails on any other importer and when the exempt file stops importing it; proven both ways) and `test_the_python_chess_import_check` (§5.1). **Docs**, wording only: SPEC §1, §3.5 (squares, piece types, clean castling, when the en passant square is stored, the 17 validity flags with their values as `status()` implements them), §3.6, §12.6, §15.1 (the §3.9 vectors and every format unchanged); CLAUDE.md (intro, the code-style rule, a Testing rule on the frozen recordings, the generator command and the bridge's layout line gone); README; `docs/endgames/DESIGN.md` §4.3; here §2 (the exemption), §5.1, §5.6, §6.3, §7 (every card-11 row done), §8.1, §9.3 (the table closed), §13.6, §13.7. **Proof** in a fresh venv without python-chess (`import chess` fails; `pip install -e ".[dev]"` 15 s): pytest 4,454 passed, 315 deselected (5,511 − 792 − 267 − 1 bridge Qt check + 3 new); `-m slow` 313 passed (325 − 12); cargo fmt, clippy, test, deny clean; stubtest, ruff, ruff format, mypy (419 files) clean; `wpset --help`; `wpset from-pgn` on `scripts/openings/*.pgn` (each file and all three) byte-identical, stderr too, to `7c9d6ce`'s; `build_default_openings.py`, `build_endgame_pool.py` (both profiles) and `build_tablebase_manifest.py` `--check` up to date; smoke launch clean; by hand, `pytest -m real_engines` 2 passed and `rated_endgame_demo.py --auto --count 6 --seed 7` (Stockfish 17.1, the user's Maia-3, `data/syzygy`) gave 10b's six positions and rating path (1000 → 1594?). In `.venv`: `pip uninstall -y chess` (reversible: `pip install chess==1.11.2`, which nothing needs now), then pytest 4,454 passed, 315 deselected there too. **Licence sweep:** the fresh venv's packages hold no GPL-family code but fpdf2 (LGPL-3.0, stays), PySide6/shiboken6 (LGPL option) and pathspec (MPL-2.0, mypy's, never shipped); `cargo deny` licences ok; bundled assets unchanged (§6.3); the Stockfish sample is engine output with its provenance; Stockfish and Maia-3 are never bundled. **Found, not fixed** (fails on `7c9d6ce` too: 12 of 60 runs with the old fake, 6 of 60 with the new one): `tests/engines/test_status.py::test_a_valid_maia` is flaky, because `MaiaProcessLauncher.start` reads `started.stderr` as soon as `ping` returns, racing the stderr reader thread for the `loading Maia3 checkpoint` line (real Maia-3 writes it seconds before `readyok`); a follow-up. **For 12–16:** nothing imports python-chess, and the guard keeps it so; the golden fixtures, the engine transcripts and the `chess.engine` recording are frozen, changed only by hand with a reason (§5.6); the PyInstaller spec named no python-chess module (its `copy_metadata` loop over `about.LIBRARIES` no longer copies it), build not run (16). |
-| 12 | done | (this change) | **Docs only** (§14; nothing in `src/`, `tests/` or `scripts/` changed; scripts kept outside the repo with card 12's notes, commands in §14.1, the in-app quit timer in §B.4). **Baseline re-measured** on `75c61a7`, idle machine (§10.5, §14.2): within 1 % of card 01's (export 7.96 s, restore 6.57, merge lap 13.92); in the app the export on quit fills the 5 s wait and finishes 8.0 s after quitting began. **Where the time goes** (§14.3): reading a file is 2.8 s in every operation that reads one (JSON per line 0.86, field checks 1.02, `EventRecord`s 0.38, cross-checks and tallies 0.35; zstd, SHA-256 and ZIP 0.08); an export is build 2.87 + encode 2.17 + read-back 2.83, and encodes every line **twice** (1.28 s each); a backup is a whole export (7.93 s in the lap merge); SQLite (C) is 0.44 s of an export and 2.1–3.8 s of a restore or an all-new merge. About 60–65 % of each operation is Python bytecode or per-line calls into C (§14.4). Peak Python heap 219–491 MB. **Canonical JSON** (§14.5): every number in a field SPEC §16.5 defines is an integer; floats occur only inside `d`, settings and the openings document; serde_json/zmij differ from Python's `repr` on negative exponents and in [1e-5, 1e-4), turn big integers into floats, accept repeated keys. **Recommendation** (§14.7): the native events codec above plus §14.6's Python fixes: export ≈ 2.8 s (under the quit wait), restore ≈ 4.2, merge lap ≈ 6.8; §14.6 alone takes ≈ 27 % off an export (≈ 5.8 s, still over the wait) and 2–17 % off the rest. **For the user** (§14.8): the fast-path design leaves two acceptors of an event line (deliberately, against "leave one"); at the user's real scale (25k events) everything is already under 1 s, so card 13 matters for a year of heavy use. Native estimate measured with a throw-away Cargo project (typed parse of the year's 58 MB 0.18 s, encode 0.05 s, byte-identical). Also: §10.9's bare openings references now say "SPEC §14.x" (this file has a §14 now). Checks on the unchanged code: pytest 4,454 passed, 315 deselected; ruff, ruff format, mypy, the four cargo checks, the launch smoke check clean. |
-| 13 | not started | — | |
+| 12 | done | 5d98a22 | **Docs only** (§14; nothing in `src/`, `tests/` or `scripts/` changed; scripts kept outside the repo with card 12's notes, commands in §14.1, the in-app quit timer in §B.4). **Baseline re-measured** on `75c61a7`, idle machine (§10.5, §14.2): within 1 % of card 01's (export 7.96 s, restore 6.57, merge lap 13.92); in the app the export on quit fills the 5 s wait and finishes 8.0 s after quitting began. **Where the time goes** (§14.3): reading a file is 2.8 s in every operation that reads one (JSON per line 0.86, field checks 1.02, `EventRecord`s 0.38, cross-checks and tallies 0.35; zstd, SHA-256 and ZIP 0.08); an export is build 2.87 + encode 2.17 + read-back 2.83, and encodes every line **twice** (1.28 s each); a backup is a whole export (7.93 s in the lap merge); SQLite (C) is 0.44 s of an export and 2.1–3.8 s of a restore or an all-new merge. About 60–65 % of each operation is Python bytecode or per-line calls into C (§14.4). Peak Python heap 219–491 MB. **Canonical JSON** (§14.5): every number in a field SPEC §16.5 defines is an integer; floats occur only inside `d`, settings and the openings document; serde_json/zmij differ from Python's `repr` on negative exponents and in [1e-5, 1e-4), turn big integers into floats, accept repeated keys. **Recommendation** (§14.7): the native events codec above plus §14.6's Python fixes: export ≈ 2.8 s (under the quit wait), restore ≈ 4.2, merge lap ≈ 6.8; §14.6 alone takes ≈ 27 % off an export (≈ 5.8 s, still over the wait) and 2–17 % off the rest. **For the user** (§14.8): the fast-path design leaves two acceptors of an event line (deliberately, against "leave one"); at the user's real scale (25k events) everything is already under 1 s, so card 13 matters for a year of heavy use. Native estimate measured with a throw-away Cargo project (typed parse of the year's 58 MB 0.18 s, encode 0.05 s, byte-identical). Also: §10.9's bare openings references now say "SPEC §14.x" (this file has a §14 now). Checks on the unchanged code: pytest 4,454 passed, 315 deselected; ruff, ruff format, mypy, the four cargo checks, the launch smoke check clean. |
+| 13a | done | (this change) | **§14.6's five Python fixes; no format, behaviour or SPEC change** (§14.9 has the shapes, the proof and every number). (1) `SaveFile.build` keeps the contents, tallies and digests it made in `SaveFile._encoded` (outside `__init__`, equality, `repr`); `encode` reuses them while the save holds the same objects (`_Encoded.made_from`); `export_to` releases the save before the read-back (else the export's heap peak grew 23 MB). (2) `canonical_json` uses one prebuilt `json.JSONEncoder` (not `c_make_encoder`). (3) `format.verify(path) -> Manifest` (new, exported from `savefile`) is the export's read-back: every check, the events kept only as `_EventView`s; `EventRecord`'s checks are now `_check_event(…)`, the event getters `_event_fields(…)`, shared by both read paths. (4) The cross-checks, tallies, *copied data*, the restore preview's `_sets` and `tombstones.Coverage` key ids by `UUID.int` (a slot: orders like `.bytes`, hashed in C), not `UUID` objects; deviation from §14.6's "bytes or hex keys", which are Python properties per access. `_check_records`, `_tallies` and `_compare_manifest` take event views; `tombstones.covered` still returns `(UUID, int)` identities. (5) `_copied_data` builds content tuples only for identities held here; `Coverage.empty` lets `covered` and `_merge` skip coverage; `restore._history` and `_sets` skip what cannot apply. **Tests**: two tests that faked a failed read-back by patching `fmt.read` patch `fmt.verify` (mechanical); nothing else changed. **Proof** against `5d98a22` (throw-away scripts with card 13a's notes): all 23,894 encodes of the default and slow suites byte-identical, so are the year's export and 22 backups; 43 restore, merge, undo and preview steps in both §10.5 directions plus tombstone and *copied data* scenarios: every table in log order, preview, result and tombstone identical; 1,569 corrupted and fuzzed files: the same outcome (class, rule, member, line, text) from `read`, `decode`, `read_manifest` and `verify`; no SQL changed. **Measured** (§10.5, §14.9; idle but for desktop apps, load 1.0–2.0): export 8.04 → 5.55 s (§14.6 ≈ 5.8), preview restore 4.05 → 3.29 (≈ 3.5), restore 6.60 → 5.77 (≈ 6.0), merge new 10.06 → 8.69 (≈ 9.1), merge lap 13.97 → 11.10 (≈ 11.6), each fix alone in §14.9; the export on quit ends at 5.64 s (8.36), **still after the 5 s wait**: that is 13b's. Heap peak: export 321 → 308 MB, lap preview 414 → 370, merge lap 491 → 478; the export's peak is now in `build_save` (the snapshot's rows live while the contents are encoded). **For 13b**: the plug points are in §14.9 (`_contents`' events entry; `_records(archive, EVENTS, …)` in `_read_save`; `_check_records`/`_compare_manifest` over any `_EventView` iterable; `_check_event` as the reference checks). **Checks**: pytest 4,454 passed, 315 deselected; `pytest -m slow` 313 passed; ruff, ruff format, mypy, stubtest, the four cargo checks (Rust unchanged) and the launch smoke check clean. `tests/engines/test_status.py::test_a_valid_maia` failed once while another pytest ran beside it (a fake engine's checkpoint line missed under load; passes alone 10 of 10 and in every other run): not save-file code, left as is. |
+| 13b | not started | — | |
 | 14 | not started | — | |
 | 15 | not started | — | |
 | 16 | not started | — | |
@@ -1897,7 +1909,17 @@ Card 12 (re-measured on `75c61a7`, same machine and script, 2026-11-20, idle: lo
 restore 6.57 (6.49–6.70), merge preview all new 6.82 (6.79–6.84), merge 10.03 (9.87–10.25),
 merge preview laptop → year 5.69 (5.66–5.79), merge 13.92 (13.76–13.97): unchanged within 1 %.
 In the app, the export on quit fills the 5 s wait and finishes 8.0 s after quitting began
-(`quit_app.py`, §B.4). Where the time goes, and card 13's boundary: §14.
+(`quit_app.py`, §B.4). Where the time goes, and card 13b's boundary: §14.
+
+Card 13a (§14.6's Python fixes, same machine and script, 2026-11-20, load 1.0–2.0: the bench's
+core plus desktop apps; before = `5d98a22`, two runs averaged): export 8.04 → **5.55 s**,
+preview restore 4.05 → 3.29, restore 6.60 → 5.77, merge preview all new 6.82 → 6.00, merge
+10.06 → 8.69, merge preview laptop → year 5.76 → 5.28, merge 13.97 → 11.10. Each fix alone
+(export / merge laptop → year): contents once 6.61 / 12.78, one encoder 7.70 / 13.72,
+verify-only read-back 7.60 / 13.59, keys hashed in C 7.89 / 13.75, plans that skip 8.14 / 14.06
+(and the restore and all-new merge −0.4 to −0.8 s); every column in §14.9. In the app the export
+on quit ends 5.64 s after quitting began (8.36 before), still after the 5 s wait. Python heap
+peak of an export 321 → 308 MB.
 
 ### 10.6 Start-up
 
@@ -3609,7 +3631,8 @@ record objects; writing: dicts and `json.dumps` per line, done twice), plus SQLi
 which are C already. A native events codec plus a few Python fixes brings an export of the year
 from 8.0 s to about 2.8 s, under the 5 s export-on-quit wait (SPEC §16.14), and halves a merge
 that backs up the year. Python fixes alone take about a quarter off an export (≈ 5.8 s, still
-over the wait) and 2–17 % off the other operations (§14.6).
+over the wait) and 2–17 % off the other operations (§14.6). Card 13a landed those fixes and
+measured them, each alone and together (§14.9): export 8.04 → 5.55 s, the rest −8 to −21 %.
 
 ### 14.1 Method and commands
 
@@ -3877,9 +3900,13 @@ and hand every free-form value (`d`, settings, the openings document, set names)
 Together: export (and export on quit) 7.96 → **≈ 5.8 s**, preview restore 4.07 → ≈ 3.5, restore
 6.57 → ≈ 6.0, merge new 10.03 → ≈ 9.1, merge lap 13.92 → ≈ 11.6. Worth doing whatever card 13
 does (low risk, no format change), but not enough: the export on quit still outlasts the 5 s
-wait, and reading a file stays at ≈ 2.4 s.
+wait, and reading a file stays at ≈ 2.4 s. (Measured by card 13a, §14.9: export 5.55 s,
+preview restore 3.29, restore 5.77, merge new 8.69, merge lap 11.10; the export on quit still
+ends after the wait, at 5.64 s.)
 
-### 14.7 The native boundary recommended for card 13
+### 14.7 The native boundary recommended for card 13 (card 13b)
+
+The user split card 13 (2026-11-20, §2): 13a landed §14.6 (§14.9); this boundary is card 13b's.
 
 **Scope: the events member only**, the one with 300,000 lines. The other JSONL members are tiny
 (20 known sets, a handful of tombstones, a few thousand endgame attempts a year at most, ≈ 10 µs
@@ -3989,7 +4016,10 @@ possible later Python-side changes, not card 13's. The native calls also release
    messages (Unicode-dependent `isprintable`, the reason 06a kept `.wpset` headers in Python),
    `json`'s own error texts and positions, and `strategy_from_config` in Rust. The fast path
    avoids all of it; the cost is that the differential tests must show the fast path takes only
-   lines Python takes, with the same record. The user decides.
+   lines Python takes, with the same record. **Decided by the user (2026-11-20, §2):** card 13
+   is split; 13a lands §14.6 alone (§14.9), and for 13b only "leave one implementation" becomes
+   the native fast path plus the existing Python reader as the fallback for lines with free-form
+   data and for every error's wording, proven equal by equivalence tests.
 2. **Accept-set drift**: a fast-path rule looser than Python's would accept a file today's app
    rejects. Mitigation: the fast path takes only plain lines and hands everything unusual to
    Python, plus the corpus of step 3.
@@ -4001,6 +4031,132 @@ possible later Python-side changes, not card 13's. The native calls also release
    0.9 s today; the gain matters at a year of heavy use, mostly for the export on quit and for
    merges that back up the year. If that scale does not matter yet, §14.6 alone (no Rust: an
    export −27 %, the other operations −2 to −17 %) is the cheap option and card 13 can wait.
+   (The user split the card instead: 13a is that cheap option, measured in §14.9; 13b the native
+   codec.)
+
+### 14.9 Card 13a: the Python fixes, as built and measured
+
+§14.6's five fixes, no Rust, no format or behaviour change (SPEC unchanged). As built:
+
+1. **Contents once.** `SaveFile.build` makes the contents of members 2–7 (`_contents`), the
+   manifest's tallies (`_tallies`) and digests (`_members`) once and keeps them in
+   `SaveFile._encoded` (an `_Encoded`; a field outside `__init__`, equality and `repr`) with the
+   seven objects they were made from (`_sources`: the four record tuples, the settings, the
+   openings, the files). `encode` reuses them when `_Encoded.made_from(save)` holds (each of
+   those objects *is* the save's), and otherwise makes them as before (a `SaveFile` from
+   `decode`, a constructor call or `dataclasses.replace` has none); it still runs the
+   cross-checks and compares the manifest. `export_to` lets go of the save once it is encoded,
+   so neither its records nor the kept contents live through the read-back (without that the
+   export's heap peak grew by 23 MB).
+2. **One encoder.** `canonical_json` calls `_ENCODER.encode`, a `json.JSONEncoder` with
+   `json.dumps`'s options built once (each call still builds its own C encoder and markers, so
+   threads share nothing; errors and messages unchanged). Not the private `c_make_encoder`.
+3. **Verify-only read-back.** `format.verify(path) -> Manifest` is `export_to`'s read-back:
+   `_read_save(…, keep_events=False)` sends every event line through the same getters
+   (`_event_fields`) and checks (`_check_event`, which `EventRecord.__post_init__` calls too) as
+   `read`, keeping only its view; the other members, the cross-checks and the manifest
+   comparison are `read`'s own code. Two tests that faked a failed read-back by patching
+   `fmt.read` now patch `fmt.verify` (the only test edits).
+4. **Keys hashed in C.** The cross-checks and tallies read each event as an `_EventView`
+   tuple, made by `operator.attrgetter` (C): `(ord, origin.int, origin_seq, set_id.int, cycle,
+   puzzle_index, type, shown_seq)`. `UUID.int` is a slot; it orders and compares as `UUID.bytes`
+   does (the log order's, §16.1) and prints as `UUID.hex` with `{:032x}`, while `.bytes`, `.hex`
+   and `UUID.__hash__` are Python methods. Likewise `restore._copied_data`, the restore preview's
+   `_sets` and `tombstones.Coverage` (its covered identities and per-set runs);
+   `tombstones.covered` still returns `(UUID, int)` identities. (§14.6 said "bytes keys,
+   `origin.bytes` or the hex text": both are Python properties, so each lookup would still call
+   into Python; `.int` does not.)
+5. **Skip what cannot apply.** `_copied_data` keeps a callable per local identity and builds
+   content tuples only for the file's records whose identity is held here (none on an empty
+   device or against *other*; all of them in the lap merges, as before). `Coverage.empty` (no
+   `erase_all`, no `delete_run` with cycles): `covered` returns at once and `_merge` skips
+   `covers`/`covers_attempt`. `restore._history` filters only when something is covered; the
+   restore preview's `_sets` builds the file's identities only when this device has events.
+
+**Proof of no change** (throw-away scripts with card 13a's notes, outside the repo; `5d98a22`'s
+modules loaded beside the new ones in one process, or the two trees run on copies of the same
+inputs):
+
+- *Bytes*: every `encode` the default and slow suites make (1,679 and 22,215 calls, every save
+  file the tests build, the year's included) gives the same bytes as `5d98a22`'s encoder on the
+  same records; the year's export is byte-identical (SHA-256 `01c4ab06…`), so are the 22 backups
+  the scenarios below write; SPEC §16.7's vectors and every rejection test pass unchanged.
+- *Results*: 43 steps, run by both trees on copies of the same inputs: restore, merge preview,
+  merge and undo on the year in both §10.5 directions, tombstone scenarios (a run deleted, an
+  erase covering a file's own events and its endgame attempts, stored tombstones covering 164 to
+  3,280 imported events) and *copied data* refusals (an own number at or beyond `next_seq`; an event, an endgame attempt and a
+  tombstone with other content): every table of every database in log order, every preview and
+  result, the tombstones and the backups' bytes identical. In the suites, `_copied_data`,
+  `_sets`, `_history` and `covered` were run old against new on every call (28,853): identical.
+- *Problems*: 1,569 corrupted and fuzzed save files (from SPEC §16.7's tiny save in both formats,
+  the tests' basic and full saves, the scenarios' files and the year's: truncated and flipped
+  bytes, members dropped, doubled, renamed or added, zstd frames without checksum or size, with
+  trailing data or cut, manifest fields wrong, repeated keys, lines dropped, repeated, swapped or
+  cut, bad JSON, `NaN`, `1e400`, big integers, `-0`, floats, lone surrogates, deep nesting,
+  unknown keys, bad tombstones): `read`, `decode`, `read_manifest` and the new `verify` (against
+  `read`) give the same outcome as `5d98a22` for every file, the same class, rule, member, line
+  and text (397 `RecordError`s, 283 `ArchiveError`s, 246 `FramingError`s, 244 files read, …),
+  and the 229 that read re-encode to the same bytes. In the suites: 1,060 + 13,330 reads and
+  1,674 + 22,215 read-backs identical.
+- *Append-only*: no SQL changed; the triggers are untouched.
+
+**Measured** (§10.1's machine, 2026-11-20; `bench_save.py 5`, median of 5, and `quit_app.py 5`;
+"before" is `5d98a22`, the mean of two runs 45 minutes apart that agree within 2 %; each "fix n"
+column is `5d98a22` plus that fix alone, in a throw-away tree; "all five" is this change). Load
+average 1.0–2.0 throughout: the bench's own core of 12 plus a browser and a chat client at a few
+percent, so differences under ≈ 0.2 s are noise.
+
+| Operation | before | fix 1 | fix 2 | fix 3 | fix 4 | fix 5 | all five | §14.6 estimate |
+|---|---|---|---|---|---|---|---|---|
+| export (the year) | 8.04 | 6.61 | 7.70 | 7.60 | 7.89 | 8.14 | **5.55** (−31 %) | ≈ 5.8 |
+| preview restore | 4.05 | 4.12 | 4.13 | 4.09 | 3.84 | 3.63 | **3.29** (−19 %) | ≈ 3.5 |
+| restore into an empty device | 6.60 | 6.70 | 6.77 | 6.68 | 6.53 | 6.20 | **5.77** (−13 %) | ≈ 6.0 |
+| merge preview, the year into *other* | 6.82 | 7.04 | 7.01 | 6.90 | 6.85 | 6.42 | **6.00** (−12 %) | ≈ 6.2 |
+| merge, the same (300k new) | 10.06 | 10.39 | 10.34 | 10.25 | 10.12 | 9.22 | **8.69** (−14 %) | ≈ 9.1 |
+| merge preview, *lap* into the year | 5.76 | 5.79 | 5.89 | 5.83 | 5.59 | 5.86 | **5.28** (−8 %) | ≈ 5.6 |
+| merge, the same (laptop → year) | 13.97 | 12.78 | 13.72 | 13.59 | 13.75 | 14.06 | **11.10** (−21 %) | ≈ 11.6 |
+| export on quit, in the app: window closes / export done | 4.88 / 8.36 | 5.13 / 6.75 | 4.94 / 7.83 | 4.83 / 7.74 | 4.83 / 7.97 | 5.16 / 8.10 | **4.96 / 5.64** | ≈ 5.0 / 5.8 |
+
+Each fix where §14.6 said it would act: fix 1 −1.4 s per export and per backup (estimate
+−1.41), fix 2 −0.3 (−0.4), fix 3 −0.4 (−0.38), fix 4 −0.15 to −0.25 a pass (−0.1 to −0.2),
+fix 5 −0.4 a plan against an empty device or *other* and −0.84 for the all-new merge (its two
+plans and two passes), nothing in the lap merges or the export (as predicted). Together they do
+a little better than the sum of fixes 1–4 on the export (−2.49 s against −2.36). A run of all five before
+`export_to` released the save gave the same times within 0.1 s (export 5.65, merge lap 11.19).
+
+**The export on quit** now finishes 5.64 s after quitting began (8.36 before), but still after
+the 5 s wait: the window waits it out (4.80–5.31 s, Qt's coarse timer), logs "left to finish" in
+every run as before, and the process ends about 0.6 s later. Getting under the wait is 13b's
+job, as §14.6 said.
+
+**Memory** (fresh process per operation; growth of peak RSS over RSS before / Python heap peak,
+MB, before → after): export and export on quit 348 / 321 → 320 / 308; preview restore 223 / 219
+→ 224 / 219; restore 286 / 257 → 282 / 257; merge preview new 239 / 220 → 238 / 220; merge new
+241 / 221 → 241 / 221; merge preview lap 431 / 414 → 390 / 370; merge lap 521 / 491 → 504 / 478.
+The lap preview no longer holds 2 × 300,080 content tuples at once (fix 5 compares them one
+pair at a time); the export's read-back keeps no `EventRecord`s (fix 3) and runs with the save
+released (heap peak 191 MB, encoding 213 MB, `build_save` 308 MB). §14.7's "≈ 250 MB" for the export assumed the snapshot's rows were gone by then: they
+are not (they live until `build_save` returns, through `SaveFile.build`'s encoding), which is
+where the export's peak now is; freeing them first is a possible later change, not 13a's.
+
+**For card 13b**, the shapes it plugs into:
+
+- Writing: `SaveFile.build` → `_contents` (the events member is `_jsonl(map(_event_json, …))`:
+  `encode_events` replaces that entry), `_tallies(map(_EVENT_VIEW, events), tombstones,
+  attempts)`, `_members` (digests), kept in `SaveFile._encoded`. `encode(save)` reuses them
+  (`_Encoded.made_from`), then runs `_check_records(known_sets, map(_EVENT_VIEW, events),
+  tombstones, attempts)`: where §14.7 item 4 has `encode` check its own output with
+  `decode_events` + `check` instead.
+- Reading: `_read_save(zip, keep_events=…)` reads the events member with
+  `_records(archive, EVENTS, _event_from_json)` (`read`, `decode`: records) or
+  `_records(archive, EVENTS, _event_view_from_json)` (`verify`: views only). `decode_events`
+  replaces that call; its per-line fallback is `_parse` + `_event_fields` (+ `_check_event`),
+  which both paths share, with `_records`' error placement. Then `_check_records(…)` and
+  `_compare_manifest(manifest, found_counts, views, tombstones, attempts)` take any iterable of
+  `_EventView` tuples, so `EventsTable` can hand them views (the ids as ints) or replace both
+  with `check`.
+- `_check_event(…)` is `EventRecord`'s checks as a function of the field values: the Python
+  reference for the fast path's checks. `verify` is §14.7 item 3's "`format.verify`, new".
 
 ## A. Inventory tables
 
@@ -4771,7 +4927,7 @@ for label, xs in (("cold (fresh data root)", cold), ("warm (second start, same r
 ### B.4 `quit_app.py` (§10.5, §14)
 
 The export on quit as the user meets it. It builds the year of `test_scale.py` itself (like
-§B.2), so it needs nothing else; card 13 reruns it before and after.
+§B.2), so it needs nothing else; cards 13a and 13b rerun it before and after.
 
 ```python
 """Card 12: the export on quit as the user meets it (SPEC §16.14 Quitting; native DESIGN §14):

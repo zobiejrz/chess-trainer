@@ -4,7 +4,8 @@ reading checks. See SPEC.md §16.4 to §16.7 (and DESIGN §9 of docs/sync/DESIGN
 Pure and Qt-free. `encode` writes a `SaveFile` deterministically (the same data gives the same
 bytes for one zstd version, §16.4); `decode`, `read` and `read_manifest` check a file against
 every rule of §16.6 and raise a `SaveFileError` subclass, never anything else, for one that
-breaks a rule (an `OSError` opening or reading a path is the caller's "cannot read", §16.15).
+breaks a rule (an `OSError` opening or reading a path is the caller's "cannot read", §16.15);
+`verify` is `read` without keeping the events (an export's read-back, §16.9).
 Records validate themselves when constructed, so a writer cannot build a file a reader rejects.
 
 Writers write format 2 (§16.5): member 5 is `endgame_attempts.jsonl.zst`. Readers also read
@@ -20,6 +21,7 @@ import io
 import itertools
 import json
 import math
+import operator
 import re
 import struct
 import unicodedata
@@ -234,13 +236,17 @@ class _Invalid(Exception):
 # --- canonical JSON ----------------------------------------------------------------------
 
 
+_ENCODER = json.JSONEncoder(
+    ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+)
+"""The encoder `json.dumps` builds for these options on every call, built once. Each `encode`
+makes its own C encoder and circular-reference markers, so calls share nothing else."""
+
+
 def canonical_json(value: object) -> bytes:
     """`value` as canonical JSON (§16.4): sorted keys, compact, UTF-8, then `\\n`."""
     try:
-        text = json.dumps(
-            value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
-        )
-        return text.encode("utf-8") + b"\n"
+        return _ENCODER.encode(value).encode("utf-8") + b"\n"
     except (TypeError, ValueError, RecursionError) as exc:
         raise SaveFileError(f"not representable as JSON: {exc}") from None
 
@@ -521,51 +527,80 @@ class EventRecord:
 
     def __post_init__(self) -> None:
         try:
-            self._check()
+            _check_event(
+                self.origin_seq,
+                self.ord,
+                self.type,
+                self.ts_ms,
+                self.utc_offset_s,
+                self.cycle,
+                self.puzzle_index,
+                self.shown_seq,
+                self.ply,
+                self.move_uci,
+                self.correct,
+                self.data,
+            )
         except _Invalid as exc:
             raise RecordError(str(exc)) from None
-
-    def _check(self) -> None:
-        _check_int('"s"', self.origin_seq, 1)
-        _check_int('"ts"', self.ts_ms, 0)
-        _check_int('"ord"', self.ord, self.ts_ms)
-        _check_offset('"off"', self.utc_offset_s)
-        _check_int('"c"', self.cycle, 1)
-        if not isinstance(self.type, EventType):
-            raise _Invalid(f'"t" is not an event type: {self.type!r}')
-        required, allowed = _EVENT_USES[self.type][0], _EVENT_ALLOWED[self.type]
-        values = (
-            self.puzzle_index,
-            self.shown_seq,
-            self.ply,
-            self.move_uci,
-            self.correct,
-            self.data,
-        )
-        for key, value in zip(_EVENT_FIELDS, values, strict=True):
-            if value is None and key in required:
-                raise _Invalid(f'"{key}" is required for {self.type}')
-            if value is not None and key not in allowed:
-                raise _Invalid(f'"{key}" is not used by {self.type}')
-        if self.puzzle_index is not None:
-            _check_int('"i"', self.puzzle_index, 0, MAX_PUZZLE_COUNT - 1)
-        if self.shown_seq is not None:
-            _check_int('"sh"', self.shown_seq, 1)
-        if self.ply is not None:
-            _check_int('"p"', self.ply, 0, MAX_PLY)
-            if self.ply % 2:
-                raise _Invalid(f'"p" must be even: {self.ply}')
-        if self.move_uci is not None and not (
-            isinstance(self.move_uci, str) and _UCI.fullmatch(self.move_uci)
-        ):
-            raise _Invalid(f'"m" must be a UCI move: {self.move_uci!r}')
-        if self.data is not None:
-            _check_data(self.type, self.data, self.correct)
 
     @property
     def log_key(self) -> tuple[int, bytes, int]:
         """Its place in the log order (§16.1)."""
         return (self.ord, self.origin.bytes, self.origin_seq)
+
+
+def _check_event(
+    origin_seq: int,
+    ord_: int,
+    type_: EventType,
+    ts_ms: int,
+    utc_offset_s: int,
+    cycle: int,
+    puzzle_index: int | None,
+    shown_seq: int | None,
+    ply: int | None,
+    move_uci: str | None,
+    correct: bool | None,
+    data: Mapping[str, object] | None,
+) -> None:
+    """An `EventRecord`'s checks on its field values, so `verify` makes none (§16.5)."""
+    _check_int('"s"', origin_seq, 1)
+    _check_int('"ts"', ts_ms, 0)
+    _check_int('"ord"', ord_, ts_ms)
+    _check_offset('"off"', utc_offset_s)
+    _check_int('"c"', cycle, 1)
+    if not isinstance(type_, EventType):
+        raise _Invalid(f'"t" is not an event type: {type_!r}')
+    required, allowed = _EVENT_USES[type_][0], _EVENT_ALLOWED[type_]
+    values = (puzzle_index, shown_seq, ply, move_uci, correct, data)
+    for key, value in zip(_EVENT_FIELDS, values, strict=True):
+        if value is None and key in required:
+            raise _Invalid(f'"{key}" is required for {type_}')
+        if value is not None and key not in allowed:
+            raise _Invalid(f'"{key}" is not used by {type_}')
+    if puzzle_index is not None:
+        _check_int('"i"', puzzle_index, 0, MAX_PUZZLE_COUNT - 1)
+    if shown_seq is not None:
+        _check_int('"sh"', shown_seq, 1)
+    if ply is not None:
+        _check_int('"p"', ply, 0, MAX_PLY)
+        if ply % 2:
+            raise _Invalid(f'"p" must be even: {ply}')
+    if move_uci is not None and not (isinstance(move_uci, str) and _UCI.fullmatch(move_uci)):
+        raise _Invalid(f'"m" must be a UCI move: {move_uci!r}')
+    if data is not None:
+        _check_data(type_, data, correct)
+
+
+_EventView = tuple[int, int, int, int, int, int | None, EventType, int | None]
+"""What the cross-checks and tallies read of an event: `ord`, origin, `origin_seq`, set,
+`cycle`, `puzzle_index`, `type`, `shown_seq`, the ids as `UUID.int`. It orders and compares like
+`UUID.bytes` (the log order's, §16.1) and is read and hashed in C, where `UUID` hashes in
+Python."""
+_EVENT_VIEW: Callable[[EventRecord], _EventView] = operator.attrgetter(
+    "ord", "origin.int", "origin_seq", "set_id.int", "cycle", "puzzle_index", "type", "shown_seq"
+)
 
 
 def _check_data(type_: EventType, data: Mapping[str, object], correct: bool | None) -> None:
@@ -998,7 +1033,27 @@ def _event_json(e: EventRecord) -> dict[str, object]:
     return obj
 
 
-def _event_from_json(obj: Mapping[str, object]) -> EventRecord:
+_EventFields = tuple[
+    uuid.UUID,
+    int,
+    int,
+    EventType,
+    int,
+    int,
+    uuid.UUID,
+    int,
+    int | None,
+    int | None,
+    int | None,
+    str | None,
+    bool | None,
+    dict[str, object] | None,
+]
+"""An `EventRecord`'s fields, in their order."""
+
+
+def _event_fields(obj: Mapping[str, object]) -> _EventFields:
+    """An event line's object as `EventRecord`'s fields, with the getters' checks."""
     type_name = _str(obj, "t")
     try:
         type_ = EventType(type_name)
@@ -1011,22 +1066,35 @@ def _event_from_json(obj: Mapping[str, object]) -> EventRecord:
     if move is not None and not isinstance(move, str):
         raise _Invalid(f'"m" must be a string: {move!r}')
     data = _object(obj, "d") if "d" in obj else None
-    return EventRecord(
-        origin=_id(obj, "o"),
-        origin_seq=_int(obj, "s"),
-        ord=_int(obj, "ord"),
-        type=type_,
-        ts_ms=_int(obj, "ts"),
-        utc_offset_s=_int(obj, "off"),
-        set_id=_id(obj, "set"),
-        cycle=_int(obj, "c"),
-        puzzle_index=_opt_int(obj, "i"),
-        shown_seq=_opt_int(obj, "sh"),
-        ply=_opt_int(obj, "p"),
-        move_uci=move,
-        correct=None if ok is None else ok == 1,
-        data=data,
+    return (
+        _id(obj, "o"),
+        _int(obj, "s"),
+        _int(obj, "ord"),
+        type_,
+        _int(obj, "ts"),
+        _int(obj, "off"),
+        _id(obj, "set"),
+        _int(obj, "c"),
+        _opt_int(obj, "i"),
+        _opt_int(obj, "sh"),
+        _opt_int(obj, "p"),
+        move,
+        None if ok is None else ok == 1,
+        data,
     )
+
+
+def _event_from_json(obj: Mapping[str, object]) -> EventRecord:
+    return EventRecord(*_event_fields(obj))
+
+
+def _event_view_from_json(obj: Mapping[str, object]) -> _EventView:
+    """An event line checked as `_event_from_json` checks it, kept only as its view."""
+    origin, seq, ord_, type_, ts, off, set_id, cycle, index, shown, ply, move, ok, data = (
+        _event_fields(obj)
+    )
+    _check_event(seq, ord_, type_, ts, off, cycle, index, shown, ply, move, ok, data)
+    return (ord_, origin.int, seq, set_id.int, cycle, index, type_, shown)
 
 
 def _known_set_json(k: KnownSetRecord) -> dict[str, object]:
@@ -1182,6 +1250,8 @@ class SaveFile:
     openings: OpeningsDoc | None = None
     files: tuple[FileEntry, ...] = ()
     """Sorted by member name (code point)."""
+    _encoded: _Encoded | None = field(default=None, init=False, repr=False, compare=False)
+    """What `build` worked out from the records, for `encode` to reuse."""
 
     @classmethod
     def build(
@@ -1209,11 +1279,48 @@ class SaveFile:
         settings_ = SettingsDoc() if settings is None else settings
         files_ = tuple(sorted(files, key=lambda f: f.member))
         contents = _contents(events_, known_sets_, tombstones_, attempts_, settings_, openings)
+        max_seq, sets = _tallies(map(_EVENT_VIEW, events_), tombstones_, attempts_)
+        members = _members(contents, files_)
         header = _Header(app_version, created_ms, utc_offset_s, device, schema_version)
-        manifest = header.manifest(contents, events_, known_sets_, tombstones_, attempts_, files_)
-        return cls(
+        counts = Counts(
+            len(events_), len(tombstones_), len(known_sets_), len(attempts_), len(files_)
+        )
+        manifest = header.manifest(counts, max_seq, sets, members)
+        save = cls(
             manifest, events_, known_sets_, tombstones_, attempts_, settings_, openings, files_
         )
+        encoded = _Encoded(_sources(save), contents, max_seq, sets, members)
+        object.__setattr__(save, "_encoded", encoded)
+        return save
+
+
+def _sources(save: SaveFile) -> tuple[object, ...]:
+    """What a save's contents, tallies and digests are made from."""
+    return (
+        save.events,
+        save.known_sets,
+        save.tombstones,
+        save.endgame_attempts,
+        save.settings,
+        save.openings,
+        save.files,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _Encoded:
+    """A save's contents (members 2 to 7) and its manifest's tallies and digests, made by
+    `SaveFile.build`. `encode` reuses them while the save holds the very objects they were made
+    from, so an export encodes every line once."""
+
+    sources: tuple[object, ...]
+    contents: Mapping[str, bytes]
+    max_seq: Mapping[uuid.UUID, int]
+    sets: Mapping[uuid.UUID, SetCounts]
+    members: Mapping[str, MemberDigest]
+
+    def made_from(self, save: SaveFile) -> bool:
+        return all(a is b for a, b in zip(self.sources, _sources(save), strict=True))
 
 
 @dataclass(frozen=True, slots=True)
@@ -1232,16 +1339,11 @@ class _Header:
 
     def manifest(
         self,
-        contents: Mapping[str, bytes],
-        events: Sequence[EventRecord],
-        known_sets: Sequence[KnownSetRecord],
-        tombstones: Sequence[TombstoneRecord],
-        attempts: Sequence[EndgameAttemptRecord],
-        files: Sequence[FileEntry],
+        counts: Counts,
+        max_seq: Mapping[uuid.UUID, int],
+        sets: Mapping[uuid.UUID, SetCounts],
+        members: Mapping[str, MemberDigest],
     ) -> Manifest:
-        max_seq, sets = _tallies(events, tombstones, attempts)
-        members = {name: _digest_of(content) for name, content in contents.items()}
-        members |= {f.member: _digest_of(f.data) for f in files}
         return Manifest(
             format=FORMAT,
             app_version=self.app_version,
@@ -1249,7 +1351,7 @@ class _Header:
             utc_offset_s=self.utc_offset_s,
             device=self.device,
             schema_version=self.schema_version,
-            counts=Counts(len(events), len(tombstones), len(known_sets), len(attempts), len(files)),
+            counts=counts,
             max_seq=max_seq,
             sets=sets,
             members=members,
@@ -1257,26 +1359,33 @@ class _Header:
 
 
 def _tallies(
-    events: Sequence[EventRecord],
+    events: Iterable[_EventView],
     tombstones: Sequence[TombstoneRecord],
     attempts: Sequence[EndgameAttemptRecord],
 ) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, SetCounts]]:
-    """The manifest's `max_seq` and `sets` of these records."""
-    max_seq: dict[uuid.UUID, int] = {}
+    """The manifest's `max_seq` and `sets` of these records (the events as their views)."""
+    max_seq: dict[int, int] = {}
+    per_set: dict[int, list[int]] = {}
+    solved = EventType.PUZZLE_SOLVED
+    for _, origin, seq, set_id, _, _, type_, _ in events:
+        if seq > max_seq.get(origin, 0):
+            max_seq[origin] = seq
+        counts = per_set.get(set_id)
+        if counts is None:
+            counts = per_set[set_id] = [0, 0]
+        counts[0] += 1
+        counts[1] += type_ is solved
     identities = itertools.chain(
-        ((e.origin, e.origin_seq) for e in events),
-        ((t.origin, t.origin_seq) for t in tombstones),
-        ((a.origin, a.origin_seq) for a in attempts),
+        ((t.origin.int, t.origin_seq) for t in tombstones),
+        ((a.origin.int, a.origin_seq) for a in attempts),
     )
     for origin, seq in identities:
         if seq > max_seq.get(origin, 0):
             max_seq[origin] = seq
-    per_set: dict[uuid.UUID, list[int]] = {}
-    for event in events:
-        counts = per_set.setdefault(event.set_id, [0, 0])
-        counts[0] += 1
-        counts[1] += event.type is EventType.PUZZLE_SOLVED
-    return max_seq, {set_id: SetCounts(n, solved) for set_id, (n, solved) in per_set.items()}
+    return (
+        {uuid.UUID(int=origin): seq for origin, seq in max_seq.items()},
+        {uuid.UUID(int=set_id): SetCounts(n, s) for set_id, (n, s) in per_set.items()},
+    )
 
 
 def _jsonl(records: Iterable[dict[str, object]], member: str) -> bytes:
@@ -1320,76 +1429,88 @@ def _digest_of(content: bytes) -> MemberDigest:
     return MemberDigest(hashlib.sha256(content).hexdigest(), len(content))
 
 
-def _check_records(save: SaveFile) -> None:
-    """The cross-checks of §16.5: order, uniqueness, known sets and indexes, every `sh`. The
-    tombstones and attempts are checked after the events (their identities shared)."""
+def _members(contents: Mapping[str, bytes], files: Iterable[FileEntry]) -> dict[str, MemberDigest]:
+    """The manifest's `members`: every member's size and SHA-256 but the manifest's."""
+    members = {name: _digest_of(content) for name, content in contents.items()}
+    members |= {f.member: _digest_of(f.data) for f in files}
+    return members
+
+
+def _check_records(
+    known_sets: Sequence[KnownSetRecord],
+    events: Iterable[_EventView],
+    tombstones: Sequence[TombstoneRecord],
+    attempts: Sequence[EndgameAttemptRecord],
+) -> None:
+    """The cross-checks of §16.5 (the events as their views): order, uniqueness, known sets and
+    indexes, every `sh`. The tombstones and attempts are checked after the events (their
+    identities shared)."""
     previous_set = b""
-    for n, known in enumerate(save.known_sets, 1):
+    for n, known in enumerate(known_sets, 1):
         if known.set_id.bytes <= previous_set:
             raise RecordError("sets must be unique and sorted by set", member=KNOWN_SETS, line=n)
         previous_set = known.set_id.bytes
-    puzzle_counts = {known.set_id: known.puzzle_count for known in save.known_sets}
+    puzzle_counts = {known.set_id.int: known.puzzle_count for known in known_sets}
 
-    identities: set[tuple[uuid.UUID, int]] = set()
-    shown: dict[tuple[uuid.UUID, int], tuple[uuid.UUID, int, int | None]] = {}
-    previous: tuple[int, bytes, int] | None = None
-    for n, event in enumerate(save.events, 1):
-        key = event.log_key
+    identities: set[tuple[int, int]] = set()
+    shown: dict[tuple[int, int], tuple[int, int, int | None]] = {}
+    previous: tuple[int, int, int] | None = None
+    shown_type = EventType.PUZZLE_SHOWN
+    for n, (ord_, origin, seq, set_id, cycle, index, type_, shown_seq) in enumerate(events, 1):
+        key = (ord_, origin, seq)
         if previous is not None and key <= previous:
             raise RecordError(
                 "events must be in strictly ascending log order", member=EVENTS, line=n
             )
         previous = key
-        identity = (event.origin, event.origin_seq)
+        identity = (origin, seq)
         if identity in identities:
             raise RecordError(f'repeats "o", "s" {_identity(identity)}', member=EVENTS, line=n)
         identities.add(identity)
-        count = puzzle_counts.get(event.set_id)
+        count = puzzle_counts.get(set_id)
         if count is None:
+            raise RecordError(f'"set" {set_id:032x} is not in {KNOWN_SETS}', member=EVENTS, line=n)
+        if index is not None and index >= count:
             raise RecordError(
-                f'"set" {event.set_id.hex} is not in {KNOWN_SETS}', member=EVENTS, line=n
-            )
-        if event.puzzle_index is not None and event.puzzle_index >= count:
-            raise RecordError(
-                f'"i" {event.puzzle_index} is not below the set\'s puzzle count {count}',
+                f'"i" {index} is not below the set\'s puzzle count {count}',
                 member=EVENTS,
                 line=n,
             )
-        place = (event.set_id, event.cycle, event.puzzle_index)
-        if event.type is EventType.PUZZLE_SHOWN:
+        place = (set_id, cycle, index)
+        if type_ is shown_type:
             shown[identity] = place
-        elif event.shown_seq is not None and shown.get((event.origin, event.shown_seq)) != place:
+        elif shown_seq is not None and shown.get((origin, shown_seq)) != place:
             raise RecordError(
-                f'"sh" {event.shown_seq} does not name an earlier puzzle_shown of the same origin, '
+                f'"sh" {shown_seq} does not name an earlier puzzle_shown of the same origin, '
                 "set, cycle and puzzle",
                 member=EVENTS,
                 line=n,
             )
 
-    previous = None
-    for n, tombstone in enumerate(save.tombstones, 1):
-        key = tombstone.log_key
-        if previous is not None and key <= previous:
+    previous_key: tuple[int, bytes, int] | None = None
+    for n, tombstone in enumerate(tombstones, 1):
+        log_key = tombstone.log_key
+        if previous_key is not None and log_key <= previous_key:
             raise RecordError(
                 "tombstones must be in strictly ascending log order", member=TOMBSTONES, line=n
             )
-        previous = key
-        identity = (tombstone.origin, tombstone.origin_seq)
+        previous_key = log_key
+        identity = (tombstone.origin.int, tombstone.origin_seq)
         if identity in identities:
             raise RecordError(f'repeats "o", "s" {_identity(identity)}', member=TOMBSTONES, line=n)
         identities.add(identity)
 
-    previous = None
-    for n, attempt in enumerate(save.endgame_attempts, 1):
-        key = attempt.log_key
-        if previous is not None and key <= previous:
+    previous_key = None
+    for n, attempt in enumerate(attempts, 1):
+        log_key = attempt.log_key
+        if previous_key is not None and log_key <= previous_key:
             raise RecordError(
                 "endgame attempts must be in strictly ascending log order",
                 member=ENDGAME_ATTEMPTS,
                 line=n,
             )
-        previous = key
-        identity = (attempt.origin, attempt.origin_seq)
+        previous_key = log_key
+        identity = (attempt.origin.int, attempt.origin_seq)
         if identity in identities:
             raise RecordError(
                 f'repeats "o", "s" {_identity(identity)}', member=ENDGAME_ATTEMPTS, line=n
@@ -1397,8 +1518,9 @@ def _check_records(save: SaveFile) -> None:
         identities.add(identity)
 
 
-def _identity(identity: tuple[uuid.UUID, int]) -> str:
-    return f"{identity[0].hex} {identity[1]}"
+def _identity(identity: tuple[int, int]) -> str:
+    """An identity of `_check_records` as `UUID.hex` and the number."""
+    return f"{identity[0]:032x} {identity[1]}"
 
 
 # --- writing -----------------------------------------------------------------------------
@@ -1417,19 +1539,29 @@ def encode(save: SaveFile) -> bytes:
 
     Raises `SaveFileError` when the records break §16.5 or the manifest does not match them (so
     a format-1 file read is never written again)."""
-    contents = _contents(
-        save.events,
-        save.known_sets,
-        save.tombstones,
-        save.endgame_attempts,
-        save.settings,
-        save.openings,
-    )
-    _check_records(save)
+    encoded = save._encoded
+    if encoded is not None and encoded.made_from(save):
+        contents = encoded.contents
+    else:
+        encoded = None
+        contents = _contents(
+            save.events,
+            save.known_sets,
+            save.tombstones,
+            save.endgame_attempts,
+            save.settings,
+            save.openings,
+        )
+    events, tombstones, attempts = save.events, save.tombstones, save.endgame_attempts
+    _check_records(save.known_sets, map(_EVENT_VIEW, events), tombstones, attempts)
     files = sorted(save.files, key=lambda f: f.member)
-    expected = _Header.of(save.manifest).manifest(
-        contents, save.events, save.known_sets, save.tombstones, save.endgame_attempts, files
-    )
+    if encoded is not None:
+        max_seq, sets, digests = encoded.max_seq, encoded.sets, encoded.members
+    else:
+        max_seq, sets = _tallies(map(_EVENT_VIEW, events), tombstones, attempts)
+        digests = _members(contents, files)
+    counts = Counts(len(events), len(tombstones), len(save.known_sets), len(attempts), len(files))
+    expected = _Header.of(save.manifest).manifest(counts, max_seq, sets, digests)
     if expected != save.manifest:
         raise ManifestError("does not match the content (SaveFile.build makes one that does)")
     if len(contents) + 1 + len(files) > MAX_MEMBERS:
@@ -1484,6 +1616,14 @@ def read(path: Path) -> SaveFile:
     Raises `SaveFileError`, or `OSError` when the file cannot be read."""
     with path.open("rb") as stream, _open_archive(stream) as archive:
         return _read_save(archive)
+
+
+def verify(path: Path) -> Manifest:
+    """`read` for a file whose records are not needed, as an export reads back what it wrote
+    (§16.9): every check of §16.6, with the events checked as `read` checks them but not kept
+    as records. Returns the manifest; raises what `read` raises."""
+    with path.open("rb") as stream, _open_archive(stream) as archive:
+        return _read_save(archive, keep_events=False).manifest
 
 
 def read_manifest(path: Path) -> Manifest:
@@ -1748,10 +1888,17 @@ def _document(archive: _Archive, name: str) -> object:
         raise RecordError(str(exc), member=name) from None
 
 
-def _read_save(zip_archive: zipfile.ZipFile) -> SaveFile:
+def _read_save(zip_archive: zipfile.ZipFile, *, keep_events: bool = True) -> SaveFile:
+    """The whole file, checked. Without `keep_events` (`verify`) every event line is checked
+    the same way but kept only as its view for the cross-checks: the result holds no events."""
     archive = _Archive(zip_archive)
     manifest = archive.manifest
-    events = _records(archive, EVENTS, _event_from_json)
+    events: tuple[EventRecord, ...] = ()
+    views: tuple[_EventView, ...] | None = None
+    if keep_events:
+        events = _records(archive, EVENTS, _event_from_json)
+    else:
+        views = _records(archive, EVENTS, _event_view_from_json)
     known_sets = _records(archive, KNOWN_SETS, _known_set_from_json)
     tombstones = _records(archive, TOMBSTONES, _tombstone_from_json)
     if manifest.format == FORMAT_1:
@@ -1786,29 +1933,38 @@ def _read_save(zip_archive: zipfile.ZipFile) -> SaveFile:
     save = SaveFile(
         manifest, events, known_sets, tombstones, attempts, settings, openings, tuple(files)
     )
-    _check_records(save)
-    _compare_manifest(save, format_1_rows)
+
+    def event_views() -> Iterable[_EventView]:
+        return map(_EVENT_VIEW, events) if views is None else views
+
+    _check_records(known_sets, event_views(), tombstones, attempts)
+    found = Counts(
+        len(events) if views is None else len(views),
+        len(tombstones),
+        len(known_sets),
+        len(attempts) if format_1_rows is None else format_1_rows,
+        len(files),
+    )
+    _compare_manifest(manifest, found, event_views(), tombstones, attempts)
     return save
 
 
-def _compare_manifest(save: SaveFile, format_1_rows: int | None = None) -> None:
-    """`counts`, `max_seq` and `sets` match the records (rule 5); a format-1 file's
-    `endgame_rows` the lines of its `endgames.jsonl.zst` (`format_1_rows`)."""
-    manifest = save.manifest
-    found = Counts(
-        len(save.events),
-        len(save.tombstones),
-        len(save.known_sets),
-        len(save.endgame_attempts) if format_1_rows is None else format_1_rows,
-        len(save.files),
-    )
+def _compare_manifest(
+    manifest: Manifest,
+    found: Counts,
+    events: Iterable[_EventView],
+    tombstones: Sequence[TombstoneRecord],
+    attempts: Sequence[EndgameAttemptRecord],
+) -> None:
+    """`counts` (`found`: a format-1 file's `endgame_rows` the lines of its
+    `endgames.jsonl.zst`), `max_seq` and `sets` match the records (rule 5)."""
     for key in ("events", "tombstones", "known_sets", "endgame_attempts", "files"):
         if (listed := getattr(manifest.counts, key)) != (held := getattr(found, key)):
             name = _attempts_key(manifest.format) if key == "endgame_attempts" else key
             raise RecordError(
                 f'"counts.{name}" is {listed}, but the file holds {held}', member=MANIFEST
             )
-    max_seq, sets = _tallies(save.events, save.tombstones, save.endgame_attempts)
+    max_seq, sets = _tallies(events, tombstones, attempts)
     if manifest.max_seq != max_seq:
         raise RecordError(
             '"max_seq" does not match the events, endgame attempts and tombstones',

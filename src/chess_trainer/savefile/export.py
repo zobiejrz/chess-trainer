@@ -324,6 +324,8 @@ def export_to(
     except SaveFileError as exc:  # it would need ZIP64, or records out of order
         problems.append(problem(ProblemKind.NOT_WRITTEN, str(exc), path=destination))
         return ExportResult(None, None, None, tuple(problems))
+    manifest, events = save.manifest, len(save.events)
+    del save  # its records and their encoded contents are not needed while the file reads back
     try:
         fd, name = tempfile.mkstemp(
             dir=destination.parent, prefix=f".{destination.name}.", suffix=".tmp"
@@ -335,7 +337,7 @@ def export_to(
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
-        fmt.read(tmp)
+        fmt.verify(tmp)
         os.replace(tmp, destination)
     except SaveFileError as exc:
         detail = f"the file written does not read back: {exc}"
@@ -347,5 +349,5 @@ def export_to(
     finally:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)  # gone once moved
-    _log.info("exported %s (%d bytes, %d events)", destination, len(data), len(save.events))
-    return ExportResult(destination, len(data), save.manifest, tuple(problems))
+    _log.info("exported %s (%d bytes, %d events)", destination, len(data), events)
+    return ExportResult(destination, len(data), manifest, tuple(problems))

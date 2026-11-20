@@ -18,11 +18,11 @@ import json
 import logging
 import os
 import uuid
-from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from typing import Protocol
 
 from chess_trainer import __version__
 from chess_trainer.clock import Clock, Instant
@@ -59,8 +59,6 @@ from chess_trainer.storage import (
 from chess_trainer.storage.library import read_bundled_sets
 
 _log = logging.getLogger(__name__)
-
-_Identity = tuple[uuid.UUID, int]
 
 
 # --- results -------------------------------------------------------------------------------
@@ -270,6 +268,10 @@ def _local_tombstone(t: Tombstone) -> tuple[object, ...]:
     return ("tombstone", t.ord, t.kind.value, t.set_id, t.cycles)
 
 
+def _file_attempt(r: fmt.EndgameAttemptRecord) -> tuple[object, ...]:
+    return _attempt_content(r.attempt)
+
+
 def _attempt_content(a: EndgameAttempt) -> tuple[object, ...]:
     """Every column of an endgame attempt but its identity (§16.11 *copied data*)."""
     return (
@@ -296,31 +298,52 @@ def _attempt_content(a: EndgameAttempt) -> tuple[object, ...]:
 def _copied_data(save: SaveFile, snapshot: Snapshot) -> str | None:
     """Why the file comes from a copy of this device's database (§16.11 *copied data*): an
     own-origin record (event, endgame attempt or tombstone) at or beyond `next_seq`, or a local
-    identity with other content."""
-    own = snapshot.device_id
-    identities = [(e.origin, e.origin_seq) for e in save.events]
-    identities += [(t.origin, t.origin_seq) for t in save.tombstones]
-    identities += [(a.origin, a.origin_seq) for a in save.endgame_attempts]
+    identity with other content. Content is compared only for the identities held here.
+    Identities are keyed by `UUID.int`, hashed in C."""
+    own = snapshot.device_id.int
+    identities = [(e.origin.int, e.origin_seq) for e in save.events]
+    identities += [(t.origin.int, t.origin_seq) for t in save.tombstones]
+    identities += [(a.origin.int, a.origin_seq) for a in save.endgame_attempts]
     for origin, seq in identities:
         if origin == own and seq >= snapshot.next_seq:
             return (
                 f"the file has this device's record {seq}, but this device has numbered only "
                 f"up to {snapshot.next_seq - 1}"
             )
-    local: dict[_Identity, tuple[object, ...]] = {}
+    local: dict[tuple[int, int], Callable[[], tuple[object, ...]]] = {}
     for entry in snapshot.history.events:
-        local[entry.event.origin, entry.event.origin_seq] = _local_event(entry)
+        e = entry.event
+        local[e.origin.int, e.origin_seq] = functools.partial(_local_event, entry)
     for t in snapshot.history.tombstones:
-        local[t.origin, t.origin_seq] = _local_tombstone(t)
+        local[t.origin.int, t.origin_seq] = functools.partial(_local_tombstone, t)
     for a in snapshot.history.endgame_attempts:
-        local[a.identity] = _attempt_content(a)
-    files = [((e.origin, e.origin_seq), _file_event(e)) for e in save.events]
-    files += [((t.origin, t.origin_seq), _file_tombstone(t)) for t in save.tombstones]
-    files += [(r.attempt.identity, _attempt_content(r.attempt)) for r in save.endgame_attempts]
-    for identity, content in files:
-        found = local.get(identity)
-        if found is not None and found != content:
-            return f"record {identity[0].hex} {identity[1]} differs from this device's"
+        local[a.origin.int, a.origin_seq] = functools.partial(_attempt_content, a)
+    if not local:
+        return None
+    return (
+        _differing(save.events, _file_event, local)
+        or _differing(save.tombstones, _file_tombstone, local)
+        or _differing(save.endgame_attempts, _file_attempt, local)
+    )
+
+
+class _Identified(Protocol):
+    @property
+    def origin(self) -> uuid.UUID: ...
+    @property
+    def origin_seq(self) -> int: ...
+
+
+def _differing[R: _Identified](
+    records: Iterable[R],
+    content: Callable[[R], tuple[object, ...]],
+    local: Mapping[tuple[int, int], Callable[[], tuple[object, ...]]],
+) -> str | None:
+    """The first of the file's `records` whose identity is held here with other content."""
+    for r in records:
+        found = local.get((r.origin.int, r.origin_seq))
+        if found is not None and found() != content(r):
+            return f"record {r.origin.hex} {r.origin_seq} differs from this device's"
     return None
 
 
@@ -345,15 +368,14 @@ def _event(r: EventRecord) -> Event:
     )
 
 
-def _history(save: SaveFile, covered: set[_Identity]) -> History:
+def _history(save: SaveFile, covered: set[tuple[uuid.UUID, int]]) -> History:
     """The file's database part as `replace_history` (and `merge_history`) take it, without
     covered events; its endgame attempts as they are (§16.11 step 4)."""
+    events = save.events
+    if covered:
+        events = tuple(e for e in events if (e.origin, e.origin_seq) not in covered)
     return History(
-        events=tuple(
-            LogEntry(_event(e), e.shown_seq)
-            for e in save.events
-            if (e.origin, e.origin_seq) not in covered
-        ),
+        events=tuple(LogEntry(_event(e), e.shown_seq) for e in events),
         known_sets=tuple(
             KnownSet(k.set_id, k.digest, k.name, k.puzzle_count, k.first_seen_ms, k.lines_digest)
             for k in save.known_sets
@@ -372,14 +394,20 @@ def _sets(save: SaveFile, snapshot: Snapshot) -> tuple[tuple[SetPreview, ...], i
     """Per set, the file's and this computer's events and solves and what the restore removes;
     and how many events it removes in all."""
     in_file = {s: Tally(c.events, c.solved) for s, c in save.manifest.sets.items()}
-    identities = {(e.origin, e.origin_seq) for e in save.events}
-    here: dict[uuid.UUID, list[int]] = defaultdict(lambda: [0, 0, 0])
-    for entry in snapshot.history.events:
+    local = snapshot.history.events
+    # keyed by `UUID.int` (hashed in C); the file's identities only when there is a local event
+    identities = {(e.origin.int, e.origin_seq) for e in save.events} if local else set()
+    counted: dict[int, tuple[uuid.UUID, list[int]]] = {}
+    for entry in local:
         e = entry.event
-        counts = here[e.set_id]
+        found = counted.get(e.set_id.int)
+        if found is None:
+            found = counted[e.set_id.int] = (e.set_id, [0, 0, 0])
+        counts = found[1]
         counts[0] += 1
         counts[1] += e.type is EventType.PUZZLE_SOLVED
-        counts[2] += (e.origin, e.origin_seq) not in identities
+        counts[2] += (e.origin.int, e.origin_seq) not in identities
+    here = dict(counted.values())
     names = {k.set_id: k.name for k in snapshot.history.known_sets}
     names |= {k.set_id: k.name for k in save.known_sets}
     sets = [

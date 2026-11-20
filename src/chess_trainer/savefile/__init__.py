@@ -56,6 +56,7 @@ from chess_trainer.savefile.format import (
     read,
     read_manifest,
     same_name_key,
+    verify,
 )
 from chess_trainer.savefile.merge import (
     MergeAction,
@@ -177,5 +178,6 @@ __all__ = [
     "scan",
     "undo",
     "undo_target",
+    "verify",
     "write_backup",
 ]

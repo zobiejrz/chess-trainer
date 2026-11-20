@@ -407,7 +407,7 @@ def test_export_own_writes_this_devices_file_atomically(
     def broken(path: Path) -> object:
         raise fmt.ArchiveError("damaged on the way")
 
-    monkeypatch.setattr(fmt, "read", broken)  # the file written does not read back
+    monkeypatch.setattr(fmt, "verify", broken)  # the file written does not read back
     here.solve(2)
     result = export_own(folder, here.store, here.paths)
     assert result.path is None

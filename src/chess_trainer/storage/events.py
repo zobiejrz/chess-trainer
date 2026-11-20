@@ -885,6 +885,7 @@ class EventStore:
                 changed |= sets
             conn.execute(EVENTS_NO_DELETE)
         coverage = tombstones.Coverage(self.tombstones())
+        check_coverage = not coverage.empty
 
         # Events, in log order; a presentation comes before its moves and solve.
         local_ids: dict[tuple[bytes, int], int] = {
@@ -899,17 +900,17 @@ class EventStore:
         insert = f"INSERT INTO events ({_ROW_COLUMNS}) VALUES ({', '.join('?' * 14)})"
         for number, entry in enumerate(history.events, 1):
             event = entry.event
-            identity = (event.origin.bytes, event.origin_seq)
+            origin = event.origin.bytes
+            identity = (origin, event.origin_seq)
             if identity in local_ids:
                 continue
-            view = _Coverable(event, entry.shown_seq)
-            if coverage.covers(view):
+            if check_coverage and coverage.covers(_Coverable(event, entry.shown_seq)):
                 covered += 1
                 skipped.add(identity)
                 continue
             shown_id = None
             if entry.shown_seq is not None:
-                presentation = (event.origin.bytes, entry.shown_seq)
+                presentation = (origin, entry.shown_seq)
                 if presentation in skipped:
                     skipped.add(identity)
                     left_out[event.set_id] = left_out.get(event.set_id, 0) + 1
@@ -941,7 +942,7 @@ class EventStore:
         for attempt in history.endgame_attempts:
             if (attempt.origin.bytes, attempt.origin_seq) in held:
                 continue
-            if coverage.covers_attempt(attempt.log_key):
+            if check_coverage and coverage.covers_attempt(attempt.log_key):
                 attempts_covered += 1
                 continue
             new_attempts.append(attempt)
