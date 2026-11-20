@@ -99,6 +99,16 @@ Nothing users see may change. The refactor serves four goals:
   judged by the variant's own rules for Chess960 and the variants it played. The core plays
   standard chess only, so `setbuild/pgn.py` refuses those games before looking at their errors
   (§12.9). SPEC §10.2 names the reasons, not their texts ("is not standard chess"): unchanged.
+- **User decision (2026-11-20): `scripts/endgame_pool/maia_worker.py` is the one exemption from
+  the rule that nothing imports python-chess.** It is a dev-only worker of the endgame-pool build
+  that runs only inside the user's own Maia-3 Python environment (AGPL, which already includes
+  python-chess as Maia-3's dependency; it runs with `-I`, so nothing of the repo is importable
+  there), is never shipped and never imported by the app or the tests. Maia-3's API cannot
+  replace its `import chess` without changing the last bit of about half the move probabilities
+  (§13.8). Card 11's guard (`tests/test_package.py::test_nothing_imports_python_chess`) lists the
+  file by path with this reason and fails if any other file imports python-chess or if this one
+  stops doing so; mypy treats the missing module as untyped (a `chess`/`chess.*` override in
+  `pyproject.toml`), since the project's environments no longer have it.
 
 Decisions this file adds (§8, §9): the crate lives in `rust/`; the compiled module is
 `chess_trainer._chesscore`; hatchling stays the build backend and a build hook runs maturin, so
@@ -107,7 +117,8 @@ Decisions this file adds (§8, §9): the crate lives in `rust/`; the compiled mo
 09 into 09a and 09b (the PGN layer, then the app on it), and 10 into 10a and 10b (the UCI client
 and the engine transcripts, then the app on the client);
 the temporary adapters are one module of conversion functions, `chess_trainer._chess_bridge`,
-called from a listed set of sites, each with the card that removes it (§9.3).
+called from a listed set of sites, each with the card that removes it (§9.3; card 11 deleted the
+module once no site was left).
 
 ## 3. Invariants 1–10 (word for word)
 
@@ -200,8 +211,8 @@ older section or table says "card 10" for a migration (§5, §9.2, §A), it is 1
 | 09a | done | 06833ed | **The PGN layer, not wired in** (§12 has the design as built, the deviations and what 09b needs; §10.3 the timings). The coordinator split card 09 like card 05: 09a builds and proves, 09b moves the app (§4.1). **Rust** `rust/core/src/pgn.rs`: a line-based streaming reader (`read_game`, `read_games` for many games, `mainline`, `comment_clock`, `tree_sans_numbered`) written from the PGN standard plus behaviour observed from python-chess 1.11.2 by black-box probes and differential fuzzing (never its code): the layout of lines and phases, the tokens (move-number digits are no token; a greedy SAN pattern), the recovery (a position stack and a node stack that part after an error in a variation, which is what the pinned `invalid san: '*'` comes from), comments and starting comments, NAGs, results, the `FEN` header (a clock only Python's `int()` reads is decided by Python, §12.3). No recursion on the input (explicit stacks, an arena of positions), no panic, `unsafe` none. **Bindings** `rust/py/src/pgn.rs`: `pgn_read_game` (one game per call, GIL released, a flat record: headers, root as the 14 integers, parent indices, packed moves, comments, starting comments, NAGs, errors), `pgn_read_mainlines` (every complete game of a text per call: headers, root, main line, clocks, errors), `pgn_tree_sans` (SAN, fullmove number and side to move of a whole tree, for the writer); `Board.push_many`. **Facade** `chesscore/pgn.py`: `read_game` / `read_headers` read their stream line by line (any stream, the offsets exact, the first line's byte-order marks dropped) and build the tree from the record without further native calls; `Game`, `GameNode`, `ChildNode`, `Headers` (roster first), `StringExporter` (python-chess's text byte for byte: wrapping, numbers, comments, NAGs, variations, the right-stripped end), the comment commands (`clock`, `set_clock`, `arrows`, `set_arrows`), `Arrow`, the bulk `read_mainlines` / `MainlineGame`; every walk iterative. **Variant hook** for 09b: `Headers.is_supported_variant()` (python-chess's names for standard chess and Chess960, ignoring case; Chess960 read as standard chess, as python-chess's standard board read it) and `read_game(stream, Game=…)` (§12.7). **Golden tests**: the 91 PGN/`Arrow` tests that skipped for chesscore now run and pass (182 with python-chess's); one mechanical edit in `tests/chesscore/conftest.py`: `Implementation(…, arrows="pgn")`, the `chess_svg` fixture takes `Arrow` from the facade's `pgn` module, `ADDED_BY` names 09a. **Evidence**: `rust/core/tests/pgn.rs` (every `pgn.json` text read natively: headers, errors with their messages, root, every node in preorder with SAN, comment, NAGs, clock; `read_headers` offsets; a prefix ending at a line gives the whole text's game; seeded garbage; truncation; 100,000-deep nesting both ways; the FEN refusals), `tests/chesscore/test_pgn.py` (20); throw-away differential fuzzers outside the repo: comment commands 18,000 random cases equal; 9,000 fuzzed texts (mutated fixture, opening and Lichess PGN, and token soup) equal in headers, errors, root, every node, exporter text, `str(game)` and `read_headers` offsets except the deviation classes of §12.4; 30,000 real games of the 2026-10 Lichess month byte-identical (headers, errors, `str`, exporter, offsets); the bulk path equal to python-chess on 10,000 of them. **Deviations** (§12.4, library level, none pinned): (1) unbalanced variations, where python-chess raised `IndexError` from `read_game` (667 of the 9,000 fuzzed texts), are a recorded `ValueError` and the rest of the game is skipped; (2) a move illegal at its node (only after an error in a variation) gets the core's SAN and push, where python-chess recoloured the piece, wrote other SAN or raised `AssertionError` (25 of 9,000; none in the real games); (3) variants python-chess played on variant boards are `unsupported variant` (the app refuses them first everywhere); (4) §2's FEN counters above 2^64 − 1 are the core's refusal, recorded. **Numbers** (§10.3): reading the 142 opening games 49.7 → 3.2 ms, the analysis board's load pattern 52.1 → 4.6 ms, one write 2.29 → 0.23 ms, 10,000 Lichess games 816 → 9,665 games/s as trees and 19,400 games/s on the bulk path. No new crate. pytest +20 facade tests and +91 golden tests run (no skip left); the four cargo checks (+6 Rust tests), stubtest, ruff, mypy clean; `generate_chess_golden.py --check` up to date, `test_golden_app.py` unchanged; smoke launch clean. **For 09b**: §12.9. |
 | 09b | done | 3828017 | **The analysis board, setbuild, chess.com and `build_eco.py` on `chesscore.pgn`; B1, B8, B9, B14, B15 removed** (§9.3, §12.9, §10.3). `analysis/tree.py` (python-chess's `_Headers`, `AnalysisGame`'s python-chess base and `read_game`'s visitor gone: `AnalysisHeaders.is_supported_variant` = `is_standard(…)` or the reader's own names, `read_game(stream, Game=AnalysisGame)`, §12.7), `files.py`, `sources.py` (`line_game` and the three `from_*` on native input, no conversion), `engine.py` (`quick_pass_boards` takes `node.board()`; `SearchResult`/`Line` native), `ui/analysis/page.py` (`_native_board` gone: `tree.board(path)` everywhere, its real clocks, which nothing reads), `move_text.py`, `engine_box.py`, `setbuild/pgn.py` (`read_mainlines`; the variant check before the errors, as the brief asked), `player_eval/adapters/chesscom.py` (`read_mainlines`: errors, headers, moves, clocks), `scripts/build_eco.py`. **Kept as is: `scripts/endgame_pool/pgn.py`** (it never imported python-chess): its splitter must drop the cut last game of a byte prefix (the pinned months are prefixes) and its clock rule differs, both allowed to stay (§12.9); its workers parse each game's movetext in parallel, which the main process's `read_mainlines` would serialise; mining is 5,300 games/s (card 01: 1,340), its per-move cost is the entry-point replay. **Card-10 sites added (B17):** `analysis/engine.py` `LiveSearch._search` (native board → `chess.Board` with its stack for `chess.engine`'s `analysis`) and `_follow` (the PV back native); the `AnalysisEngine` Protocol and the tests' stub engines keep python-chess boards. **Found and fixed in 09a's reader:** a header value holding a carriage return (`[Foo "a\rb"]`) was a tag pair; python-chess drops such a line (§12.2; Rust unit test, `tests/chesscore/test_pgn.py`; header fuzz 60,000 lines and 9,000 whole texts with `\r` sprinkled in, all equal after the fix, 960 of 3,000 differed before). **New facade call:** `pgn.tree_sans(game)` (every move's SAN, number and side in one native call; `StringExporter` uses the same walk), so the move list costs one call, not a replay per node. **Move list without recursion**: `_Builder._line` is a generator, driven from an explicit stack; links name a move by its number in the text (`n:17`), `MoveText` keeps the nodes and computes the path on a click, so the HTML no longer grows with depth × nodes (a 10,000-deep nest has 100 M path indices). **Deep nesting** (`deep_nest(2500)`: 10,011 plies deep, 20,022 nodes, Python's default recursion limit) opened through the page in 0.5 s, every step, edit, undo/redo, copy and autosave ≤ 1.2 s, 247 MiB peak; on `06833ed` it raised `RecursionError`. **Unchanged, shown by** (throw-away scripts outside the repo, before = `06833ed` from a scratch copy with the same compiled module): 606 texts (the golden app texts, every opening game and file, `games.pgn`, the Lichess sample, the chess.com fixture and 300 corpus games) through `list_games`/`load_game`, `AnalysisTree.pgn()` after 17 edits, undos and redos each, "Copy PGN from here", every node's FEN, the move list's HTML (links normalised), the engine box's SAN, `quick_pass_boards`, `fen_game`, `looks_like_pgn`: byte-identical; the three `from_*` sources (461 games: 120 puzzle lines, 40 endgames, 300 downloaded games), `.autosave.pgn`/`.json` round trips, the chess.com adapter on 4,513 archive games (fixture, 1,500 corpus games, mutated ones) and its `.wpgames`, `build_eco.table` on 757 source rows in the tables' format (716 keys) and its refusal of a bad row; `wpset from-pgn scripts/openings/*.pgn` with a kept set id: the same `.wpset` bytes and stderr; `build_default_openings.py --check`, `build_endgame_pool.py --check`, `generate_chess_golden.py --check` up to date, `test_golden_app.py` unchanged and passing. **Differences found:** class 1 of §12.4 only (the §2 exception: 5 of 1,500 fuzzed analysis texts, 3 chess.com games, the wpset traceback); class 2 in the analysis board (approved 2026-11-20, §2; its texts read back without crash or loop); wpset's reason for skipping a non-standard `Variant` is now always `only standard chess is supported` (approved 2026-11-20, §2) (before: `PGN error: unsupported variant: X` for a name python-chess did not know, e.g. `[Variant " Standard "]`, and `no FEN header` or a `PGN error` judged by the variant's own rules for Chess960 and the variants python-chess played), skipped either way; python-chess's log line per PGN error (with an object address) no longer reaches stderr or `trainer.log` (§12.4, point 6). **Renders**: 63 states of the analysis page (move list with inline and row variations, comments, NAGs, clocks, arrows and highlights, set-up positions, the dropped-moves note, an opening name, a long game scrolled, the engine box with a stub engine, the bar, the best-move arrow, a mate message, flipped): pixel-identical. **Numbers** (§10.3): `setbuild.read_pgn` 76.6 → 6.2 ms, the analysis board's load 70.6 → 7.2 ms, `AnalysisTree.pgn()` 2.58 → 0.26 ms, the move list of a 109-ply game 44 → 0.4 ms, an edit + undo + redo 5.5 → 0.84 ms, chess.com parsing 1,500 games 2,376 → 143 ms. **Tests** (mechanical): python-chess trees, boards and moves handed to the migrated code built with the facade (`tests/analysis/test_{tree,files,engine,eco_and_sources}.py`, `tests/ui/test_analysis_page.py`, `tests/setbuild/test_pgn.py`: `read_mainlines` for `puzzle_from_game`'s new input type); the live-search stubs keep python-chess boards (card 10); `tree_of`'s parameter renamed (it shadowed the module). New: 6 facade tests (`\r` in a header value, `tree_sans`), 1 analysis test pinning the two broken-PGN classes, Rust unit asserts. pytest 5,393 passed, 0 skipped (`06833ed`: 5,386; +7 tests); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; smoke launch clean. **For card 10**: B17 and the B13 sites; the live search's stubs. **For card 11**: python-chess is left in `src/` only in `_chess_bridge.py`, the card-10 engine modules and B17 (AST scan). |
 | 10a | done | bb9d091 | **The UCI client and the engine transcripts, not wired in** (§13; the coordinator split card 10 like 05 and 09). **Invariant 8 fixed**: `tests/player_eval/test_player_eval_engine.py::test_real_stockfish_smoke` ran the real Stockfish whenever it was on `PATH`; a run with tripwire executables named `stockfish` and `maia3-uci` first on `PATH` (logging `PYTEST_CURRENT_TEST`) found three more tests reaching real engines through the app: `tests/test_app.py::test_the_endgame_page_names_a_missing_engine_and_opens_the_engines_tab` (the Engines tab's checks, Stockfish and Maia-3), `test_a_page_built_after_a_rescan_gets_the_new_piece_sets` and `test_a_setting_naming_the_removed_mpchess_set_starts_with_the_default` (the analysis page's engine), timing-dependent. Fixed by an opt-in marker `real_engines` (deselected in `addopts` like `slow`; `pytest -m real_engines`, CLAUDE.md) on the smoke test (assertions unchanged) and an autouse fixture in `tests/conftest.py` that makes `shutil.which` find no `stockfish`/`maia3-uci` outside pytest's temporary folder unless the test is marked (the app tests keep running, as on a computer without engines; `tests/engines/test_no_real_engines.py`); rerun with the tripwire: no hit. **Transcripts** (§13.6): `fake_uci.py` gains `FAKE_UCI_TRANSCRIPT`/`--transcript` and the mode words `hold`, `lines`, `varied` (default behaviour unchanged); `tests/engines/uci_transcripts.py` (11 scenarios through the app's wrappers, a POSIX launcher and an unverified Windows `.cmd`), fixtures `tests/engines/transcripts/*.txt` (753 lines), generator `scripts/generate_engine_transcripts.py [--check]` (temporary, card 11 deletes it), `tests/engines/test_engine_transcripts.py`; deterministic (three `--check` runs). **Client** `src/chess_trainer/chesscore/engine.py` (§13.2–§13.5) with `tests/chesscore/test_engine.py`, `test_engine_misbehaving.py` (scripted fake `tests/engines/scripted_uci.py`) and `test_engine_differential.py` (real Stockfish 17.1 output recorded once by hand, `tests/engines/data/stockfish_17_1.json`, plus synthetic edge cases: python-chess's and our parsed values and commands equal); `tests/test_package.py`: the client is a core module and no app module imports it yet. No Rust change, no new dependency, no SPEC change (SPEC names no engine module; the doc mentions for 10b are in §7 and §13.8). **Cost**: building the `position` command from a native board, 24.7 µs for 80 plies, against 231 µs for B13's conversion of the same board (§13.8). **Checks**: pytest 5,503 passed, 327 deselected (325 `slow`, 2 `real_engines`; `3828017`: 5,393 + 111 new − the gated smoke test: library 60, misbehaving 19, differential 14, transcripts 13, gating 3, package rules 2); the same suite with the tripwire on `PATH`: no hit; ruff check and format, mypy (422 files), stubtest, the four cargo checks clean; `generate_chess_golden.py --check` and `generate_engine_transcripts.py --check` up to date; smoke launch clean. `pytest -m slow` not run (no save file, merge or event-log change); `pytest -m real_engines` not run (it starts the real Stockfish: the user's manual run). |
-| 10b | done | (this change) | **Every engine user on the core's UCI client; B12, B13, B17 removed** (§9.3, §13.8 as built). `engines/process.py` (`start`, `popen_uci` on `chesscore.engine.popen_uci` inside `spawning()`, `on_spawned=restore`, the frozen-build `child_environment` unchanged; `EngineProcess.call` and the asyncio plumbing gone, `close` = `quit(timeout=CLOSE_TIMEOUT_S)`), `maia.py`, `stockfish.py`, `player_eval/engine_pass.py`, `missed_tactics/lines.py`, `generate.py`, `analysis/engine.py` (Protocols on `chesscore.Board`, boards to the engine as they are, moves back native), `scripts/endgame_pool/label.py`; `live_eval.py` and `ui/analysis/engine_box.py` needed nothing. An AST scan finds `import chess` in `src/` only in `_chess_bridge.py`, which no file calls any more (its own test aside). **Client changes** (§13.3, each with a test proven to fail without it): an exit reaches waiters only after the stderr reader has ended (bounded), so Maia-3's `not_cached` check and a crash's last stderr line no longer race the exit; a write that fails on a dead process waits briefly so the error names the exit code; `configure` on an ended engine raises even with nothing to send (as chess.engine, observed); a command's `timeout` is one deadline for the whole command and `analysis` takes one for what precedes the search (the bounds `EngineProcess.call` gave: Maia's `go` within `GO_TIMEOUT_S`, the judge's check within `CHECK_TIMEOUT_S`). **Transcripts**: `tests/engines/test_engine_transcripts.py` passes unchanged and `generate_engine_transcripts.py --check` is up to date with no fixture rewritten. **Errors** (§13.5, as mapped): same `EngineProblem` kinds and texts; the tests for crashes, timeouts, a missing executable, the options check and Maia's checkpoint line pass unchanged. **Cleanup**: `tests/conftest.py`'s `no_engine_left_running` wraps `UciEngine.popen`, keeps each engine's connection only (so an engine nobody holds can still be collected) and fails a test that leaves a process or a reader thread; new `tests/engines/test_engine_cleanup.py` (live search closed mid-search, engine pass cancelled, Python quitting mid-search with an engine deaf to its input); by hand with `ps` and the real engines: analysis board closed, endgame session closed during a spare's start, report cancelled with four Stockfish processes, process exit mid-search: nothing left (§10.13). **`scripts/endgame_pool/maia_worker.py`: option (a) impossible, file unchanged; the user decides for card 11** (§13.8: exempt it in the guard with its reason, move it out of the repo, or one of two variants that drop the import but either still call python-chess's API on Maia-3's board or change ~half the policy probabilities in the last bit). **Stockfish sample**: provenance note in `tests/engines/data/stockfish_17_1.json` (`provenance`) and §13.7, §6.3. **Numbers** (§10.13): fresh stub-engine report 36.1 → 6.95 s (07c: 28.5 s before B13); with fixed-answer stubs the app's own cost: engine pass over 1,000 games 10.32 → 0.91 s, quick pass 1.81 → 0.034 s, live evaluation 2.18 → 0.22 s, live search 0.73 → 0.23 s; against an engine process (the fake) 10.52 → 6.42 s for 100 games. Outputs byte-identical with stubs (reports, analysis rows, puzzles, live evaluation, quick pass, live search, 13,198 engine commands) and with the real Stockfish (07c's 20-game depth-10 report: report, 1,434 rows, 6 puzzles and `.wpset`; 20.31 → 18.86 s); the rated-endgame demo: same six positions and rating path (33 → 39 moves, two-thread Stockfish). **Docs**: `docs/endgames/DESIGN.md` §5.1/§5.4 and `docs/player_eval/DESIGN.md` (§7 rows done), module docstrings; no SPEC change (SPEC names no engine module). **Tests** (mechanical): the stubs in `tests/player_eval/test_player_eval_{engine,live_eval,report_job,missed_tactics}.py`, `tests/ui/test_player_eval_{new_report,page}.py`, `tests/ui/test_analysis_page.py`, `tests/analysis/test_engine.py` take native boards and return core moves and `chesscore.engine` scores (every python-chess name in those files became the core's); `tests/engines/test_process_environment.py` patches `UciEngine.popen` and checks `restore` is handed over as `on_spawned` (for `start` and `popen_uci`); `test_package.py::test_no_app_module_uses_the_uci_client_yet` removed; no assertion weakened. **Checks**: pytest 5,511 passed, 327 deselected (5,503 + 8 new + 1 parametrised case − 1 removed); `pytest -m real_engines` 2 passed (by hand); ruff check and format, mypy (423 files), stubtest, the four cargo checks clean (no Rust change); `generate_chess_golden.py --check` and `generate_engine_transcripts.py --check` up to date; smoke launch clean. `pytest -m slow` not run (no save-file, merge, event-log or set-cache change). **For card 11**: python-chess left in `src/_chess_bridge.py`; `scripts/generate_chess_golden.py`, `scripts/spikes/` (delete), `scripts/endgame_pool/maia_worker.py` (the user's decision); `tests/chesscore/test_bridge.py`, `test_engine_differential.py` (delete), `tests/engines/fake_uci.py` (legal moves, EPD, FEN replay for the fake's answers: the facade can replace it, the transcripts then prove it), `tests/test_about.py`; `about.py`'s python-chess row; mentions in `chesscore/*` docstrings (what the facade mirrors) and the §7 rows marked 11. |
-| 11 | not started | — | |
+| 10b | done | 7c9d6ce | **Every engine user on the core's UCI client; B12, B13, B17 removed** (§9.3, §13.8 as built). `engines/process.py` (`start`, `popen_uci` on `chesscore.engine.popen_uci` inside `spawning()`, `on_spawned=restore`, the frozen-build `child_environment` unchanged; `EngineProcess.call` and the asyncio plumbing gone, `close` = `quit(timeout=CLOSE_TIMEOUT_S)`), `maia.py`, `stockfish.py`, `player_eval/engine_pass.py`, `missed_tactics/lines.py`, `generate.py`, `analysis/engine.py` (Protocols on `chesscore.Board`, boards to the engine as they are, moves back native), `scripts/endgame_pool/label.py`; `live_eval.py` and `ui/analysis/engine_box.py` needed nothing. An AST scan finds `import chess` in `src/` only in `_chess_bridge.py`, which no file calls any more (its own test aside). **Client changes** (§13.3, each with a test proven to fail without it): an exit reaches waiters only after the stderr reader has ended (bounded), so Maia-3's `not_cached` check and a crash's last stderr line no longer race the exit; a write that fails on a dead process waits briefly so the error names the exit code; `configure` on an ended engine raises even with nothing to send (as chess.engine, observed); a command's `timeout` is one deadline for the whole command and `analysis` takes one for what precedes the search (the bounds `EngineProcess.call` gave: Maia's `go` within `GO_TIMEOUT_S`, the judge's check within `CHECK_TIMEOUT_S`). **Transcripts**: `tests/engines/test_engine_transcripts.py` passes unchanged and `generate_engine_transcripts.py --check` is up to date with no fixture rewritten. **Errors** (§13.5, as mapped): same `EngineProblem` kinds and texts; the tests for crashes, timeouts, a missing executable, the options check and Maia's checkpoint line pass unchanged. **Cleanup**: `tests/conftest.py`'s `no_engine_left_running` wraps `UciEngine.popen`, keeps each engine's connection only (so an engine nobody holds can still be collected) and fails a test that leaves a process or a reader thread; new `tests/engines/test_engine_cleanup.py` (live search closed mid-search, engine pass cancelled, Python quitting mid-search with an engine deaf to its input); by hand with `ps` and the real engines: analysis board closed, endgame session closed during a spare's start, report cancelled with four Stockfish processes, process exit mid-search: nothing left (§10.13). **`scripts/endgame_pool/maia_worker.py`: option (a) impossible, file unchanged; the user decides for card 11** (§13.8: exempt it in the guard with its reason, move it out of the repo, or one of two variants that drop the import but either still call python-chess's API on Maia-3's board or change ~half the policy probabilities in the last bit). **Stockfish sample**: provenance note in `tests/engines/data/stockfish_17_1.json` (`provenance`) and §13.7, §6.3. **Numbers** (§10.13): fresh stub-engine report 36.1 → 6.95 s (07c: 28.5 s before B13); with fixed-answer stubs the app's own cost: engine pass over 1,000 games 10.32 → 0.91 s, quick pass 1.81 → 0.034 s, live evaluation 2.18 → 0.22 s, live search 0.73 → 0.23 s; against an engine process (the fake) 10.52 → 6.42 s for 100 games. Outputs byte-identical with stubs (reports, analysis rows, puzzles, live evaluation, quick pass, live search, 13,198 engine commands) and with the real Stockfish (07c's 20-game depth-10 report: report, 1,434 rows, 6 puzzles and `.wpset`; 20.31 → 18.86 s); the rated-endgame demo: same six positions and rating path (33 → 39 moves, two-thread Stockfish). **Docs**: `docs/endgames/DESIGN.md` §5.1/§5.4 and `docs/player_eval/DESIGN.md` (§7 rows done), module docstrings; no SPEC change (SPEC names no engine module). **Tests** (mechanical): the stubs in `tests/player_eval/test_player_eval_{engine,live_eval,report_job,missed_tactics}.py`, `tests/ui/test_player_eval_{new_report,page}.py`, `tests/ui/test_analysis_page.py`, `tests/analysis/test_engine.py` take native boards and return core moves and `chesscore.engine` scores (every python-chess name in those files became the core's); `tests/engines/test_process_environment.py` patches `UciEngine.popen` and checks `restore` is handed over as `on_spawned` (for `start` and `popen_uci`); `test_package.py::test_no_app_module_uses_the_uci_client_yet` removed; no assertion weakened. **Checks**: pytest 5,511 passed, 327 deselected (5,503 + 8 new + 1 parametrised case − 1 removed); `pytest -m real_engines` 2 passed (by hand); ruff check and format, mypy (423 files), stubtest, the four cargo checks clean (no Rust change); `generate_chess_golden.py --check` and `generate_engine_transcripts.py --check` up to date; smoke launch clean. `pytest -m slow` not run (no save-file, merge, event-log or set-cache change). **For card 11**: python-chess left in `src/_chess_bridge.py`; `scripts/generate_chess_golden.py`, `scripts/spikes/` (delete), `scripts/endgame_pool/maia_worker.py` (the user's decision); `tests/chesscore/test_bridge.py`, `test_engine_differential.py` (delete), `tests/engines/fake_uci.py` (legal moves, EPD, FEN replay for the fake's answers: the facade can replace it, the transcripts then prove it), `tests/test_about.py`; `about.py`'s python-chess row; mentions in `chesscore/*` docstrings (what the facade mirrors) and the §7 rows marked 11. |
+| 11 | done | (this change) | **python-chess is gone from the repo** except the one exemption the user decided (`scripts/endgame_pool/maia_worker.py`, §2); §5.1's AST count is src 0, tests 0, scripts 1. **Deleted:** `src/chess_trainer/_chess_bridge.py` with `tests/chesscore/test_bridge.py` (267 cases that only exercised the bridge's interop with python-chess; `chess_trainer._chess_bridge` left `CORE_PACKAGES`), `scripts/generate_chess_golden.py`, `scripts/generate_engine_transcripts.py`, `scripts/spikes/` (17 files, 13 of them importing python-chess; results stay in `docs/endgames/spike.md`, which now says so) and the ruff/mypy excludes for it. **Kept, rewritten:** `tests/chesscore/test_engine_differential.py` compares `chesscore.engine` with a recording of `chess.engine`'s values (`tests/engines/data/python_chess_engine_1_11_2.json`, made once on `7c9d6ce` by a throw-away script; same comparisons, plus a check that the recording matches the test's inputs; the off-by-one-node parser still fails three tests; §13.7); `tests/engines/fake_uci.py` answers from `chesscore.Board` (the 11 transcript tests pass unchanged, and they hold the fake's own output; §13.6); `tests/chesscore/conftest.py` lost the python-chess `Implementation` (792 default and 12 slow parametrized cases gone; every library-level golden test runs for `chesscore`; **no fixture byte changed**, they are frozen, §5.6); `tests/test_about.py` and `tests/test_app.py` check platformdirs' credit where they checked python-chess's (version from the package itself, licence, the dialog's text). No leftover python-chess constants were found (§4.1). **Dependencies:** `chess>=1.11` out of `pyproject.toml`, the row out of `about.LIBRARIES` and `THIRD_PARTY_NOTICES.md`; `requirements-build.txt` re-pinned: only `chess==1.11.2` left it. mypy: a `chess`/`chess.*` override (`ignore_missing_imports`) for the exempt worker, since no project environment has python-chess. **Guard** (`tests/test_package.py`): `test_nothing_imports_python_chess` (AST, exact module name, `import_module`/`__import__` with a literal name too; src, tests, scripts, root `*.py`, `packaging/*.spec`; fails on any other importer and when the exempt file stops importing it; proven both ways) and `test_the_python_chess_import_check` (§5.1). **Docs**, wording only: SPEC §1, §3.5 (squares, piece types, clean castling, when the en passant square is stored, the 17 validity flags with their values as `status()` implements them), §3.6, §12.6, §15.1 (the §3.9 vectors and every format unchanged); CLAUDE.md (intro, the code-style rule, a Testing rule on the frozen recordings, the generator command and the bridge's layout line gone); README; `docs/endgames/DESIGN.md` §4.3; here §2 (the exemption), §5.1, §5.6, §6.3, §7 (every card-11 row done), §8.1, §9.3 (the table closed), §13.6, §13.7. **Proof** in a fresh venv without python-chess (`import chess` fails; `pip install -e ".[dev]"` 15 s): pytest 4,454 passed, 315 deselected (5,511 − 792 − 267 − 1 bridge Qt check + 3 new); `-m slow` 313 passed (325 − 12); cargo fmt, clippy, test, deny clean; stubtest, ruff, ruff format, mypy (419 files) clean; `wpset --help`; `wpset from-pgn` on `scripts/openings/*.pgn` (each file and all three) byte-identical, stderr too, to `7c9d6ce`'s; `build_default_openings.py`, `build_endgame_pool.py` (both profiles) and `build_tablebase_manifest.py` `--check` up to date; smoke launch clean; by hand, `pytest -m real_engines` 2 passed and `rated_endgame_demo.py --auto --count 6 --seed 7` (Stockfish 17.1, the user's Maia-3, `data/syzygy`) gave 10b's six positions and rating path (1000 → 1594?). In `.venv`: `pip uninstall -y chess` (reversible: `pip install chess==1.11.2`, which nothing needs now), then pytest 4,454 passed, 315 deselected there too. **Licence sweep:** the fresh venv's packages hold no GPL-family code but fpdf2 (LGPL-3.0, stays), PySide6/shiboken6 (LGPL option) and pathspec (MPL-2.0, mypy's, never shipped); `cargo deny` licences ok; bundled assets unchanged (§6.3); the Stockfish sample is engine output with its provenance; Stockfish and Maia-3 are never bundled. **Found, not fixed** (fails on `7c9d6ce` too: 12 of 60 runs with the old fake, 6 of 60 with the new one): `tests/engines/test_status.py::test_a_valid_maia` is flaky, because `MaiaProcessLauncher.start` reads `started.stderr` as soon as `ping` returns, racing the stderr reader thread for the `loading Maia3 checkpoint` line (real Maia-3 writes it seconds before `readyok`); a follow-up. **For 12–16:** nothing imports python-chess, and the guard keeps it so; the golden fixtures, the engine transcripts and the `chess.engine` recording are frozen, changed only by hand with a reason (§5.6); the PyInstaller spec named no python-chess module (its `copy_metadata` loop over `about.LIBRARIES` no longer copies it), build not run (16). |
 | 12 | not started | — | |
 | 13 | not started | — | |
 | 14 | not started | — | |
@@ -242,6 +253,16 @@ for tree in ("src", "tests", "scripts"):
     print(tree, len(hits))
 EOF
 ```
+
+**After card 11** the same command prints `src 0`, `tests 0`, `scripts 1`: only
+`scripts/endgame_pool/maia_worker.py`, the user's exemption of §2. From card 11 on,
+`tests/test_package.py::test_nothing_imports_python_chess` enforces it on every run: the same AST
+test by exact module name (`chess` or `chess.…`, so `chess_trainer` and `chesscore` never match;
+relative imports name the importing package's own modules and are not counted) over `src`,
+`tests`, `scripts`, the root's `*.py` and `packaging/*.spec`, plus `importlib.import_module(…)` /
+`__import__(…)` calls whose name is a literal `chess…` string (or a relative name in such a
+package). It fails on any other importer and on the exempt file once it stops importing
+python-chess; `test_the_python_chess_import_check` pins what the detector counts.
 
 The API inventory combines three sources:
 
@@ -449,10 +470,10 @@ CC0 and project-authored inputs only (none of python-chess's own tests or data).
 - Fixtures: `tests/chesscore/golden/`, about 3.9 MB. JSON has sorted keys, UTF-8 and LF; rows
   of scalars stay on one line. Each file's `meta` records the python-chess version and where its
   inputs came from; its `format` explains the layout.
-- Generator: `scripts/generate_chess_golden.py`. It is temporary: card 11 deletes it, and the
-  fixtures stay. It is the only new file that imports python-chess, so §5.1's scripts count is
-  25 until card 11. The tests import no chess module at all: the conftest names `"chess"` as a
-  string.
+- Generator: `scripts/generate_chess_golden.py`. It was temporary: card 11 deleted it, and the
+  fixtures stay, frozen (below). It was the only new file that imported python-chess, so §5.1's
+  scripts count was 25 until card 11. The tests import no chess module at all: the conftest
+  named `"chess"` as a string until card 11 removed that line.
 
 | Fixture | Size | Holds | Inputs |
 |---|---|---|---|
@@ -526,9 +547,9 @@ boards (`parse_uci`). They cover:
   50000`) and `test_maia.py` (Maia's command line).
 
 **Adding an implementation.** It is one line in `IMPLEMENTATIONS` in `tests/chesscore/conftest.py`:
-card 05b added `Implementation("chesscore", "chess_trainer.chesscore")` (the native core, now
-run by every library-level test next to python-chess), and card 11 removes the python-chess
-line.
+card 05b added `Implementation("chesscore", "chess_trainer.chesscore")` (the native core, then
+run by every library-level test next to python-chess), and card 11 removed the python-chess
+line, so every library-level test now runs for `chesscore` alone.
 - Tests reach the library only through the fixtures `chess`, `chess_pgn`, `chess_svg` (the
   module with `Arrow`) and `chess_syzygy`.
 - A submodule the implementation lacks makes its tests skip, naming the card that adds it: `pgn`
@@ -547,17 +568,36 @@ mechanically:
   API (§9.4) and point that one test at it. (05b kept the name: the facade's tables hold only
   the key 0, §11.10, so the test runs unchanged.)
 
-**Running the generator.**
-- `.venv/bin/python scripts/generate_chess_golden.py` rewrites all fixtures (about 30 s).
-- `--check` regenerates in memory and compares, writing nothing. `.zst` files are compared
-  decompressed, so a zstd upgrade does not matter. Two runs give identical bytes.
-- Cards 03–10 run `--check` while python-chess is installed. It stays meaningful as app types
-  turn native:
-  - library-level inputs are turned into python-chess objects through FEN/UCI;
-  - app-level fixtures are produced with boards of the app's own type, like the tests.
-- `syzygy.json` needs `data/syzygy` (`scripts/fetch_tablebases.py`). Without it, the generator
-  and `--check` skip that file with a note, and `test_golden_syzygy.py` and the service tests
-  skip with the reason.
+**Frozen since card 11.** Card 11 deleted the generator together with python-chess; its last
+`--check` (on `7c9d6ce`) was up to date, and no fixture byte has changed since. Nothing can
+regenerate them: they record what python-chess 1.11.2 did. Each file's `meta` still names the
+generator and python-chess's version, as provenance. `test_golden_app.py` keeps checking the
+app's own outputs unchanged; `syzygy.json`'s tests still need `data/syzygy` and skip without it.
+
+**Changing a fixture from card 11 on.** Only by hand, and only for an intended behaviour change
+(a user-approved exception to invariant 2, §2, or a SPEC change that says so):
+- edit the entry in place and leave every other byte as it is (JSON with sorted keys, UTF-8, LF,
+  rows of scalars on one line; a `.zst` file decompressed, edited and recompressed, then read
+  back through `golden.py`);
+- record here the entry, the reason and the card, as card 05b's follow-up and the
+  `[Variant " Standard "]` fix did (below);
+- never change an entry only to make a failing test pass: a failing golden test means the core's
+  behaviour changed, which is a bug unless someone decided it.
+
+The same rule holds for the engine transcripts (§13.6) and for the recorded `chess.engine` values
+of the differential test (`tests/engines/data/python_chess_engine_1_11_2.json`, §13.7).
+
+**Running the generator** (until card 11; kept for the history of the fixtures).
+- `.venv/bin/python scripts/generate_chess_golden.py` rewrote all fixtures (about 30 s).
+- `--check` regenerated in memory and compared, writing nothing. `.zst` files were compared
+  decompressed, so a zstd upgrade did not matter. Two runs gave identical bytes.
+- Cards 03–10b ran `--check` while python-chess was installed. It stayed meaningful as app types
+  turned native:
+  - library-level inputs were turned into python-chess objects through FEN/UCI;
+  - app-level fixtures were produced with boards of the app's own type, like the tests.
+- `syzygy.json` needed `data/syzygy` (`scripts/fetch_tablebases.py`); without it the generator
+  and `--check` skipped that file with a note. `test_golden_syzygy.py` and the service tests
+  still skip with the reason when the tables are missing.
 
 **Runtime on the reference machine.** The default suite gains 1,038 tests, 12.2 s. `-m slow`
 gains 12 tests, 52 s: perft to depth 5 or 6, SAN and flags of every sweep record, and all pool
@@ -755,7 +795,7 @@ Runtime libraries (pinned in `packaging/requirements-build.txt`, metadata as ins
 
 | Package | Licence | Ships in the build | Note |
 |---|---|---|---|
-| python-chess 1.11.2 | GPL-3.0-or-later | yes | **known**; removed by card 11 |
+| python-chess 1.11.2 | GPL-3.0-or-later | no longer (card 11) | **known**; removed by card 11: gone from `pyproject.toml`, `requirements-build.txt`, `about.LIBRARIES` and the notices; imported only by the exempt dev-only `scripts/endgame_pool/maia_worker.py` inside the user's Maia-3 environment (§2) |
 | PySide6-Essentials, shiboken6 6.12.0 (+ Qt) | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only | yes, shared libraries | **known**; stays, used under LGPL |
 | fpdf2 2.9.0 | LGPL-3.0-only | yes | **known**; stays as replaceable `.py` files (card 16 verifies) |
 | matplotlib 3.11.2 | Matplotlib licence (PSF-based) | yes | removed by card 15 |
@@ -816,13 +856,13 @@ the same cards edit it.
 
 | File | Where | Quote | Card |
 |---|---|---|---|
-| SPEC.md | §1.1, l. 18 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 |
-| SPEC.md | §3.5, l. 194 | "**Squares** use python-chess numbering" | 11 (own definition: a1 = 0 … h8 = 63) |
-| SPEC.md | §3.5, l. 210 | "with python-chess piece types" | 11 |
-| SPEC.md | §3.5, l. 225 | "(python-chess `clean_castling_rights()`)" | 11 |
-| SPEC.md | §3.5, l. 240 | "stores the en passant square only when python-chess `has_pseudo_legal_en_passant()` is true" | 11 (define in words) |
-| SPEC.md | §3.5, l. 248 | "the decoded board MUST satisfy python-chess `Board.is_valid()`" | 11 (list the validity rules card 02 pinned) |
-| SPEC.md | §3.6, l. 258–259 | "using python-chess numbering. Castling is the king's two-square move … as python-chess generates it" | 11 |
+| SPEC.md | §1.1, l. 18 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 (done: "the app's own chess core: a Rust extension module behind the Python package `chess_trainer.chesscore`") |
+| SPEC.md | §3.5, l. 194 | "**Squares** use python-chess numbering" | 11 (done: `square = 8 × rank + file`, a1 = 0 … h8 = 63) |
+| SPEC.md | §3.5, l. 210 | "with python-chess piece types" | 11 (done: pawn 1, knight 2, bishop 3, rook 4, queen 5, king 6) |
+| SPEC.md | §3.5, l. 225 | "(python-chess `clean_castling_rights()`)" | 11 (done: the king on e1/e8 and a rook of that side on the right's corner) |
+| SPEC.md | §3.5, l. 240 | "stores the en passant square only when python-chess `has_pseudo_legal_en_passant()` is true" | 11 (done: "when a pawn of the side to move attacks it, whether or not taking would leave that side's own king in check") |
+| SPEC.md | §3.5, l. 248 | "the decoded board MUST satisfy python-chess `Board.is_valid()`" | 11 (done: a table of the 17 flags with their values, as `status()` implements them, §11.4) |
+| SPEC.md | §3.6, l. 258–259 | "using python-chess numbering. Castling is the king's two-square move … as python-chess generates it" | 11 (done: "the square numbering and piece types of §3.5"; castling `e1g1`, `e1c1`, `e8g8`, `e8c8`, never `e1h1`) |
 | SPEC.md | §4.2, l. 456–461 | decoded-set cache: "promoted pieces … castling rights as a bitboard" (python-chess's internal fields, not named) | gone: the paragraph went with the cache after 06b (§4.2) |
 | SPEC.md | §11, l. 1914–1960 | "Stand-alone builds are made with PyInstaller from the checked-in specs"; `chess-trainer.spec`, `wpset.spec`; the engine environment "from before PyInstaller pointed the library search path at the bundle" (`LD_LIBRARY_PATH_ORIG` …); "Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`)"; "such as PyInstaller's own dependencies" | 16 (04 added the Rust build: done; "Both specs bundle the native module … as a hidden import" goes with the specs) |
 | SPEC.md | §12.3, l. 2024 | "(`chess.syzygy.all_dependencies`)" | 08 (done: the dependency rule and the table naming in words) |
@@ -830,33 +870,33 @@ the same cards edit it.
 | SPEC.md | §12.3, l. 2041 | "python-chess documents DTZ as possibly off by one ply" | 08 (done) |
 | SPEC.md | §12.3, l. 2044 | "en passant (probed by python-chess, including its effect on DTZ)" | 08 (done) |
 | SPEC.md | §12.3, l. 2050 | "Thread safety: python-chess probes are thread-safe on distinct board objects but `probe_dtz` pushes and pops moves" | 08 (done: Fathom's process-wide lock and index; the table check before probing added) |
-| SPEC.md | §12.6, l. 2162 | "colour swap (python-chess `Board.mirror()`: …)" | 11 |
+| SPEC.md | §12.6, l. 2162 | "colour swap (python-chess `Board.mirror()`: …)" | 11 (done: the colour swap in words) |
 | SPEC.md | §12.13, l. 2358 | "standard Syzygy tables named as in python-chess (`KRPvKR.rtbw`, `.rtbz`)" | 08 (done; "tables found otherwise are not hashed" replaced by the check on first use) |
 | SPEC.md | §13.14, l. 3215 | "drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG" | 14 |
 | SPEC.md | §13.14, l. 3225–3226 | "Matplotlib (with NumPy, Pillow and its other dependencies) is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec)." | 15 (16: "PyInstaller spec") |
 | SPEC.md | §13.15, l. 3243–3244 | "in DejaVu Sans (from Matplotlib; fpdf2's built-in fonts are Latin-1 only)" | 15 |
-| SPEC.md | §15.1, l. 3919 | "(python-chess `Board.is_valid()`: e.g. a king missing, …)" | 11 |
+| SPEC.md | §15.1, l. 3919 | "(python-chess `Board.is_valid()`: e.g. a king missing, …)" | 11 (done: "the validity rules of §3.5") |
 | SPEC.md | §15.2, l. 3964 | "The tree is a `chess.pgn.Game`" | 09b (done: "a game tree as read from PGN") |
-| CLAUDE.md | intro, l. 4 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 (04 added the Rust module: done) |
+| CLAUDE.md | intro, l. 4 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 (done: "our own chess core: a Rust extension module (PyO3) behind the facade `chess_trainer.chesscore`") |
 | CLAUDE.md | Commands, l. 35 | "# PyInstaller + Pillow, pinned" | 16 |
 | CLAUDE.md | Commands, l. 37–38 | "`.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec`", "… `wpset.spec`" | 16 |
 | CLAUDE.md | Layout, l. 79 | "packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)" | 16 |
 | CLAUDE.md | Player evaluation, l. 121 | "stats/  report statistics (no numpy/scipy)" | 15 (still true; may be dropped) |
 | CLAUDE.md | Player evaluation, l. 127 | "charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF" | 14 |
 | CLAUDE.md | Assets and licensing, l. 222 | "(the build copies its metadata from there)" (PyInstaller's `copy_metadata`) | 16 (keep true for Nuitka) |
-| CLAUDE.md | Code style, l. 235–236 | "python-chess conventions everywhere: square numbering a1 = 0 … h8 = 63, `chess.Move` / `chess.Board` as the in-memory types." | 11 |
-| README.md | intro, l. 10 | "(Python 3.14, PySide6, python-chess)" | 11 |
+| CLAUDE.md | Code style, l. 235–236 | "python-chess conventions everywhere: square numbering a1 = 0 … h8 = 63, `chess.Move` / `chess.Board` as the in-memory types." | 11 (done: `chess_trainer.chesscore` conventions, the facade only, the guard; also the generator command and the bridge's layout line removed, a Testing rule on the frozen recordings added) |
+| README.md | intro, l. 10 | "(Python 3.14, PySide6, python-chess)" | 11 (done: "PySide6 and its own chess core in Rust") |
 | README.md | Running from source, l. 19–29 | setup commands (no Rust yet) | 04 (rustup + C compiler: done) |
 | README.md | Building, l. 208–227 | "PyInstaller turns the app into a stand-alone program"; the `.spec` list; "installs PyInstaller and Pillow" | 16 |
 | README.md | macOS / Windows / Linux, l. 234–235, 255–256, 272–273 | `pyinstaller --noconfirm --clean packaging/…spec` | 16 |
 | README.md | Installing on Linux, l. 287– | install.sh next to the PyInstaller output | 16 (check paths) |
 | README.md | Updating the pinned versions, l. 328– | re-pin and `tests/test_about.py` | 04 (Rust crates and toolchain: done), 15, 16 (as their dependencies change) |
-| docs/endgames/DESIGN.md | §4.3, l. 152 | "(`chess.flip_horizontal`), bit 1 = colour swap (python-chess `Board.mirror()` …" | 11 |
+| docs/endgames/DESIGN.md | §4.3, l. 152 | "(`chess.flip_horizontal`), bit 1 = colour swap (python-chess `Board.mirror()` …" | 11 (done: `chesscore.flip_horizontal`, `chesscore.Board.mirror()`, SPEC §12.6) |
 | docs/endgames/DESIGN.md | §5.1, l. 254 | "python-chess `analysis(…, multipv=10)` gives the …" | 10b (done: "the UCI client's (`chesscore.engine`) `analysis(…, multipv=10)`") |
 | docs/endgames/DESIGN.md | §5.4, l. 291–302 | Protocols typed `chess.Move` / `chess.Board` | 07b (done: `chesscore.Move` / `chesscore.Board`) |
 | docs/endgames/DESIGN.md | §5.4, l. 309 | "the real classes wrap python-chess `chess.engine.SimpleEngine`" | 10b (done: "the core's UCI client (`chesscore.engine.UciEngine`)") |
 | docs/endgames/spike.md | l. 40 | "(`torch`, `numpy`, `python-chess`, `huggingface-hub`)" | none (Maia-3's own dependencies) |
-| docs/endgames/spike.md | l. 325 | "**8,467 games/s** on 10 processes (python-chess)" | none (historical measurement; 11 notes the deleted spikes) |
+| docs/endgames/spike.md | l. 325 | "**8,467 games/s** on 10 processes (python-chess)" | none (historical measurement); 11 noted the deleted scripts (l. 8 and the appendix: done) |
 | docs/player_eval/DESIGN.md | l. 21 | "`moves: tuple[chess.Move, ...]`" | 07c (done: `chesscore.Move`) |
 | docs/player_eval/DESIGN.md | l. 123 | "`chess.engine.SimpleEngine` processes" | 10b (done: "`chesscore.engine.UciEngine` processes") |
 | docs/player_eval/DESIGN.md | l. 130–131 | "`charts.py`: matplotlib charts … using the `Agg` backend only, returning PNG bytes" | 14 |
@@ -864,7 +904,7 @@ the same cards edit it.
 | docs/sync/DESIGN.md | — | no mention | — |
 | THIRD_PARTY_NOTICES.md | l. 62 | the `mpchess/*.svg` row | 03 (done, with "Six further piece sets" → "Five") |
 | THIRD_PARTY_NOTICES.md | l. 109 | "The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries" | 16 |
-| THIRD_PARTY_NOTICES.md | l. 116 | the python-chess row | 11 |
+| THIRD_PARTY_NOTICES.md | l. 116 | the python-chess row | 11 (done: removed) |
 | THIRD_PARTY_NOTICES.md | l. 121–130, 133 | the Matplotlib rows and "embed the DejaVu Sans fonts that ship with Matplotlib" | 14 (fonts), 15 (rows) |
 
 ## 8. Layout (c)
@@ -915,7 +955,7 @@ src/chess_trainer/
                              _board.py (`Board`) (§11.10), _wpset.py (06a), syzygy.py (08,
                              §8.8), pgn.py (09a, §12), engine.py (10a, the pure Python UCI
                              client, §13)
-  _chess_bridge.py           temporary adapters (§9.3), from card 05b until card 11
+  _chess_bridge.py           temporary adapters (§9.3), from card 05b; deleted by card 11
   py.typed                   already present
 hatch_build.py               build hook (§8.3)
 ```
@@ -1406,7 +1446,7 @@ in seven hubs:
 ### 9.3 Temporary adapters
 
 Two kinds, both gone by card 11 (11 deletes the module and adds the guard that nothing imports
-`chess`):
+`chess`). *Done (11): the module and its test are deleted, the table below is closed.*
 
 - **A0** — 06a only: `setfile/codec.py` turns the native decoder's output into python-chess
   objects with the decoded-set cache's existing converters (`storage/set_cache.board_from_json`,
@@ -1448,7 +1488,7 @@ Two kinds, both gone by card 11 (11 deletes the module and adds the guard that n
 
 | ID | Site | Converts | Added | Removed |
 |---|---|---|---|---|
-| — | `_chess_bridge.py` itself, no call site yet (05b) | the functions above; `tests/chesscore/test_bridge.py` | 05b | 11 |
+| — | `_chess_bridge.py` itself, no call site yet (05b) | the functions above; `tests/chesscore/test_bridge.py` | 05b | 11 (deleted with its test) |
 | A0 | `setfile/codec.py` (4 marked sites, converters in `setfile/_convert.py`) | native codec ints ↔ python-chess `Board`/`Move` | 06a (added) | 06b (removed) |
 | B1 | `setbuild/pgn.py` | a `chess.pgn.Game`'s root and mainline → native, for `puzzle_from_game` | 06b | 09b |
 | B2 | `endgames/pool.py` | its calls into `setfile.position` (`encode_position`, `normalize_board`, `read_position`) | 06b | 07b |
@@ -1628,6 +1668,13 @@ passes `request.board` and `_follow` takes `info["pv"]` as it is (the `AnalysisE
 and the 13,198 commands of §10.13's comparison). **Only `_chess_bridge.py` itself remains**, with no
 call site in `src/`, `tests/` or `scripts/` (its own test `tests/chesscore/test_bridge.py` aside),
 for card 11 to delete.
+
+**The bridge deleted (11); the table is closed.** `src/chess_trainer/_chess_bridge.py` and
+`tests/chesscore/test_bridge.py` are gone, and `chess_trainer._chess_bridge` left
+`tests/test_package.py`'s `CORE_PACKAGES`. The test exercised only the bridge's interop with
+python-chess (boards and moves converted both ways and back), nothing the app runs, so no
+protection was lost. No temporary adapter is left; the guard of §5.1 fails on any file that
+imports python-chess again.
 
 Tests follow their module's card; tests of not-yet-migrated modules keep building python-chess
 objects. `tests/conftest.py` builds puzzles natively from 06b; its engine fixture moved from
@@ -3384,6 +3431,11 @@ checkpoint line pass unchanged.
   `scripts/generate_engine_transcripts.py` (`--check` compares; temporary, card 11 deletes it);
   `tests/engines/test_engine_transcripts.py` compares each scenario with its fixture. Recorded on
   python-chess; 10b must pass them unchanged.
+- **Card 11:** the generator is deleted and the fixtures are frozen (changed only by hand, with
+  §5.6's rule). `fake_uci.py` now answers from the core (`chesscore.Board`: its legal moves, EPD,
+  FEN and the `position … moves …` replay) instead of python-chess. Every transcript holds the
+  fake's own output (`< ` lines: its `info` lines' moves, scores from the EPD's CRC, best moves),
+  so the transcript tests passing unchanged show that it answers exactly as before.
 
 ### 13.7 Tests
 
@@ -3402,8 +3454,9 @@ checkpoint line pass unchanged.
   best moves (an error, the engine goes on), odd MultiPV numbers, an engine that closes its input,
   four threads stopping a dying search, an absurd MultiPV number, a wrapper that keeps its engine as
   a child.
-- `tests/chesscore/test_engine_differential.py` (temporary, card 11 deletes it with python-chess):
-  the same output through both clients gives equal values, in order, key order included (each
+- `tests/chesscore/test_engine_differential.py` (both clients until card 11, then against a
+  recording of python-chess's, below): the same output through both clients gives equal values,
+  in order, key order included (each
   streamed `info`, the merged lines, best and ponder moves, `play`'s results and errors) and equal
   commands: the real Stockfish 17.1 sample (`tests/engines/data/stockfish_17_1.json`: its handshake
   and five searches, 125 lines: MultiPV 3 with WDL, mate in 2 at MultiPV 2, mated, stalemate, a
@@ -3412,6 +3465,22 @@ checkpoint line pass unchanged.
   against the logging fake (configure, MultiPV and game changes, roots with an en passant square
   stored but not capturable, a null move in the stack, streaming, `stop`, the implicit `stop`,
   `ping`, `play`). Proven to bite: a parser off by one node fails three of its tests.
+- **The differential test against a recording (card 11).** Before python-chess was removed, a
+  throw-away script outside the repo ran the test's python-chess side once on `7c9d6ce` (the
+  test module's own inputs and `plain()`, python-chess 1.11.2) and wrote
+  `tests/engines/data/python_chess_engine_1_11_2.json` (148 KB): for `recorded_stockfish` and
+  `edge_cases` the inputs of every search, each outcome and the commands the scripted engine
+  received; for each of the 11 handshakes its lines and result; for the command session its values
+  and the logging fake's transcript. Tuples are written `{"tuple": [...]}`, so the JSON keeps
+  `plain()`'s difference between a tuple and a list; repeated runs gave identical bytes, with no path
+  in them. The test now runs `chesscore.engine` alone and compares with the recording exactly as
+  it compared with the live `chess.engine`: the same outcomes per search (failing with the search
+  as the message), the same commands, the same handshake results, the same session values and the
+  same transcript text, byte for byte. Its strength is unchanged; it gained checks that the
+  recording was made from the test's current inputs (each search's inputs, the handshake list),
+  so an input changed without the recording fails (+1 test, `test_every_handshake_was_recorded`).
+  Proven to bite again: the same off-by-one-node parser fails the same three tests. Cases on
+  which python-chess hung stay out, as before.
 - **Provenance of the Stockfish sample** (the user decided to keep it, 2026-11-20; the note is in the
   file's `provenance` member since 10b): recorded once on 2026-11-20 on the reference machine by a
   throw-away script outside the repo that drove the distribution's Stockfish 17.1

@@ -1,7 +1,7 @@
 """The chess core's Python facade (native DESIGN §8.2, §11.10): the only importer of the
-compiled module `chess_trainer._chesscore`, built from `rust/` (§8.1, §8.3). It mirrors the part
-of python-chess the app uses (§9.4), with the same names and signatures, so that moving a module
-over is an import change.
+compiled module `chess_trainer._chesscore`, built from `rust/` (§8.1, §8.3). Its API follows the
+part of python-chess the app used (§9.4), with the same names and signatures, which let the app
+move over module by module; python-chess itself is no longer used (card 11).
 
 Every native call goes through `_native`, the boundary of invariant 5: PyO3 raises a Rust panic
 as `PanicException`, which derives from `BaseException` and would slip past every

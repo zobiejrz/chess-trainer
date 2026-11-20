@@ -5,7 +5,9 @@ Lichess) depends on, before DESIGN.md and the SPEC §12 rewrite. Nothing in `src
 
 Machine: AMD Ryzen 5 5600 (6 cores / 12 threads), 30 GB RAM, Linux, no GPU. Stockfish 17.1 from the distro
 (`/usr/games/stockfish`, **SSE2-only build**, 634 knps single-thread bench), Syzygy 3-4-5 from `data/syzygy`.
-Scripts: `scripts/spikes/endgames/` (kept for reference; excluded from ruff and mypy). Data and the Maia install: `~/.local/share/maia3-spike/`.
+Scripts: `scripts/spikes/endgames/`, kept for reference until card 11 of the native-core refactor removed them with
+python-chess (docs/native/DESIGN.md §4.2); the appendix still lists them, and git history has them. Data and the Maia
+install: `~/.local/share/maia3-spike/`.
 
 ## Summary
 
@@ -616,6 +618,8 @@ All 3,926 usable positions, r50 against O = 2400. Per month = count × 16,108 (�
   don't depend on O.
 
 ## Appendix: scripts (`scripts/spikes/endgames/`, run with `~/.local/share/maia3-spike/venv/bin/python`)
+
+Removed from the repository in card 11 (they used python-chess); the results above stay.
 
 | Script | Purpose |
 |---|---|

@@ -6,8 +6,9 @@ Library-level tests reach the chess library only through the fixtures here, para
 python-chess's `svg`, the facade's `pgn`). A test that needs a submodule an implementation does
 not have yet is skipped with the card that adds it.
 
-Adding an implementation is one line in `IMPLEMENTATIONS`: card 05 adds
-`Implementation("chesscore", "chess_trainer.chesscore")`; card 11 removes python-chess's.
+Adding an implementation is one line in `IMPLEMENTATIONS`. Until card 11 the tests also ran
+against python-chess, which wrote the fixtures; card 11 removed it, so only the native core is
+left, and the fixtures are frozen (DESIGN §5.6).
 """
 
 from __future__ import annotations
@@ -29,10 +30,7 @@ class Implementation:
     """The submodule with `Arrow`."""
 
 
-IMPLEMENTATIONS = (
-    Implementation("python-chess", "chess"),
-    Implementation("chesscore", "chess_trainer.chesscore", arrows="pgn"),
-)
+IMPLEMENTATIONS = (Implementation("chesscore", "chess_trainer.chesscore", arrows="pgn"),)
 
 ADDED_BY = {"pgn": "card 09a", "svg": "card 09a", "syzygy": "card 08"}
 """The card that gives the native core each submodule (native DESIGN §4.1)."""

@@ -29,7 +29,7 @@ import sys
 import time
 import zlib
 
-import chess
+from chess_trainer import chesscore
 
 MODE = set(filter(None, os.environ.get("FAKE_UCI", "stockfish").split(",")))
 MAIA = "maia" in MODE
@@ -138,19 +138,19 @@ def compiler() -> None:
         say(f"Compilation settings       : {settings}")
 
 
-def position(line: str) -> chess.Board:
+def position(line: str) -> chesscore.Board:
     words = line.split()
     if words[1] == "startpos":
-        board, rest = chess.Board(), words[2:]
+        board, rest = chesscore.Board(), words[2:]
     else:
         end = words.index("moves") if "moves" in words else len(words)
-        board, rest = chess.Board(" ".join(words[2:end])), words[end:]
+        board, rest = chesscore.Board(" ".join(words[2:end])), words[end:]
     for uci_move in rest[1:]:
         board.push_uci(uci_move)
     return board
 
 
-def score_of(board: chess.Board, rank: int) -> str:
+def score_of(board: chesscore.Board, rank: int) -> str:
     """The `score` of line `rank`: 37 cp, or (`varied`) the position's own, 10 cp per rank
     lower."""
     if "mate" in MODE:
@@ -163,7 +163,7 @@ def score_of(board: chess.Board, rank: int) -> str:
     return f"cp {crc % 501 - 250 - 10 * (rank - 1)}"
 
 
-def reply_to(board: chess.Board, move: chess.Move) -> str:
+def reply_to(board: chesscore.Board, move: chesscore.Move) -> str:
     """`move` and the first of the opponent's sorted replies, as a `pv`."""
     board.push(move)
     replies = sorted(board.legal_moves, key=lambda m: m.uci())
@@ -171,7 +171,7 @@ def reply_to(board: chess.Board, move: chess.Move) -> str:
     return f"{move.uci()} {replies[0].uci()}" if replies else move.uci()
 
 
-def go(board: chess.Board, line: str, multipv: int, rng: random.Random) -> None:
+def go(board: chesscore.Board, line: str, multipv: int, rng: random.Random) -> None:
     log(go=line, fen=board.fen())
     if "crash_on_go" in MODE:
         err("RuntimeError: out of memory")
@@ -211,7 +211,7 @@ HELD: list[str] = []
 """The `bestmove` line `hold` keeps until `stop`, if any."""
 
 
-def finish(best: chess.Move | None, infinite: bool) -> None:
+def finish(best: chesscore.Move | None, infinite: bool) -> None:
     line = f"bestmove {best.uci() if best else '0000'}"
     if infinite and "hold" in MODE:
         HELD[:] = [line]
@@ -224,7 +224,7 @@ def main() -> None:
     if "exit_at_start" in MODE:
         err("ModuleNotFoundError: No module named 'torch'")
         sys.exit(1)
-    board = chess.Board()
+    board = chesscore.Board()
     multipv = 1
     rng = random.Random(seed())
     for raw in sys.stdin:

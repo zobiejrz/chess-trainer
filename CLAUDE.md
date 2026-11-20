@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 Desktop chess trainer (Woodpecker-method puzzles, rated endgames, openings, player
-evaluation): Python 3.14, PySide6 (Qt Widgets), python-chess, and a Rust extension module
-(PyO3) that replaces python-chess card by card ([docs/native/DESIGN.md](docs/native/DESIGN.md)).
+evaluation): Python 3.14, PySide6 (Qt Widgets), and our own chess core: a Rust extension module
+(PyO3) behind the facade `chess_trainer.chesscore` ([docs/native/DESIGN.md](docs/native/DESIGN.md)).
 Runs on macOS, Windows and Linux. UI should feel like
 chess.com / lichess (board left, panel right, smooth animation).
 
@@ -43,7 +43,6 @@ cargo run --manifest-path rust/Cargo.toml -p chesscore --release --example bench
 .venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.svg
 .venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
 .venv/bin/python scripts/build_eco.py                            # rebuild opening-name table (SPEC §15.5)
-.venv/bin/python scripts/generate_engine_transcripts.py [--check]  # engine transcripts (native DESIGN §13.6)
 .venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt  # PyInstaller + Pillow, pinned
 .venv/bin/uv pip compile pyproject.toml --extra build --universal --python-version 3.14 -o packaging/requirements-build.txt  # re-pin build deps (SPEC §11)
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec  # app (SPEC §11)
@@ -106,7 +105,6 @@ src/chess_trainer/
                goes through `_native`, which turns a Rust panic into `NativePanicError`
                (native DESIGN §8.2); engine.py is the pure-Python UCI client (native DESIGN §13)
   _chesscore.pyi  stub of the compiled module `_chesscore.<EXT_SUFFIX>` (built, gitignored)
-  _chess_bridge.py  temporary python-chess ↔ native adapters, until card 11 (native DESIGN §9.3)
   about.py     asset/library credits for the About dialog (SPEC §8, §9.3)
   settings/    settings.json + platformdirs    (SPEC §4.1, §9.1)
   pieceset/    piece-set folders + manifests   (SPEC §9.2)
@@ -290,8 +288,10 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   `enum`s for domain types.
 - Follow ruff (line length 100). Short docstrings that cite the SPEC section
   a module implements.
-- python-chess conventions everywhere: square numbering a1 = 0 … h8 = 63,
-  `chess.Move` / `chess.Board` as the in-memory types.
+- `chess_trainer.chesscore` conventions everywhere: squares a1 = 0 … h8 = 63;
+  `chesscore.Board` / `chesscore.Move` as the in-memory types; app code imports the
+  facade, never `_chesscore`. python-chess (GPL) is not a dependency: `tests/test_package.py`
+  fails on any import of module `chess` (one exempt dev-only script, native DESIGN §2).
 
 ## Testing
 
@@ -303,3 +303,7 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   user data dir. Settings/paths code must accept an injected base directory.
   Multi-device tests use one `AppPaths.under(tmp / name)` root per device
   (docs/sync/DESIGN.md §15).
+- The chess golden fixtures (`tests/chesscore/golden/`), the engine transcripts
+  (`tests/engines/transcripts/`) and `tests/engines/data/python_chess_engine_1_11_2.json`
+  are frozen recordings of python-chess's behaviour; nothing regenerates them. Change one only
+  by hand, for an intended behaviour change, with the reason (native DESIGN §5.6).

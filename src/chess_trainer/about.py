@@ -73,9 +73,6 @@ LIBRARIES: tuple[_Library, ...] = (
         "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
         "https://pyside.org",
     ),
-    _Library(
-        "python-chess", "chess", "GPL-3.0-or-later", "https://github.com/niklasf/python-chess"
-    ),
     _Library("pyminiaudio", "miniaudio", "MIT", "https://github.com/irmen/pyminiaudio"),
     _Library("cffi", "cffi", "MIT-0", "https://github.com/python-cffi/cffi"),
     _Library("platformdirs", "platformdirs", "MIT", "https://github.com/tox-dev/platformdirs"),

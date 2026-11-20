@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-import chess
+import platformdirs
 
 from chess_trainer import chesscore
 from chess_trainer.about import (
@@ -118,9 +118,9 @@ def test_library_credits_have_versions_and_licences() -> None:
     ] + [code.name for code in VENDORED]
     python, *rest = credits
     assert python.detail == platform.python_version()
-    chess_credit = next(c for c in credits if c.name == "python-chess")
-    assert chess_credit.detail == chess.__version__
-    assert chess_credit.license == "GPL-3.0-or-later"
+    platformdirs_credit = next(c for c in credits if c.name == "platformdirs")
+    assert platformdirs_credit.detail == platformdirs.__version__
+    assert platformdirs_credit.license == "MIT"
     assert all(c.license and c.sources for c in rest)
     # the native module's crates show the versions it was built from
     crate_credits = credits[len(LIBRARIES) : len(LIBRARIES) + len(CRATES)]

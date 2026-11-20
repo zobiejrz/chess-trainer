@@ -1,0 +1,4851 @@
+{
+ "commands_session": {
+  "transcript": [
+   "> uci",
+   "< id name Fakefish 17",
+   "< id author Tests",
+   "< option name Threads type spin default 1 min 1 max 1024",
+   "< option name Hash type spin default 16 min 1 max 33554432",
+   "< option name SyzygyPath type string default <empty>",
+   "< option name MultiPV type spin default 1 min 1 max 256",
+   "< uciok",
+   "> setoption name Threads value 2",
+   "> setoption name Hash value 32",
+   "> setoption name SyzygyPath value /a b/c",
+   "> setoption name SyzygyPath value ",
+   "> ucinewgame",
+   "> isready",
+   "< readyok",
+   "> position startpos moves g1f3 g8f6 f3g1 f6g8 e2e4",
+   "> go depth 3",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a7a5 a2a3",
+   "< bestmove a7a5",
+   "> setoption name MultiPV value 2",
+   "> position startpos moves g1f3 g8f6 f3g1 f6g8 e2e4",
+   "> go depth 3 nodes 100",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a7a5 a2a3",
+   "< info depth 1 seldepth 3 multipv 2 score cp 27 nodes 1000 pv a7a6 a2a3",
+   "< bestmove a7a5",
+   "> setoption name MultiPV value 1",
+   "> ucinewgame",
+   "> isready",
+   "< readyok",
+   "> position startpos moves g1f3 g8f6 f3g1 f6g8 e2e4",
+   "> go nodes 50000",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a7a5 a2a3",
+   "< bestmove a7a5",
+   "> position startpos moves g1f3 g8f6 f3g1 f6g8 e2e4",
+   "> go nodes 50000",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a7a5 a2a3",
+   "< bestmove a7a5",
+   "> ucinewgame",
+   "> isready",
+   "< readyok",
+   "> position fen 8/8/8/8/8/8/k7/K6R w - - 0 1",
+   "> go depth 2 nodes 3 mate 2 movetime 500",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a1a2",
+   "< bestmove a1a2",
+   "> position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 5",
+   "> go",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a2a3 a7a5",
+   "< bestmove a2a3",
+   "> setoption name MultiPV value 3",
+   "> position fen rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3 moves e5f6",
+   "> go depth 1",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a7a5 a2a3",
+   "< info depth 1 seldepth 3 multipv 2 score cp 27 nodes 1000 pv a7a6 a2a3",
+   "< info depth 1 seldepth 3 multipv 3 score cp 17 nodes 1000 pv b7b5 a2a3",
+   "< bestmove a7a5",
+   "> setoption name MultiPV value 1",
+   "> position fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+   "> go depth 1",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a7a5 a2a3",
+   "< bestmove a7a5",
+   "> position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq e6 0 1",
+   "> go depth 1",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a2a3 a7a5",
+   "< bestmove a2a3",
+   "> position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq e6 0 1 moves e2e4",
+   "> go depth 1",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a7a5 a2a3",
+   "< bestmove a7a5",
+   "> position fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2",
+   "> go depth 1",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a2a3 a7a5",
+   "< bestmove a2a3",
+   "> setoption name MultiPV value 2",
+   "> position startpos moves g1f3 g8f6 f3g1 f6g8 e2e4",
+   "> go infinite",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a7a5 a2a3",
+   "< info depth 1 seldepth 3 multipv 2 score cp 27 nodes 1000 pv a7a6 a2a3",
+   "< info depth 2 seldepth 4 multipv 1 score cp 37 nodes 2000 pv a7a5 a2a3",
+   "< info depth 2 seldepth 4 multipv 2 score cp 27 nodes 2000 pv a7a6 a2a3",
+   "> stop",
+   "< bestmove a7a5",
+   "> setoption name MultiPV value 1",
+   "> position startpos",
+   "> go infinite",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a2a3 a7a5",
+   "< info depth 2 seldepth 4 multipv 1 score cp 37 nodes 2000 pv a2a3 a7a5",
+   "> stop",
+   "< bestmove a2a3",
+   "> stop",
+   "> setoption name SyzygyPath value after leaving the block",
+   "> position startpos",
+   "> go infinite",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a2a3 a7a5",
+   "< info depth 2 seldepth 4 multipv 1 score cp 37 nodes 2000 pv a2a3 a7a5",
+   "> stop",
+   "< bestmove a2a3",
+   "> position startpos",
+   "> go depth 1",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a2a3 a7a5",
+   "< bestmove a2a3",
+   "> isready",
+   "< readyok",
+   "> position startpos",
+   "> go nodes 10",
+   "< info depth 1 seldepth 3 multipv 1 score cp 37 nodes 1000 pv a2a3 a7a5",
+   "< bestmove a2a3",
+   "> quit"
+  ],
+  "values": [
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a7a5", "a2a3"]]}
+   ],
+   [
+    [
+     {"tuple": ["depth", 1]},
+     {"tuple": ["seldepth", 3]},
+     {"tuple": ["multipv", 1]},
+     {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+     {"tuple": ["nodes", 1000]},
+     {"tuple": ["pv", ["a7a5", "a2a3"]]}
+    ],
+    [
+     {"tuple": ["depth", 1]},
+     {"tuple": ["seldepth", 3]},
+     {"tuple": ["multipv", 2]},
+     {"tuple": ["score", {"tuple": ["score", false, null, 27]}]},
+     {"tuple": ["nodes", 1000]},
+     {"tuple": ["pv", ["a7a6", "a2a3"]]}
+    ]
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a7a5", "a2a3"]]}
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a7a5", "a2a3"]]}
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a1a2"]]}
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a2a3", "a7a5"]]}
+   ],
+   [
+    [
+     {"tuple": ["depth", 1]},
+     {"tuple": ["seldepth", 3]},
+     {"tuple": ["multipv", 1]},
+     {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+     {"tuple": ["nodes", 1000]},
+     {"tuple": ["pv", ["a7a5", "a2a3"]]}
+    ],
+    [
+     {"tuple": ["depth", 1]},
+     {"tuple": ["seldepth", 3]},
+     {"tuple": ["multipv", 2]},
+     {"tuple": ["score", {"tuple": ["score", false, null, 27]}]},
+     {"tuple": ["nodes", 1000]},
+     {"tuple": ["pv", ["a7a6", "a2a3"]]}
+    ],
+    [
+     {"tuple": ["depth", 1]},
+     {"tuple": ["seldepth", 3]},
+     {"tuple": ["multipv", 3]},
+     {"tuple": ["score", {"tuple": ["score", false, null, 17]}]},
+     {"tuple": ["nodes", 1000]},
+     {"tuple": ["pv", ["b7b5", "a2a3"]]}
+    ]
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a7a5", "a2a3"]]}
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a2a3", "a7a5"]]}
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a7a5", "a2a3"]]}
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a2a3", "a7a5"]]}
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a7a5", "a2a3"]]}
+   ],
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 2]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 27]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a7a6", "a2a3"]]}
+   ],
+   [
+    {"tuple": ["depth", 2]},
+    {"tuple": ["seldepth", 4]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 37]}]},
+    {"tuple": ["nodes", 2000]},
+    {"tuple": ["pv", ["a7a5", "a2a3"]]}
+   ],
+   [
+    {"tuple": ["depth", 2]},
+    {"tuple": ["seldepth", 4]},
+    {"tuple": ["multipv", 2]},
+    {"tuple": ["score", {"tuple": ["score", false, null, 27]}]},
+    {"tuple": ["nodes", 2000]},
+    {"tuple": ["pv", ["a7a6", "a2a3"]]}
+   ],
+   "a7a5",
+   [
+    {"tuple": ["depth", 1]},
+    {"tuple": ["seldepth", 3]},
+    {"tuple": ["multipv", 1]},
+    {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+    {"tuple": ["nodes", 1000]},
+    {"tuple": ["pv", ["a2a3", "a7a5"]]}
+   ],
+   [
+    [
+     {"tuple": ["depth", 2]},
+     {"tuple": ["seldepth", 4]},
+     {"tuple": ["multipv", 1]},
+     {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+     {"tuple": ["nodes", 2000]},
+     {"tuple": ["pv", ["a2a3", "a7a5"]]}
+    ]
+   ],
+   "a2a3"
+  ]
+ },
+ "edge_cases": {
+  "commands": [
+   "uci",
+   "ucinewgame",
+   "isready",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position fen R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position fen r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "go depth 1",
+   "position fen rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "setoption name MultiPV value 2",
+   "position startpos",
+   "go depth 1",
+   "setoption name MultiPV value 3",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "setoption name MultiPV value 1",
+   "position startpos",
+   "go depth 1",
+   "setoption name MultiPV value 2",
+   "position startpos",
+   "go depth 1",
+   "setoption name MultiPV value 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position fen r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "position startpos",
+   "go depth 1",
+   "quit"
+  ],
+  "outcomes": [
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["seldepth", 7]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+       {"tuple": ["nodes", 10]},
+       {"tuple": ["nps", 20]},
+       {"tuple": ["time", 0.5]},
+       {"tuple": ["pv", ["e2e4"]]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["seldepth", 7]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+       {"tuple": ["nodes", 10]},
+       {"tuple": ["nps", 20]},
+       {"tuple": ["time", 0.5]},
+       {"tuple": ["pv", ["e2e4"]]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["lowerbound", true]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+       {"tuple": ["pv", ["e2e4"]]}
+      ],
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["upperbound", true]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 9]}]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["lowerbound", true]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 9]}]},
+       {"tuple": ["pv", ["e2e4"]]},
+       {"tuple": ["upperbound", true]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["lowerbound", true]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 5]}]}
+      ],
+      [{"tuple": ["upperbound", true]}, {"tuple": ["score", {"tuple": ["score", true, null, 5]}]}]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["lowerbound", true]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 5]}]},
+       {"tuple": ["upperbound", true]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["upperbound", true]}, {"tuple": ["score", {"tuple": ["score", true, null, 5]}]}]],
+     [[{"tuple": ["upperbound", true]}, {"tuple": ["score", {"tuple": ["score", true, null, 5]}]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["score", {"tuple": ["score", true, null, 5]}]}, {"tuple": ["depth", 3]}],
+      [{"tuple": ["score", {"tuple": ["score", true, null, 2]}]}]
+     ],
+     [[{"tuple": ["score", {"tuple": ["score", true, null, 2]}]}, {"tuple": ["depth", 3]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["score", {"tuple": ["score", true, null, 18]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [51, 934, 15]}]}]},
+       {"tuple": ["nodes", 9]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["score", {"tuple": ["score", true, null, 18]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [51, 934, 15]}]}]},
+       {"tuple": ["nodes", 9]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["lowerbound", true]}, {"tuple": ["depth", 3]}],
+      [{"tuple": ["upperbound", true]}, {"tuple": ["depth", 3]}]
+     ],
+     [[{"tuple": ["lowerbound", true]}, {"tuple": ["depth", 3]}, {"tuple": ["upperbound", true]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["depth", 5]}, {"tuple": ["score", {"tuple": ["score", true, 0, -1000000]}]}],
+      [{"tuple": ["depth", 5]}, {"tuple": ["score", {"tuple": ["score", true, 0, -1000000]}]}],
+      [{"tuple": ["score", {"tuple": ["score", true, 2, 999998]}]}]
+     ],
+     [[{"tuple": ["depth", 5]}, {"tuple": ["score", {"tuple": ["score", true, 2, 999998]}]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["score", {"tuple": ["score", true, 3, 999997]}]},
+       {"tuple": ["pv", ["e2e4"]]}
+      ],
+      [{"tuple": ["depth", 5]}, {"tuple": ["score", {"tuple": ["score", true, -3, -999997]}]}]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["score", {"tuple": ["score", true, -3, -999997]}]},
+       {"tuple": ["pv", ["e2e4"]]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 0]}, {"tuple": ["score", {"tuple": ["score", false, 0, -1000000]}]}]],
+     [[{"tuple": ["depth", 0]}, {"tuple": ["score", {"tuple": ["score", false, 0, -1000000]}]}]],
+     null,
+     null
+    ]
+   },
+   {"tuple": [[], [[]], "a2a3", null]},
+   {"tuple": [[], [[]], "a2a3", null]},
+   {
+    "tuple": [
+     [
+      [{"tuple": ["depth", 5]}, {"tuple": ["nodes", 5]}],
+      [{"tuple": ["score", {"tuple": ["score", true, null, 1000]}]}],
+      [{"tuple": ["score", {"tuple": ["score", true, null, 5]}]}]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["nodes", 5]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 5]}]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["score", {"tuple": ["score", true, null, 7]}]}],
+      [{"tuple": ["score", {"tuple": ["score", true, null, 99999999999999999999]}]}],
+      [{"tuple": ["score", {"tuple": ["score", true, -10, -999990]}]}]
+     ],
+     [[{"tuple": ["score", {"tuple": ["score", true, -10, -999990]}]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["score", {"tuple": ["score", true, 2, 999998]}]}],
+      [{"tuple": ["upperbound", true]}, {"tuple": ["score", {"tuple": ["score", true, null, 6]}]}]
+     ],
+     [[{"tuple": ["score", {"tuple": ["score", true, null, 6]}]}, {"tuple": ["upperbound", true]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 10]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [300, 400, 300]}]}]}
+      ],
+      [{"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]}],
+      [{"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [-1, 2, 3]}]}]}]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 10]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [-1, 2, 3]}]}]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 3]}], [{"tuple": ["depth", 3]}], [{"tuple": ["depth", 3]}]],
+     [[{"tuple": ["depth", 3]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 3]}, {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [4, 5, 6]}]}]}]],
+     [[{"tuple": ["depth", 3]}, {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [4, 5, 6]}]}]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["nodes", 5]}], [{"tuple": ["depth", 4]}], [{"tuple": ["depth", 5]}]],
+     [[{"tuple": ["nodes", 5]}, {"tuple": ["depth", 5]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["depth", -1]}],
+      [{"tuple": ["seldepth", -3]}, {"tuple": ["depth", 0]}],
+      [{"tuple": ["depth", 2]}]
+     ],
+     [[{"tuple": ["depth", 2]}, {"tuple": ["seldepth", -3]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["nodes", 18446744073709551616]}, {"tuple": ["time", 0.001]}],
+      [{"tuple": ["time", 1.5]}],
+      [{"tuple": ["time", -0.005]}]
+     ],
+     [[{"tuple": ["nodes", 18446744073709551616]}, {"tuple": ["time", -0.005]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {"tuple": [[[{"tuple": ["depth", 3]}]], [[{"tuple": ["depth", 3]}]], "a2a3", null]},
+   {
+    "tuple": [
+     [
+      [{"tuple": ["hashfull", 5]}, {"tuple": ["cpuload", 9]}, {"tuple": ["nps", 3]}],
+      [{"tuple": ["cpuload", 500]}, {"tuple": ["ebf", 1.5]}]
+     ],
+     [
+      [
+       {"tuple": ["hashfull", 5]},
+       {"tuple": ["cpuload", 500]},
+       {"tuple": ["nps", 3]},
+       {"tuple": ["ebf", 1.5]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 3]}, {"tuple": ["nodes", 10]}]],
+     [[{"tuple": ["depth", 3]}, {"tuple": ["nodes", 10]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["depth", 5]}],
+      [{"tuple": ["depth", 5]}],
+      [{"tuple": ["depth", 5]}, {"tuple": ["pv", []]}]
+     ],
+     [[{"tuple": ["depth", 5]}, {"tuple": ["pv", []]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["pv", ["0000", "e7e5"]]}],
+      [{"tuple": ["pv", ["e2e4"]]}],
+      [{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}]
+     ],
+     [[{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["pv", ["e2e4", "e7e5"]]}, {"tuple": ["nodes", 9]}], [{"tuple": ["pv", ["d2d4"]]}]],
+     [[{"tuple": ["pv", ["d2d4"]]}, {"tuple": ["nodes", 9]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {"tuple": [[[{"tuple": ["nodes", 5]}]], [[{"tuple": ["nodes", 5]}]], "a2a3", null]},
+   {"tuple": [[[{"tuple": ["pv", []]}]], [[{"tuple": ["pv", []]}]], "a2a3", null]},
+   {
+    "tuple": [
+     [[{"tuple": ["pv", []]}], [{"tuple": ["pv", ["e2e4"]]}], [{"tuple": ["pv", []]}]],
+     [[{"tuple": ["pv", []]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 7]}], [{"tuple": ["depth", 7]}]],
+     [[{"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 7]}], [{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}]],
+     [[{"tuple": ["depth", 7]}, {"tuple": ["pv", ["e2e4"]]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}], [{"tuple": ["depth", 7]}]],
+     [[{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}],
+      [{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}],
+      [{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}]
+     ],
+     [[{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 7]}], [{"tuple": ["depth", 7]}]],
+     [[{"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}], [{"tuple": ["depth", 7]}]],
+     [[{"tuple": ["pv", ["e2e4"]]}, {"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 7]}], [{"tuple": ["depth", 7]}]],
+     [[{"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {"tuple": [[[{"tuple": ["depth", 7]}]], [[{"tuple": ["depth", 7]}]], "a2a3", null]},
+   {
+    "tuple": [
+     [
+      [{"tuple": ["depth", 2]}, {"tuple": ["pv", ["0000", "0000", "e2e4"]]}],
+      [{"tuple": ["depth", 2]}, {"tuple": ["pv", ["e2e4", "0000", "d2d4"]]}]
+     ],
+     [[{"tuple": ["depth", 2]}, {"tuple": ["pv", ["e2e4", "0000", "d2d4"]]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["depth", 2]}],
+      [{"tuple": ["depth", 2]}, {"tuple": ["pv", ["e1g1", "e8c8", "a1d1"]]}],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["currmove", "e1h1"]},
+       {"tuple": ["refutation", [{"tuple": ["e1g1", ["e8c8"]]}]]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["pv", ["e1g1", "e8c8", "a1d1"]]},
+       {"tuple": ["currmove", "e1h1"]},
+       {"tuple": ["refutation", [{"tuple": ["e1g1", ["e8c8"]]}]]}
+      ]
+     ],
+     "e1g1",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 2]}, {"tuple": ["pv", ["e7e5"]]}]],
+     [[{"tuple": ["depth", 2]}, {"tuple": ["pv", ["e7e5"]]}]],
+     "e7e5",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["pv", ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1"]]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["pv", ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1"]]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["string", "hello world depth 3"]}],
+      [{"tuple": ["depth", 3]}, {"tuple": ["string", "hello world"]}]
+     ],
+     [[{"tuple": ["string", "hello world"]}, {"tuple": ["depth", 3]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["string", "a   b  "]}],
+      [{"tuple": ["string", ""]}],
+      [{"tuple": ["string", "a\tb"]}],
+      [{"tuple": ["string", "x"]}]
+     ],
+     [[{"tuple": ["string", "x"]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["depth", 3]}],
+      [{"tuple": ["depth", 3]}],
+      [{"tuple": ["depth", 3]}, {"tuple": ["score", {"tuple": ["score", true, null, 4]}]}]
+     ],
+     [[{"tuple": ["depth", 3]}, {"tuple": ["score", {"tuple": ["score", true, null, 4]}]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 3]}, {"tuple": ["score", {"tuple": ["score", true, null, 4]}]}]],
+     [[{"tuple": ["depth", 3]}, {"tuple": ["score", {"tuple": ["score", true, null, 4]}]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["currmove", "e2e4"]}, {"tuple": ["currmovenumber", 1]}],
+      [{"tuple": ["currmove", "e2e5"]}],
+      [{"tuple": ["currmove", "0000"]}]
+     ],
+     [[{"tuple": ["currmove", "0000"]}, {"tuple": ["currmovenumber", 1]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["currmove", "P@e4"]}],
+      [{"tuple": ["currmove", "e2e4q"]}],
+      [{"tuple": ["depth", 4]}]
+     ],
+     [[{"tuple": ["currmove", "e2e4q"]}, {"tuple": ["depth", 4]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 7]}], [{"tuple": ["depth", 7]}]],
+     [[{"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 7]}], [{"tuple": ["depth", 7]}]],
+     [[{"tuple": ["depth", 7]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["refutation", []]}],
+      [{"tuple": ["refutation", [{"tuple": ["e2e4", ["e7e5"]]}]]}],
+      [{"tuple": ["refutation", [{"tuple": ["e2e4", []]}]]}]
+     ],
+     [[{"tuple": ["refutation", [{"tuple": ["e2e4", []]}]]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["refutation", [{"tuple": ["e2e4", ["e7e5"]]}]]}, {"tuple": ["depth", 3]}],
+      [{"tuple": ["refutation", []]}, {"tuple": ["depth", 3]}]
+     ],
+     [[{"tuple": ["refutation", []]}, {"tuple": ["depth", 3]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["refutation", []]}, {"tuple": ["depth", 3]}],
+      [{"tuple": ["refutation", []]}, {"tuple": ["depth", 3]}]
+     ],
+     [[{"tuple": ["refutation", []]}, {"tuple": ["depth", 3]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["refutation", [{"tuple": ["e2e4", ["e7e5"]]}, {"tuple": ["d2d4", ["d7d5"]]}]]}]],
+     [[{"tuple": ["refutation", [{"tuple": ["e2e4", ["e7e5"]]}, {"tuple": ["d2d4", ["d7d5"]]}]]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["currline", [{"tuple": [1, ["e2e4", "e7e5"]]}]]}],
+      [{"tuple": ["currline", []]}],
+      [{"tuple": ["currline", [{"tuple": [2, []]}]]}]
+     ],
+     [[{"tuple": ["currline", [{"tuple": [2, []]}]]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["currline", [{"tuple": [1, ["e2e4", "e7e5"]]}]]}, {"tuple": ["depth", 3]}],
+      [{"tuple": ["currline", []]}, {"tuple": ["depth", 3]}]
+     ],
+     [[{"tuple": ["currline", []]}, {"tuple": ["depth", 3]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["currline", []]}, {"tuple": ["depth", 3]}],
+      [{"tuple": ["currline", [{"tuple": [1, []]}]]}, {"tuple": ["depth", 3]}]
+     ],
+     [[{"tuple": ["currline", [{"tuple": [1, []]}]]}, {"tuple": ["depth", 3]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["currline", [{"tuple": [1, ["e2e4"]]}, {"tuple": [2, ["d2d4"]]}]]}]],
+     [[{"tuple": ["currline", [{"tuple": [1, ["e2e4"]]}, {"tuple": [2, ["d2d4"]]}]]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["multipv", 0]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ],
+      [{"tuple": ["depth", 3]}, {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}]
+     ],
+     [
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["multipv", 0]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ]
+     ],
+     [
+      [],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ],
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["multipv", 2]}, {"tuple": ["score", {"tuple": ["score", true, null, 3]}]}],
+      [{"tuple": ["depth", 3]}, {"tuple": ["multipv", 2]}]
+     ],
+     [
+      [],
+      [
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 3]}]},
+       {"tuple": ["depth", 3]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["multipv", 3]}, {"tuple": ["depth", 1]}],
+      [{"tuple": ["multipv", 0]}, {"tuple": ["depth", 9]}],
+      [{"tuple": ["multipv", -1]}, {"tuple": ["depth", 4]}]
+     ],
+     [
+      [],
+      [{"tuple": ["multipv", -1]}, {"tuple": ["depth", 4]}],
+      [{"tuple": ["multipv", 0]}, {"tuple": ["depth", 9]}]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ],
+      [
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 2]}]}
+      ],
+      [
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 3]}]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ],
+      [
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 2]}]}
+      ],
+      [
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 3]}]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 2]}]}
+      ]
+     ],
+     [
+      [],
+      [
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 2]}]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {"tuple": [[], [[]], "a2a3", null]},
+   {"tuple": [[], [[]], "a2a3", null]},
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ],
+      [{"tuple": ["depth", 2]}, {"tuple": ["score", {"tuple": ["score", true, null, 4]}]}],
+      [{"tuple": ["multipv", 1]}, {"tuple": ["nodes", 5]}]
+     ],
+     [
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 4]}]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["nodes", 5]}
+      ],
+      [
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]},
+       {"tuple": ["pv", ["e2e4"]]}
+      ],
+      [{"tuple": ["depth", 2]}, {"tuple": ["currmove", "d2d4"]}, {"tuple": ["currmovenumber", 3]}],
+      [{"tuple": ["nodes", 5]}]
+     ],
+     [
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]},
+       {"tuple": ["pv", ["e2e4"]]},
+       {"tuple": ["currmove", "d2d4"]},
+       {"tuple": ["currmovenumber", 3]},
+       {"tuple": ["nodes", 5]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]},
+       {"tuple": ["pv", ["e2e4"]]}
+      ],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 2]}]},
+       {"tuple": ["pv", ["d2d4"]]}
+      ],
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["lowerbound", true]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 3]}]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 3]}]},
+       {"tuple": ["pv", ["d2d4"]]},
+       {"tuple": ["lowerbound", true]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {"tuple": [[], [[]], "a2a3", null]},
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["lowerbound", true]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["lowerbound", true]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 37]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["pv", ["e2e4"]]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["pv", ["e2e4"]]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["refutation", [{"tuple": ["e2e4", ["e7e5"]]}]]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["refutation", [{"tuple": ["e2e4", ["e7e5"]]}]]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["currline", [{"tuple": [1, ["e2e4"]]}]]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     [
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [1, 2, 3]}]}]},
+       {"tuple": ["currline", [{"tuple": [1, ["e2e4"]]}]]},
+       {"tuple": ["string", "x"]}
+      ]
+     ],
+     "a2a3",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [[{"tuple": ["depth", 3]}], [{"tuple": ["string", "only"]}]],
+     [[{"tuple": ["depth", 3]}, {"tuple": ["string", "only"]}]],
+     "a2a3",
+     null
+    ]
+   },
+   {"tuple": [[], [[]], "a2a3", null]},
+   {"tuple": [[], [[]], null, null]},
+   {"tuple": [[], [[]], "0000", null]},
+   {"tuple": [[], [[]], "e2e4", "e7e5"]},
+   {"tuple": [[], [[]], "e2e4", null]},
+   {"tuple": [[], [[]], "e2e4", null]},
+   {"tuple": [[], [[]], null, null]},
+   {"tuple": [[], [[]], "e2e4", null]},
+   {"tuple": [[], [[]], "e2e4", null]},
+   {"tuple": [[], [[]], "e2e4", null]},
+   {"tuple": [[], [[]], "e2e4", null]},
+   {"tuple": [[], [[]], "a2a3", null]},
+   {"tuple": [[], [[]], "e1g1", "e8c8"]},
+   {
+    "tuple": ["error", "illegal uci: 'e2e5' in rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]
+   },
+   {"tuple": ["error", "expected uci string to be of length 4 or 5: 'garbage'"]},
+   {"tuple": ["play", "e2e4", "e7e5"]}
+  ],
+  "searches": [
+   [
+    ["info depth 5 seldepth 7 multipv 1 score cp 37 nodes 10 nps 20 time 500 pv e2e4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 5 score cp 37 lowerbound pv e2e4", "info depth 5 score cp 9 upperbound"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 5 score cp 5 lowerbound upperbound", "info score cp 5 upperbound low"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info score cp 5 upperbound lowerbound"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info score cp 5 depth 3 lowerbound", "info lowerbound score cp 2"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info score cp 18 wdl 51 934 15 upperbound nodes 9"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info score cp x lowerbound depth 3", "info score mate x upperbound depth 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 5 score mate 0", "info depth 5 score mate -0", "info score mate +2"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 5 score mate 3 pv e2e4", "info depth 5 score mate -3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 0 score mate 0"],
+    "R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1",
+    [],
+    null,
+    "ALL",
+    "bestmove (none)",
+    false
+   ],
+   [
+    ["info score cp", "info score", "info score foo 3", "info score foo depth 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info score depth 3", "info score cp depth 3", "info score lowerbound cp 5"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 5 score cp 12x nodes 5", "info score cp 1_000", "info score cp +5"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info score cp 007", "info score cp 99999999999999999999", "info score mate -1_0"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info score cp 1 score mate 2", "info score cp 5 upperbound score cp 6"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 5 score cp 10 wdl 300 400 300", "info wdl 1 2 3 4", "info wdl -1 2 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 3 wdl 1 2", "info depth 3 wdl a b c", "info wdl 1 2 x depth 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 3 wdl 1 2 3 wdl 4 5 6", "info wdl 1 2"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth x", "info depth x nodes 5", "info depth 3 depth 4", "info depth ５"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth -1", "info seldepth -3 depth 0", "info depth 1e3", "info depth 2 seldepth"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info nodes 18446744073709551616 time 1", "info time 1500", "info time -5"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info nps 1.5", "info time 1.5 depth 3", "info nodes", "info hashfull x"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info hashfull 5 tbhits x sbhits 3 cpuload 9 nps 3", "info cpuload 500 ebf 1.5"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info ebf x", "info depth 3 foo 7 nodes 10"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 5 pv e2e4 e2e4 d2d4", "info depth 5 pv e2e5", "info depth 5 pv"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv 0000 e7e5", "info pv e2e4 garbage", "info pv e2e4 garbage depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4 e7e5 nodes 9 e2e4", "info pv e2e4 e7e5 pv d2d4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e5 nodes 5"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4q", "info pv e2e4x", "info pv a1a1", "info pv e9e4", "info pv P@e4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv (none)", "info pv e2e4 E7E5 g1f3", "info pv E2E4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4 e2e4x depth 7", "info pv e2e4 e7e5xyz depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4 a1a1 depth 7", "info pv e2e4 0000x depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4 00000 depth 7", "info pv e2e4 P@e4x depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4 p@e4 depth 7", "info pv e2e4 e7 depth 7", "info pv e2e4 e7e depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4 e7e5k depth 7", "info pv e2e4 e7e5p depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4 i7e5 depth 7", "info pv e2e4 e7e5 e2e4 depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e4 e7e5Q depth 7", "info pv e1h1 depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info pv e2e5 e7e5 depth 7 a2a3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 2 pv 0000 0000 e2e4", "info depth 2 pv e2e4 0000 d2d4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 2 pv e1h1 e8h8",
+     "info depth 2 pv e1g1 e8c8 a1d1",
+     "info depth 2 currmove e1h1 refutation e1h1 e8a8"
+    ],
+    "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e1g1",
+    false
+   ],
+   [
+    ["info depth 2 pv e7e5", "info pv e2e4"],
+    "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e7e5",
+    false
+   ],
+   [
+    ["info depth 2 pv e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info string hello world depth 3", "info depth 3 string hello world"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info string  a   b  ", "info string", "info string a\tb", "info string x\r"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 3\r", "  info depth 3", "info  depth  3  score  cp  4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 3\tscore cp 4", "info", "infox depth 3", "INFO depth 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info currmove e2e4 currmovenumber 1", "info currmove e2e5", "info currmove 0000"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info currmove P@e4", "info currmove e2e4q", "info currmove xyz depth 4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info currmove e2 depth 7", "info currmove e2e4x depth 7", "info currmove depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info currmove a1a1 depth 7", "info currmove i2e4 depth 7"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info refutation d1h5 g6h5", "info refutation e2e4 e7e5", "info refutation e2e4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info refutation e2e4 e7e5 depth 3", "info refutation e2e4 e7e6 e7e5 depth 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info refutation e2e5 e7e5 depth 3", "info refutation garbage depth 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info refutation e2e4 e7e5 refutation d2d4 d7d5"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info currline 1 e2e4 e7e5", "info currline e2e4 e7e5", "info currline 2"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info currline 1 e2e4 e7e5 depth 3", "info currline 1 e2e4 e2e4 depth 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info currline x e2e4 depth 3", "info currline 1 depth 3"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info currline 1 e2e4 currline 2 d2d4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 3 multipv 0 score cp 1", "info depth 3 multipv x score cp 1"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 3 multipv 3 score cp 1", "info depth 2 multipv 2 score cp 1"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info multipv 1 score cp 3 multipv 2", "info depth 3 multipv 2"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info multipv 3 depth 1", "info multipv 0 depth 9", "info multipv -1 depth 4"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info multipv 1 depth 1 score cp 1",
+     "info multipv 2 depth 1 score cp 2",
+     "info multipv 3 depth 1 score cp 3"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    2,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info multipv 2 depth 1 score cp 2"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    3,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    3,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info multipv 2 depth 1 score cp 1", "info depth 2 score cp 4", "info multipv 1 nodes 5"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    2,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 1 score cp 1 pv e2e4",
+     "info depth 2 currmove d2d4 currmovenumber 3",
+     "info nodes 5"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 1 score cp 1 pv e2e4",
+     "info depth 2 score cp 2 pv d2d4",
+     "info depth 3 score cp 3 lowerbound"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 5 score cp 37 lowerbound wdl 1 2 3 pv e2e4 refutation e2e4 e7e5 currline 1 e2e4 string x"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "NONE",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 5 score cp 37 lowerbound wdl 1 2 3 pv e2e4 refutation e2e4 e7e5 currline 1 e2e4 string x"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "BASIC",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 5 score cp 37 lowerbound wdl 1 2 3 pv e2e4 refutation e2e4 e7e5 currline 1 e2e4 string x"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "SCORE",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 5 score cp 37 lowerbound wdl 1 2 3 pv e2e4 refutation e2e4 e7e5 currline 1 e2e4 string x"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "PV",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 5 score cp 37 lowerbound wdl 1 2 3 pv e2e4 refutation e2e4 e7e5 currline 1 e2e4 string x"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "REFUTATION",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [
+     "info depth 5 score cp 37 lowerbound wdl 1 2 3 pv e2e4 refutation e2e4 e7e5 currline 1 e2e4 string x"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "CURRLINE",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info depth 3 score cp 1", "info string only", "info score cp 1 lowerbound"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "PV",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    ["info score cp 1 lowerbound"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "BASIC",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove (none)",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove 0000",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e2e4 ponder e7e5",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e2e4 ponder e7e9",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e2e4 ponder e2e4",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e2e4 ponder",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "  bestmove   e2e4  ",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e2e4 foo bar",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e2e4 ponder (none)",
+    false
+   ],
+   [
+    ["readyok", "uciok", "id name Y", "option name Z type spin default 1 min 0 max 2"],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove a2a3",
+    false
+   ],
+   [
+    [],
+    "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e1h1 ponder e8a8",
+    false
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e2e5",
+    true
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove garbage",
+    true
+   ],
+   [
+    [],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    [],
+    null,
+    "ALL",
+    "bestmove e2e4 ponder e7e5",
+    true
+   ]
+  ]
+ },
+ "format": "What python-chess's chess.engine made of each input, in the test's plain() form: moves as UCI, scores as ['score', turn, mate, cp with mate_score 1e6], WDL as ['wdl', turn, (w, d, l)], dicts as lists of (key, value) pairs in order; a tuple is written {\"tuple\": [...]}. recorded_stockfish and edge_cases: searches = the inputs [lines, fen, moves, multipv, info, best, play], outcomes = per search (infos, merged multipv, best, ponder) or ('play', move, ponder) or ('error', text), commands = the lines the scripted engine received. handshakes: uci = the engine's lines, result = (sorted id items, options) or (exception class name, text). commands_session: values = what session() found, transcript = the logging fake's transcript, one line each (every line ends with a newline).",
+ "handshakes": [
+  {
+   "result": {
+    "tuple": [
+     [
+      {"tuple": ["author", "the Stockfish developers (see AUTHORS file)"]},
+      {"tuple": ["name", "Stockfish 17.1"]}
+     ],
+     [
+      {"tuple": ["Debug Log File", ["Debug Log File", "string", "<empty>", null, null, []]]},
+      {"tuple": ["NumaPolicy", ["NumaPolicy", "string", "auto", null, null, []]]},
+      {"tuple": ["Threads", ["Threads", "spin", 1, 1, 1024, []]]},
+      {"tuple": ["Hash", ["Hash", "spin", 16, 1, 33554432, []]]},
+      {"tuple": ["Clear Hash", ["Clear Hash", "button", null, null, null, []]]},
+      {"tuple": ["Ponder", ["Ponder", "check", false, null, null, []]]},
+      {"tuple": ["MultiPV", ["MultiPV", "spin", 1, 1, 256, []]]},
+      {"tuple": ["Skill Level", ["Skill Level", "spin", 20, 0, 20, []]]},
+      {"tuple": ["Move Overhead", ["Move Overhead", "spin", 10, 0, 5000, []]]},
+      {"tuple": ["nodestime", ["nodestime", "spin", 0, 0, 10000, []]]},
+      {"tuple": ["UCI_Chess960", ["UCI_Chess960", "check", false, null, null, []]]},
+      {"tuple": ["UCI_LimitStrength", ["UCI_LimitStrength", "check", false, null, null, []]]},
+      {"tuple": ["UCI_Elo", ["UCI_Elo", "spin", 1320, 1320, 3190, []]]},
+      {"tuple": ["UCI_ShowWDL", ["UCI_ShowWDL", "check", false, null, null, []]]},
+      {"tuple": ["SyzygyPath", ["SyzygyPath", "string", "<empty>", null, null, []]]},
+      {"tuple": ["SyzygyProbeDepth", ["SyzygyProbeDepth", "spin", 1, 1, 100, []]]},
+      {"tuple": ["Syzygy50MoveRule", ["Syzygy50MoveRule", "check", true, null, null, []]]},
+      {"tuple": ["SyzygyProbeLimit", ["SyzygyProbeLimit", "spin", 7, 0, 7, []]]},
+      {"tuple": ["EvalFile", ["EvalFile", "string", "nn-1c0000000000.nnue", null, null, []]]},
+      {
+       "tuple": ["EvalFileSmall", ["EvalFileSmall", "string", "nn-37f18f62d772.nnue", null, null, []]]
+      }
+     ]
+    ]
+   },
+   "uci": [
+    "Stockfish 17.1 by the Stockfish developers (see AUTHORS file)",
+    "id name Stockfish 17.1",
+    "id author the Stockfish developers (see AUTHORS file)",
+    "",
+    "option name Debug Log File type string default <empty>",
+    "option name NumaPolicy type string default auto",
+    "option name Threads type spin default 1 min 1 max 1024",
+    "option name Hash type spin default 16 min 1 max 33554432",
+    "option name Clear Hash type button",
+    "option name Ponder type check default false",
+    "option name MultiPV type spin default 1 min 1 max 256",
+    "option name Skill Level type spin default 20 min 0 max 20",
+    "option name Move Overhead type spin default 10 min 0 max 5000",
+    "option name nodestime type spin default 0 min 0 max 10000",
+    "option name UCI_Chess960 type check default false",
+    "option name UCI_LimitStrength type check default false",
+    "option name UCI_Elo type spin default 1320 min 1320 max 3190",
+    "option name UCI_ShowWDL type check default false",
+    "option name SyzygyPath type string default <empty>",
+    "option name SyzygyProbeDepth type spin default 1 min 1 max 100",
+    "option name Syzygy50MoveRule type check default true",
+    "option name SyzygyProbeLimit type spin default 7 min 0 max 7",
+    "option name EvalFile type string default nn-1c0000000000.nnue",
+    "option name EvalFileSmall type string default nn-37f18f62d772.nnue",
+    "uciok"
+   ]
+  },
+  {
+   "result": {
+    "tuple": [
+     [{"tuple": ["author", ""]}, {"tuple": ["foo", "bar"]}, {"tuple": ["name", "Second"]}],
+     [
+      {"tuple": ["Skill Level", ["Skill Level", "spin", 20, 0, 20, []]]},
+      {"tuple": ["UCI_Chess960", ["UCI_Chess960", "check", false, null, null, []]]},
+      {"tuple": ["Ponder", ["Ponder", "check", true, null, null, []]]},
+      {"tuple": ["C", ["C", "check", true, null, null, []]]},
+      {"tuple": ["D", ["D", "check", "", null, null, []]]},
+      {"tuple": ["E", ["E", "check", true, null, null, []]]},
+      {"tuple": ["Clear Hash", ["Clear Hash", "button", null, null, null, []]]},
+      {"tuple": ["B", ["B", "button", null, null, null, []]]},
+      {
+       "tuple": ["Style", ["Style", "combo", "Normal", null, null, ["Solid", "Normal", "Risky Play"]]]
+      },
+      {"tuple": ["Cb", ["Cb", "combo", "A", null, null, ["A", "B  C", ""]]]},
+      {"tuple": ["SyzygyPath", ["SyzygyPath", "string", "<empty>", null, null, []]]},
+      {"tuple": ["Debug Log File", ["Debug Log File", "string", "", null, null, []]]},
+      {"tuple": ["NoDefault", ["NoDefault", "string", "", null, null, []]]},
+      {"tuple": ["S", ["S", "string", "a  b", null, null, []]]},
+      {"tuple": ["T", ["T", "string", "<empty> x", null, null, []]]},
+      {"tuple": ["Reordered", ["Reordered", "spin", 1, 0, 9, []]]},
+      {"tuple": ["dup", ["dup", "spin", 5, 0, 9, []]]},
+      {"tuple": ["SpinNoMin", ["SpinNoMin", "spin", 4, null, null, []]]},
+      {"tuple": ["Bad", ["Bad", "spin", 1, null, 3, []]]},
+      {"tuple": ["Sp", ["Sp", "spin", 5, 1, 9, ["3"]]]},
+      {"tuple": ["M", ["M", "spin", 1, null, null, []]]},
+      {"tuple": ["", ["", "spin", 1, null, null, []]]}
+     ]
+    ]
+   },
+   "uci": [
+    "Fakefish 1.0 by nobody",
+    "id name  Stock fish  17 ",
+    "id author A B",
+    "id foo bar",
+    "id name Second",
+    "id author",
+    "option name Skill Level type spin default 20 min 0 max 20",
+    "option name UCI_Chess960 type check default false",
+    "option name Ponder type check default true",
+    "option name C type check default False",
+    "option name D type check",
+    "option name E type check default 1",
+    "option name Clear Hash type button",
+    "option name B type button default x",
+    "option name Style type combo default Normal var Solid var Normal var Risky Play",
+    "option name Cb type combo default A var A var  B  C var",
+    "option name SyzygyPath type string default <empty>",
+    "option name Debug Log File type string default",
+    "option name NoDefault type string",
+    "option name S type string default  a  b ",
+    "option name T type string default <empty> x",
+    "option type spin name Reordered default 1 min 0 max 9",
+    "option name Dup type spin default 1 min 0 max 9",
+    "option name dup type spin default 5 min 0 max 9",
+    "option name SpinNoMin type spin default 4",
+    "option name Bad type spin default 1 min x max 3",
+    "option name Sp type spin default 5 min 1 max 9 var 3",
+    "option name N name M type spin default 1",
+    "option name   type spin default 1",
+    "uciok extra",
+    "",
+    "@bytes ff fe 0a",
+    "uciok"
+   ]
+  },
+  {
+   "result": {"tuple": ["EngineError", "unknown option type: 'slider'"]},
+   "uci": ["option name Unk type slider default 1", "uciok"]
+  },
+  {
+   "result": {"tuple": ["EngineError", "unknown option type: ''"]},
+   "uci": ["option name Typeless default 3", "uciok"]
+  },
+  {
+   "result": {"tuple": ["EngineError", "unknown option type: ''"]},
+   "uci": ["option", "uciok"]
+  },
+  {
+   "result": {"tuple": ["EngineError", "expected integer for spin option 'Y', got: ''"]},
+   "uci": ["option name Y type spin default", "uciok"]
+  },
+  {
+   "result": {"tuple": ["EngineError", "invalid value for combo option 'Cb', got:  (available: A, B)"]},
+   "uci": ["option name Cb type combo var A var B", "uciok"]
+  },
+  {
+   "result": {"tuple": ["EngineError", "expected integer for spin option 'Weird', got: 'x'"]},
+   "uci": ["option name Weird type spin default x min y max z", "uciok"]
+  },
+  {
+   "result": {"tuple": ["EngineError", "expected value for option 'Far' to be at most 20, got: 50"]},
+   "uci": ["option name Far type spin default 50 min 0 max 20", "uciok"]
+  },
+  {
+   "result": {"tuple": ["EngineError", "expected value for option 'Low' to be at least 0, got: -1"]},
+   "uci": ["option name Low type spin default -1 min 0 max 20", "uciok"]
+  },
+  {
+   "result": {"tuple": ["EngineTerminatedError", "engine process died unexpectedly (exit code: 3)"]},
+   "uci": ["id name X", "@exit 3"]
+  }
+ ],
+ "meta": {
+  "generator": "a throw-away script outside the repository (native DESIGN §13.7) that ran the python-chess side of card 10a's differential test once; the test now compares chesscore.engine against this file",
+  "inputs": "tests/engines/data/stockfish_17_1.json (recorded_stockfish), the test's edge cases, handshakes and command session",
+  "python_chess": "1.11.2",
+  "recorded": "2026-11-20, card 11, before python-chess was removed"
+ },
+ "recorded_stockfish": {
+  "commands": [
+   "uci",
+   "setoption name MultiPV value 3",
+   "ucinewgame",
+   "isready",
+   "position startpos moves e2e4 e7e5 g1f3",
+   "go depth 1",
+   "setoption name MultiPV value 2",
+   "position fen 6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+   "go depth 1",
+   "setoption name MultiPV value 1",
+   "position fen R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1",
+   "go depth 1",
+   "position fen 7k/5Q2/6K1/8/8/8/8/8 b - - 0 1",
+   "go depth 1",
+   "position fen r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7",
+   "go depth 1",
+   "quit"
+  ],
+  "outcomes": [
+   {
+    "tuple": [
+     [
+      [{"tuple": ["string", "Available processors: 0-11"]}],
+      [{"tuple": ["string", "Using 1 thread"]}],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))"]
+       }
+      ],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       }
+      ],
+      [
+       {"tuple": ["depth", 1]},
+       {"tuple": ["seldepth", 3]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -29]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [10, 916, 74]}]}]},
+       {"tuple": ["nodes", 123]},
+       {"tuple": ["nps", 123000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["b8c6"]]}
+      ],
+      [
+       {"tuple": ["depth", 1]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -43]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 879, 115]}]}]},
+       {"tuple": ["nodes", 123]},
+       {"tuple": ["nps", 123000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d7d6"]]}
+      ],
+      [
+       {"tuple": ["depth", 1]},
+       {"tuple": ["seldepth", 4]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -47]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [5, 863, 132]}]}]},
+       {"tuple": ["nodes", 123]},
+       {"tuple": ["nps", 123000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g8f6", "f3e5", "f6e4"]]}
+      ],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["seldepth", 3]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -23]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [12, 927, 61]}]}]},
+       {"tuple": ["nodes", 334]},
+       {"tuple": ["nps", 334000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["b8c6"]]}
+      ],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["seldepth", 6]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -36]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [8, 899, 93]}]}]},
+       {"tuple": ["nodes", 334]},
+       {"tuple": ["nps", 334000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d7d6"]]}
+      ],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["seldepth", 4]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -43]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 878, 116]}]}]},
+       {"tuple": ["nodes", 334]},
+       {"tuple": ["nps", 334000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d8e7"]]}
+      ],
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["seldepth", 7]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -20]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [14, 930, 56]}]}]},
+       {"tuple": ["nodes", 485]},
+       {"tuple": ["nps", 485000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["b8c6"]]}
+      ],
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["seldepth", 6]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -30]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [10, 914, 76]}]}]},
+       {"tuple": ["nodes", 485]},
+       {"tuple": ["nps", 485000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d7d6", "f1b5", "b8c6"]]}
+      ],
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["seldepth", 4]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -38]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [7, 893, 100]}]}]},
+       {"tuple": ["nodes", 485]},
+       {"tuple": ["nps", 485000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d8e7", "d2d3", "g8f6"]]}
+      ],
+      [
+       {"tuple": ["depth", 4]},
+       {"tuple": ["seldepth", 5]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -20]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [14, 931, 55]}]}]},
+       {"tuple": ["nodes", 970]},
+       {"tuple": ["nps", 970000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["b8c6", "f1b5", "g8f6"]]}
+      ],
+      [
+       {"tuple": ["depth", 4]},
+       {"tuple": ["seldepth", 6]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -36]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [8, 899, 93]}]}]},
+       {"tuple": ["nodes", 970]},
+       {"tuple": ["nps", 970000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g8f6", "f3e5", "f6e4", "d2d4"]]}
+      ],
+      [
+       {"tuple": ["depth", 4]},
+       {"tuple": ["seldepth", 7]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -41]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [7, 883, 110]}]}]},
+       {"tuple": ["nodes", 970]},
+       {"tuple": ["nps", 970000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d7d5", "d2d4", "e5d4", "d1d4"]]}
+      ],
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["seldepth", 9]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -42]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 882, 112]}]}]},
+       {"tuple": ["nodes", 2827]},
+       {"tuple": ["nps", 942333]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.003]},
+       {"tuple": ["pv", ["b8c6", "f1b5", "f8c5", "b5c6"]]}
+      ],
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["seldepth", 6]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -52]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [5, 844, 151]}]}]},
+       {"tuple": ["nodes", 2827]},
+       {"tuple": ["nps", 942333]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.003]},
+       {"tuple": ["pv", ["d7d5", "f3e5", "d5e4", "d2d4"]]}
+      ],
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["seldepth", 10]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -71]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [2, 733, 265]}]}]},
+       {"tuple": ["nodes", 2827]},
+       {"tuple": ["nps", 942333]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.003]},
+       {"tuple": ["pv", ["d8e7", "b1c3"]]}
+      ],
+      [
+       {"tuple": ["depth", 6]},
+       {"tuple": ["seldepth", 7]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -46]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 866, 128]}]}]},
+       {"tuple": ["nodes", 4541]},
+       {"tuple": ["nps", 756833]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.006]},
+       {"tuple": ["pv", ["b8c6", "f1b5", "f8c5", "b5c6", "d7c6", "f3e5"]]}
+      ],
+      [
+       {"tuple": ["depth", 6]},
+       {"tuple": ["seldepth", 9]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -61]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [3, 797, 200]}]}]},
+       {"tuple": ["nodes", 4541]},
+       {"tuple": ["nps", 756833]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.006]},
+       {"tuple": ["pv", ["d7d5", "f3e5", "d5e4", "d2d4", "g8f6", "b1c3"]]}
+      ],
+      [
+       {"tuple": ["depth", 6]},
+       {"tuple": ["seldepth", 8]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -62]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [3, 789, 208]}]}]},
+       {"tuple": ["nodes", 4541]},
+       {"tuple": ["nps", 756833]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.006]},
+       {"tuple": ["pv", ["g8f6", "b1c3"]]}
+      ],
+      [
+       {"tuple": ["depth", 7]},
+       {"tuple": ["seldepth", 8]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -47]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [5, 863, 132]}]}]},
+       {"tuple": ["nodes", 5496]},
+       {"tuple": ["nps", 785142]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.007]},
+       {"tuple": ["pv", ["b8c6", "f1b5", "f8c5", "b5c6", "d7c6", "f3e5", "g8f6"]]}
+      ],
+      [
+       {"tuple": ["depth", 7]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -66]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [3, 767, 230]}]}]},
+       {"tuple": ["nodes", 5496]},
+       {"tuple": ["nps", 785142]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.007]},
+       {"tuple": ["pv", ["g8f6", "b1c3", "b8c6", "d2d4", "e5d4", "f3d4", "d7d5", "e4d5"]]}
+      ],
+      [
+       {"tuple": ["depth", 7]},
+       {"tuple": ["seldepth", 8]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -73]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [2, 723, 275]}]}]},
+       {"tuple": ["nodes", 5496]},
+       {"tuple": ["nps", 785142]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.007]},
+       {"tuple": ["pv", ["d7d5", "f3e5", "d5e4", "d2d4", "e4d3", "f1d3", "g8f6"]]}
+      ],
+      [
+       {"tuple": ["depth", 8]},
+       {"tuple": ["seldepth", 11]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -50]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [5, 851, 144]}]}]},
+       {"tuple": ["nodes", 10557]},
+       {"tuple": ["nps", 659812]},
+       {"tuple": ["hashfull", 2]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.016]},
+       {"tuple": ["pv", ["b8c6", "b1c3", "f8c5", "f1b5", "d7d6", "d2d4", "e5d4", "f3d4"]]}
+      ],
+      [
+       {"tuple": ["depth", 8]},
+       {"tuple": ["seldepth", 14]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -73]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [2, 718, 280]}]}]},
+       {"tuple": ["nodes", 10557]},
+       {"tuple": ["nps", 659812]},
+       {"tuple": ["hashfull", 2]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.016]},
+       {"tuple": ["pv", ["g8f6", "f3e5", "f6e4", "d1e2", "d7d5", "b1c3", "e4c3", "d2c3"]]}
+      ],
+      [
+       {"tuple": ["depth", 8]},
+       {"tuple": ["seldepth", 9]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -89]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [1, 595, 404]}]}]},
+       {"tuple": ["nodes", 10557]},
+       {"tuple": ["nps", 659812]},
+       {"tuple": ["hashfull", 2]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.016]},
+       {"tuple": ["pv", ["d7d6", "d2d4", "e5d4", "f3d4", "f8e7", "b1c3", "g8f6"]]}
+      ],
+      [
+       {"tuple": ["depth", 9]},
+       {"tuple": ["seldepth", 12]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -37]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [8, 895, 97]}]}]},
+       {"tuple": ["nodes", 15051]},
+       {"tuple": ["nps", 578884]},
+       {"tuple": ["hashfull", 3]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.026]},
+       {"tuple": ["pv", ["b8c6", "d2d4", "e5d4", "f3d4"]]}
+      ],
+      [
+       {"tuple": ["depth", 9]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -70]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [2, 742, 256]}]}]},
+       {"tuple": ["nodes", 15051]},
+       {"tuple": ["nps", 578884]},
+       {"tuple": ["hashfull", 3]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.026]},
+       {"tuple": ["pv", ["g8f6", "f3e5", "d8e7", "d2d4", "f6e4"]]}
+      ],
+      [
+       {"tuple": ["depth", 9]},
+       {"tuple": ["seldepth", 12]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -72]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [2, 729, 269]}]}]},
+       {"tuple": ["nodes", 15051]},
+       {"tuple": ["nps", 578884]},
+       {"tuple": ["hashfull", 3]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.026]},
+       {"tuple": ["pv", ["d7d6", "d2d4", "e5d4", "f3d4", "f8e7", "b1c3", "g8f6", "c1e3"]]}
+      ],
+      [
+       {"tuple": ["depth", 10]},
+       {"tuple": ["seldepth", 16]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -31]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [9, 912, 79]}]}]},
+       {"tuple": ["nodes", 18146]},
+       {"tuple": ["nps", 567062]},
+       {"tuple": ["hashfull", 4]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.032]},
+       {
+        "tuple": ["pv", ["g8f6", "b1c3", "b8c6", "d2d4", "e5d4", "f3d4", "f8b4", "d4c6", "b7c6", "f1d3"]]
+       }
+      ],
+      [
+       {"tuple": ["depth", 10]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -34]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [8, 904, 88]}]}]},
+       {"tuple": ["nodes", 18146]},
+       {"tuple": ["nps", 567062]},
+       {"tuple": ["hashfull", 4]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.032]},
+       {"tuple": ["pv", ["b8c6", "d2d4", "e5d4", "f3d4", "g8f6", "b1c3"]]}
+      ],
+      [
+       {"tuple": ["depth", 10]},
+       {"tuple": ["seldepth", 11]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -43]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 877, 117]}]}]},
+       {"tuple": ["nodes", 18146]},
+       {"tuple": ["nps", 567062]},
+       {"tuple": ["hashfull", 4]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.032]},
+       {"tuple": ["pv", ["d7d6", "d2d4", "e5d4", "f3d4", "f8e7", "f1d3", "g8f6", "e1g1", "e8g8"]]}
+      ],
+      [
+       {"tuple": ["depth", 11]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -35]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [8, 903, 89]}]}]},
+       {"tuple": ["nodes", 38596]},
+       {"tuple": ["nps", 488556]},
+       {"tuple": ["hashfull", 13]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.079]},
+       {
+        "tuple": ["pv", ["b8c6", "d2d4", "e5d4", "f3d4", "g8f6", "d4c6", "d7c6", "d1d8", "e8d8", "b1c3", "f8b4"]]
+       }
+      ],
+      [
+       {"tuple": ["depth", 11]},
+       {"tuple": ["seldepth", 19]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -41]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [7, 885, 108]}]}]},
+       {"tuple": ["nodes", 38596]},
+       {"tuple": ["nps", 488556]},
+       {"tuple": ["hashfull", 13]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.079]},
+       {
+        "tuple": ["pv", ["g8f6", "d2d4", "f6e4", "f3e5", "d7d5", "b1d2", "e4d2", "c1d2", "f8d6", "d1f3", "e8g8"]]
+       }
+      ],
+      [
+       {"tuple": ["depth", 11]},
+       {"tuple": ["seldepth", 17]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -44]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 874, 120]}]}]},
+       {"tuple": ["nodes", 38596]},
+       {"tuple": ["nps", 488556]},
+       {"tuple": ["hashfull", 13]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.079]},
+       {"tuple": ["pv", ["d7d6", "b1c3", "f8e7", "d2d4", "e5d4", "f3d4", "g8f6", "f1d3", "c7c5"]]}
+      ],
+      [
+       {"tuple": ["depth", 12]},
+       {"tuple": ["seldepth", 18]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -29]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [10, 916, 74]}]}]},
+       {"tuple": ["nodes", 61311]},
+       {"tuple": ["nps", 486595]},
+       {"tuple": ["hashfull", 18]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.126]},
+       {"tuple": ["pv", ["b8c6", "d2d4", "e5d4", "f3d4", "g8f6", "d4c6", "b7c6"]]}
+      ],
+      [
+       {"tuple": ["depth", 12]},
+       {"tuple": ["seldepth", 18]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -39]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [7, 892, 101]}]}]},
+       {"tuple": ["nodes", 61311]},
+       {"tuple": ["nps", 486595]},
+       {"tuple": ["hashfull", 18]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.126]},
+       {
+        "tuple": [
+         "pv",
+         ["g8f6", "d2d4", "f6e4", "f3e5", "d7d5", "b1d2", "f8d6", "d2e4", "d5e4", "f1c4", "d6e5", "d1h5"]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 12]},
+       {"tuple": ["seldepth", 18]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -42]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 882, 112]}]}]},
+       {"tuple": ["nodes", 61311]},
+       {"tuple": ["nps", 486595]},
+       {"tuple": ["hashfull", 18]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.126]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "d7d6",
+          "d2d4",
+          "e5d4",
+          "f3d4",
+          "g8f6",
+          "b1c3",
+          "f8e7",
+          "f1d3",
+          "a7a6",
+          "e1g1",
+          "e8g8",
+          "g1h1",
+          "c7c5",
+          "d4f5"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 13]},
+       {"tuple": ["seldepth", 19]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -28]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [11, 918, 71]}]}]},
+       {"tuple": ["nodes", 97921]},
+       {"tuple": ["nps", 475344]},
+       {"tuple": ["hashfull", 28]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.206]},
+       {"tuple": ["pv", ["g8f6", "d2d4", "f6e4", "f1d3", "d7d5", "d4e5", "e4c5", "e1g1", "c5d3"]]}
+      ],
+      [
+       {"tuple": ["depth", 13]},
+       {"tuple": ["seldepth", 21]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -31]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [9, 912, 79]}]}]},
+       {"tuple": ["nodes", 97921]},
+       {"tuple": ["nps", 475344]},
+       {"tuple": ["hashfull", 28]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.206]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "b8c6",
+          "d2d4",
+          "e5d4",
+          "f3d4",
+          "g8f6",
+          "d4c6",
+          "b7c6",
+          "b1d2",
+          "d7d5",
+          "e4d5",
+          "c6d5",
+          "f1b5",
+          "c8d7"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 13]},
+       {"tuple": ["seldepth", 22]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -38]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [7, 895, 98]}]}]},
+       {"tuple": ["nodes", 97921]},
+       {"tuple": ["nps", 475344]},
+       {"tuple": ["hashfull", 28]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.206]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "d7d6",
+          "d2d4",
+          "e5d4",
+          "f3d4",
+          "g8f6",
+          "b1c3",
+          "f8e7",
+          "f1d3",
+          "e8g8",
+          "e1g1",
+          "b8c6",
+          "d4c6",
+          "b7c6",
+          "f2f4",
+          "f6d7",
+          "h2h3"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 14]},
+       {"tuple": ["seldepth", 19]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -26]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [11, 921, 68]}]}]},
+       {"tuple": ["nodes", 167239]},
+       {"tuple": ["nps", 458189]},
+       {"tuple": ["hashfull", 56]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.365]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "g8f6",
+          "d2d4",
+          "f6e4",
+          "f1d3",
+          "d7d5",
+          "f3e5",
+          "b8d7",
+          "e5d7",
+          "c8d7",
+          "e1g1",
+          "f8e7",
+          "c1f4",
+          "e8g8",
+          "b1d2",
+          "e4d2",
+          "d1d2"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 14]},
+       {"tuple": ["seldepth", 20]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -33]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [9, 907, 84]}]}]},
+       {"tuple": ["nodes", 167239]},
+       {"tuple": ["nps", 458189]},
+       {"tuple": ["hashfull", 56]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.365]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "d7d6",
+          "d2d4",
+          "e5d4",
+          "f3d4",
+          "f8e7",
+          "b1c3",
+          "g8f6",
+          "f1d3",
+          "e8g8",
+          "e1g1",
+          "f8e8",
+          "f2f4",
+          "e7f8",
+          "d1f3"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 14]},
+       {"tuple": ["seldepth", 21]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -42]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 882, 112]}]}]},
+       {"tuple": ["nodes", 167239]},
+       {"tuple": ["nps", 458189]},
+       {"tuple": ["hashfull", 56]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.365]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "b8c6",
+          "f1b5",
+          "a7a6",
+          "b5a4",
+          "g8f6",
+          "e1g1",
+          "b7b5",
+          "a4b3",
+          "c8b7",
+          "f1e1",
+          "f8c5",
+          "c2c3",
+          "c5b6",
+          "d2d4",
+          "e8g8",
+          "d4d5"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 15]},
+       {"tuple": ["seldepth", 22]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -27]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [11, 919, 70]}]}]},
+       {"tuple": ["nodes", 241337]},
+       {"tuple": ["nps", 452789]},
+       {"tuple": ["hashfull", 83]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.533]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "g8f6",
+          "d2d4",
+          "f6e4",
+          "f1d3",
+          "d7d5",
+          "f3e5",
+          "b8d7",
+          "e5d7",
+          "c8d7",
+          "b1d2",
+          "e4f6",
+          "e1g1",
+          "f8d6",
+          "f1e1",
+          "d7e6",
+          "d2f3",
+          "e8g8"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 15]},
+       {"tuple": ["seldepth", 23]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -30]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [10, 914, 76]}]}]},
+       {"tuple": ["nodes", 241337]},
+       {"tuple": ["nps", 452789]},
+       {"tuple": ["hashfull", 83]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.533]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "b8c6",
+          "f1b5",
+          "a7a6",
+          "b5c6",
+          "d7c6",
+          "b1c3",
+          "d8d6",
+          "d2d4",
+          "e5d4",
+          "d1d4",
+          "d6d4",
+          "f3d4",
+          "g8f6",
+          "e1g1",
+          "f8c5",
+          "d4b3"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 15]},
+       {"tuple": ["seldepth", 22]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -44]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 875, 119]}]}]},
+       {"tuple": ["nodes", 241337]},
+       {"tuple": ["nps", 452789]},
+       {"tuple": ["hashfull", 83]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.533]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "d7d6",
+          "d2d4",
+          "e5d4",
+          "d1d4",
+          "g8f6",
+          "b1c3",
+          "b8c6",
+          "d4d3",
+          "a7a6",
+          "c1e3",
+          "f8e7",
+          "e1c1",
+          "f6g4",
+          "c3d5",
+          "e8g8"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 16]},
+       {"tuple": ["seldepth", 24]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -28]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [11, 918, 71]}]}]},
+       {"tuple": ["nodes", 364184]},
+       {"tuple": ["nps", 449609]},
+       {"tuple": ["hashfull", 125]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.81]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "g8f6",
+          "d2d4",
+          "f6e4",
+          "f1d3",
+          "d7d5",
+          "f3e5",
+          "b8d7",
+          "e5d7",
+          "c8d7",
+          "e1g1",
+          "f8d6",
+          "b1c3",
+          "e4c3",
+          "b2c3",
+          "d7e6"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 16]},
+       {"tuple": ["seldepth", 26]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -40]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [7, 886, 107]}]}]},
+       {"tuple": ["nodes", 364184]},
+       {"tuple": ["nps", 449609]},
+       {"tuple": ["hashfull", 125]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.81]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "b8c6",
+          "f1b5",
+          "a7a6",
+          "b5a4",
+          "g8f6",
+          "e1g1",
+          "b7b5",
+          "a4b3",
+          "c8b7",
+          "d2d3",
+          "f8e7",
+          "a2a4",
+          "e8g8",
+          "f1e1",
+          "d7d5",
+          "a4b5",
+          "a6b5",
+          "a1a8",
+          "b7a8",
+          "e4d5"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 16]},
+       {"tuple": ["seldepth", 25]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -45]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 868, 126]}]}]},
+       {"tuple": ["nodes", 364184]},
+       {"tuple": ["nps", 449609]},
+       {"tuple": ["hashfull", 125]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.81]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "d7d6",
+          "d2d4",
+          "e5d4",
+          "d1d4",
+          "g8f6",
+          "b1c3",
+          "b8c6",
+          "f1b5",
+          "f8e7",
+          "d4c4",
+          "c8d7",
+          "c1f4",
+          "a7a6",
+          "b5c6",
+          "b7c6"
+         ]
+        ]
+       }
+      ]
+     ],
+     [
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       },
+       {"tuple": ["depth", 16]},
+       {"tuple": ["seldepth", 24]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -28]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [11, 918, 71]}]}]},
+       {"tuple": ["nodes", 364184]},
+       {"tuple": ["nps", 449609]},
+       {"tuple": ["hashfull", 125]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.81]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "g8f6",
+          "d2d4",
+          "f6e4",
+          "f1d3",
+          "d7d5",
+          "f3e5",
+          "b8d7",
+          "e5d7",
+          "c8d7",
+          "e1g1",
+          "f8d6",
+          "b1c3",
+          "e4c3",
+          "b2c3",
+          "d7e6"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 16]},
+       {"tuple": ["seldepth", 26]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -40]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [7, 886, 107]}]}]},
+       {"tuple": ["nodes", 364184]},
+       {"tuple": ["nps", 449609]},
+       {"tuple": ["hashfull", 125]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.81]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "b8c6",
+          "f1b5",
+          "a7a6",
+          "b5a4",
+          "g8f6",
+          "e1g1",
+          "b7b5",
+          "a4b3",
+          "c8b7",
+          "d2d3",
+          "f8e7",
+          "a2a4",
+          "e8g8",
+          "f1e1",
+          "d7d5",
+          "a4b5",
+          "a6b5",
+          "a1a8",
+          "b7a8",
+          "e4d5"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 16]},
+       {"tuple": ["seldepth", 25]},
+       {"tuple": ["multipv", 3]},
+       {"tuple": ["score", {"tuple": ["score", false, null, -45]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", false, {"tuple": [6, 868, 126]}]}]},
+       {"tuple": ["nodes", 364184]},
+       {"tuple": ["nps", 449609]},
+       {"tuple": ["hashfull", 125]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.81]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "d7d6",
+          "d2d4",
+          "e5d4",
+          "d1d4",
+          "g8f6",
+          "b1c3",
+          "b8c6",
+          "f1b5",
+          "f8e7",
+          "d4c4",
+          "c8d7",
+          "c1f4",
+          "a7a6",
+          "b5c6",
+          "b7c6"
+         ]
+        ]
+       }
+      ]
+     ],
+     "g8f6",
+     "d2d4"
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["string", "Available processors: 0-11"]}],
+      [{"tuple": ["string", "Using 1 thread"]}],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))"]
+       }
+      ],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       }
+      ],
+      [
+       {"tuple": ["depth", 1]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 39]},
+       {"tuple": ["nps", 39000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 1]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 624]}]},
+       {"tuple": ["nodes", 39]},
+       {"tuple": ["nps", 39000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g2g4"]]}
+      ],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 88]},
+       {"tuple": ["nps", 88000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["seldepth", 4]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 723]}]},
+       {"tuple": ["nodes", 88]},
+       {"tuple": ["nps", 88000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g2g4", "f7f5"]]}
+      ],
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 141]},
+       {"tuple": ["nps", 141000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["seldepth", 6]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 699]}]},
+       {"tuple": ["nodes", 141]},
+       {"tuple": ["nps", 141000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g2g4", "f7f5", "d1d8", "g8f7"]]}
+      ],
+      [
+       {"tuple": ["depth", 4]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 193]},
+       {"tuple": ["nps", 193000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 4]},
+       {"tuple": ["seldepth", 6]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 699]}]},
+       {"tuple": ["nodes", 193]},
+       {"tuple": ["nps", 193000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g2g4", "f7f5", "d1d8", "g8f7"]]}
+      ],
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 269]},
+       {"tuple": ["nps", 269000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["seldepth", 6]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 683]}]},
+       {"tuple": ["nodes", 269]},
+       {"tuple": ["nps", 269000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["f2f3", "f7f6", "d1d8", "g8f7"]]}
+      ],
+      [
+       {"tuple": ["depth", 6]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 463]},
+       {"tuple": ["nps", 463000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 6]},
+       {"tuple": ["seldepth", 8]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 703]}]},
+       {"tuple": ["nodes", 463]},
+       {"tuple": ["nps", 463000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["f2f3", "f7f6", "f3f4", "g8h8"]]}
+      ],
+      [
+       {"tuple": ["depth", 7]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 676]},
+       {"tuple": ["nps", 676000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 7]},
+       {"tuple": ["seldepth", 8]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 713]}]},
+       {"tuple": ["nodes", 676]},
+       {"tuple": ["nps", 676000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g2g3", "h7h6", "g3g4"]]}
+      ],
+      [
+       {"tuple": ["depth", 8]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 1099]},
+       {"tuple": ["nps", 1099000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 8]},
+       {"tuple": ["seldepth", 8]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 724]}]},
+       {"tuple": ["nodes", 1099]},
+       {"tuple": ["nps", 1099000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g2g3", "f7f6", "f2f4", "g8f7", "g3g4"]]}
+      ],
+      [
+       {"tuple": ["depth", 9]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 1690]},
+       {"tuple": ["nps", 1690000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 9]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 707]}]},
+       {"tuple": ["nodes", 1690]},
+       {"tuple": ["nps", 1690000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["h2h4", "f7f6", "f2f4", "g8f7"]]}
+      ],
+      [
+       {"tuple": ["depth", 10]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 2629]},
+       {"tuple": ["nps", 2629000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 10]},
+       {"tuple": ["seldepth", 12]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 705]}]},
+       {"tuple": ["nodes", 2629]},
+       {"tuple": ["nps", 2629000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["g2g3", "h7h6", "h2h4", "g8h7", "h4h5", "g7g6"]]}
+      ],
+      [
+       {"tuple": ["depth", 11]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 4549]},
+       {"tuple": ["nps", 2274500]},
+       {"tuple": ["hashfull", 2]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.002]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 11]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 693]}]},
+       {"tuple": ["nodes", 4549]},
+       {"tuple": ["nps", 2274500]},
+       {"tuple": ["hashfull", 2]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.002]},
+       {"tuple": ["pv", ["d1b1", "f7f5", "g1h1", "g8f7", "h2h4", "g7g6", "b1e1"]]}
+      ],
+      [
+       {"tuple": ["depth", 12]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 7726]},
+       {"tuple": ["nps", 2575333]},
+       {"tuple": ["hashfull", 3]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.003]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 12]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 705]}]},
+       {"tuple": ["nodes", 7726]},
+       {"tuple": ["nps", 2575333]},
+       {"tuple": ["hashfull", 3]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.003]},
+       {"tuple": ["pv", ["d1e1", "f7f6", "h2h4", "g8f7"]]}
+      ]
+     ],
+     [
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       },
+       {"tuple": ["depth", 12]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, 1, 999999]}]},
+       {"tuple": ["nodes", 7726]},
+       {"tuple": ["nps", 2575333]},
+       {"tuple": ["hashfull", 3]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.003]},
+       {"tuple": ["pv", ["d1d8"]]}
+      ],
+      [
+       {"tuple": ["depth", 12]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 2]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 705]}]},
+       {"tuple": ["nodes", 7726]},
+       {"tuple": ["nps", 2575333]},
+       {"tuple": ["hashfull", 3]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.003]},
+       {"tuple": ["pv", ["d1e1", "f7f6", "h2h4", "g8f7"]]}
+      ]
+     ],
+     "d1d8",
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["string", "Available processors: 0-11"]}],
+      [{"tuple": ["string", "Using 1 thread"]}],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))"]
+       }
+      ],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       }
+      ],
+      [{"tuple": ["depth", 0]}, {"tuple": ["score", {"tuple": ["score", false, 0, -1000000]}]}]
+     ],
+     [
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       },
+       {"tuple": ["depth", 0]},
+       {"tuple": ["score", {"tuple": ["score", false, 0, -1000000]}]}
+      ]
+     ],
+     null,
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["string", "Available processors: 0-11"]}],
+      [{"tuple": ["string", "Using 1 thread"]}],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))"]
+       }
+      ],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       }
+      ],
+      [{"tuple": ["depth", 0]}, {"tuple": ["score", {"tuple": ["score", false, null, 0]}]}]
+     ],
+     [
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       },
+       {"tuple": ["depth", 0]},
+       {"tuple": ["score", {"tuple": ["score", false, null, 0]}]}
+      ]
+     ],
+     null,
+     null
+    ]
+   },
+   {
+    "tuple": [
+     [
+      [{"tuple": ["string", "Available processors: 0-11"]}],
+      [{"tuple": ["string", "Using 1 thread"]}],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))"]
+       }
+      ],
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       }
+      ],
+      [
+       {"tuple": ["depth", 1]},
+       {"tuple": ["seldepth", 2]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, -10]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [20, 941, 39]}]}]},
+       {"tuple": ["nodes", 39]},
+       {"tuple": ["nps", 39000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["c1g5"]]}
+      ],
+      [
+       {"tuple": ["depth", 2]},
+       {"tuple": ["seldepth", 3]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 1]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [29, 944, 27]}]}]},
+       {"tuple": ["nodes", 80]},
+       {"tuple": ["nps", 80000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["c1g5"]]}
+      ],
+      [
+       {"tuple": ["depth", 3]},
+       {"tuple": ["seldepth", 5]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 12]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [42, 940, 18]}]}]},
+       {"tuple": ["nodes", 129]},
+       {"tuple": ["nps", 129000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["c1g5"]]}
+      ],
+      [
+       {"tuple": ["depth", 4]},
+       {"tuple": ["seldepth", 5]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 20]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [55, 931, 14]}]}]},
+       {"tuple": ["nodes", 351]},
+       {"tuple": ["nps", 351000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["c3a4"]]}
+      ],
+      [
+       {"tuple": ["depth", 5]},
+       {"tuple": ["seldepth", 5]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 27]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [71, 918, 11]}]}]},
+       {"tuple": ["nodes", 410]},
+       {"tuple": ["nps", 410000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.001]},
+       {"tuple": ["pv", ["c3a4"]]}
+      ],
+      [
+       {"tuple": ["depth", 6]},
+       {"tuple": ["seldepth", 6]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 27]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [69, 920, 11]}]}]},
+       {"tuple": ["nodes", 665]},
+       {"tuple": ["nps", 332500]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.002]},
+       {"tuple": ["pv", ["c3a4", "h7h6", "a4c5", "d6c5", "a2a3"]]}
+      ],
+      [
+       {"tuple": ["depth", 7]},
+       {"tuple": ["seldepth", 9]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 34]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [87, 904, 9]}]}]},
+       {"tuple": ["nodes", 960]},
+       {"tuple": ["nps", 480000]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.002]},
+       {"tuple": ["pv", ["c3a4", "c8g4", "a4c5", "d6c5", "h2h3"]]}
+      ],
+      [
+       {"tuple": ["depth", 8]},
+       {"tuple": ["seldepth", 9]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 34]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [88, 904, 8]}]}]},
+       {"tuple": ["nodes", 1394]},
+       {"tuple": ["nps", 464666]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.003]},
+       {"tuple": ["pv", ["c3a4", "c8g4", "a4c5", "d6c5", "h2h3", "g4h5"]]}
+      ],
+      [
+       {"tuple": ["depth", 9]},
+       {"tuple": ["seldepth", 13]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 39]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [103, 890, 7]}]}]},
+       {"tuple": ["nodes", 2021]},
+       {"tuple": ["nps", 505250]},
+       {"tuple": ["hashfull", 0]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.004]},
+       {"tuple": ["pv", ["c3a4", "c8g4", "a4c5", "d6c5", "h2h3", "g4f3", "d1f3"]]}
+      ],
+      [
+       {"tuple": ["depth", 10]},
+       {"tuple": ["seldepth", 12]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 20]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [55, 931, 14]}]}]},
+       {"tuple": ["nodes", 14651]},
+       {"tuple": ["nps", 488366]},
+       {"tuple": ["hashfull", 3]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.03]},
+       {"tuple": ["pv", ["a2a4", "c6d4", "f3d4", "c5d4", "g1h1", "d4c3", "b2c3"]]}
+      ],
+      [
+       {"tuple": ["depth", 11]},
+       {"tuple": ["seldepth", 14]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 20]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [55, 931, 14]}]}]},
+       {"tuple": ["nodes", 19942]},
+       {"tuple": ["nps", 486390]},
+       {"tuple": ["hashfull", 4]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.041]},
+       {
+        "tuple": [
+         "pv",
+         ["c1g5", "h7h6", "g5h4", "c8g4", "h2h3", "g4f3", "d1f3", "c6d4", "f3d1", "c7c6", "a2a4", "g7g5"]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 12]},
+       {"tuple": ["seldepth", 19]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 18]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [52, 933, 15]}]}]},
+       {"tuple": ["nodes", 30178]},
+       {"tuple": ["nps", 486741]},
+       {"tuple": ["hashfull", 7]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.062]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c8g4",
+          "h2h3",
+          "g4f3",
+          "d1f3",
+          "c6d4",
+          "f3d1",
+          "g7g5",
+          "h4g3",
+          "d4e6",
+          "c3d5"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 13]},
+       {"tuple": ["seldepth", 19]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 20]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [54, 932, 14]}]}]},
+       {"tuple": ["nodes", 30391]},
+       {"tuple": ["nps", 490177]},
+       {"tuple": ["hashfull", 7]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.062]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c8g4",
+          "h2h3",
+          "g4f3",
+          "d1f3",
+          "c6d4",
+          "f3d1",
+          "g7g5",
+          "h4g3",
+          "d4e6",
+          "c3d5",
+          "a7a5",
+          "d5f6",
+          "d8f6",
+          "c4e6",
+          "f7e6"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 14]},
+       {"tuple": ["seldepth", 25]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 21]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [57, 930, 13]}]}]},
+       {"tuple": ["nodes", 64126]},
+       {"tuple": ["nps", 489511]},
+       {"tuple": ["hashfull", 22]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.131]},
+       {
+        "tuple": [
+         "pv",
+         ["c1g5", "h7h6", "g5h4", "c6d4", "f3d4", "c5d4", "c3e2", "d4b6", "g1h1", "g7g5", "h4g3", "c7c6"]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 15]},
+       {"tuple": ["seldepth", 22]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 16]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [48, 936, 16]}]}]},
+       {"tuple": ["nodes", 83561]},
+       {"tuple": ["nps", 485819]},
+       {"tuple": ["hashfull", 27]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.172]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c8g4",
+          "h2h3",
+          "g4f3",
+          "d1f3",
+          "c6d4",
+          "f3d1",
+          "g7g5",
+          "h4g3",
+          "c7c6",
+          "c3e2",
+          "d6d5",
+          "e2d4",
+          "c5d4",
+          "e4d5",
+          "c6d5",
+          "c4b3",
+          "d4b2",
+          "a1b1"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 16]},
+       {"tuple": ["seldepth", 23]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 14]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [45, 938, 17]}]}]},
+       {"tuple": ["nodes", 118301]},
+       {"tuple": ["nps", 477020]},
+       {"tuple": ["hashfull", 43]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.248]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c8g4",
+          "h2h3",
+          "g4f3",
+          "d1f3",
+          "c6d4",
+          "f3d1",
+          "g7g5",
+          "h4g3",
+          "c7c6",
+          "a2a4",
+          "f8e8",
+          "a4a5",
+          "d8e7",
+          "c3e2",
+          "d6d5",
+          "e2d4",
+          "c5d4"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 17]},
+       {"tuple": ["seldepth", 24]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 18]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [51, 934, 15]}]}]},
+       {"tuple": ["nodes", 149493]},
+       {"tuple": ["nps", 470103]},
+       {"tuple": ["hashfull", 57]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.318]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c3a4",
+          "c5b6",
+          "a2a3",
+          "h7h6",
+          "h2h3",
+          "c8e6",
+          "c4e6",
+          "f7e6",
+          "c1d2",
+          "d8e8",
+          "b2b4",
+          "c6d4",
+          "a4b6"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 18]},
+       {"tuple": ["seldepth", 25]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 12]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [41, 940, 19]}]}]},
+       {"tuple": ["nodes", 310995]},
+       {"tuple": ["nps", 451371]},
+       {"tuple": ["hashfull", 118]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.689]},
+       {
+        "tuple": ["pv", ["c3a4", "c5b6", "c2c3", "c8e6", "a4b6", "a7b6", "c4b5", "c6e7", "c1g5", "e7g6", "f3h4"]]
+       }
+      ],
+      [
+       {"tuple": ["depth", 19]},
+       {"tuple": ["seldepth", 19]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 13]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [43, 939, 18]}]}]},
+       {"tuple": ["nodes", 337474]},
+       {"tuple": ["nps", 448172]},
+       {"tuple": ["hashfull", 127]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 0.753]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c3a4",
+          "c5b6",
+          "c2c3",
+          "h7h6",
+          "h2h3",
+          "c8e6",
+          "c4e6",
+          "f7e6",
+          "b2b4",
+          "d8d7",
+          "d1c2",
+          "d7e8",
+          "c2b3"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 20]},
+       {"tuple": ["seldepth", 28]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 12]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [41, 940, 19]}]}]},
+       {"tuple": ["nodes", 463113]},
+       {"tuple": ["nps", 447452]},
+       {"tuple": ["hashfull", 166]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 1.035]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c6d4",
+          "h4f6",
+          "d8f6",
+          "f3d4",
+          "c5d4",
+          "c3d5",
+          "f6d8",
+          "c2c3",
+          "d4b6",
+          "d5b6",
+          "a7b6",
+          "f1e1",
+          "c8d7",
+          "d3d4",
+          "d8g5"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 21]},
+       {"tuple": ["seldepth", 29]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 14]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [45, 938, 17]}]}]},
+       {"tuple": ["nodes", 484798]},
+       {"tuple": ["nps", 446818]},
+       {"tuple": ["hashfull", 176]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 1.085]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c6d4",
+          "h4f6",
+          "d8f6",
+          "f3d4",
+          "c5d4",
+          "c3d5",
+          "f6d8",
+          "c2c3",
+          "d4b6",
+          "d1d2",
+          "c7c6",
+          "d5b6",
+          "d8b6",
+          "g1h1",
+          "a7a5",
+          "f2f4",
+          "e5f4",
+          "d2f4",
+          "c8e6",
+          "c4e6"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 22]},
+       {"tuple": ["seldepth", 34]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 14]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [45, 938, 17]}]}]},
+       {"tuple": ["nodes", 624465]},
+       {"tuple": ["nps", 436078]},
+       {"tuple": ["hashfull", 235]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 1.432]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c6d4",
+          "f3d4",
+          "c5d4",
+          "c3e2",
+          "g7g5",
+          "e2d4",
+          "g5h4",
+          "d4e2",
+          "h4h3",
+          "g2g3",
+          "c7c6",
+          "d1d2",
+          "g8h7",
+          "f2f3",
+          "d6d5",
+          "e4d5",
+          "c6d5"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 23]},
+       {"tuple": ["seldepth", 36]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 14]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [45, 938, 17]}]}]},
+       {"tuple": ["nodes", 793829]},
+       {"tuple": ["nps", 437612]},
+       {"tuple": ["hashfull", 299]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 1.814]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c6d4",
+          "f3d4",
+          "c5d4",
+          "c3d5",
+          "g7g5",
+          "c2c3",
+          "f6d5",
+          "c4d5",
+          "g5h4",
+          "c3d4",
+          "d8g5",
+          "d4e5",
+          "d6e5",
+          "f2f4",
+          "e5f4",
+          "d1d2",
+          "c8e6",
+          "f1f4",
+          "e6d5",
+          "e4d5",
+          "h4h3",
+          "a1f1",
+          "a8e8",
+          "d2f2",
+          "g5g2",
+          "f2g2",
+          "h3g2",
+          "f1c1",
+          "e8e7",
+          "f4g4",
+          "g8h7"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 24]},
+       {"tuple": ["seldepth", 36]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 16]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [48, 936, 16]}]}]},
+       {"tuple": ["nodes", 1193224]},
+       {"tuple": ["nps", 426761]},
+       {"tuple": ["hashfull", 429]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 2.796]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c8g4",
+          "h2h3",
+          "g4f3",
+          "d1f3",
+          "c6d4",
+          "f3d1",
+          "c7c6",
+          "a2a4",
+          "g7g5",
+          "h4g3",
+          "f8e8",
+          "c3e2",
+          "d4e2",
+          "d1e2",
+          "d6d5",
+          "c4a2",
+          "d5e4",
+          "d3e4",
+          "d8e7",
+          "c2c3"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 25]},
+       {"tuple": ["seldepth", 34]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 18]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [51, 934, 15]}]}]},
+       {"tuple": ["nodes", 1362380]},
+       {"tuple": ["nps", 432638]},
+       {"tuple": ["hashfull", 475]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 3.149]},
+       {
+        "tuple": [
+         "pv",
+         [
+          "c1g5",
+          "h7h6",
+          "g5h4",
+          "c6d4",
+          "f3d4",
+          "c5d4",
+          "a2a4",
+          "g7g5",
+          "h4g3",
+          "a7a5",
+          "c3e2",
+          "d4b6",
+          "g1h1",
+          "f6h5",
+          "f2f3",
+          "g8h7",
+          "c2c3",
+          "f7f5",
+          "e4f5",
+          "c8f5",
+          "d3d4",
+          "h5f4",
+          "g3f4",
+          "g5f4",
+          "c4d3",
+          "d8g5"
+         ]
+        ]
+       }
+      ],
+      [
+       {"tuple": ["depth", 26]},
+       {"tuple": ["seldepth", 31]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 18]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [51, 934, 15]}]}]},
+       {"tuple": ["nodes", 1499896]},
+       {"tuple": ["nps", 428541]},
+       {"tuple": ["hashfull", 519]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 3.5]},
+       {"tuple": ["pv", ["c1g5", "h7h6"]]}
+      ]
+     ],
+     [
+      [
+       {
+        "tuple": ["string", "NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))"]
+       },
+       {"tuple": ["depth", 26]},
+       {"tuple": ["seldepth", 31]},
+       {"tuple": ["multipv", 1]},
+       {"tuple": ["score", {"tuple": ["score", true, null, 18]}]},
+       {"tuple": ["wdl", {"tuple": ["wdl", true, {"tuple": [51, 934, 15]}]}]},
+       {"tuple": ["nodes", 1499896]},
+       {"tuple": ["nps", 428541]},
+       {"tuple": ["hashfull", 519]},
+       {"tuple": ["tbhits", 0]},
+       {"tuple": ["time", 3.5]},
+       {"tuple": ["pv", ["c1g5", "h7h6"]]}
+      ]
+     ],
+     "c1g5",
+     "h7h6"
+    ]
+   }
+  ],
+  "searches": [
+   [
+    [
+     "info string Available processors: 0-11",
+     "info string Using 1 thread",
+     "info string NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))",
+     "info string NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))",
+     "info depth 1 seldepth 3 multipv 1 score cp -29 wdl 10 916 74 nodes 123 nps 123000 hashfull 0 tbhits 0 time 1 pv b8c6",
+     "info depth 1 seldepth 2 multipv 2 score cp -43 wdl 6 879 115 nodes 123 nps 123000 hashfull 0 tbhits 0 time 1 pv d7d6",
+     "info depth 1 seldepth 4 multipv 3 score cp -47 wdl 5 863 132 nodes 123 nps 123000 hashfull 0 tbhits 0 time 1 pv g8f6 f3e5 f6e4",
+     "info depth 2 seldepth 3 multipv 1 score cp -23 wdl 12 927 61 nodes 334 nps 334000 hashfull 0 tbhits 0 time 1 pv b8c6",
+     "info depth 2 seldepth 6 multipv 2 score cp -36 wdl 8 899 93 nodes 334 nps 334000 hashfull 0 tbhits 0 time 1 pv d7d6",
+     "info depth 2 seldepth 4 multipv 3 score cp -43 wdl 6 878 116 nodes 334 nps 334000 hashfull 0 tbhits 0 time 1 pv d8e7",
+     "info depth 3 seldepth 7 multipv 1 score cp -20 wdl 14 930 56 nodes 485 nps 485000 hashfull 0 tbhits 0 time 1 pv b8c6",
+     "info depth 3 seldepth 6 multipv 2 score cp -30 wdl 10 914 76 nodes 485 nps 485000 hashfull 0 tbhits 0 time 1 pv d7d6 f1b5 b8c6",
+     "info depth 3 seldepth 4 multipv 3 score cp -38 wdl 7 893 100 nodes 485 nps 485000 hashfull 0 tbhits 0 time 1 pv d8e7 d2d3 g8f6",
+     "info depth 4 seldepth 5 multipv 1 score cp -20 wdl 14 931 55 nodes 970 nps 970000 hashfull 0 tbhits 0 time 1 pv b8c6 f1b5 g8f6",
+     "info depth 4 seldepth 6 multipv 2 score cp -36 wdl 8 899 93 nodes 970 nps 970000 hashfull 0 tbhits 0 time 1 pv g8f6 f3e5 f6e4 d2d4",
+     "info depth 4 seldepth 7 multipv 3 score cp -41 wdl 7 883 110 nodes 970 nps 970000 hashfull 0 tbhits 0 time 1 pv d7d5 d2d4 e5d4 d1d4",
+     "info depth 5 seldepth 9 multipv 1 score cp -42 wdl 6 882 112 nodes 2827 nps 942333 hashfull 0 tbhits 0 time 3 pv b8c6 f1b5 f8c5 b5c6",
+     "info depth 5 seldepth 6 multipv 2 score cp -52 wdl 5 844 151 nodes 2827 nps 942333 hashfull 0 tbhits 0 time 3 pv d7d5 f3e5 d5e4 d2d4",
+     "info depth 5 seldepth 10 multipv 3 score cp -71 wdl 2 733 265 nodes 2827 nps 942333 hashfull 0 tbhits 0 time 3 pv d8e7 b1c3",
+     "info depth 6 seldepth 7 multipv 1 score cp -46 wdl 6 866 128 nodes 4541 nps 756833 hashfull 0 tbhits 0 time 6 pv b8c6 f1b5 f8c5 b5c6 d7c6 f3e5",
+     "info depth 6 seldepth 9 multipv 2 score cp -61 wdl 3 797 200 nodes 4541 nps 756833 hashfull 0 tbhits 0 time 6 pv d7d5 f3e5 d5e4 d2d4 g8f6 b1c3",
+     "info depth 6 seldepth 8 multipv 3 score cp -62 wdl 3 789 208 nodes 4541 nps 756833 hashfull 0 tbhits 0 time 6 pv g8f6 b1c3",
+     "info depth 7 seldepth 8 multipv 1 score cp -47 wdl 5 863 132 nodes 5496 nps 785142 hashfull 0 tbhits 0 time 7 pv b8c6 f1b5 f8c5 b5c6 d7c6 f3e5 g8f6",
+     "info depth 7 seldepth 13 multipv 2 score cp -66 wdl 3 767 230 nodes 5496 nps 785142 hashfull 0 tbhits 0 time 7 pv g8f6 b1c3 b8c6 d2d4 e5d4 f3d4 d7d5 e4d5",
+     "info depth 7 seldepth 8 multipv 3 score cp -73 wdl 2 723 275 nodes 5496 nps 785142 hashfull 0 tbhits 0 time 7 pv d7d5 f3e5 d5e4 d2d4 e4d3 f1d3 g8f6",
+     "info depth 8 seldepth 11 multipv 1 score cp -50 wdl 5 851 144 nodes 10557 nps 659812 hashfull 2 tbhits 0 time 16 pv b8c6 b1c3 f8c5 f1b5 d7d6 d2d4 e5d4 f3d4",
+     "info depth 8 seldepth 14 multipv 2 score cp -73 wdl 2 718 280 nodes 10557 nps 659812 hashfull 2 tbhits 0 time 16 pv g8f6 f3e5 f6e4 d1e2 d7d5 b1c3 e4c3 d2c3",
+     "info depth 8 seldepth 9 multipv 3 score cp -89 wdl 1 595 404 nodes 10557 nps 659812 hashfull 2 tbhits 0 time 16 pv d7d6 d2d4 e5d4 f3d4 f8e7 b1c3 g8f6",
+     "info depth 9 seldepth 12 multipv 1 score cp -37 wdl 8 895 97 nodes 15051 nps 578884 hashfull 3 tbhits 0 time 26 pv b8c6 d2d4 e5d4 f3d4",
+     "info depth 9 seldepth 13 multipv 2 score cp -70 wdl 2 742 256 nodes 15051 nps 578884 hashfull 3 tbhits 0 time 26 pv g8f6 f3e5 d8e7 d2d4 f6e4",
+     "info depth 9 seldepth 12 multipv 3 score cp -72 wdl 2 729 269 nodes 15051 nps 578884 hashfull 3 tbhits 0 time 26 pv d7d6 d2d4 e5d4 f3d4 f8e7 b1c3 g8f6 c1e3",
+     "info depth 10 seldepth 16 multipv 1 score cp -31 wdl 9 912 79 nodes 18146 nps 567062 hashfull 4 tbhits 0 time 32 pv g8f6 b1c3 b8c6 d2d4 e5d4 f3d4 f8b4 d4c6 b7c6 f1d3",
+     "info depth 10 seldepth 13 multipv 2 score cp -34 wdl 8 904 88 nodes 18146 nps 567062 hashfull 4 tbhits 0 time 32 pv b8c6 d2d4 e5d4 f3d4 g8f6 b1c3",
+     "info depth 10 seldepth 11 multipv 3 score cp -43 wdl 6 877 117 nodes 18146 nps 567062 hashfull 4 tbhits 0 time 32 pv d7d6 d2d4 e5d4 f3d4 f8e7 f1d3 g8f6 e1g1 e8g8",
+     "info depth 11 seldepth 13 multipv 1 score cp -35 wdl 8 903 89 nodes 38596 nps 488556 hashfull 13 tbhits 0 time 79 pv b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 d7c6 d1d8 e8d8 b1c3 f8b4",
+     "info depth 11 seldepth 19 multipv 2 score cp -41 wdl 7 885 108 nodes 38596 nps 488556 hashfull 13 tbhits 0 time 79 pv g8f6 d2d4 f6e4 f3e5 d7d5 b1d2 e4d2 c1d2 f8d6 d1f3 e8g8",
+     "info depth 11 seldepth 17 multipv 3 score cp -44 wdl 6 874 120 nodes 38596 nps 488556 hashfull 13 tbhits 0 time 79 pv d7d6 b1c3 f8e7 d2d4 e5d4 f3d4 g8f6 f1d3 c7c5",
+     "info depth 12 seldepth 18 multipv 1 score cp -29 wdl 10 916 74 nodes 61311 nps 486595 hashfull 18 tbhits 0 time 126 pv b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6",
+     "info depth 12 seldepth 18 multipv 2 score cp -39 wdl 7 892 101 nodes 61311 nps 486595 hashfull 18 tbhits 0 time 126 pv g8f6 d2d4 f6e4 f3e5 d7d5 b1d2 f8d6 d2e4 d5e4 f1c4 d6e5 d1h5",
+     "info depth 12 seldepth 18 multipv 3 score cp -42 wdl 6 882 112 nodes 61311 nps 486595 hashfull 18 tbhits 0 time 126 pv d7d6 d2d4 e5d4 f3d4 g8f6 b1c3 f8e7 f1d3 a7a6 e1g1 e8g8 g1h1 c7c5 d4f5",
+     "info depth 13 seldepth 19 multipv 1 score cp -28 wdl 11 918 71 nodes 97921 nps 475344 hashfull 28 tbhits 0 time 206 pv g8f6 d2d4 f6e4 f1d3 d7d5 d4e5 e4c5 e1g1 c5d3",
+     "info depth 13 seldepth 21 multipv 2 score cp -31 wdl 9 912 79 nodes 97921 nps 475344 hashfull 28 tbhits 0 time 206 pv b8c6 d2d4 e5d4 f3d4 g8f6 d4c6 b7c6 b1d2 d7d5 e4d5 c6d5 f1b5 c8d7",
+     "info depth 13 seldepth 22 multipv 3 score cp -38 wdl 7 895 98 nodes 97921 nps 475344 hashfull 28 tbhits 0 time 206 pv d7d6 d2d4 e5d4 f3d4 g8f6 b1c3 f8e7 f1d3 e8g8 e1g1 b8c6 d4c6 b7c6 f2f4 f6d7 h2h3",
+     "info depth 14 seldepth 19 multipv 1 score cp -26 wdl 11 921 68 nodes 167239 nps 458189 hashfull 56 tbhits 0 time 365 pv g8f6 d2d4 f6e4 f1d3 d7d5 f3e5 b8d7 e5d7 c8d7 e1g1 f8e7 c1f4 e8g8 b1d2 e4d2 d1d2",
+     "info depth 14 seldepth 20 multipv 2 score cp -33 wdl 9 907 84 nodes 167239 nps 458189 hashfull 56 tbhits 0 time 365 pv d7d6 d2d4 e5d4 f3d4 f8e7 b1c3 g8f6 f1d3 e8g8 e1g1 f8e8 f2f4 e7f8 d1f3",
+     "info depth 14 seldepth 21 multipv 3 score cp -42 wdl 6 882 112 nodes 167239 nps 458189 hashfull 56 tbhits 0 time 365 pv b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 b7b5 a4b3 c8b7 f1e1 f8c5 c2c3 c5b6 d2d4 e8g8 d4d5",
+     "info depth 15 seldepth 22 multipv 1 score cp -27 wdl 11 919 70 nodes 241337 nps 452789 hashfull 83 tbhits 0 time 533 pv g8f6 d2d4 f6e4 f1d3 d7d5 f3e5 b8d7 e5d7 c8d7 b1d2 e4f6 e1g1 f8d6 f1e1 d7e6 d2f3 e8g8",
+     "info depth 15 seldepth 23 multipv 2 score cp -30 wdl 10 914 76 nodes 241337 nps 452789 hashfull 83 tbhits 0 time 533 pv b8c6 f1b5 a7a6 b5c6 d7c6 b1c3 d8d6 d2d4 e5d4 d1d4 d6d4 f3d4 g8f6 e1g1 f8c5 d4b3",
+     "info depth 15 seldepth 22 multipv 3 score cp -44 wdl 6 875 119 nodes 241337 nps 452789 hashfull 83 tbhits 0 time 533 pv d7d6 d2d4 e5d4 d1d4 g8f6 b1c3 b8c6 d4d3 a7a6 c1e3 f8e7 e1c1 f6g4 c3d5 e8g8",
+     "info depth 16 seldepth 24 multipv 1 score cp -28 wdl 11 918 71 nodes 364184 nps 449609 hashfull 125 tbhits 0 time 810 pv g8f6 d2d4 f6e4 f1d3 d7d5 f3e5 b8d7 e5d7 c8d7 e1g1 f8d6 b1c3 e4c3 b2c3 d7e6",
+     "info depth 16 seldepth 26 multipv 2 score cp -40 wdl 7 886 107 nodes 364184 nps 449609 hashfull 125 tbhits 0 time 810 pv b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 b7b5 a4b3 c8b7 d2d3 f8e7 a2a4 e8g8 f1e1 d7d5 a4b5 a6b5 a1a8 b7a8 e4d5",
+     "info depth 16 seldepth 25 multipv 3 score cp -45 wdl 6 868 126 nodes 364184 nps 449609 hashfull 125 tbhits 0 time 810 pv d7d6 d2d4 e5d4 d1d4 g8f6 b1c3 b8c6 f1b5 f8e7 d4c4 c8d7 c1f4 a7a6 b5c6 b7c6",
+     "bestmove g8f6 ponder d2d4"
+    ],
+    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+    ["e2e4", "e7e5", "g1f3"],
+    3,
+    "ALL",
+    "",
+    false
+   ],
+   [
+    [
+     "info string Available processors: 0-11",
+     "info string Using 1 thread",
+     "info string NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))",
+     "info string NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))",
+     "info depth 1 seldepth 2 multipv 1 score mate 1 nodes 39 nps 39000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 1 seldepth 2 multipv 2 score cp 624 nodes 39 nps 39000 hashfull 0 tbhits 0 time 1 pv g2g4",
+     "info depth 2 seldepth 2 multipv 1 score mate 1 nodes 88 nps 88000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 2 seldepth 4 multipv 2 score cp 723 nodes 88 nps 88000 hashfull 0 tbhits 0 time 1 pv g2g4 f7f5",
+     "info depth 3 seldepth 2 multipv 1 score mate 1 nodes 141 nps 141000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 3 seldepth 6 multipv 2 score cp 699 nodes 141 nps 141000 hashfull 0 tbhits 0 time 1 pv g2g4 f7f5 d1d8 g8f7",
+     "info depth 4 seldepth 2 multipv 1 score mate 1 nodes 193 nps 193000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 4 seldepth 6 multipv 2 score cp 699 nodes 193 nps 193000 hashfull 0 tbhits 0 time 1 pv g2g4 f7f5 d1d8 g8f7",
+     "info depth 5 seldepth 2 multipv 1 score mate 1 nodes 269 nps 269000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 5 seldepth 6 multipv 2 score cp 683 nodes 269 nps 269000 hashfull 0 tbhits 0 time 1 pv f2f3 f7f6 d1d8 g8f7",
+     "info depth 6 seldepth 2 multipv 1 score mate 1 nodes 463 nps 463000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 6 seldepth 8 multipv 2 score cp 703 nodes 463 nps 463000 hashfull 0 tbhits 0 time 1 pv f2f3 f7f6 f3f4 g8h8",
+     "info depth 7 seldepth 2 multipv 1 score mate 1 nodes 676 nps 676000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 7 seldepth 8 multipv 2 score cp 713 nodes 676 nps 676000 hashfull 0 tbhits 0 time 1 pv g2g3 h7h6 g3g4",
+     "info depth 8 seldepth 2 multipv 1 score mate 1 nodes 1099 nps 1099000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 8 seldepth 8 multipv 2 score cp 724 nodes 1099 nps 1099000 hashfull 0 tbhits 0 time 1 pv g2g3 f7f6 f2f4 g8f7 g3g4",
+     "info depth 9 seldepth 2 multipv 1 score mate 1 nodes 1690 nps 1690000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 9 seldepth 13 multipv 2 score cp 707 nodes 1690 nps 1690000 hashfull 0 tbhits 0 time 1 pv h2h4 f7f6 f2f4 g8f7",
+     "info depth 10 seldepth 2 multipv 1 score mate 1 nodes 2629 nps 2629000 hashfull 0 tbhits 0 time 1 pv d1d8",
+     "info depth 10 seldepth 12 multipv 2 score cp 705 nodes 2629 nps 2629000 hashfull 0 tbhits 0 time 1 pv g2g3 h7h6 h2h4 g8h7 h4h5 g7g6",
+     "info depth 11 seldepth 2 multipv 1 score mate 1 nodes 4549 nps 2274500 hashfull 2 tbhits 0 time 2 pv d1d8",
+     "info depth 11 seldepth 13 multipv 2 score cp 693 nodes 4549 nps 2274500 hashfull 2 tbhits 0 time 2 pv d1b1 f7f5 g1h1 g8f7 h2h4 g7g6 b1e1",
+     "info depth 12 seldepth 2 multipv 1 score mate 1 nodes 7726 nps 2575333 hashfull 3 tbhits 0 time 3 pv d1d8",
+     "info depth 12 seldepth 13 multipv 2 score cp 705 nodes 7726 nps 2575333 hashfull 3 tbhits 0 time 3 pv d1e1 f7f6 h2h4 g8f7",
+     "bestmove d1d8"
+    ],
+    "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+    [],
+    2,
+    "ALL",
+    "",
+    false
+   ],
+   [
+    [
+     "info string Available processors: 0-11",
+     "info string Using 1 thread",
+     "info string NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))",
+     "info string NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))",
+     "info depth 0 score mate 0",
+     "bestmove (none)"
+    ],
+    "R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1",
+    [],
+    null,
+    "ALL",
+    "",
+    false
+   ],
+   [
+    [
+     "info string Available processors: 0-11",
+     "info string Using 1 thread",
+     "info string NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))",
+     "info string NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))",
+     "info depth 0 score cp 0",
+     "bestmove (none)"
+    ],
+    "7k/5Q2/6K1/8/8/8/8/8 b - - 0 1",
+    [],
+    null,
+    "ALL",
+    "",
+    false
+   ],
+   [
+    [
+     "info string Available processors: 0-11",
+     "info string Using 1 thread",
+     "info string NNUE evaluation using nn-1c0000000000.nnue (133MiB, (22528, 3072, 15, 32, 1))",
+     "info string NNUE evaluation using nn-37f18f62d772.nnue (6MiB, (22528, 128, 15, 32, 1))",
+     "info depth 1 seldepth 2 multipv 1 score cp -10 wdl 20 941 39 nodes 39 nps 39000 hashfull 0 tbhits 0 time 1 pv c1g5",
+     "info depth 2 seldepth 3 multipv 1 score cp 1 wdl 29 944 27 nodes 80 nps 80000 hashfull 0 tbhits 0 time 1 pv c1g5",
+     "info depth 3 seldepth 5 multipv 1 score cp 12 wdl 42 940 18 nodes 129 nps 129000 hashfull 0 tbhits 0 time 1 pv c1g5",
+     "info depth 4 seldepth 5 multipv 1 score cp 20 wdl 55 931 14 nodes 351 nps 351000 hashfull 0 tbhits 0 time 1 pv c3a4",
+     "info depth 5 seldepth 5 multipv 1 score cp 27 wdl 71 918 11 nodes 410 nps 410000 hashfull 0 tbhits 0 time 1 pv c3a4",
+     "info depth 6 seldepth 6 multipv 1 score cp 27 wdl 69 920 11 nodes 665 nps 332500 hashfull 0 tbhits 0 time 2 pv c3a4 h7h6 a4c5 d6c5 a2a3",
+     "info depth 7 seldepth 9 multipv 1 score cp 34 wdl 87 904 9 nodes 960 nps 480000 hashfull 0 tbhits 0 time 2 pv c3a4 c8g4 a4c5 d6c5 h2h3",
+     "info depth 8 seldepth 9 multipv 1 score cp 34 wdl 88 904 8 nodes 1394 nps 464666 hashfull 0 tbhits 0 time 3 pv c3a4 c8g4 a4c5 d6c5 h2h3 g4h5",
+     "info depth 9 seldepth 13 multipv 1 score cp 39 wdl 103 890 7 nodes 2021 nps 505250 hashfull 0 tbhits 0 time 4 pv c3a4 c8g4 a4c5 d6c5 h2h3 g4f3 d1f3",
+     "info depth 10 seldepth 12 multipv 1 score cp 20 wdl 55 931 14 nodes 14651 nps 488366 hashfull 3 tbhits 0 time 30 pv a2a4 c6d4 f3d4 c5d4 g1h1 d4c3 b2c3",
+     "info depth 11 seldepth 14 multipv 1 score cp 20 wdl 55 931 14 nodes 19942 nps 486390 hashfull 4 tbhits 0 time 41 pv c1g5 h7h6 g5h4 c8g4 h2h3 g4f3 d1f3 c6d4 f3d1 c7c6 a2a4 g7g5",
+     "info depth 12 seldepth 19 multipv 1 score cp 18 wdl 52 933 15 nodes 30178 nps 486741 hashfull 7 tbhits 0 time 62 pv c1g5 h7h6 g5h4 c8g4 h2h3 g4f3 d1f3 c6d4 f3d1 g7g5 h4g3 d4e6 c3d5",
+     "info depth 13 seldepth 19 multipv 1 score cp 20 wdl 54 932 14 nodes 30391 nps 490177 hashfull 7 tbhits 0 time 62 pv c1g5 h7h6 g5h4 c8g4 h2h3 g4f3 d1f3 c6d4 f3d1 g7g5 h4g3 d4e6 c3d5 a7a5 d5f6 d8f6 c4e6 f7e6",
+     "info depth 14 seldepth 25 multipv 1 score cp 21 wdl 57 930 13 nodes 64126 nps 489511 hashfull 22 tbhits 0 time 131 pv c1g5 h7h6 g5h4 c6d4 f3d4 c5d4 c3e2 d4b6 g1h1 g7g5 h4g3 c7c6",
+     "info depth 15 seldepth 22 multipv 1 score cp 16 wdl 48 936 16 nodes 83561 nps 485819 hashfull 27 tbhits 0 time 172 pv c1g5 h7h6 g5h4 c8g4 h2h3 g4f3 d1f3 c6d4 f3d1 g7g5 h4g3 c7c6 c3e2 d6d5 e2d4 c5d4 e4d5 c6d5 c4b3 d4b2 a1b1",
+     "info depth 16 seldepth 23 multipv 1 score cp 14 wdl 45 938 17 nodes 118301 nps 477020 hashfull 43 tbhits 0 time 248 pv c1g5 h7h6 g5h4 c8g4 h2h3 g4f3 d1f3 c6d4 f3d1 g7g5 h4g3 c7c6 a2a4 f8e8 a4a5 d8e7 c3e2 d6d5 e2d4 c5d4",
+     "info depth 17 seldepth 24 multipv 1 score cp 18 wdl 51 934 15 nodes 149493 nps 470103 hashfull 57 tbhits 0 time 318 pv c3a4 c5b6 a2a3 h7h6 h2h3 c8e6 c4e6 f7e6 c1d2 d8e8 b2b4 c6d4 a4b6",
+     "info depth 18 seldepth 25 multipv 1 score cp 12 wdl 41 940 19 nodes 310995 nps 451371 hashfull 118 tbhits 0 time 689 pv c3a4 c5b6 c2c3 c8e6 a4b6 a7b6 c4b5 c6e7 c1g5 e7g6 f3h4",
+     "info depth 19 seldepth 19 multipv 1 score cp 13 wdl 43 939 18 nodes 337474 nps 448172 hashfull 127 tbhits 0 time 753 pv c3a4 c5b6 c2c3 h7h6 h2h3 c8e6 c4e6 f7e6 b2b4 d8d7 d1c2 d7e8 c2b3",
+     "info depth 20 seldepth 28 multipv 1 score cp 12 wdl 41 940 19 nodes 463113 nps 447452 hashfull 166 tbhits 0 time 1035 pv c1g5 h7h6 g5h4 c6d4 h4f6 d8f6 f3d4 c5d4 c3d5 f6d8 c2c3 d4b6 d5b6 a7b6 f1e1 c8d7 d3d4 d8g5",
+     "info depth 21 seldepth 29 multipv 1 score cp 14 wdl 45 938 17 nodes 484798 nps 446818 hashfull 176 tbhits 0 time 1085 pv c1g5 h7h6 g5h4 c6d4 h4f6 d8f6 f3d4 c5d4 c3d5 f6d8 c2c3 d4b6 d1d2 c7c6 d5b6 d8b6 g1h1 a7a5 f2f4 e5f4 d2f4 c8e6 c4e6",
+     "info depth 22 seldepth 34 multipv 1 score cp 14 wdl 45 938 17 nodes 624465 nps 436078 hashfull 235 tbhits 0 time 1432 pv c1g5 h7h6 g5h4 c6d4 f3d4 c5d4 c3e2 g7g5 e2d4 g5h4 d4e2 h4h3 g2g3 c7c6 d1d2 g8h7 f2f3 d6d5 e4d5 c6d5",
+     "info depth 23 seldepth 36 multipv 1 score cp 14 wdl 45 938 17 nodes 793829 nps 437612 hashfull 299 tbhits 0 time 1814 pv c1g5 h7h6 g5h4 c6d4 f3d4 c5d4 c3d5 g7g5 c2c3 f6d5 c4d5 g5h4 c3d4 d8g5 d4e5 d6e5 f2f4 e5f4 d1d2 c8e6 f1f4 e6d5 e4d5 h4h3 a1f1 a8e8 d2f2 g5g2 f2g2 h3g2 f1c1 e8e7 f4g4 g8h7",
+     "info depth 24 seldepth 36 multipv 1 score cp 16 wdl 48 936 16 nodes 1193224 nps 426761 hashfull 429 tbhits 0 time 2796 pv c1g5 h7h6 g5h4 c8g4 h2h3 g4f3 d1f3 c6d4 f3d1 c7c6 a2a4 g7g5 h4g3 f8e8 c3e2 d4e2 d1e2 d6d5 c4a2 d5e4 d3e4 d8e7 c2c3",
+     "info depth 25 seldepth 34 multipv 1 score cp 18 wdl 51 934 15 nodes 1362380 nps 432638 hashfull 475 tbhits 0 time 3149 pv c1g5 h7h6 g5h4 c6d4 f3d4 c5d4 a2a4 g7g5 h4g3 a7a5 c3e2 d4b6 g1h1 f6h5 f2f3 g8h7 c2c3 f7f5 e4f5 c8f5 d3d4 h5f4 g3f4 g5f4 c4d3 d8g5",
+     "info depth 26 seldepth 31 multipv 1 score cp 18 wdl 51 934 15 upperbound nodes 1499896 nps 428541 hashfull 519 tbhits 0 time 3500 pv c1g5 h7h6",
+     "bestmove c1g5 ponder h7h6"
+    ],
+    "r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7",
+    [],
+    null,
+    "ALL",
+    "",
+    false
+   ]
+  ]
+ }
+}

@@ -1,13 +1,17 @@
-"""The same engine output through python-chess's `chess.engine` and through `chesscore.engine`
-gives the same values (native DESIGN §13.4): every `info` as it streams (scores, bounds, WDL,
-principal variations, MultiPV numbering, the rest), each MultiPV line merged, the best and ponder
-moves, the handshake's id and options or its error, and the commands each client sends.
+"""`chesscore.engine` makes of engine output what python-chess's `chess.engine` made of it
+(native DESIGN §13.4, §13.7): every `info` as it streams (scores, bounds, WDL, principal
+variations, MultiPV numbering, the rest), each MultiPV line merged, the best and ponder moves, the
+handshake's id and options or its error, and the commands the client sends.
 
 The output is replayed by the scripted fake engine: a sample of real Stockfish 17.1 output
 (`tests/engines/data/stockfish_17_1.json`, recorded once by hand outside the tests) and edge
-cases written for this test. Temporary like python-chess itself: card 11 deletes this test.
-Cases on which python-chess's reader dies (it then hangs) are left out and listed in DESIGN §13.4;
-`test_engine_misbehaving.py` covers them for the client.
+cases written for this test. Until card 11 each test ran both clients and compared them; card 11
+recorded what `chess.engine` (python-chess 1.11.2) made of every input once, before removing
+python-chess, in `tests/engines/data/python_chess_engine_1_11_2.json`, and each test now compares
+our values with that recording the same way. The recording also holds the inputs it was made
+from, so an input changed here without it fails. Cases on which python-chess's reader died (it
+then hung) are left out and listed in DESIGN §13.4; `test_engine_misbehaving.py` covers them for
+the client.
 """
 
 from __future__ import annotations
@@ -15,13 +19,11 @@ from __future__ import annotations
 import contextlib
 import json
 import sys
-from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import chess
-import chess.engine
 import pytest
 from uci_fakes import ENGINES, FAKE, received, scripted
 
@@ -29,6 +31,10 @@ from chess_trainer import chesscore
 from chess_trainer.chesscore import engine
 
 RECORDED = json.loads((ENGINES / "data" / "stockfish_17_1.json").read_text(encoding="utf-8"))
+EXPECTED = json.loads(
+    (ENGINES / "data" / "python_chess_engine_1_11_2.json").read_text(encoding="utf-8")
+)
+"""What `chess.engine` made of the same inputs (native DESIGN §13.7)."""
 MULTIPV = ["id name Replay", "option name MultiPV type spin default 1 min 1 max 500", "uciok"]
 CASTLING = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
 BLACK = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
@@ -219,107 +225,97 @@ def plain(value: Any) -> Any:
     raise TypeError(f"no plain form for {value!r}")
 
 
-@dataclass
-class Library:
-    """One client: how to start an engine and build its inputs."""
-
-    name: str
-    popen: Callable[[list[str]], Any]
-    board: Callable[..., Any]
-    move: Callable[[str], Any]
-    limit: Callable[..., Any]
-    info: Callable[[str], Any]
-    errors: tuple[type[BaseException], ...]
-    started: list[Any] = field(default_factory=list)
-
-    def start(self, command: list[str]) -> Any:
-        e = self.popen(command)
-        self.started.append(e)
-        return e
-
-    def position(self, search: Search) -> Any:
-        board = self.board(search.fen)
-        for uci in search.moves:
-            board.push(self.move(uci))
-        return board
+def tagged(value: Any) -> Any:
+    """`plain(…)` as the recording writes it: a tuple as `{"tuple": [...]}`, so that the JSON
+    form keeps the difference between a tuple and a list."""
+    if isinstance(value, tuple):
+        return {"tuple": [tagged(item) for item in value]}
+    if isinstance(value, list):
+        return [tagged(item) for item in value]
+    return value
 
 
-PYTHON_CHESS = Library(
-    "chess.engine",
-    chess.engine.SimpleEngine.popen_uci,
-    chess.Board,
-    chess.Move.from_uci,
-    chess.engine.Limit,
-    lambda name: getattr(chess.engine, f"INFO_{name}"),
-    (chess.engine.EngineError,),
-)
-CHESSCORE = Library(
-    "chesscore.engine",
-    engine.popen_uci,
-    chesscore.Board,
-    chesscore.Move.from_uci,
-    engine.Limit,
-    lambda name: getattr(engine, f"INFO_{name}"),
-    (engine.EngineError,),
-)
+def position(search: Search) -> chesscore.Board:
+    board = chesscore.Board(search.fen)
+    for uci in search.moves:
+        board.push(chesscore.Move.from_uci(uci))
+    return board
+
+
+def search_input(search: Search) -> list[Any]:
+    """A search's inputs as the recording lists them."""
+    return [
+        list(search.lines),
+        search.fen,
+        list(search.moves),
+        search.multipv,
+        search.info,
+        search.best,
+        search.play,
+    ]
 
 
 @pytest.fixture
-def libraries() -> Iterator[tuple[Library, Library]]:
-    yield PYTHON_CHESS, CHESSCORE
-    for library in (PYTHON_CHESS, CHESSCORE):
-        for e in library.started:
-            with contextlib.suppress(Exception):  # chess.engine raises once it has quit
-                e.quit()
-            e.close()
-        library.started.clear()
+def started() -> Iterator[list[engine.UciEngine]]:
+    """The engines a test starts, quit and closed after it."""
+    engines: list[engine.UciEngine] = []
+    yield engines
+    for e in engines:
+        with contextlib.suppress(Exception):  # quit raises once the engine has gone
+            e.quit()
+        e.close()
 
 
-def outcome(library: Library, e: Any, search: Search) -> Any:
-    """What `library` makes of one search: each `info` as it came, the merged lines and the
+def start(started: list[engine.UciEngine], command: list[str]) -> engine.UciEngine:
+    e = engine.popen_uci(command)
+    started.append(e)
+    return e
+
+
+def outcome(e: engine.UciEngine, search: Search) -> Any:
+    """What the client makes of one search: each `info` as it came, the merged lines and the
     best move; or the best move and ponder move of `play`, or its error."""
-    board = library.position(search)
-    limit = library.limit(depth=1)
+    board = position(search)
+    limit = engine.Limit(depth=1)
     if search.play:
         try:
             played = e.play(board, limit)
-        except library.errors as exc:
+        except engine.EngineError as exc:
             return ("error", str(exc))
         return ("play", plain(played.move), plain(played.ponder))
-    info = library.info(search.info)
+    info = getattr(engine, f"INFO_{search.info}")
     with e.analysis(board, limit, multipv=search.multipv, info=info) as analysis:
         infos = [plain(item) for item in analysis]
         best = analysis.wait()
     return (infos, plain(analysis.multipv), plain(best.move), plain(best.ponder))
 
 
-def replay(tmp: Path, library: Library, searches: Sequence[Search], uci: Sequence[str]) -> Any:
-    folder = tmp / library.name
-    folder.mkdir()
-    command = scripted(folder, {"uci": list(uci), "go": [s.output() for s in searches]})
-    e = library.start(command)
-    results = [outcome(library, e, search) for search in searches]
-    e.quit()
-    return results, received(folder)
-
-
 def compare(
-    tmp: Path, libraries: tuple[Library, Library], searches: Sequence[Search], uci: Sequence[str]
+    tmp: Path,
+    started: list[engine.UciEngine],
+    name: str,
+    searches: Sequence[Search],
+    uci: Sequence[str],
 ) -> None:
-    (theirs, their_commands), (ours, our_commands) = (
-        replay(tmp, library, searches, uci) for library in libraries
-    )
-    for search, a, b in zip(searches, theirs, ours, strict=True):
-        assert b == a, search
-    assert our_commands == their_commands
+    """Replays `searches` after the handshake `uci` and compares every outcome and the commands
+    the engine received with the recording `name`."""
+    expected = EXPECTED[name]
+    assert [search_input(s) for s in searches] == expected["searches"]  # what was recorded
+    command = scripted(tmp, {"uci": list(uci), "go": [s.output() for s in searches]})
+    e = start(started, command)
+    ours = [outcome(e, search) for search in searches]
+    e.quit()
+    for search, theirs, our in zip(searches, expected["outcomes"], ours, strict=True):
+        assert tagged(our) == theirs, search
+    assert received(tmp) == expected["commands"]
 
 
-def test_recorded_stockfish_output(tmp_path: Path, libraries: tuple[Library, Library]) -> None:
-    compare(tmp_path, libraries, recorded_searches(), RECORDED["handshake"])
+def test_recorded_stockfish_output(tmp_path: Path, started: list[engine.UciEngine]) -> None:
+    compare(tmp_path, started, "recorded_stockfish", recorded_searches(), RECORDED["handshake"])
 
 
-def test_edge_cases(tmp_path: Path, libraries: tuple[Library, Library]) -> None:
-    compare(tmp_path, libraries, EDGES, MULTIPV)
+def test_edge_cases(tmp_path: Path, started: list[engine.UciEngine]) -> None:
+    compare(tmp_path, started, "edge_cases", EDGES, MULTIPV)
 
 
 # --- the handshake ------------------------------------------------------------------------------
@@ -374,12 +370,11 @@ HANDSHAKES: list[list[str]] = [
 ]
 
 
-def handshake(library: Library, tmp: Path, uci: Sequence[str]) -> Any:
-    command = scripted(tmp, {"uci": list(uci)}, name=library.name)
-    failures: tuple[type[BaseException], ...] = (*library.errors, TimeoutError)
+def handshake(started: list[engine.UciEngine], tmp: Path, uci: Sequence[str]) -> Any:
+    command = scripted(tmp, {"uci": list(uci)}, name="chesscore.engine")
     try:
-        e = library.start(command)
-    except failures as exc:
+        e = start(started, command)
+    except (engine.EngineError, TimeoutError) as exc:
         return (type(exc).__name__, str(exc))
     options = [
         (name, plain([o.name, o.type, o.default, o.min, o.max, list(o.var)]))
@@ -388,24 +383,28 @@ def handshake(library: Library, tmp: Path, uci: Sequence[str]) -> Any:
     return (sorted(e.id.items()), options)
 
 
-@pytest.mark.parametrize("uci", HANDSHAKES, ids=range(len(HANDSHAKES)))
-def test_handshakes(tmp_path: Path, libraries: tuple[Library, Library], uci: list[str]) -> None:
-    theirs, ours = (handshake(library, tmp_path, uci) for library in libraries)
-    assert ours == theirs
+def test_every_handshake_was_recorded() -> None:
+    assert [h["uci"] for h in EXPECTED["handshakes"]] == HANDSHAKES
+
+
+@pytest.mark.parametrize("index", range(len(HANDSHAKES)))
+def test_handshakes(tmp_path: Path, started: list[engine.UciEngine], index: int) -> None:
+    ours = handshake(started, tmp_path, HANDSHAKES[index])
+    assert tagged(ours) == EXPECTED["handshakes"][index]["result"]
 
 
 # --- the commands ---------------------------------------------------------------------------------
 
 
-def session(library: Library, e: Any) -> list[Any]:
+def session(e: engine.UciEngine) -> list[Any]:
     """Configure, search, change MultiPV and games, stream, stop, interrupt, ping, play."""
-    B, M, L = library.board, library.move, library.limit
+    B, M, L = chesscore.Board, chesscore.Move.from_uci, engine.Limit
     found: list[Any] = []
     e.configure({"Threads": 2})
     e.configure({"Threads": 2, "Hash": 16})
     e.configure({"Hash": "32", "SyzygyPath": "/a b/c"})
     e.configure({"SyzygyPath": ""})
-    stacked = library.position(Search([], moves=["g1f3", "g8f6", "f3g1", "f6g8", "e2e4"]))
+    stacked = position(Search([], moves=["g1f3", "g8f6", "f3g1", "f6g8", "e2e4"]))
     found.append(plain(e.analyse(stacked, L(depth=3))))
     found.append(plain(e.analyse(stacked, L(depth=3, nodes=100), multipv=2)))
     found.append(plain(e.analyse(stacked, L(nodes=50_000), game="g1")))
@@ -445,18 +444,14 @@ def session(library: Library, e: Any) -> list[Any]:
 
 
 def test_the_same_commands(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, libraries: tuple[Library, Library]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: list[engine.UciEngine]
 ) -> None:
     monkeypatch.setenv("FAKE_UCI", "stockfish,lines,hold")
-    results = []
-    for library in libraries:
-        folder = tmp_path / library.name
-        folder.mkdir()
-        monkeypatch.setenv("FAKE_UCI_TRANSCRIPT", str(folder))
-        e = library.start([sys.executable, str(FAKE)])
-        found = session(library, e)
-        e.quit()
-        results.append((found, (folder / "01.txt").read_text(encoding="utf-8")))
-    (their_values, their_transcript), (our_values, our_transcript) = results
-    assert our_transcript == their_transcript
-    assert our_values == their_values
+    monkeypatch.setenv("FAKE_UCI_TRANSCRIPT", str(tmp_path))
+    e = start(started, [sys.executable, str(FAKE)])
+    found = session(e)
+    e.quit()
+    expected = EXPECTED["commands_session"]
+    transcript = (tmp_path / "01.txt").read_text(encoding="utf-8")
+    assert transcript == "".join(f"{line}\n" for line in expected["transcript"])
+    assert tagged(found) == expected["values"]

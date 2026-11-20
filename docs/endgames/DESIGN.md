@@ -149,10 +149,11 @@ no longer holds keeps its history (rating graph, statistics) but is never served
 ### 4.3 Orientations
 
 Stored positions are as played. At serve time one of four **orientations** is applied:
-bit 0 = horizontal file flip (`chess.flip_horizontal`), bit 1 = colour swap (python-chess
-`Board.mirror()`: vertical flip and colours swapped, side to move swapped). Both preserve the
-result; with a colour swap the user plays the other colour and the board follows. No castling
-rights exist in the pool, so every orientation is valid. The event stores the orientation (§13).
+bit 0 = horizontal file flip (`chesscore.flip_horizontal`, files a ↔ h), bit 1 = colour swap
+(`chesscore.Board.mirror()`: vertical flip and colours swapped, side to move swapped; SPEC
+§12.6). Both preserve the result; with a colour swap the user plays the other colour and the
+board follows. No castling rights exist in the pool, so every orientation is valid. The event
+stores the orientation (§13).
 
 ### 4.4 Build pipeline (`scripts/build_endgame_pool.py`, WP 2b)
 

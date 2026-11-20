@@ -113,7 +113,6 @@ About dialog lists them with their versions.
 |---|---|---|
 | Python | PSF-2.0 | https://www.python.org |
 | Qt for Python (PySide6-Essentials, shiboken6) and Qt | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only | https://pyside.org |
-| python-chess | GPL-3.0-or-later | https://github.com/niklasf/python-chess |
 | pyminiaudio | MIT | https://github.com/irmen/pyminiaudio |
 | cffi | MIT-0 | https://github.com/python-cffi/cffi |
 | platformdirs | MIT | https://github.com/tox-dev/platformdirs |

@@ -638,7 +638,7 @@ def test_about_dialog_lists_assets_libraries_and_folders(
     window.sidebar.help_button.click()
     dialog = window.open_about()  # reopening replaces the first one
     text = dialog.credits.toPlainText()
-    for expected in ("WP Puzzle Set", "CC0-1.0", "Cburnett", "Kenney", "python-chess"):
+    for expected in ("WP Puzzle Set", "CC0-1.0", "Cburnett", "Kenney", "platformdirs"):
         assert expected in text
     # the endgame pool from its metadata, and the engines the app runs but does not ship (§8)
     assert "Rated endgame positions — 500 positions from Lichess games" in text

@@ -1,6 +1,7 @@
 """Reading the golden fixtures of `golden/` and comparing positions with them (native DESIGN
-§5.6). The fixtures were written by `scripts/generate_chess_golden.py` from python-chess 1.11.2;
-each file's `meta` names its sources.
+§5.6). The fixtures were written once from python-chess 1.11.2 by card 02's generator, which card
+11 deleted with python-chess; each file's `meta` names its sources. They are frozen: change an
+entry only by hand, for an intended behaviour change, with the reason (DESIGN §5.6).
 """
 
 from __future__ import annotations

@@ -12,7 +12,8 @@ and SHA-256) or `{"error": "..."}`. Then per request line
 (legal moves, sorted by UCI) for `op` = `policy`, or `{"error": "..."}`.
 
 Tokenisation is the UCI front end's without history (the position repeated), as in the spike
-(`scripts/spikes/endgames/maia_lib.py`) and as the app's maia3-uci sees a FEN.
+(its `maia_lib.py`, docs/endgames/spike.md; removed in card 11) and as the app's maia3-uci sees a
+FEN.
 """
 
 from __future__ import annotations

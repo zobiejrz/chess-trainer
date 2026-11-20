@@ -8,7 +8,6 @@ import pytest
 import chess_trainer
 
 CORE_PACKAGES = [
-    "chess_trainer._chess_bridge",
     "chess_trainer.about",
     "chess_trainer.analysis",
     "chess_trainer.audio",
@@ -184,6 +183,112 @@ def test_the_native_module_import_check() -> None:
     assert not imports("from chess_trainer.chesscore import build_id")
     assert not imports("from . import _chesscore")  # chess_trainer.ui._chesscore
     assert not imports("import chess_trainer._chesscore_notes")
+
+
+PYTHON_CHESS = "chess"
+"""python-chess's module (GPL-3.0-or-later), which the app's own core replaced (native DESIGN
+§2; card 11 removed it)."""
+
+PYTHON_CHESS_EXEMPT = {
+    # The user's decision of 2026-11-20 (native DESIGN §2, §13.8): a dev-only worker of the
+    # endgame-pool build that runs only inside the user's own Maia-3 Python environment (AGPL,
+    # where python-chess is Maia-3's own dependency), never imported by the app or the tests and
+    # never shipped. Maia-3's API cannot replace its `import chess` without changing the last bit
+    # of about half the move probabilities.
+    "scripts/endgame_pool/maia_worker.py",
+}
+"""The only files that may import python-chess, relative to the repository."""
+
+
+def _is_python_chess(name: str) -> bool:
+    """Whether the module name `name` is python-chess or one of its submodules (exact names:
+    `chess_trainer` and `chesscore` are not)."""
+    return name == PYTHON_CHESS or name.startswith(f"{PYTHON_CHESS}.")
+
+
+def _literal(node: ast.expr | None) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _imports_python_chess(node: ast.AST) -> bool:
+    """Whether `node` imports python-chess: `import chess…`, `from chess… import …` (absolute: a
+    relative import names a module of the importing package), or `import_module` / `__import__`
+    called with a literal `chess…` name (or a relative name in the package `chess…`)."""
+    if isinstance(node, ast.Import):
+        return any(_is_python_chess(alias.name) for alias in node.names)
+    if isinstance(node, ast.ImportFrom):
+        return node.level == 0 and node.module is not None and _is_python_chess(node.module)
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+    if called not in ("import_module", "__import__"):
+        return False
+    keywords = {keyword.arg: keyword.value for keyword in node.keywords}
+    name = _literal(node.args[0] if node.args else keywords.get("name"))
+    if name is None:
+        return False
+    if name.startswith("."):
+        package = _literal(node.args[1] if len(node.args) > 1 else keywords.get("package"))
+        return package is not None and _is_python_chess(package)
+    return _is_python_chess(name)
+
+
+def _python_chess_importers() -> set[str]:
+    """The files of src, tests and scripts (and the build files) that import python-chess."""
+    root = Path(chess_trainer.__file__).parent.parent.parent
+    paths = [
+        *(root / "src").rglob("*.py"),
+        *(root / "tests").rglob("*.py"),
+        *(root / "scripts").rglob("*.py"),
+        *root.glob("*.py"),
+        *(root / "packaging").glob("*.spec"),
+    ]
+    return {
+        path.relative_to(root).as_posix()
+        for path in paths
+        if any(map(_imports_python_chess, ast.walk(ast.parse(path.read_text(encoding="utf-8")))))
+    }
+
+
+def test_nothing_imports_python_chess() -> None:
+    """No file imports python-chess but the exempt ones (native DESIGN §2), and each exemption
+    is still needed: one that outlives its reason fails here."""
+    importers = _python_chess_importers()
+    assert sorted(importers - PYTHON_CHESS_EXEMPT) == [], "imports python-chess"
+    assert sorted(PYTHON_CHESS_EXEMPT - importers) == [], "exempt but no longer imports it"
+
+
+def test_the_python_chess_import_check() -> None:
+    def imports(code: str) -> bool:
+        return any(map(_imports_python_chess, ast.walk(ast.parse(code))))
+
+    assert imports("import chess")
+    assert imports("import chess as c")
+    assert imports("import os, chess.pgn")
+    assert imports("import chess.engine as engine")
+    assert imports("from chess import Board")
+    assert imports("from chess.syzygy import open_tablebase")
+    assert imports("def f() -> None:\n    import chess")  # anywhere in the file
+    assert imports("try:\n    import chess\nexcept ImportError:\n    pass")
+    assert imports("import importlib\nimportlib.import_module('chess')")
+    assert imports("from importlib import import_module\nimport_module('chess.pgn')")
+    assert imports("import_module(name='chess')")
+    assert imports("import_module('.engine', 'chess')")
+    assert imports("import_module('.engine', package='chess')")
+    assert imports("__import__('chess')")
+    assert imports("builtins.__import__('chess.svg')")
+    assert not imports("import chess_trainer")
+    assert not imports("import chesscore")
+    assert not imports("from chess_trainer import chesscore")
+    assert not imports("from chess_trainer.chesscore import engine")
+    assert not imports("import chessboard, chess_utils")
+    assert not imports("from . import chess")  # a module of the importing package
+    assert not imports("from .chess import Board")
+    assert not imports("importlib.import_module('chess_trainer.chesscore')")
+    assert not imports("importlib.import_module('.chess', 'chess_trainer')")
+    assert not imports("importlib.import_module(name)")  # not a literal
+    assert not imports("text = 'import chess'")
 
 
 BUILD_TIME_MODULES = (

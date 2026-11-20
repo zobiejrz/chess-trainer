@@ -1,8 +1,8 @@
 """The app's engine call paths send exactly the lines recorded in `tests/engines/transcripts/`
 (native DESIGN §5.5 H22, §13.6), against the logging fake engine. Recorded on python-chess's
-`chess.engine` (card 10a); the app on its own UCI client (card 10b) passes them unchanged.
-Rewrite the fixtures only for an intended change
-(`scripts/generate_engine_transcripts.py`).
+`chess.engine` (card 10a); the app on its own UCI client (card 10b) passes them unchanged. The
+fixtures are frozen (their generator went with python-chess in card 11): change one only by
+hand, for an intended change, with the reason (DESIGN §13.6).
 """
 
 from __future__ import annotations

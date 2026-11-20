@@ -15,7 +15,8 @@ method**: solve the same fixed, ordered set of tactics puzzles repeatedly in
 *cycles*, each cycle in less time than the last. A set can also be played
 freely, in random order and without recording anything (§7.3).
 
-- Python 3.14, PySide6 (Qt Widgets), python-chess.
+- Python 3.14, PySide6 (Qt Widgets), and the app's own chess core: a Rust extension module
+  behind the Python package `chess_trainer.chesscore`.
 - UI modelled on chess.com / lichess: board on the left, info panel on the
   right, smooth piece animation.
 - Every asset shipped (puzzles, pieces, sounds, fonts) MUST be under an open
@@ -191,7 +192,8 @@ position := occupancy u64le
 Size: 9 + ceil(pieces / 2) bytes; 25 bytes for the initial position, ~19 for a
 typical middlegame puzzle.
 
-**Squares** use python-chess numbering: `a1 = 0, b1 = 1, …, h1 = 7, a2 = 8, …,
+**Squares** are numbered rank by rank from White's side, `square = 8 × rank + file` with
+files a–h and ranks 1–8 counted from 0: `a1 = 0, b1 = 1, …, h1 = 7, a2 = 8, …,
 h8 = 63`. Bit *i* of `occupancy` is set iff square *i* is occupied.
 
 **Pieces**: one 4-bit code per occupied square, in ascending square order,
@@ -207,7 +209,8 @@ odd, the final high nibble MUST be `0`.
 | `5` | white queen | `13` | black queen |
 | `6` | white king | `14` | black king |
 
-i.e. `code = piece_type | (8 if black else 0)` with python-chess piece types.
+i.e. `code = piece_type | (8 if black else 0)` with the piece types numbered pawn 1,
+knight 2, bishop 3, rook 4, queen 5, king 6.
 Codes `0`, `7`, `8`, `15` are invalid in v1.
 
 **State byte**:
@@ -221,8 +224,9 @@ Codes `0`, `7`, `8`, `15` are invalid in v1.
 | 4 | Black may castle queenside (rook a8). |
 | 5–7 | En passant: `0` none, `k` (1–5) = the *k*-th en passant candidate. `6`, `7` invalid. |
 
-Castling bits MUST be *clean*: a right may only be set if the king and that
-rook stand on their initial squares (python-chess `clean_castling_rights()`).
+Castling bits MUST be *clean*: a right may only be set if that side's king
+stands on its initial square (e1 for White, e8 for Black) and a rook of that
+side on the right's corner (h1, a1, h8, a8).
 
 **En passant candidates.** Storing a file (8 values) plus "none" would need 4
 bits; instead, the state byte indexes into a list derived from the position.
@@ -237,27 +241,56 @@ all of:
 
 Candidates are listed in ascending file order. At most 5 candidates can exist
 (each S pawn is adjacent to at most two O pawns on the same rank), so 3 bits
-suffice. The encoder stores the en passant square only when python-chess
-`has_pseudo_legal_en_passant()` is true; otherwise it stores `0` (an
-uncapturable en passant square cannot affect move generation). The decoder
-sets `ep_square` to the skipped square of the chosen candidate.
+suffice. The encoder stores the en passant square only when a pawn of the side
+to move attacks it, whether or not taking would leave that side's own king in
+check (a *pseudo-legal* en passant capture; in a valid position that square is
+then a candidate); otherwise it stores `0` (an uncapturable en passant square
+cannot affect move generation). The decoder sets `ep_square` to the skipped
+square of the chosen candidate.
 
 **Not stored**: halfmove clock and fullmove number. Decoders set them to `0`
 and `1`. The 50-move and repetition rules are irrelevant to puzzles.
 
-**Validity**: the decoded board MUST satisfy python-chess `Board.is_valid()`
-(standard chess, not Chess960). Readers MUST reject invalid positions and
-encoders MUST refuse to write them. Together with clean castling rights and the
-en passant rule above, this makes the encoding **canonical**: equal positions
-(up to clocks) produce identical bytes.
+**Validity**: the decoded board MUST be a valid position of standard chess
+(not Chess960): none of the flags below holds. Readers MUST reject invalid
+positions and encoders MUST refuse to write them. Together with clean castling
+rights and the en passant rule above, this makes the encoding **canonical**:
+equal positions (up to clocks) produce identical bytes.
+
+A position's flags are the sum of those that hold; their names and values
+appear in error messages (e.g. `SetFileError`'s `invalid position: … (…)`, the
+analysis board's reasons, §15.1).
+
+| Flag | Value | The position has |
+|---|---|---|
+| `NO_WHITE_KING` | 1 | no white king |
+| `NO_BLACK_KING` | 2 | no black king |
+| `TOO_MANY_KINGS` | 4 | more than two kings in all |
+| `TOO_MANY_WHITE_PAWNS` | 8 | more than 8 white pawns |
+| `TOO_MANY_BLACK_PAWNS` | 16 | more than 8 black pawns |
+| `PAWNS_ON_BACKRANK` | 32 | a pawn on rank 1 or rank 8 |
+| `TOO_MANY_WHITE_PIECES` | 64 | more than 16 white pieces (pawns and king included) |
+| `TOO_MANY_BLACK_PIECES` | 128 | more than 16 black pieces |
+| `BAD_CASTLING_RIGHTS` | 256 | castling rights that are not clean (above) |
+| `INVALID_EP_SQUARE` | 512 | an en passant square a double push cannot have left: not on rank 6 with White to move (rank 3 with Black to move), or occupied, or no pawn of the side not to move on the square in front of it (rank 5 / rank 4), or the square behind it, where that pawn started (rank 7 / rank 2), occupied |
+| `OPPOSITE_CHECK` | 1024 | the side not to move in check |
+| `EMPTY` | 2048 | no pieces at all (so also no kings: 2051 in all) |
+| `RACE_CHECK`, `RACE_OVER`, `RACE_MATERIAL` | 4096, 8192, 16384 | never set: they belong to a chess variant |
+| `TOO_MANY_CHECKERS` | 32768 | the side to move checked by more than two pieces (always with `IMPOSSIBLE_CHECK`) |
+| `IMPOSSIBLE_CHECK` | 65536 | a check no last move can give: more than two checkers; two checkers on one line (rank, file or diagonal) with a king of the side to move, e.g. rooks on a1 and h1 around a king on e1; or, with a valid en passant square (the last move was that double push), a checker that is neither the pushed pawn nor a piece whose line to the king passes through the square that pawn left |
+
+Two pawns giving check are valid, and so are any two checkers that are not on
+one line with the king. Where a colour has several kings (always invalid),
+its *king* for checks is the one on the highest-numbered square.
 
 ### 3.6 Move encoding
 
 A move is a `u8` index into the position's legal moves, **sorted ascending by
-the key `(from_square, to_square, promotion_piece_type or 0)`** using
-python-chess numbering. Castling is the king's two-square move (`e1g1`,
-`e1c1`, …) as python-chess generates it for standard chess. The maximum number
-of legal moves in any chess position is 218, so a byte always suffices.
+the key `(from_square, to_square, promotion_piece_type or 0)`** using the
+square numbering and piece types of §3.5. Castling is the king's two-square
+move (`e1g1`, `e1c1`, `e8g8`, `e8c8`: from its square two files towards the
+rook), never the king taking its own rook (`e1h1`). The maximum number of legal
+moves in any chess position is 218, so a byte always suffices.
 
 ### 3.7 Identity and immutability
 
@@ -2182,8 +2215,9 @@ position (§3.5) and the task byte. It identifies a position across rebuilds (ne
 index); events store it (§5.4).
 
 **Orientation**, applied when a position is served: 0–3, bit 0 a horizontal file flip, bit 1 a
-colour swap (python-chess `Board.mirror()`: board flipped vertically, colours and side to move
-swapped, so the user's colour swaps too). Both keep the target result.
+colour swap (every square mirrored onto the same file of the opposite rank, rank 1 ↔ rank 8,
+every piece changing colour, the side to move swapped, castling rights and the en passant square
+mirrored with their squares, so the user's colour swaps too). Both keep the target result.
 
 **Test vectors** (covered by `tests/endgame/test_pool.py`): the position
 `8/8/8/4k3/8/8/4P3/4K3 w - - 0 1` encodes (§3.5) as `10 10 00 00 10 00 00 00 16 0e 00`; with
@@ -3943,7 +3977,7 @@ graph, move review or book).
   16 MiB is refused. A game is refused if its `Variant` is not standard chess (absent, empty,
   `Standard`, `Chess` or `From Position`, ignoring case and surrounding whitespace; any of
   these opens as standard chess and is written back as read) or its `FEN` is invalid: it does
-  not parse, or is not a legal position (python-chess `Board.is_valid()`: e.g. a king missing,
+  not parse, or is not a legal position (the validity rules of §3.5: e.g. a king missing,
   a pawn on the first or last rank, the side not to move in check), the same rule as a pasted
   FEN; the problem names the reason. A move that is not legal is left out with the rest of its
   line; the status then says "Some moves were not legal and were left out." and the analysis

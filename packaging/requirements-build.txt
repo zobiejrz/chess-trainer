@@ -6,8 +6,6 @@ altgraph==0.17.5
     #   pyinstaller
 cffi==2.1.1
     # via miniaudio
-chess==1.11.2
-    # via chess-trainer (pyproject.toml)
 contourpy==1.4.0
     # via matplotlib
 cycler==0.12.1

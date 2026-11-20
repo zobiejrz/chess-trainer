@@ -3,10 +3,9 @@ to an engine, run through the app's own wrappers against the logging fake engine
 (`fake_uci.py`), which writes each process's conversation, line for line. Never a real engine.
 
 `tests/engines/test_engine_transcripts.py` runs each scenario and compares it with its fixture in
-`tests/engines/transcripts/`; `scripts/generate_engine_transcripts.py` writes the fixtures
-(temporary: card 11 deletes it; the fixtures and the tests stay). The fixtures were recorded with
-python-chess's `chess.engine` under the wrappers (card 10a); the app on its own UCI client
-(since card 10b) produces them unchanged.
+`tests/engines/transcripts/`. The fixtures were recorded with python-chess's `chess.engine` under
+the wrappers (card 10a); the app on its own UCI client (since card 10b) produces them unchanged.
+Their generator went with python-chess in card 11: they are frozen, changed only by hand.
 
 Normalised: only paths (the scenario's scratch folder as `<tmp>`, this Python as `<python>`, the
 fake as `<fake>`). The fake writes no timing fields, so nothing else varies.

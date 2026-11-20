@@ -12,7 +12,6 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "PySide6-Essentials>=6.7",
-    "chess>=1.11",
     "fpdf2>=2.8",
     "matplotlib>=3.9",
     "miniaudio>=1.71",
@@ -70,7 +69,6 @@ qt_api = "pyside6"
 line-length = 100
 target-version = "py314"
 src = ["src", "tests", "scripts"]
-extend-exclude = ["scripts/spikes"]  # throwaway measurement scripts (docs/endgames/spike.md)
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -80,10 +78,15 @@ python_version = "3.14"
 strict = true
 files = ["src", "tests", "scripts", "hatch_build.py"]
 mypy_path = "src:scripts"
-exclude = ["^scripts/spikes/"]  # throwaway measurement scripts (docs/endgames/spike.md)
 
 [[tool.mypy.overrides]]
 module = ["zstandard.*", "miniaudio"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# python-chess: only scripts/endgame_pool/maia_worker.py imports it, inside Maia-3's own Python
+# (the exemption in tests/test_package.py, native DESIGN §2); the project's environment lacks it.
+module = ["chess", "chess.*"]
 ignore_missing_imports = true
 
 [tool.ruff.format]

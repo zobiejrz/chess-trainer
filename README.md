@@ -7,7 +7,7 @@ It also trains openings, serves rated endgames (real positions from Lichess
 games, played against the Maia-3 engine and judged by Stockfish, both of which
 you install yourself), and builds reports on your own chess.com / lichess
 games. It runs on
-macOS, Windows and Linux (Python 3.14, PySide6, python-chess) and ships with
+macOS, Windows and Linux (Python 3.14, PySide6 and its own chess core in Rust) and ships with
 1,128 puzzles from the Lichess puzzle database.
 
 - [SPEC.md](SPEC.md) is the design and file-format specification.
