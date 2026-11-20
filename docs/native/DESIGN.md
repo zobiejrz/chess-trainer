@@ -3,7 +3,8 @@
 The app is turning into largely closed-source software through a sequence of numbered cards
 (§4). This file is the plan of record that every card reads first: the inventory of what has to
 change (§5–§7), the layout of the Rust module (§8), the migration order with every temporary
-adapter (§9), the baselines later cards compare against (§10), the chess core as built (§11),
+adapter (§9), the baselines later cards compare against (§10), the chess core as built (§11), the
+PGN layer as built (§12),
 and the **Status** of every card (§4.2). It records *why* and *in which order*; the behaviour stays fixed in SPEC.md, which wins
 when the two differ. Cite as "native DESIGN §n". Below, a bare number (§5) is a section of this
 file and "SPEC §3.5" a section of SPEC.md.
@@ -58,7 +59,8 @@ Nothing users see may change. The refactor serves four goals:
 Decisions this file adds (§8, §9): the crate lives in `rust/`; the compiled module is
 `chess_trainer._chesscore`; hatchling stays the build backend and a build hook runs maturin, so
 `__version__` stays the only version; cards 05, 06 and 07 are each split in two (05a/05b,
-06a/06b, 07a/07b), and 07b again into 07b and 07c (endgames, player evaluation) while 07a landed;
+06a/06b, 07a/07b), 07b again into 07b and 07c (endgames, player evaluation) while 07a landed,
+and 09 into 09a and 09b (the PGN layer, then the app on it);
 the temporary adapters are one module of conversion functions, `chess_trainer._chess_bridge`,
 called from a listed set of sites, each with the card that removes it (§9.3).
 
@@ -103,7 +105,8 @@ called from a listed set of sites, each with the card that removes it (§9.3).
 
 Cards land one at a time, in this order. 06 and 07 are split, 07 in three (§9.2 gives the
 reasons and the exact file lists, §A.2 the card of every file); 05 is split into the Rust core
-(05a, proven by `cargo test` alone) and its Python facade (05b).
+(05a, proven by `cargo test` alone) and its Python facade (05b), and 09 likewise into the PGN
+layer (09a, proven by the golden tests, not wired in) and the app on it (09b).
 
 | # | Title | Scope |
 |---|---|---|
@@ -119,7 +122,8 @@ reasons and the exact file lists, §A.2 the card of every file); 05 is split int
 | 07b | Endgames on the new core | `endgames` (`attempt`, `judge`, `opponent`, `pool`, `turn`), `engines/types.py` (the Protocols and value types carry native boards and moves), `ui/endgame_session_view.py`; the public types of `tablebase/service.py` (B11, until 08), `engines/maia.py` and `engines/stockfish.py` (B12, until 10) become native with python-chess kept inside; `analysis.sources.from_endgame` takes native input (B9, until 09); `tests/engines/fakes.py`; the endgame scripts (`scripts/endgame_pool/sim.py`, `scripts/rated_endgame_demo.py`, and B16's `selection.py` and `fit_endgame_offsets.py`); their tests; removes B2, B10 and B16. |
 | 07c | Player evaluation on the new core | `player_eval` code that neither parses PGN nor calls engines, `ui/player_eval/*`; the public types of `player_eval/engine_pass.py`, `live_eval.py`, `missed_tactics/lines.py` become native with python-chess kept inside until 10 (B13); the adapters build `Game` with native moves (chess.com still parsed by `chess.pgn` until 09, B14); `analysis/engine.py` hands native boards to the `player_eval` functions (B15); `analysis.sources.from_eval_game` takes native input (B9); their tests; removes B3, B4, B5 and B7. Touches the engines package only through `engines.process` (card 10's). |
 | 08 | Syzygy probing via Fathom, replacing chess.syzygy | Vendor Fathom (MIT), build with `cc` on all three platforms; facade API for `tablebase/service.py`; WDL/DTZ identical (card 02 fixtures); Fathom global init + thread safety vs our worker threads; missing/corrupt tables become existing problems. |
-| 09 | PGN reading, writing and game tree on the new core | Native streaming PGN parser for bulk work (setbuild, pool scripts, chess.com games, `scripts/build_eco.py`); Python game tree for the analysis board (variations, comments, NAGs, `[%cal]`/`[%csl]`/`[%clk]`, undo); `analysis/*`, `ui/analysis/*`; PGN output byte-identical; leniency and errors identical incl. impossible-FEN refusal; before/after import timings (§10.3). |
+| 09a | Native PGN reader, writer and game tree (not wired in) | The streaming PGN reader in `rust/core` (from the PGN standard and the fixtures' observed behaviour: tokens, tag pairs, movetext, comments, NAGs, variations on explicit stacks, results, null moves, the same recovery and error texts), its bindings (one call per game with the GIL released; a bulk path for many games), and the facade `chesscore.pgn` mirroring §5.2's `chess.pgn` subset (`read_game`, `read_headers` with the stream offsets, `Game`, `GameNode`, `ChildNode`, `Headers`, `StringExporter` byte for byte, the comment commands) plus `Arrow`; iterative tree and writer; the `Variant` hook for 09b; card 02's PGN golden tests passing for both implementations; garbage, truncation and 100,000-deep nesting tests; before/after timings (§10.3). No app module imports it. §12 describes the result. |
+| 09b | Analysis board and PGN imports on the new core | `analysis/files.py`, `tree.py`, `sources.py` and `engine.py`'s tree side, `ui/analysis/*`, `setbuild/pgn.py`, `player_eval/adapters/chesscom.py`, `scripts/build_eco.py` and `scripts/endgame_pool/pgn.py`'s splitter onto `chesscore.pgn` (§12.9); removes B1, B8, B9, B14 and B15 and the three python-chess additions in `analysis/tree.py`; re-implements the app's `Variant` rule on the facade's hook (§12.7); PGN output byte-identical, leniency and errors identical incl. the impossible-FEN refusal; SPEC §15.2; import timings (§10.3). |
 | 10 | Own UCI engine client, replacing chess.engine | Python UCI client for Stockfish and Maia-3: pinned flags (SPEC §12.5), options, go/stop, streaming analysis, MultiPV/WDL/mate, timeouts, crashes as problems, process cleanup on every platform, Maia's stderr checkpoint line. Migrate `engines/process.py` and the engine internals left by 07b, `analysis/engine.py`'s engine Protocols, the engine scripts; `tests/conftest.py`'s engine fixtures. First record the H22 transcripts card 02 left (§5.5, §5.6) against chess.engine, then match them. Run `scripts/rated_endgame_demo.py` if Stockfish is local. |
 | 11 | python-chess removed from the repo | Last references (`tests/test_about.py`, leftover constants), `scripts/spikes/` (delete, §9.2), delete the bridge module and card 02's generator; remove `chess` from pyproject, notices, `about.LIBRARIES`, `requirements-build.txt`; guard test that no file in src/tests/scripts imports module `chess` (exact module name); rewrite CLAUDE.md's python-chess conventions rule; SPEC/docs mentions (§7); full suite incl. slow in a venv without python-chess. |
 | 12 | Save-file profiling at year scale (docs only) | Profile export, restore, merge preview, merge on ~300k events (the scripts of §10.5); split time into validation, JSON parsing, canonical encoding, database, zstd, backups, read-back; recommend a native boundary in this doc. |
@@ -144,8 +148,9 @@ reasons and the exact file lists, §A.2 the card of every file); 05 is split int
 | 07a | done | 086c662 | Native types in every 07a file of §A.2 (AST scan: none of the 22 imports `chess` or the bridge): `ui/board.py` (`ChessBoardWidget` takes native `Board`s, emits native `Move`s, paints native `Piece`s), `ui/annotations.py`, `ui/pieces.py`, `ui/mini_board.py`, `ui/sound.py` (`move_sound` native), `ui/solving_view.py`, `ui/opening_library.py`, `ui/opening_view.py`, `ui/set_info_dialog.py`, `ui/settings_dialog.py` (preview), `pieceset/folder.py` (`piece_key`), `app.py`, `scripts/board_demo.py`, and their tests. **B6 removed**: the solving view, the widget's premoves (`premove_targets(self._board, square)`, no copy), `MiniBoards` and the demo are back to their pre-06b form with the core's names; `solving_view._move_sound` went. **Bridges added** (§9.3, as built): B9 `analysis.sources.from_line` takes the native line (until 09); B10 `ui/endgame_session_view.py` (until 07b); B8 `ui/analysis/page.py` `_native_board(path)`, the tree's start with its clocks reset (the widget never reads them) plus the path's moves (until 09); B7 shrank to `show_game`'s `Game.moves` conversion (the widget and `move_sound` take the history's native objects). No site in `move_text.py`/`engine_box.py` (they hand nothing to the widget). **Hot paths**: painting reads `piece_map()` once per paint as before; the last-move highlight no longer builds `move_stack` per frame (its length is read once per move and kept with the shown board and each transition); `MiniBoards` reads `piece_map()` once per miss instead of 64 `piece_at`; pixmap caches key on `piece_key` strings and `board_fen()`, so `Piece`'s hash does not matter (§11.11). Timings (480 px widget, `render`, median, before = `ff88dbd` scratch copy with the same `.so`): paint 839 → 816 µs (Qt-bound), selecting 13 pieces 305 → 34 µs, premove selection ×15 144 → 67 µs, play + undo on a 200-move stack 943 → 61 µs, animation frame 718 → 708 µs, 9 mini-board misses 1.90 → 1.65 ms. **Renders**: a throw-away script (outside the repo) rendered 53 states offscreen on `ff88dbd` and after (start position both orientations and two sizes, check and last move, selections with dots, rings, en passant and castling, premove targets and queued premoves incl. a promotion, arrows, highlights, fixed arrows and an arrow being drawn, four promotion pickers, marks, a drag, the paused board, mid-animation frames of castling, a capture, an undo and a promotion, two other piece sets, 13 mini boards, the settings preview): **all pixel-identical**. **Tests** (mechanical): the nine 07a test files build positions with the core; `test_solving_view`'s check of the opened analysis game compares UCI strings (the `chess.pgn` game stays python-chess until 09, the history is native); two 09 test files build `from_line` inputs and the widget's moves and boards with the core (`tests/ui/test_analysis_page.py`, `tests/analysis/test_eco_and_sources.py`). `ui/board.py`'s private `_transition` and `_last_move` keep their signatures (`test_board.py` calls them; the stack length is an optional argument of `_last_move`). `generate_chess_golden.py --check` up to date, `test_golden_app.py` unchanged. No Rust change, no facade change, no new crate. pytest 5,184 passed, 165 skipped (as on `ff88dbd`); `-m slow` not needed (no save-file, merge, event-log or set-loading change). |
 | 07b | done | fec58f7 | **Endgames only**: the coordinator split the planned 07b into 07b (endgames) and 07c (player evaluation, §4.1, §9.2) while 07a landed. Native types in every 07b file (AST scan of the card's 37 files: `endgames/*`, `engines/{__init__,types,maia,stockfish}.py`, `tablebase/service.py`, `ui/endgame_session_view.py`, the four scripts, `tests/endgame/*`, `tests/engines/{fakes,test_fakes,test_maia,test_stockfish}.py`, `tests/tablebase/*`, `tests/ui/test_endgame_session_view.py`: only the B11/B12 sites import `chess` or the bridge). `endgames.pool` (B2 removed): ids, the writer and `Pool.position` on native boards, `orient` with `transform(chesscore.flip_horizontal)` (the native path) and `mirror()`. `endgames.attempt`/`judge`/`opponent`/`turn`, `engines.types` (Protocols, `Candidate`, `MaiaReply`, `Evaluation`) and `tests/engines/fakes.py` native (types only; `Attempt.take_back` reads the stack once, not once per pop). `ui/endgame_session_view.py` back to its pre-06b form with the core's names (B10's 7 lines removed). `analysis.sources.from_endgame` takes native input (B9, until 09). `scripts/endgame_pool/sim.py`, `scripts/rated_endgame_demo.py` on the facade; `selection.py`, `fit_endgame_offsets.py` take `Candidate.board()` as is (B16 removed). **Bridges added** (§9.3, as built): **B11** `tablebase/service.py` (each public method converts the native board once, stackless; `MoveEval.move` native; until 08), **B12** `engines/maia.py`, `engines/stockfish.py` (the board with its move stack, so the engines get the same `position … moves …`; moves back native; until 10). B3/B4/B5/B7 left for 07c (their markers still say 07b). **Unchanged, shown by** (throw-away scripts outside the repo, before = `086c662` with the same compiled module): (1) a dump of every record of both pools (99,599 + 500): stored fields, the reader's and the recomputed position ids, FEN, the 14 integers and `fen(en_passant="fen")` of the stored board and of all four orientations, the user's colour, plus the tablebase service's result, WDL, DTZ, classified and result-preserving moves for every orientation of the ≤ 5-piece records among the first 3,000: byte-identical; (2) 400 attempts over both pools with the test fakes (judge scores and Maia candidates hashed from the EPD) and the real tablebase service, through `SessionEngines`, `Attempt` and an `EventStore` (all modes, retries, hints, 334 take-backs, mates, held draws, stalls, a repetition, vetoes with candidate and best-move fallbacks): every turn's moves, checks, chances, vetoes and sources, the attempt states, the `endgame_attempts` rows as stored and the derived Glicko history and current rating byte-identical; (3) the `position` commands the Maia and Stockfish wrappers send (the tests' fake UCI engine logging its stdin: pool roots after six plies with repetitions, `startpos` with a repetition, a root with an en passant square) and the replies mapped back: identical; (4) `build_endgame_pool.py --check` (both profiles), `test_content_sync`, `generate_chess_golden.py --check` up to date and `test_golden_app.py` unchanged (its tablebase board is native now). Endgame attempts store no move or position, only the position id (SHA-256 over the §3.5 encoding, the same bytes); `pytest -m slow` run anyway. **Threading**: the worker thread owns the engines; results still reach the view only through `_EngineWorker.done` → the slot `_on_turn_done`; boards cross threads only as copies made by the sender (`Attempt` puts `self._board.copy()` in every `TurnRequest`; `run_turn` hands Maia's thread `board.copy()`), results carry only `Check`s and interned immutable `Move`s; the native `Board` pyclass is not `unsendable` and no board method releases the GIL, so even a shared board could not be borrowed by two threads at once (the interning table's `__missing__` may race to build one `Move` twice: harmless, equality is by value). **Numbers** (§10.10): serving a position 57.5 → 29.0 µs, `Pool.position` 27.6 → 11.3 µs, orientations 5–8× faster, `validate()` 2.62 → 1.09 s, `encode_pool` 1.82 → 1.24 s, `build_endgame_pool.py --check` 10.2 → 8.1 s; loading unchanged (0.59 s, it builds no board); the tablebase calls +3 % (B11's conversion; card 08). **Real engines**: `rated_endgame_demo.py --auto --count 6 --seed 7` with Stockfish 17.1, the user's Maia-3 and `data/syzygy`, before and after: six attempts, the same positions and rating path (1000 → 1594?), exit 0, no traceback (move counts differ: two-thread Stockfish is not deterministic). **Tests** (mechanical renames only, no assertion changed): the 13 test files above plus the fakes; `engines/test_maia.py` and `test_stockfish.py` (card 10's in §A.2) hand native boards to `go`/`evaluate`, whose types changed here. Docs: `docs/endgames/DESIGN.md` §5.4's Protocols (§7). No Rust change, no facade change, no new crate. pytest 5,184 passed, 165 skipped (as on `086c662`: no test added or removed); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; smoke launch clean. |
 | 07c | done | 385ff13 | Native types in every 07c file (AST scan of `player_eval/*`, `ui/player_eval/*`, `analysis/engine.py`, `analysis/sources.py`, `ui/analysis/page.py`: only the B8, B9, B13, B14 and B15 sites import `chess` or the bridge, and `missed_tactics/generate.py` keeps `chess.engine` for its exception classes, card 10's): `player_eval.models` (`Game.moves` native, hub 4), `adapters/lichess.py` (the core's `push_san`; a `NativePanicError` on the untrusted SAN is a bad move list, `BAD_MOVES`, like any `ValueError`), `cache/game_store.py`, `book.py`, `positions.py`, `move_review.py`, `stats/{stats,tactics,forks,skewers,engine_sections}.py`, `missed_tactics/candidates.py`, `live_eval.py` (no python-chess left), `ui/player_eval/{eval_widgets,game_view}.py`; docs/player_eval/DESIGN.md's `Game.moves` type (§7). **Bridges** (§9.3): **B3, B4, B5, B7 removed** (back to their pre-06b form with the core's names); **added** B13 (`engine_pass.search_position`, `missed_tactics.lines.Searcher.search`: the board with its stack to the engine, the line's first move back; the engine Protocols and `chess.engine` stay inside; none needed in `live_eval.py`, which searches through `search_eval`; until 10), B14 (`adapters/chesscom.py`: `chess.pgn` mainline moves → native; until 09), B15 (`analysis/engine.py`: each quick-pass tree board converted once with its stack, counters above 2^64 − 1 reset, the only change there; `LiveSearch`, `SearchResult`/`Line` stay python-chess; until 09); extended B9 (`from_eval_game` takes native moves) and B8 (`page.py`: `position_key`/`terminal_eval` on `_native_board(path)` in four places). **New native batch call**: `.wpgames` crossed the boundary once per move, so `chesscore.encode_game_moves`/`decode_game_moves` encode and decode a game's moves in one call with the GIL released, over `wpset::encode_game`/`decode_game` (the set codec's indices; messages and end-of-data offsets as before; Rust tests in `rust/core/tests/wpset.rs`, facade tests in `tests/setfile/test_native_codec.py`, §11.12); `stats/forks.py` and `stats/skewers.py` read masks instead of a `piece_at` per square (§11.11). No new crate. **Unchanged, shown by** (throw-away scripts outside the repo, before = `fec58f7` with the same compiled module): a corpus of 1,500 real games from the local Lichess dump as lichess export and chess.com archive objects, plus the fixtures, read through both adapters (every `Game` field, `termination` included), `.wpgames` written per month by `dumps` and by `GameStore.record_fetch` and read back, the report job end to end on both platforms with stub engines and a fake adapter (1,000 games each: the saved report JSON files, every row of `analysis.sqlite3`, `position` = EPD, `best`, `top_uci`, `engine_id`), the same report again from the cache before and after (an analysis DB written before the change hits: the report is built from it with no search), the missed-tactic sets built from both reports (23 puzzles each: `.wpset` bytes and the default name), live evaluation, move review (all ten classes occur), `apply_book`/`book_length`/`missed_book_moves` against the three bundled openings for 120 games, the quick pass over 40 trees from `from_eval_game` (keys, evals, the trees' PGN), and the 3,439 `position …` commands a fake UCI engine (`tests/engines/fake_uci.py` behind a logging tee) received from the engine pass, the quick pass and missed tactics: **all byte-identical** (only a field naming the moves' module differs, `chess` vs the facade, by design). **Real engine**: Stockfish 17.1 (`/usr/games/stockfish`), one engine on one thread at depth 10, 20 corpus games (1,451 plies): the report JSON, all 1,434 analysis rows and the 6 missed-tactic puzzles with their `.wpset` byte-identical before and after (one thread and a fixed depth make the search deterministic); 20.08 → 20.28 s, 6 puzzles from 53 candidates. **Renders**: the game view offscreen (1200×760) in 36 states over four corpus games (unevaluated, evaluated at the start, at errors with the better-move and reply arrows, at brilliant/great moves, at the end, each bundled opening of the player's side as the book, before and after it is left), the eval bar's slide let finish: **pixel-identical**. **Threading**: `FetchTask` and `ReportJobTask` workers' signals are connected only to bound methods (`page.py`, `add_player.py`, `new_report.py`, `puzzles_dialog.py`, `report_view.py`), the evaluator's updates go through `_EvalSignals.updated` to the slot `_on_eval_update`, the quick pass's through the page's signals; boards crossing threads are fresh objects nobody else holds (`game_positions` copies, `quick_pass_boards`' converted boards, each candidate's `copy(stack=False)`), read-only in the workers (B13 converts a copy), and results carry ints, strings, interned immutable `Move`s and the finished puzzles; checked by reading every `connect` of a worker signal and each worker's inputs (the native `Board` is not `unsendable` and no method releases the GIL, 07b). **Numbers** (§10.11): report from cached analysis 2.29 → 0.92 s (1,000 games), `.wpgames` dumps/loads 1,272/1,153 → 325/335 ms, engine sections 3.23 → 1.03 s, move review 7.0 → 1.56 s, lichess parsing 17×, position walks 25–45×; a fresh stub-engine pass +25 % (B13's conversion, < 0.1 % with Stockfish; card 10). **Tests** (mechanical): `Game`s, boards and moves handed to the migrated code are built with the core (`test_player_eval_{models,stats,network,game_store,book,move_review,engine,live_eval,missed_tactics,report_job}.py`, `ui/test_player_eval_{reports,page,new_report}.py`, `analysis/test_engine.py`, `analysis/test_eco_and_sources.py`, `ui/test_analysis_page.py`); the engine stubs (`HashEngine`, `StubEngine`, `TableEngine`, `PassEngine`) keep python-chess boards, as the engine Protocols do until 10 (one helper, `_white` in `test_player_eval_live_eval.py`, hands its stub `chess.Board(board.fen())`); no assertion changed. +3 tests (`test_native_codec.py`), +3 Rust tests. pytest 5,187 passed, 165 skipped (`fec58f7`'s 5,184 + 3); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; `generate_chess_golden.py --check` up to date, `test_golden_app.py` and the report view's golden structure unchanged; smoke launch clean. **For later cards**: 09 removes B9/B14/B15 and B8's new sites (the tree turns native, `chess.pgn` goes from the chess.com adapter); 10 removes B13 (`search_position`, `Searcher.search`, the engine Protocols' python-chess boards, `chess.engine` in `engine_pass.py`, `lines.py`, `generate.py`) and must keep sending `position fen <root> moves …` with the stack (the fake-UCI log of this card's scripts checks it). |
-| 08 | done | (this change) | **Fathom vendored and probing; B11 removed** (§8.8 has the design as built, §9.3, §10.12). Fathom `c9c6fef` (https://github.com/jdart1/Fathom) copied unchanged into `rust/core/vendor/fathom/` (`LICENSE`, `src/tbprobe.c`, `tbchess.c`, `tbprobe.h`, `tbconfig.h`; `VENDORED.md` with URL, commit and SHA-256 of each file, checked by `tests/test_about.py`); licence check: all MIT, no GPL. **User decisions (2026-11-19)**: (1) Fathom's `stdendian.h` is marked public domain, not MIT: not vendored, `rust/core/fathom/stdendian.h` written instead (byte order and swaps; big-endian refused); (2) damaged tables: **hash on first use**, i.e. before any probe the service checks every table it may read (the dependency closure) against the bundled manifest, size and SHA-256, each file hashed once per run; a mismatch or a table not in the manifest is `MISSING_TABLES` and Fathom never opens it (SPEC §12.3/§12.13 updated: "tables found otherwise are not hashed" is gone). Build: `rust/core/build.rs` with `cc` 1.11.2 (build-only; `find-msvc-tools`, `shlex`; `NOT_LINKED`; `cargo deny` passes), `-std=gnu11 -w` / MSVC `/std:c11 /experimental:c11atomics /w`, asserts on, `TB_NO_HELPER_API`; Linux verified, macOS/Windows written only (card 16). Rust: `src/fathom.rs` the only `unsafe` (crate `forbid` → `deny`, one module `allow`, a SAFETY comment per call), one process-wide mutex around every Fathom call, index rebuilt per directory/generation and freed at the last close; `src/syzygy.rs` names (python-chess's `calc_key`, `all_dependencies`, `is_tablename`, matched by observation on every material ≤ 7 pieces and every string ≤ 7 characters), probes and the DTZ derivation from `tb_probe_root`; bindings `rust/py/src/syzygy.rs` (`Tablebase`, GIL released, `TableError`); facade `chesscore.syzygy` (python-chess's names plus `probe_root`). **A Fathom quirk found and avoided**: `tb_init("")` frees the tables but leaves dangling hash entries; a probe after it segfaulted (a facade test caught it), so a `Tables` without a usable directory never calls Fathom (it answers bare kings itself) and every probe after a free first rebuilds the index. **Service** (`tablebase/service.py`, no `chess` import): one `probe_root` per `classify_moves` (invariant 6), `MoveEval` from Fathom's per-move DTZ (identical by construction, §8.8), a panic → `MISSING_TABLES`; `supports()`/`tables` stay name-based; `TablebaseStore.open_service` passes its manifest. **Unchanged, shown by**: `test_golden_syzygy.py` now runs for chesscore (74 tests, the skips gone) and passes; `test_golden_app.py` unchanged and passing; a 56,084-position raw differential (20,000 random valid ≤ 5-piece positions incl. 382 with en passant and 23 cursed/blessed, the fixtures, pool positions and their children) byte-identical to python-chess; a 38,387-record service dump (every ≤ 5-piece pool position in four orientations, clocks 0/37/63/90/99, children) byte-identical; `rated_endgame_demo.py --auto --count 6 --seed 7` with Stockfish 17.1, Maia-3 and `data/syzygy`: the same six positions and rating path (1000 → 1594?) before and after. **Raw-value differences**: none on valid positions; invalid positions now raise `MissingTableError` where python-chess returned arbitrary values (examples in §8.8; the service never probes them, the golden tests skip them). **Visible changes**: the About dialog lists Fathom (licence credit, required); a Syzygy folder whose path contains `:` (`;` on Windows) gives `MISSING_TABLES` (Fathom splits on it; Stockfish cannot use such a folder either); a damaged table is now `MISSING_TABLES` with Stockfish judging, where it used to end the attempt as `CRASHED` (what SPEC §12.13 already promised). **Numbers** (§10.12): `classify_moves` 10.8 ms → 121 µs, the judge's exact check 11.0 ms → 203 µs, raw WDL 49 → 0.6 µs, `result`/raw DTZ 1.4–1.7×; first-use hashing 0.89 s for every ≤ 5-piece pool position. Tests: new `tests/chesscore/test_syzygy.py` (8), `tests/tablebase/test_tablebase_files.py` (5), `rust/core/tests/syzygy.rs` (5) and 7 unit tests; `tests/test_about.py` + 1 test, `NOT_LINKED` += 3, the credits list extended by the Fathom row (mechanical). pytest 5,275 passed, 91 skipped (pgn, 09). **For card 16**: build Fathom on macOS and Windows (MSVC 2022 17.5+ for C11 atomics); Windows opens tables with `CreateFileA`, so a non-ASCII folder needs a UTF-8 process code page (the packaged app's manifest); ship `THIRD_PARTY_NOTICES.md` (Fathom's MIT notice) with the binaries, which the PyInstaller build does not do today. **For card 10**: nothing; the tablebase no longer touches python-chess. |
-| 09 | not started | — | |
+| 08 | done | 05c7a2f | **Fathom vendored and probing; B11 removed** (§8.8 has the design as built, §9.3, §10.12). Fathom `c9c6fef` (https://github.com/jdart1/Fathom) copied unchanged into `rust/core/vendor/fathom/` (`LICENSE`, `src/tbprobe.c`, `tbchess.c`, `tbprobe.h`, `tbconfig.h`; `VENDORED.md` with URL, commit and SHA-256 of each file, checked by `tests/test_about.py`); licence check: all MIT, no GPL. **User decisions (2026-11-19)**: (1) Fathom's `stdendian.h` is marked public domain, not MIT: not vendored, `rust/core/fathom/stdendian.h` written instead (byte order and swaps; big-endian refused); (2) damaged tables: **hash on first use**, i.e. before any probe the service checks every table it may read (the dependency closure) against the bundled manifest, size and SHA-256, each file hashed once per run; a mismatch or a table not in the manifest is `MISSING_TABLES` and Fathom never opens it (SPEC §12.3/§12.13 updated: "tables found otherwise are not hashed" is gone). Build: `rust/core/build.rs` with `cc` 1.11.2 (build-only; `find-msvc-tools`, `shlex`; `NOT_LINKED`; `cargo deny` passes), `-std=gnu11 -w` / MSVC `/std:c11 /experimental:c11atomics /w`, asserts on, `TB_NO_HELPER_API`; Linux verified, macOS/Windows written only (card 16). Rust: `src/fathom.rs` the only `unsafe` (crate `forbid` → `deny`, one module `allow`, a SAFETY comment per call), one process-wide mutex around every Fathom call, index rebuilt per directory/generation and freed at the last close; `src/syzygy.rs` names (python-chess's `calc_key`, `all_dependencies`, `is_tablename`, matched by observation on every material ≤ 7 pieces and every string ≤ 7 characters), probes and the DTZ derivation from `tb_probe_root`; bindings `rust/py/src/syzygy.rs` (`Tablebase`, GIL released, `TableError`); facade `chesscore.syzygy` (python-chess's names plus `probe_root`). **A Fathom quirk found and avoided**: `tb_init("")` frees the tables but leaves dangling hash entries; a probe after it segfaulted (a facade test caught it), so a `Tables` without a usable directory never calls Fathom (it answers bare kings itself) and every probe after a free first rebuilds the index. **Service** (`tablebase/service.py`, no `chess` import): one `probe_root` per `classify_moves` (invariant 6), `MoveEval` from Fathom's per-move DTZ (identical by construction, §8.8), a panic → `MISSING_TABLES`; `supports()`/`tables` stay name-based; `TablebaseStore.open_service` passes its manifest. **Unchanged, shown by**: `test_golden_syzygy.py` now runs for chesscore (74 tests, the skips gone) and passes; `test_golden_app.py` unchanged and passing; a 56,084-position raw differential (20,000 random valid ≤ 5-piece positions incl. 382 with en passant and 23 cursed/blessed, the fixtures, pool positions and their children) byte-identical to python-chess; a 38,387-record service dump (every ≤ 5-piece pool position in four orientations, clocks 0/37/63/90/99, children) byte-identical; `rated_endgame_demo.py --auto --count 6 --seed 7` with Stockfish 17.1, Maia-3 and `data/syzygy`: the same six positions and rating path (1000 → 1594?) before and after. **Raw-value differences**: none on valid positions; invalid positions now raise `MissingTableError` where python-chess returned arbitrary values (examples in §8.8; the service never probes them, the golden tests skip them). **Visible changes**: the About dialog lists Fathom (licence credit, required); a Syzygy folder whose path contains `:` (`;` on Windows) gives `MISSING_TABLES` (Fathom splits on it; Stockfish cannot use such a folder either); a damaged table is now `MISSING_TABLES` with Stockfish judging, where it used to end the attempt as `CRASHED` (what SPEC §12.13 already promised). **Numbers** (§10.12): `classify_moves` 10.8 ms → 121 µs, the judge's exact check 11.0 ms → 203 µs, raw WDL 49 → 0.6 µs, `result`/raw DTZ 1.4–1.7×; first-use hashing 0.89 s for every ≤ 5-piece pool position. Tests: new `tests/chesscore/test_syzygy.py` (8), `tests/tablebase/test_tablebase_files.py` (5), `rust/core/tests/syzygy.rs` (5) and 7 unit tests; `tests/test_about.py` + 1 test, `NOT_LINKED` += 3, the credits list extended by the Fathom row (mechanical). pytest 5,275 passed, 91 skipped (pgn, 09). **For card 16**: build Fathom on macOS and Windows (MSVC 2022 17.5+ for C11 atomics); Windows opens tables with `CreateFileA`, so a non-ASCII folder needs a UTF-8 process code page (the packaged app's manifest); ship `THIRD_PARTY_NOTICES.md` (Fathom's MIT notice) with the binaries, which the PyInstaller build does not do today. **For card 10**: nothing; the tablebase no longer touches python-chess. |
+| 09a | done | (this change) | **The PGN layer, not wired in** (§12 has the design as built, the deviations and what 09b needs; §10.3 the timings). The coordinator split card 09 like card 05: 09a builds and proves, 09b moves the app (§4.1). **Rust** `rust/core/src/pgn.rs`: a line-based streaming reader (`read_game`, `read_games` for many games, `mainline`, `comment_clock`, `tree_sans_numbered`) written from the PGN standard plus behaviour observed from python-chess 1.11.2 by black-box probes and differential fuzzing (never its code): the layout of lines and phases, the tokens (move-number digits are no token; a greedy SAN pattern), the recovery (a position stack and a node stack that part after an error in a variation, which is what the pinned `invalid san: '*'` comes from), comments and starting comments, NAGs, results, the `FEN` header (a clock only Python's `int()` reads is decided by Python, §12.3). No recursion on the input (explicit stacks, an arena of positions), no panic, `unsafe` none. **Bindings** `rust/py/src/pgn.rs`: `pgn_read_game` (one game per call, GIL released, a flat record: headers, root as the 14 integers, parent indices, packed moves, comments, starting comments, NAGs, errors), `pgn_read_mainlines` (every complete game of a text per call: headers, root, main line, clocks, errors), `pgn_tree_sans` (SAN, fullmove number and side to move of a whole tree, for the writer); `Board.push_many`. **Facade** `chesscore/pgn.py`: `read_game` / `read_headers` read their stream line by line (any stream, the offsets exact, the first line's byte-order marks dropped) and build the tree from the record without further native calls; `Game`, `GameNode`, `ChildNode`, `Headers` (roster first), `StringExporter` (python-chess's text byte for byte: wrapping, numbers, comments, NAGs, variations, the right-stripped end), the comment commands (`clock`, `set_clock`, `arrows`, `set_arrows`), `Arrow`, the bulk `read_mainlines` / `MainlineGame`; every walk iterative. **Variant hook** for 09b: `Headers.is_supported_variant()` (python-chess's names for standard chess and Chess960, ignoring case; Chess960 read as standard chess, as python-chess's standard board read it) and `read_game(stream, Game=…)` (§12.7). **Golden tests**: the 91 PGN/`Arrow` tests that skipped for chesscore now run and pass (182 with python-chess's); one mechanical edit in `tests/chesscore/conftest.py`: `Implementation(…, arrows="pgn")`, the `chess_svg` fixture takes `Arrow` from the facade's `pgn` module, `ADDED_BY` names 09a. **Evidence**: `rust/core/tests/pgn.rs` (every `pgn.json` text read natively: headers, errors with their messages, root, every node in preorder with SAN, comment, NAGs, clock; `read_headers` offsets; a prefix ending at a line gives the whole text's game; seeded garbage; truncation; 100,000-deep nesting both ways; the FEN refusals), `tests/chesscore/test_pgn.py` (20); throw-away differential fuzzers outside the repo: comment commands 18,000 random cases equal; 9,000 fuzzed texts (mutated fixture, opening and Lichess PGN, and token soup) equal in headers, errors, root, every node, exporter text, `str(game)` and `read_headers` offsets except the deviation classes of §12.4; 30,000 real games of the 2026-10 Lichess month byte-identical (headers, errors, `str`, exporter, offsets); the bulk path equal to python-chess on 10,000 of them. **Deviations** (§12.4, library level, none pinned): (1) unbalanced variations, where python-chess raised `IndexError` from `read_game` (667 of the 9,000 fuzzed texts), are a recorded `ValueError` and the rest of the game is skipped; (2) a move illegal at its node (only after an error in a variation) gets the core's SAN and push, where python-chess recoloured the piece, wrote other SAN or raised `AssertionError` (25 of 9,000; none in the real games); (3) variants python-chess played on variant boards are `unsupported variant` (the app refuses them first everywhere); (4) §2's FEN counters above 2^64 − 1 are the core's refusal, recorded. **Numbers** (§10.3): reading the 142 opening games 49.7 → 3.2 ms, the analysis board's load pattern 52.1 → 4.6 ms, one write 2.29 → 0.23 ms, 10,000 Lichess games 816 → 9,665 games/s as trees and 19,400 games/s on the bulk path. No new crate. pytest +20 facade tests and +91 golden tests run (no skip left); the four cargo checks (+6 Rust tests), stubtest, ruff, mypy clean; `generate_chess_golden.py --check` up to date, `test_golden_app.py` unchanged; smoke launch clean. **For 09b**: §12.9. |
+| 09b | not started | — | |
 | 10 | not started | — | |
 | 11 | not started | — | |
 | 12 | not started | — | |
@@ -478,7 +483,8 @@ line.
 - Tests reach the library only through the fixtures `chess`, `chess_pgn`, `chess_svg` (the
   module with `Arrow`) and `chess_syzygy`.
 - A submodule the implementation lacks makes its tests skip, naming the card that adds it: `pgn`
-  and `svg` 09, `syzygy` 08. A facade that puts `Arrow` elsewhere changes `chess_svg` there.
+  and `svg` 09a, `syzygy` 08. A facade that puts `Arrow` elsewhere changes `chess_svg` there
+  (09a: `Implementation(…, arrows="pgn")`, the facade's `Arrow` is `chesscore.pgn.Arrow`).
 - Exception classes are looked up by name in the implementation's module, then in builtins.
 - Messages are compared exactly, except where the fixture records `null`: Python's own text
   (`parse_square`, `Piece.from_symbol`, `MissingTableError`) that no user sees.
@@ -605,9 +611,9 @@ Syzygy:
 - It adds python-chess use that card 01's inventory (§A) predates, all in `analysis/tree.py`:
   `AnalysisGame` subclasses `pgn.Game` with a `pgn.Headers` subclass overriding `variant()`, and
   `read_game` passes `Visitor=lambda: pgn.GameBuilder(Game=AnalysisGame)`. `analysis/files.py`
-  and `analysis/sources.py` use them. Card 09 removes all three.
-- Card 09's PGN reader and game tree must reproduce this. Keep the `Variant` value as written;
-  build every accepted spelling as standard chess; record no error for it.
+  and `analysis/sources.py` use them. Card 09b removes all three.
+- Card 09b reproduces this on the facade's hook (09a, §12.7). Keep the `Variant` value as
+  written; build every accepted spelling as standard chess; record no error for it.
 
 **H22 is left to card 10**, because `tests/engines/fake_uci.py` does not make it
 straightforward, and changing that existing helper was out of scope:
@@ -777,7 +783,7 @@ the same cards edit it.
 | SPEC.md | §13.14, l. 3225–3226 | "Matplotlib (with NumPy, Pillow and its other dependencies) is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec)." | 15 (16: "PyInstaller spec") |
 | SPEC.md | §13.15, l. 3243–3244 | "in DejaVu Sans (from Matplotlib; fpdf2's built-in fonts are Latin-1 only)" | 15 |
 | SPEC.md | §15.1, l. 3919 | "(python-chess `Board.is_valid()`: e.g. a king missing, …)" | 11 |
-| SPEC.md | §15.2, l. 3937 | "The tree is a `chess.pgn.Game`" | 09 |
+| SPEC.md | §15.2, l. 3964 | "The tree is a `chess.pgn.Game`" | 09b |
 | CLAUDE.md | intro, l. 4 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 (04 added the Rust module: done) |
 | CLAUDE.md | Commands, l. 35 | "# PyInstaller + Pillow, pinned" | 16 |
 | CLAUDE.md | Commands, l. 37–38 | "`.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec`", "… `wpset.spec`" | 16 |
@@ -826,7 +832,7 @@ rust/                        Cargo workspace (not a Python package)
   Cargo.lock                 committed (reproducible builds; the hook builds it --locked)
   deny.toml                  cargo-deny: licence allowlist, no git or unknown sources
   core/                      crate `chesscore` (rlib, no PyO3): board, move generation,
-                             FEN/SAN/UCI (05a, §11), the .wpset codec (06a), PGN (09),
+                             FEN/SAN/UCI (05a, §11), the .wpset codec (06a), PGN (09a, §12),
                              Syzygy (08); unit, perft, golden-fixture and garbage-input
                              tests; `cargo test` needs no Python
     vendor/fathom/           Fathom (MIT) at commit c9c6fef, copied unchanged: LICENSE,
@@ -854,7 +860,7 @@ src/chess_trainer/
                              `NativePanicError`, the move error classes), _types.py
                              (constants, `Move`, `Piece`, `SquareSet`, `Status`, tables),
                              _board.py (`Board`) (§11.10), _wpset.py (06a), syzygy.py (08,
-                             §8.8); from later cards pgn.py (09), engine.py (10, pure Python
+                             §8.8), pgn.py (09a, §12); from later cards engine.py (10, pure Python
                              UCI client)
   _chess_bridge.py           temporary adapters (§9.3), from card 05b until card 11
   py.typed                   already present
@@ -1323,7 +1329,8 @@ in seven hubs:
 | 07b | hubs 5–6: `endgames`, `engines.types`, the endgame session view; the public types of the tablebase and engine modules turn native with python-chess left inside | every input is native after 07a; endgames meet player evaluation only in `engines.process` (card 10's), so they move alone | 243 / 348 / 14 with 07c (planned as one card) |
 | 07c | hub 4: `player_eval` (no PGN parsing, no engine internals), its UI; the public types of the report-pass, live-evaluation, missed-tactics and chess.com modules turn native with python-chess left inside | after 07c every module boundary carries native types; python-chess survives only inside one module per subsystem, which 08/09/10 replace one at a time | in 07b's count |
 | 08 | `tablebase/service.py` internals → Fathom | the riskiest build change (C on three platforms) first among the subsystems | 17 / 17 / 0 (in 07b's counts) |
-| 09 | hub 7: `analysis/*`, `ui/analysis/*`, PGN reading everywhere, `scripts/build_eco.py` | the game tree is its own subsystem; nothing else depends on `chess.pgn` once 07c has built `Game` natively | 83 / 56 / 2 |
+| 09a | the PGN reader, writer and game tree as `chesscore.pgn`, no app module | proves the PGN layer against card 02's fixtures before any app module depends on it, as 05a/05b did for the core | Rust + the facade |
+| 09b | hub 7: `analysis/*`, `ui/analysis/*`, PGN reading everywhere, `scripts/build_eco.py` | the game tree is its own subsystem; nothing else depends on `chess.pgn` once 07c has built `Game` natively | 83 / 56 / 2 |
 | 10 | `engines/process.py` and the engine internals left by 07b and 07c, `analysis/engine.py`'s engine Protocols, engine scripts | independent of 08/09 | 20 / 20 / 11 (+ the 07b/07c modules' internals) |
 | 11 | the rest; `scripts/spikes/` deleted | | 0 / 6 / 0 (+ 13 spike files) |
 
@@ -1335,8 +1342,8 @@ in seven hubs:
   mypy; their results live in `docs/endgames/spike.md`. Card 11 deletes them rather than porting
   them; if the user wants them kept, card 11 ports them mechanically instead.
 - `chess.svg.Arrow` moves with the game tree in 09 (it is the type of `[%cal]`/`[%csl]`), not in
-  11 as first planned.
-- 08 → 09 → 10 keep their planned order; after 07c none of them depends on another.
+  11 as first planned: 09a built it as `chesscore.pgn.Arrow`, 09b moves `analysis/tree.py` to it.
+- 08 → 09a → 09b → 10 keep their planned order; after 07c none of them depends on another.
 - `legal_moves` **order** is observable: SPEC §12.3 specifies `classify_moves` in that order, and
   `openings/training.py` takes the first legal move that reaches a position. Card 05a reproduced
   the order card 02 pins as a rule derived from the observed output, never from python-chess's
@@ -1390,21 +1397,21 @@ Two kinds, both gone by card 11 (11 deletes the module and adds the guard that n
 |---|---|---|---|---|
 | — | `_chess_bridge.py` itself, no call site yet (05b) | the functions above; `tests/chesscore/test_bridge.py` | 05b | 11 |
 | A0 | `setfile/codec.py` (4 marked sites, converters in `setfile/_convert.py`) | native codec ints ↔ python-chess `Board`/`Move` | 06a (added) | 06b (removed) |
-| B1 | `setbuild/pgn.py` | a `chess.pgn.Game`'s root and mainline → native, for `puzzle_from_game` | 06b | 09 |
+| B1 | `setbuild/pgn.py` | a `chess.pgn.Game`'s root and mainline → native, for `puzzle_from_game` | 06b | 09b |
 | B2 | `endgames/pool.py` | its calls into `setfile.position` (`encode_position`, `normalize_board`, `read_position`) | 06b | 07b |
 | B3 | `player_eval/cache/game_store.py` | `Game.moves` (python-chess) ↔ native `encode_move`/`decode_move` | 06b | 07c |
 | B4 | `player_eval/book.py` | `openings.training.line_start` results → python-chess | 06b | 07c |
 | B5 | `player_eval/missed_tactics/lines.py` | candidate positions and lines → native `Puzzle`/`normalize_board` | 06b | 07c |
 | B6 | `ui/solving_view.py`, `ui/board.py` (`premove_targets`), `ui/mini_board.py`, `scripts/board_demo.py` (06b added it); planned but not needed: `ui/opening_view.py`, `ui/opening_library.py`, `ui/set_info_dialog.py` | solver and opening boards/moves ↔ the python-chess widget | 06b (added) | 07a (removed) |
 | B7 | `ui/player_eval/game_view.py` | `Game.moves` → the native `solving.MoveHistory` (06b; `openings.Opening` needed none, B4 covers it); the widget and `move_sound` take the history's native boards and moves directly since 07a | 06b | 07c |
-| B8 | `ui/analysis/page.py` (07a: `move_text.py` and `engine_box.py` hand nothing to the widget, no site there) | tree boards → `analysis.eco.opening_name` (06b), ↔ the native widget (07a), → native `player_eval.positions.position_key` and `live_eval.terminal_eval` (07c; the quick pass's boards are B15's) | 06b | 09 |
-| B9 | `analysis/sources.py` | native lines from the solving view (07a: `from_line`), endgame session (07b: `from_endgame`) and `Game` (07c: `from_eval_game`) → `chess.pgn.Game`; `line_game` takes the tree's python-chess boards until 09 | 07a | 09 |
+| B8 | `ui/analysis/page.py` (07a: `move_text.py` and `engine_box.py` hand nothing to the widget, no site there) | tree boards → `analysis.eco.opening_name` (06b), ↔ the native widget (07a), → native `player_eval.positions.position_key` and `live_eval.terminal_eval` (07c; the quick pass's boards are B15's) | 06b || 09b |
+| B9 | `analysis/sources.py` | native lines from the solving view (07a: `from_line`), endgame session (07b: `from_endgame`) and `Game` (07c: `from_eval_game`) → `chess.pgn.Game`; `line_game` takes the tree's python-chess boards until 09 | 07a || 09b |
 | B10 | `ui/endgame_session_view.py` | python-chess `endgames` ↔ the native widget | 07a | 07b |
 | B11 | `tablebase/service.py` | native board → `chess.Board` for `chess.syzygy`; `MoveEval` moves back | 07b | 08 |
 | B12 | `engines/maia.py`, `engines/stockfish.py` | native board → `chess.Board` for `chess.engine`; candidate and best moves back | 07b | 10 |
 | B13 | `player_eval/engine_pass.py`, `missed_tactics/lines.py` (planned in `live_eval.py` too: not needed, it searches through `engine_pass.search_eval`) | the same for the report pass, live evaluation and missed tactics | 07c | 10 |
-| B14 | `player_eval/adapters/chesscom.py` | `chess.pgn` mainline moves → native `Game.moves` | 07c | 09 |
-| B15 | `analysis/engine.py` | tree boards (python-chess until 09) → the native `player_eval` functions | 07c | 09 |
+| B14 | `player_eval/adapters/chesscom.py` | `chess.pgn` mainline moves → native `Game.moves` | 07c | 09b |
+| B15 | `analysis/engine.py` | tree boards (python-chess until 09b) → the native `player_eval` functions | 07c | 09b |
 | B16 | `scripts/endgame_pool/selection.py`, `scripts/fit_endgame_offsets.py` (added by 06b, not planned) | `Candidate.board()` (native from 06b: `setfile.decode_position`) → python-chess for `endgames.pool.PoolPosition` and `endgame_pool/sim.Attempt` | 06b | 07b |
 
 **As built (06b).** Every site carries `# bridge: removed by card NN`. What each converts:
@@ -1674,6 +1681,23 @@ Command: `.venv/bin/python bench.py pgn` (python-chess's per-error log lines sil
 
 The wpset CLI end to end adds interpreter start-up and file writing to the first row; time it
 with `time .venv/bin/wpset from-pgn scripts/openings/*.pgn -o /tmp/x.wpset --new-id` if needed.
+
+Card 09a (library level: no app module uses the facade yet, so the app rows above are 09b's to
+remeasure; python-chess 1.11.2 against `chesscore.pgn` in one process on 2026-11-19, load
+≈ 0.6, medians of 7, of 5 for the Lichess rows; script kept outside the repo):
+
+| What | Input | python-chess | `chesscore.pgn` |
+|---|---|---|---|
+| `read_game` until `None` (trees) | the 142 opening games | 49.7 ms | 3.2 ms (15×) |
+| `read_headers` with the offsets, then `read_game` at each (the analysis board's load) | same | 52.1 ms | 4.6 ms (11×) |
+| same | `games.pgn`, 5 games | 7.2 ms | 0.5 ms |
+| `accept(StringExporter(headers=True, variations=True, comments=True)) + "\n"` × 100 (`AnalysisTree.pgn()`'s call) | first game of `games.pgn` | 229.4 ms (2.29 ms per write) | 22.5 ms (0.23 ms per write) |
+| `str(game)` × 100 | same | 231.0 ms | 19.0 ms |
+| the exporter on every game | the 142 opening games | 61.6 ms | 5.7 ms |
+| `read_game` until `None` (trees) | the 10,000 Lichess games | 12.26 s = 816 games/s | 1.03 s = 9,665 games/s |
+| `read_mainlines` (bulk: headers, root, main line, clocks, errors) | same, as one text or a stream read in 1 Mi chunks | — | 0.52 s = 19,400 games/s |
+
+The bulk path's moves, clocks and errors equal python-chess's `read_game` on all 10,000 games.
 
 ### 10.4 Parsing report games (no network)
 
@@ -2658,6 +2682,258 @@ position (SPEC §13.4), so the core's `wpset::encode_game(&[Option<Move>])` and
 `random_game_bytes_never_panic`) and `tests/setfile/test_native_codec.py` (the facade against
 `setfile.encode_move` / `decode_move` move by move, messages and garbage).
 
+## 12. The PGN layer (card 09a)
+
+Card 09a built the PGN reader, the game tree and the writer behind `chess_trainer.chesscore.pgn`,
+proven by card 02's `pgn.json` for both implementations and **not wired into the app**: card 09b
+moves the app onto it (§4.1, §12.9). The behaviour is python-chess 1.11.2's as observed: card
+02's fixtures, then black-box probes and differential fuzzing during the card (python-chess called
+as a library, its source never read; invariant 4). SPEC wins where they differ.
+
+### 12.1 Modules
+
+- `rust/core/src/pgn.rs`: `read_game` (one game from the start of a text), `read_games` (every
+  complete game of a text), `mainline`, `comment_clock`, `tree_sans_numbered`; its module
+  documentation is the reading rule of §12.2 in full. Tests: `rust/core/tests/pgn.rs` and unit
+  tests.
+- `rust/py/src/pgn.rs`: `pgn_read_game`, `pgn_read_mainlines`, `pgn_tree_sans`; `Board.push_many`
+  in `board.rs` (a line pushed in one call). Stub entries in `_chesscore.pyi`.
+- `src/chess_trainer/chesscore/pgn.py`: the facade (§12.3, §12.5–§12.7). Tests:
+  `tests/chesscore/test_pgn.py`, and `test_golden_pgn.py` now runs for both implementations.
+- No new crate, no `unsafe`.
+
+### 12.2 Reading, as built
+
+**Lines.** A game is read line by line (a line ends after `\n`, as `readline()` gives it); the
+first line a reading starts with loses its byte-order marks (U+FEFF), no other line does. Before
+a game, blank lines (only Python whitespace, `str.isspace`), `%` lines and `;` lines are
+skipped; a `[` line starts the headers, any other line the movetext. In the headers a `[` line
+is a tag pair if the whole line matches `[Name "value"]`: the name an ASCII letter or digit then
+letters, digits and `_+#=:-`, one or more whitespace, the value up to the **last** `"]` that only
+whitespace follows (Python's `\s`, so `\r`, NBSP, U+001C… count), escapes kept as written; a line
+that does not match is dropped; a repeated name keeps its first place and takes the last value.
+`%` and `;` lines are skipped; a blank line ends the headers, after which a `[` line continues
+them and a second blank line ends the game (a game of headers only); any other line starts the
+movetext. The movetext ends after a blank line outside a brace comment, or at the end of the
+text; `%` lines outside a comment are skipped (`%` in column 0 only). A brace comment runs to the
+first `}`, across lines and blank lines, or to the end of the text (unclosed); one space after
+`{`, and one before a closing `}`, are not part of it. So a game always ends at a line end.
+
+**Tokens.** At each place of a movetext line the first of these matches; a character none starts
+is skipped: `{`, `;` (to the line's end), `$` + ASCII digits (a NAG, any size), `(`, `)`, one or
+two of `!?` (`!` 1, `?` 2, `!!` 3, `??` 4, `!?` 5, `?!` 6), a result (`1-0`, `0-1`, `1/2-1/2`,
+`*`), castling (`O-O-O`, `O-O`, `0-0-0`, `0-0`), a null move (`--`, `Z0`, `0000`, `@@@@`), SAN
+(`[NBKRQ]?[a-h]?[1-8]?[-x]?[a-h][1-8](=?[nbrqkNBRQK])?` as a greedy backtracking regex takes
+it: `Nf3Nc6` is the token `Nf3N`), a drop (`[PNBRQK]?@[a-h][1-8]`, which `parse_san` refuses).
+Move numbers are no token: their digits and dots are skipped one by one, so `12e4` holds the SAN
+`2e4` (a pawn from the second rank: e4 is played), `10-0` the castling `0-0`, `10000.` the null
+move `0000`. A check sign is skipped like any other character, so errors quote the token without
+it (`illegal san: 'Qxe7'`). Lowercase piece letters are skipped too (`nf3` plays f3).
+
+**Recovery.** The reader keeps two stacks: the positions moves are parsed in (one per open
+variation; each knows the position before its last move: an arena of `(position, previous)`, so
+nothing is copied) and the nodes moves are added to.
+- `(` opens a variation from the position before the last move and the current node's parent;
+  with no move to take back it is ignored. `)` closes one; at the top level it is ignored.
+- A move that does not parse is recorded (`InvalidMoveError`, `IllegalMoveError`,
+  `AmbiguousMoveError` with `parse_san`'s text, quoting the token, and `fen()` of the position it
+  was parsed in); then everything is skipped up to the `)` that closes its variation (nested
+  parentheses counted). At the top level that is a `)` too many, so usually the game simply ends;
+  a stray `)` resumes reading in the same position, and the next error is recorded too.
+- The closing `)` of a skipped variation takes the node stack back to the parent line but **not**
+  the position stack: later moves of the parent line are parsed in the variation's position and
+  added to the parent line. This is what the pinned `invalid san: '*'` after an illegal move in a
+  variation comes from (a result inside a variation is read as a move), and it puts moves in the
+  tree that may be illegal at their node (§12.4).
+- A node operation on an empty node stack (a `)` too many after such an error): §12.4.
+- A result at the top level sets `Result` when the header is missing or `*` (the first one wins
+  over a later one); reading goes on after it.
+- Comments go to the current node (the game's, before the first move), joined with a space, empty
+  ones dropped. From a `(` until the next move is added, comments are that move's starting
+  comment, even past the variation's `)` when it had no move: `( {x} ) {y} e5` gives `e5` the
+  starting comment `x y`. NAGs always go to the current node: a `$1` right after `(` is the
+  parent's.
+- The `FEN` header is parsed with the core's FEN reader (`Board(fen)`); if it does not parse, the
+  whole movetext is skipped (still lexed for the game's end) and the error is recorded. A clock
+  field that is not an ASCII integer (full-width digits, which Python's `int()` reads) is decided
+  by Python: the native call returns the game as deferred and the facade reads it again with the
+  root `Board(fen)` gave (§12.3). The `Variant` header does not affect reading (§12.7).
+
+### 12.3 The boundary (invariant 6)
+
+- **One game, one call.** `pgn_read_game(text, at_eof, headers_only, root=None)` reads the game
+  at the start of `text` with the GIL released and returns `None` (the text ends inside the game
+  and more may follow), the characters taken (no game before the end), or the game as flat data:
+  headers, root (`(0, 14 integers)`, `(1, None)` a FEN that does not parse, `(2, None)` deferred),
+  `parents` and packed `moves` (node `i + 1`), `(node, text)` comments and starting comments,
+  `(node, value)` NAGs (an int, or the digits of one above 2^64 − 1), errors `(kind, token, fen,
+  message)` (the message only for `no matching legal move`, built in Rust; the others in Python
+  with the real `repr`), characters taken. The facade builds `ChildNode`s from that without
+  another native call.
+- **Streams.** `read_game` / `read_headers` read their stream with `readline()` only: skipped
+  lines before a game in Python, then the game's lines, calling the native reader at each blank
+  line and at the end until it says the game is complete (usually two calls: after the headers,
+  after the movetext). A game always ends at a line end and a game read from such a prefix is the
+  game read from the whole text (tested in Rust), so the stream ends up exactly after the game:
+  `tell()` before each `read_headers` gives `list_games`' offsets, and a stream that cannot seek
+  works too. Types: `LineReader` (anything with `readline()`), `ChunkReader` (`read(size)`).
+- **Bulk path.** `read_mainlines(text or stream, chunk_chars=1 Mi)` yields `MainlineGame`s:
+  `headers` (with the roster's defaults, as `Game.headers`), `errors`, `moves` (the main line),
+  `clocks` (`clock()` of each main-line node), `board()` (as `Game.board()`). One native call
+  (`pgn_read_mainlines`, GIL released) reads every complete game of the text so far; a stream is
+  read in chunks, the incomplete last game kept for the next call (the chunk doubles while one
+  game does not fit). Clocks are computed in Rust for ASCII comments and by the facade's regex
+  otherwise (Python's `\d` takes other digits); a deferred root goes through `read_game`.
+- **Writing.** `pgn_tree_sans(root, parents, moves)` gives the SAN, fullmove number and side to
+  move of every node written, in one call; the layout is Python (§12.6).
+
+### 12.4 Deviations from python-chess
+
+Library level only; none touches a pinned behaviour.
+
+1. **Unbalanced variations.** Where python-chess's `read_game` raised (`IndexError` from its node
+   stack, e.g. `1. e4 (1. d4 Qxd2) e5 ) Nc6 *`: a `)` too many after an error in a variation
+   empties the node stack, then a move, comment, NAG, `(` or `)` needs it), the reader records
+   `ValueError(UNBALANCED_MESSAGE)` and skips the rest of the game. 667 of 9,000 fuzzed texts
+   made python-chess raise; the facade never raised. App effect (09b): the analysis board showed
+   "list index out of range" as its open error and will open the game with "moves left out";
+   wpset from-pgn crashed and will skip the game; chess.com would exclude it (`BAD_MOVES`).
+2. **Moves illegal at their node.** After an error in a variation, moves of the parent line are
+   parsed in the variation's position (§12.2) and may be illegal where the tree puts them.
+   Both trees hold the same moves; their SAN, the positions after them and the text written
+   follow the core's handling of odd moves (§11.4), where python-chess moved the piece and gave
+   it to the side to move, wrote other SAN (`exe5`, `Nxf3+`) or raised `AssertionError` (a move
+   from an empty square) in `san()`, `board()` and the exporter. 25 of 9,000 fuzzed texts, none
+   of the 30,000 real games.
+3. **Variants.** python-chess played Crazyhouse, Atomic, Three-check … on its variant boards; the
+   core plays standard chess only, so those games are `unsupported variant: X` (python-chess's own
+   error for a name it did not know) with their moves read as standard chess, and `board()`
+   raises. Chess960 names: python-chess used its standard board in Chess960 mode, the facade plays
+   standard chess (no error); they differ on a Chess960 start position other than the standard
+   one (castling rights and moves) and in python-chess's castling UCI (king takes rook). The app
+   refuses every non-standard variant before using the moves (§12.9).
+4. **FEN counters above 2^64 − 1** (§2, approved): the core's refusal (`invalid fullmove number in
+   fen: …`) is the recorded FEN error, the movetext is skipped and `board()` raises; python-chess
+   read the game.
+5. Strings with lone surrogates cross the boundary lossily (U+FFFD in headers and comments); the
+   app's decoders (UTF-8, Latin-1) never make them.
+6. Not mirrored: other visitors (`accept` takes only `StringExporter`), python-chess's log line
+   per skipped error (log text is not a format, §5.2), `Arrow.__eq__` (python-chess compares
+   arrows by identity, so does the facade).
+
+### 12.5 Comment commands
+
+Observed rules (18,000 random comments and edits equal):
+- `clock()`: the first `[%clk\s(\d+):(\d+):(\d+(\.\d*)?)]` (one whitespace character, Python's
+  `\d` and `\s`), `h * 3600 + m * 60` (integers) plus `float(s)`; else `None` (`[%clk  0:01:00]`,
+  `[%clk -0:01:00]`, `[%clk 0:01]` are `None`).
+- `set_clock(s)`: `[%clk h:mm:ss.fff]` from `max(0, s)` split into hours, minutes and seconds
+  before the seconds are formatted to three decimals, trailing zeros dropped (59.9999 writes
+  `0:00:60`, 0.0005 writes `0:00:00.001`); it replaces the first `[%clk]` the clock rule matches,
+  else it is appended with a space unless the comment is empty or ends with a space or `\n`.
+- `arrows()`: every `[%csl …]` and `[%cal …]` in text order, each a comma list of
+  `[RGYB][a-h][1-8]([a-h][1-8])?` after one whitespace character (`[%csl Ga1h8]` is an arrow,
+  `[%cal Ga1]` a highlight).
+- `set_arrows(arrows)`: each such command is removed with at most one whitespace character on
+  each side, and when it had both, the one after it stays; then `[%csl …][%cal …]` (squares, then
+  arrows, in the given order; a colour other than the four is green) is written first, with a
+  space before the rest unless the rest is empty or starts with a space or `\n`.
+
+### 12.6 Writing
+
+`StringExporter(columns=80, headers=True, comments=True, variations=True)`, `game.accept(…)` and
+`str(game)` (`columns=None`) write python-chess's text byte for byte: each header as
+`[Name "value"]` (nothing escaped), roster first; a blank line if there were headers; the root
+comment; per move its starting comment, `N.` for white or `N...` for black when forced (the first
+move, after a comment, after variations, and after a starting comment; not after NAGs), the SAN,
+the NAGs sorted, the comment, then the other variations in `( … )`; the `Result` header's value
+(`*` without one). Comments are written `{ text }` with every `}` removed and the text stripped
+(a non-empty comment of whitespace writes `{  }`). Tokens are joined with spaces; a token goes to
+a new line when the line would reach `columns` (lines hold at most `columns − 1` characters,
+counting a token's own newlines; a longer token stands alone). The whole text is right-stripped,
+so an empty result leaves no trailing space or blank line. `comments=False` drops comments and
+NAGs. The walk is iterative (a work stack), so 100,000 nested variations write (2.3 MB in 0.7 s).
+
+### 12.7 The `Variant` hook (for 09b)
+
+`Headers.is_supported_variant()` says whether the reader plays a game's `Variant`: missing, or
+python-chess's names for standard chess (`standard`, `chess`, `classical`, `normal`, `illegal`,
+`from position`) or Chess960 (`chess960`, `chess 960`, `fischerandom`, `fischerrandom`,
+`fischer random`), compared after `str.lower()`. Reading never depends on it: a game whose
+variant is not supported is read as standard chess and gets `ValueError("unsupported variant:
+X")` first in `errors`; `Headers.board()` (so `Game.board()` and the exporter) raises that
+error. `Headers.is_chess960()` names the Chess960 spellings. Card 09b's rule (every spelling that
+strips and casefolds to `""`, `standard`, `chess` or `from position` is standard chess, written
+back as read, §5.6) replaces python-chess's `_Headers.variant()` override and `read_game`'s
+`Visitor=…GameBuilder(Game=AnalysisGame)` with:
+
+```python
+class AnalysisHeaders(pgn.Headers):
+    def is_supported_variant(self) -> bool:
+        return is_standard(self.get("Variant", ""))
+
+class AnalysisGame(pgn.Game):
+    def __init__(self, headers=None):
+        super().__init__(headers)
+        self.headers = AnalysisHeaders(self.headers)
+
+game = pgn.read_game(stream, Game=AnalysisGame)  # the hook applies while reading
+```
+
+`tests/chesscore/test_pgn.py::test_the_variant_hook_applies_while_reading` runs exactly this for
+`" Standard "`, `""` and `"ſtandard"`. A Chess960 game is then `unsupported` under the app's rule
+as before (`load_game` refuses it by its own check first anyway).
+
+### 12.8 Evidence
+
+- `test_golden_pgn.py`: 91 tests per implementation, all passing (the chesscore ones skipped
+  until this card).
+- `rust/core/tests/pgn.rs` (6): every `pgn.json` text read natively and checked (headers with the
+  roster's defaults, errors with their messages rebuilt, root, every node in preorder with SAN,
+  comment, NAGs and clock, the main line, `read_headers` offsets in characters); a prefix ending
+  at a line end gives the whole text's game or none; 3,000 seeded garbage texts (random bytes,
+  token soup, mutated fixture texts) and truncations of every fixture text through `read_game`
+  (four option sets) and `read_games` (no panic, consumed on a character boundary, parents before
+  children, SAN for every node); variations nested 100,000 deep both ways; the FEN refusals.
+- `tests/chesscore/test_pgn.py` (20): streams that cannot seek, a real file, `read_headers`, the
+  bulk path against `read_game` on every fixture text (as text and as a stream in chunks of
+  1 Mi, 64 and 7 characters), the variant hook, Chess960, the FEN refusals, 100,000-deep nesting
+  (read, `board()` at the deepest node, write, a round trip at 8,000), garbage, unbalanced
+  variations, the tree, `Arrow` and exporter API.
+- Throw-away differential fuzzers (outside the repo): comment commands, 18,000 cases equal;
+  9,000 texts (6,000 mutations of the fixture, opening and Lichess PGN, 3,000 token soup) equal
+  in headers, errors, root, every node (SAN, comment, starting comment, NAGs, clock, arrows,
+  `is_mainline`), exporter text (three option sets), `str(game)` and `read_headers` offsets,
+  except §12.4's classes 1 and 2; 30,000 games of the 2026-10 Lichess month byte-identical
+  (headers, errors, `str`, exporter, stream offsets); the bulk path equal on 10,000 of them.
+
+### 12.9 For card 09b
+
+- **Names.** `chess.pgn` → `chesscore.pgn` with the same names (`read_game`, `read_headers`,
+  `Game`, `GameNode`, `ChildNode`, `Headers`, `StringExporter`); `chess.svg.Arrow` →
+  `chesscore.pgn.Arrow`; `Visitor=lambda: GameBuilder(Game=AnalysisGame)` → `Game=AnalysisGame`
+  with the headers subclass of §12.7. `node.board()` returns a native board with the moves from
+  the root on its stack (one native call), `node.san()` the move's SAN.
+- **Bulk users.** `setbuild/pgn.py`: `read_mainlines(stream)` gives what `puzzle_from_game` reads
+  (`errors[0]`, headers, `board()`, the main line); to keep "only standard chess is supported"
+  for a Chess960 or other variant game (python-chess read those without errors), check
+  `headers.is_chess960()` / `is_supported_variant()` before `errors`. `adapters/chesscom.py`:
+  `read_mainlines(text)` per game (or one call for a month's PGNs) gives `errors`, headers,
+  moves and `clocks`. `scripts/build_eco.py`: `game.end().board()` → `MainlineGame.board()` with
+  the moves pushed (`epd()`, `ply()`). `scripts/endgame_pool/pgn.py`: its splitter yields a game
+  only when its movetext ends with a result token (a cut last game is never yielded) and its
+  clock rule takes whole seconds with two-digit minutes and seconds, unlike `clock()`: keep both
+  rules or show that the pool and the mining output do not change (`build_endgame_pool.py
+  --check`, a mining run on a sample).
+- **Bridges to remove:** B1, B8 (and its four 07c sites), B9, B14, B15, and in `analysis/tree.py`
+  `_Headers`, `AnalysisGame`'s python-chess base and `read_game`'s visitor (§5.6).
+- **SPEC** lines that name python-chess in §15: §15.2 "The tree is a `chess.pgn.Game`" (09b);
+  §15.1 "python-chess `Board.is_valid()`" (11, §7).
+- **App effects of §12.4** to state in 09b's report (class 1: an error dialog's text becomes an
+  opened game; classes 2–3: none reachable or visible).
+- **Timings:** the app rows of §10.3 (wpset from-pgn, the analysis board's load and write, the
+  pool mining) before and after.
+
 ## A. Inventory tables
 
 ### A.1 APIs → files → cards
@@ -2666,7 +2942,8 @@ Generated from the AST walk and the runtime trace of §5.1 (scripts: AST plus gr
 core methods). Paths are relative to `src/chess_trainer/`, `tests/` and `scripts/`; a symbol used
 by more than 14 files shows counts (see §A.2 for the files). "Cards" lists every card that
 migrates a file using it; `11 (spikes)` marks the deleted `scripts/spikes/`. `X()` is the
-constructor.
+constructor. Card 09 was split after these tables were taken (§4.1): their `09` is 09b's (09a
+added the facade module and touched no listed file).
 
 #### Core types, constants and functions
 

@@ -29,6 +29,7 @@ pub mod error;
 mod fathom;
 pub mod fen;
 pub mod movegen;
+pub mod pgn;
 pub mod position;
 pub mod san;
 pub mod status;

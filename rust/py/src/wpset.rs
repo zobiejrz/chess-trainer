@@ -54,7 +54,7 @@ fn record_error(error: CoreError) -> PyErr {
 }
 
 /// The 14 integers of `position` as a list (`Board.to_raw`'s form).
-fn raw_list<'py>(py: Python<'py>, position: &Position) -> PyResult<Bound<'py, PyList>> {
+pub(crate) fn raw_list<'py>(py: Python<'py>, position: &Position) -> PyResult<Bound<'py, PyList>> {
     let raw = position.to_raw();
     let int = |value: u64| value.into_pyobject(py).map(Bound::into_any);
     let [p, n, b, r, q, k] = raw.pieces;

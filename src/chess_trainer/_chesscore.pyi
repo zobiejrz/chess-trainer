@@ -28,6 +28,9 @@ __all__ = [  # PyO3 lists every export
     "flip_vertical",
     "move_from_uci",
     "move_uci",
+    "pgn_read_game",
+    "pgn_read_mainlines",
+    "pgn_tree_sans",
     "scan_forward",
     "syzygy_dependencies",
     "syzygy_is_tablename",
@@ -99,6 +102,54 @@ def decode_game_moves(indices: bytes) -> list[int]:
     are `indices`. `RecordError` (kind 0, `puzzle` None) at the first index out of range. The
     GIL is released while the core works."""
 
+type _PgnError = tuple[int, str, str, str]
+type _PgnRoot = tuple[int, list[int] | None]
+type _PgnGame = tuple[
+    list[tuple[str, str]],
+    _PgnRoot,
+    list[int],
+    list[int],
+    list[tuple[int, str]],
+    list[tuple[int, str]],
+    list[tuple[int, int | str]],
+    list[_PgnError],
+    int,
+]
+
+def pgn_read_game(
+    text: str, at_eof: bool, headers_only: bool, root: tuple[bool, list[int]] | None = None
+) -> _PgnGame | int | None:
+    """Reads the game at the start of `text` (native DESIGN §12.3): `None` when the text ends
+    inside it and `at_eof` is false; the characters taken when no game comes before the end;
+    else `(headers, root, parents, moves, comments, starting comments, NAGs, errors,
+    consumed)`. `root` overrides the `FEN` header: `(True, raw)` a position, `(False, ...)` a
+    FEN that does not parse. The GIL is released while the core works."""
+
+def pgn_read_mainlines(
+    text: str, at_eof: bool
+) -> tuple[
+    list[
+        tuple[
+            list[tuple[str, str]],
+            _PgnRoot,
+            list[int],
+            list[float | str | None],
+            list[_PgnError],
+            str | None,
+        ]
+    ],
+    int,
+]:
+    """Every complete game of `text` (all if `at_eof`) as `(headers, root, main-line moves,
+    main-line clocks, errors, deferred text)`, and the characters they took. The GIL is
+    released while the core works."""
+
+def pgn_tree_sans(
+    root: list[int], parents: list[int], moves: list[int]
+) -> tuple[list[str], list[int], list[bool]]:
+    """The SAN of every move of a tree, with the fullmove number and side to move before it;
+    `parents[i]` is -1 or an earlier index. The GIL is released while the core works."""
+
 @final
 class Board:
     """The core's board with its move stack (`chesscore::Board`)."""
@@ -136,6 +187,9 @@ class Board:
     def ply(self) -> int: ...
     def move_stack(self) -> list[int]: ...
     def push(self, packed: int) -> None: ...
+    def push_many(self, moves: list[int]) -> None:
+        """Plays the moves in order, none checked for legality."""
+
     def pop(self) -> int | None: ...
     def peek(self) -> int | None: ...
     def legal_moves(self) -> list[int]: ...

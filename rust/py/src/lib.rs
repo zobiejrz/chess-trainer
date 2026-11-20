@@ -16,6 +16,7 @@
 mod board;
 mod convert;
 mod errors;
+mod pgn;
 mod syzygy;
 mod wpset;
 
@@ -39,6 +40,8 @@ mod _chesscore {
     use crate::board::Board;
     #[pymodule_export]
     use crate::errors::MoveError;
+    #[pymodule_export]
+    use crate::pgn::{pgn_read_game, pgn_read_mainlines, pgn_tree_sans};
     #[pymodule_export]
     use crate::syzygy::{
         TableError, Tablebase, syzygy_dependencies, syzygy_is_tablename, syzygy_key,

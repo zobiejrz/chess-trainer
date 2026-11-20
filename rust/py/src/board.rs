@@ -228,6 +228,18 @@ impl Board {
         Ok(())
     }
 
+    /// Plays the moves in order (none checked for legality), one call for a whole line.
+    fn push_many(&mut self, moves: Vec<u32>) -> PyResult<()> {
+        let moves = moves
+            .into_iter()
+            .map(unpack)
+            .collect::<PyResult<Vec<_>>>()?;
+        for m in moves {
+            self.inner.push(m);
+        }
+        Ok(())
+    }
+
     fn pop(&mut self) -> Option<u32> {
         self.inner.pop().map(pack)
     }
