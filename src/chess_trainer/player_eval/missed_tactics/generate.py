@@ -17,8 +17,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-import chess.engine
-
+from chess_trainer.chesscore import engine as uci
 from chess_trainer.engines import process
 from chess_trainer.player_eval.cache.analysis_store import AnalysisStore
 from chess_trainer.player_eval.cache.game_store import GameStore
@@ -243,7 +242,7 @@ def _game_key(item: ExtractedPuzzle) -> tuple[str, str]:
 
 def start_puzzle_engine(factory: PuzzleEngineFactory, path: str) -> PuzzleEngine:
     """A started engine on one thread with a `HASH_MB` hash; `EngineError` if it fails."""
-    failures = (OSError, chess.engine.EngineError, chess.engine.EngineTerminatedError)
+    failures = (OSError, uci.EngineError)
     try:
         engine = factory(path)
     except failures as exc:

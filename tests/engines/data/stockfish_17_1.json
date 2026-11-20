@@ -1,4 +1,10 @@
 {
+ "provenance": [
+  "Recorded once by hand on 2026-11-20 (card 10a) on the reference machine (Linux x86-64, 12 CPUs), outside the tests, by a throw-away script that drove the distribution's Stockfish 17.1 (/usr/games/stockfish) directly over UCI with Threads 1 and Hash 16, ucinewgame before each search.",
+  "Contents: the uci handshake and five searches: the start position after e2e4 e7e5 g1f3 at MultiPV 3 with UCI_ShowWDL, go depth 16; a mate in 2 (6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1) at MultiPV 2, go depth 12; a mated position (R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 1 1), go depth 5; a stalemate (7k/5Q2/6K1/8/8/8/8/8 b - - 0 1), go depth 5; a middlegame (r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7) with WDL, go movetime 3500 (currmove lines).",
+  "This is the engine's output, not Stockfish code: protocol text only (a one-line banner, the id lines, option declarations, info lines and best moves). The GNU GPL FAQ (https://www.gnu.org/licenses/gpl-faq.html) treats a program's output as outside the program's licence unless the output contains parts of the program itself.",
+  "Test data only (tests/chesscore/test_engine_differential.py): never shipped, the builds bundle only the chess_trainer package. Kept by the user's decision of 2026-11-20 (native DESIGN 13.7)."
+ ],
  "engine": "Stockfish 17.1",
  "handshake": [
   "Stockfish 17.1 by the Stockfish developers (see AUTHORS file)",

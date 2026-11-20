@@ -27,11 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-import chess
-import chess.engine
-
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import board_from_native
+from chess_trainer.chesscore import engine as uci
 from chess_trainer.engines import process
 from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
@@ -175,15 +172,14 @@ def settings_with_engine_config(settings: Settings, config: EngineConfig) -> Set
 
 
 class Engine(Protocol):
-    """What the pass needs of `chess.engine.SimpleEngine` (tests use a stub). It takes
-    python-chess boards until card 10 (`search_position` converts, native DESIGN §9.3 B13)."""
+    """What the pass needs of the UCI client's `UciEngine` (tests use a stub)."""
 
     @property
     def id(self) -> Mapping[str, str]: ...
 
     def configure(self, options: Mapping[str, Any]) -> None: ...
 
-    def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any: ...
+    def analyse(self, board: chesscore.Board, limit: uci.Limit, *, multipv: int) -> Any: ...
 
     def quit(self) -> None: ...
 
@@ -201,8 +197,7 @@ def search_position(
 ) -> tuple[int, list[str]]:
     """The eval for the side to move and the top `multipv` moves (UCI), best first. `board`
     with its move stack (the engine sees the moves that led to it)."""
-    position = board_from_native(board)  # bridge: removed by card 10
-    lines = engine.analyse(position, chess.engine.Limit(depth=depth), multipv=multipv)
+    lines = engine.analyse(board, uci.Limit(depth=depth), multipv=multipv)
     if isinstance(lines, Mapping):
         lines = [lines]
     score = lines[0]["score"].relative.score(mate_score=MATE_SCORE_CP)
@@ -497,7 +492,7 @@ def _positions(game: Game) -> list[chesscore.Board]:
 
 
 def start_engine(factory: EngineFactory, path: str, threads: int = 1) -> Engine:
-    failures = (OSError, chess.engine.EngineError, chess.engine.EngineTerminatedError)
+    failures = (OSError, uci.EngineError)
     try:
         engine = factory(path)
     except failures as exc:

@@ -80,6 +80,69 @@ def test_a_crash_mid_search_ends_every_waiter(tmp_path: Path, start: Any) -> Non
     assert gone(pid(tmp_path))
 
 
+def test_what_the_engine_said_before_it_exited_comes_first(tmp_path: Path, start: Any) -> None:
+    """Every stderr line written before the exit has reached `on_stderr` when a waiter learns
+    of the exit (Maia-3's checkpoint lines decide which problem a failed start is)."""
+    said = [f"@err line {n}" for n in range(10)]
+    lines: list[str] = []
+
+    def slow(line: str) -> None:  # slower than the exit is to notice
+        time.sleep(0.05)
+        lines.append(line)
+
+    e = start(scripted(tmp_path, {"isready": [*said, "@exit 1"]}), on_stderr=slow)
+    with pytest.raises(EngineTerminatedError, match=r"exit code: 1"):
+        e.ping(timeout=10)
+    assert len(lines) == 10 and lines[-1] == "line 9"
+
+
+def test_a_failed_write_reports_the_exit_code(tmp_path: Path, start: Any) -> None:
+    """The process is gone but its reader has not seen the end yet: the write that fails waits
+    for it (briefly), so the error names the exit code."""
+    e = start(scripted(tmp_path, {}))
+    connection = e._connection
+
+    class Broken:
+        def write(self, data: bytes) -> int:
+            raise BrokenPipeError
+
+        def flush(self) -> None:
+            pass
+
+    stdin, connection.process.stdin = connection.process.stdin, Broken()
+    timer = threading.Timer(0.2, connection._terminated, args=(3,))
+    timer.start()
+    try:
+        with pytest.raises(EngineTerminatedError, match=r"exit code: 3"):
+            e.ping(timeout=5)
+    finally:
+        timer.join()
+        connection.process.stdin = stdin
+    e.close()
+
+
+def test_a_timeout_bounds_the_whole_call(tmp_path: Path, start: Any) -> None:
+    """`analyse(timeout=)` is one deadline for the new game's `isready` and the search."""
+    script = {"isready": ["@sleep 1", "readyok"], "go": [["info depth 1", "@wait stop"]]}
+    e = start(scripted(tmp_path, script))
+    begun = time.monotonic()
+    with pytest.raises(TimeoutError):
+        e.analyse(chesscore.Board(), Limit(depth=1), timeout=1.5)
+    assert time.monotonic() - begun < 2.2  # not the `isready`'s second plus 1.5 s
+    e.close()
+
+
+def test_an_analysis_timeout_bounds_what_comes_before_the_search(
+    tmp_path: Path, start: Any
+) -> None:
+    e = start(scripted(tmp_path, {"isready": ["@sleep 5", "readyok"]}))
+    begun = time.monotonic()
+    with pytest.raises(TimeoutError):
+        e.analysis(chesscore.Board(), Limit(depth=1), timeout=0.3)
+    assert time.monotonic() - begun < 2
+    e.close()
+
+
 def test_a_crash_inside_analyse_raises(tmp_path: Path, start: Any) -> None:
     e = start(scripted(tmp_path, {"go": [["@err RuntimeError: out of memory", "@exit 1"]]}))
     with pytest.raises(EngineTerminatedError, match=r"exit code: 1"):

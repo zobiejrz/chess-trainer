@@ -11,9 +11,8 @@ without limit. SPEC.md §15.4.
 - `KnownResults` keeps the deepest result per position for the run of the app.
 
 Results arrive through callbacks from worker threads; the caller hands them to its own thread.
-Nothing here imports Qt. Boards and moves are the core's; the live search's engine still takes
-python-chess's, converted at one place each way until the engine client moves over (card 10,
-native DESIGN §9.3).
+Nothing here imports Qt. Boards and moves are the core's, and so is the engine client
+(`chesscore.engine`).
 """
 
 from __future__ import annotations
@@ -26,10 +25,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-import chess  # the live engine's board type (`AnalysisEngine`) until card 10
-
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import board_from_native, moves_to_native
 from chess_trainer.analysis.tree import AnalysisTree
 from chess_trainer.engines import process
 from chess_trainer.player_eval.engine_pass import EngineError, search_eval, split_threads
@@ -204,7 +200,7 @@ class QuickPass:
 
 
 class Analysis(AbstractContextManager[Any], Protocol):
-    """What the live search needs of `chess.engine.SimpleAnalysisResult`."""
+    """What the live search needs of the UCI client's `AnalysisResult`."""
 
     def __iter__(self) -> Iterator[Mapping[str, Any]]: ...
 
@@ -212,14 +208,14 @@ class Analysis(AbstractContextManager[Any], Protocol):
 
 
 class AnalysisEngine(Protocol):
-    """What the live search needs of `chess.engine.SimpleEngine` (tests use a stub)."""
+    """What the live search needs of the UCI client's `UciEngine` (tests use a stub)."""
 
     @property
     def id(self) -> Mapping[str, str]: ...
 
     def configure(self, options: Mapping[str, Any]) -> None: ...
 
-    def analysis(self, board: chess.Board, *, multipv: int) -> Analysis: ...
+    def analysis(self, board: chesscore.Board, *, multipv: int) -> Analysis: ...
 
     def quit(self) -> None: ...
 
@@ -334,8 +330,7 @@ class LiveSearch:
 
     def _search(self, token: int, request: _Request) -> None:
         engine = self._engine_for(request.path, request.threads)
-        board = board_from_native(request.board)  # bridge: removed by card 10
-        with engine.analysis(board, multipv=request.lines) as analysis:
+        with engine.analysis(request.board, multipv=request.lines) as analysis:
             with self._lock:
                 self._analysis = analysis
                 if request.generation != self._generation:
@@ -361,8 +356,7 @@ class LiveSearch:
             index = int(info.get("multipv", 1))
             score = info["score"].pov(turn).score(mate_score=MATE_SCORE_CP)
             white_cp = int(score) if turn == chesscore.WHITE else -int(score)
-            pv = moves_to_native(info["pv"])  # bridge: removed by card 10
-            lines[index] = Line(white_cp, pv)
+            lines[index] = Line(white_cp, tuple(info["pv"]))
             if index == request.lines and all(i in lines for i in range(1, request.lines + 1)):
                 result = SearchResult(
                     int(info["depth"]), tuple(lines[i] for i in range(1, request.lines + 1))

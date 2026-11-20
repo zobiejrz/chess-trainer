@@ -292,7 +292,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--maia", help="maia3-uci executable (default: settings, PATH)")
     parser.add_argument("--syzygy", type=Path, help="Syzygy folder (default: settings)")
     args = parser.parse_args(argv)
-    logging.getLogger("chess.engine").setLevel(logging.ERROR)  # engines' `info string` lines
+    logging.getLogger("chess_trainer.chesscore.engine").setLevel(logging.ERROR)  # engine chatter
     root = data_root(os.environ)
     paths = AppPaths.under(root) if root is not None else AppPaths.default()
     settings = load_settings(paths.settings_file)

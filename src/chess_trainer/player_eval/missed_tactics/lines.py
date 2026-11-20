@@ -17,11 +17,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
 
-import chess
-import chess.engine
-
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import board_from_native, move_to_native
+from chess_trainer.chesscore import engine as uci
 from chess_trainer.player_eval.cache.analysis_store import MATE_SCORE_CP
 from chess_trainer.player_eval.http import FetchCancelled
 from chess_trainer.player_eval.live_eval import MATE_THRESHOLD
@@ -72,16 +69,15 @@ class PuzzleKind(StrEnum):
 
 
 class PuzzleEngine(Protocol):
-    """What line extraction needs of `chess.engine.SimpleEngine` (tests use a stub). `game`
-    changes per candidate, which makes python-chess send `ucinewgame`. It takes python-chess
-    boards until card 10 (`Searcher.search` converts, native DESIGN §9.3 B13)."""
+    """What line extraction needs of the UCI client's `UciEngine` (tests use a stub). `game`
+    changes per candidate, which makes the client send `ucinewgame`."""
 
     def configure(self, options: Mapping[str, Any]) -> None: ...
 
     def analyse(
         self,
-        board: chess.Board,
-        limit: chess.engine.Limit,
+        board: chesscore.Board,
+        limit: uci.Limit,
         *,
         multipv: int,
         game: object = None,
@@ -128,19 +124,17 @@ class Searcher:
         if self.cancel is not None and self.cancel.is_set():
             raise FetchCancelled
         self.searches += 1
-        limit = chess.engine.Limit(depth=depth or self.depth, nodes=MAX_NODES)
-        position = board_from_native(board)  # bridge: removed by card 10
-        result = self.engine.analyse(position, limit, multipv=multipv, game=self.game)
+        limit = uci.Limit(depth=depth or self.depth, nodes=MAX_NODES)
+        result = self.engine.analyse(board, limit, multipv=multipv, game=self.game)
         infos = [result] if isinstance(result, Mapping) else list(result)
         lines = []
         for info in infos:
             pv = info.get("pv")
             score = info.get("score")
             if pv and score is not None:
-                move = move_to_native(pv[0])  # bridge: removed by card 10
-                lines.append(SearchLine(move, int(score.relative.score(mate_score=MATE_SCORE_CP))))
+                lines.append(SearchLine(pv[0], int(score.relative.score(mate_score=MATE_SCORE_CP))))
         if not lines:
-            raise chess.engine.EngineError(f"no move for {board.fen()}")
+            raise uci.EngineError(f"no move for {board.fen()}")
         return lines
 
 

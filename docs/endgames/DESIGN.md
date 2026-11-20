@@ -251,8 +251,9 @@ maia3-uci --model 5m --revision b6559de2398d7140b985f28fd2c19fb5e47ddabe
   `<venv>/bin/maia3-uci` (`Scripts\maia3-uci.exe` on Windows). The checkpoint lives in the
   user's Hugging Face cache; the app never downloads it.
 - **Use**: `setoption Temperature 1.0`, `MultiPV 10`, `SelfElo O`, `OppoElo R` once per attempt;
-  each opponent turn is one `go` (≈ 30 ms): python-chess `analysis(…, multipv=10)` gives the
-  candidate lines (`info … multipv k … wdl W D L pv <move>`) and the sampled `bestmove`.
+  each opponent turn is one `go` (≈ 30 ms): the UCI client's (`chesscore.engine`)
+  `analysis(…, multipv=10)` gives the candidate lines (`info … multipv k … wdl W D L pv <move>`)
+  and the sampled `bestmove`.
 - **Seeds**: stock maia3-uci has no seed option and prints no policy probabilities, so the app
   cannot sample itself; the process's `--seed` seeds its sampler. Each attempt therefore runs in
   a process started with that attempt's seed (≈ 0.9 s startup). To hide it, the session starts
@@ -306,10 +307,11 @@ class EngineProblem:  kind: ProblemKind; detail: str
                       # WRONG_MODEL, CRASHED, TIMEOUT
 ```
 
-Core code takes these Protocols; the real classes wrap python-chess `chess.engine.SimpleEngine`:
-`maia.MaiaProcessLauncher` / `MaiaProcess`, `stockfish.start_judge` / `StockfishJudge` (with a
-`JudgeConfig`), and `status.check_stockfish` / `check_maia` / `count_tables` for the Engines tab
-and the endgame page. After a `TIMEOUT` or `CRASHED` the process is unusable: close it.
+Core code takes these Protocols; the real classes wrap the core's UCI client
+(`chesscore.engine.UciEngine`): `maia.MaiaProcessLauncher` / `MaiaProcess`,
+`stockfish.start_judge` / `StockfishJudge` (with a `JudgeConfig`), and `status.check_stockfish` /
+`check_maia` / `count_tables` for the Engines tab and the endgame page. After a `TIMEOUT` or
+`CRASHED` the process is unusable: close it.
 **Tests never run real engines**: `tests/engines/fakes.py` (importable as `fakes` from any test:
 `tests/engines` is on pytest's `pythonpath`) provides `FakeMaia` (scripted candidates per FEN, a
 seeded sampler over them), `FakeMaiaLauncher` and `FakeJudge` (an evaluation function or table),

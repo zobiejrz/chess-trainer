@@ -437,6 +437,17 @@ def test_quit_ends_the_process_and_the_threads(
         e.analyse(chesscore.Board(), Limit(depth=1))
 
 
+def test_configure_after_quit_raises_even_with_nothing_to_send(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start: Any
+) -> None:
+    """As chess.engine does (observed): an ended engine refuses every command."""
+    fake = Fake(tmp_path, monkeypatch, "stockfish")
+    e = start(fake.command)
+    e.quit()
+    with pytest.raises(EngineTerminatedError, match="engine has quit"):
+        e.configure({"Hash": 16})  # its default: nothing would be sent
+
+
 def test_quit_during_a_search_ends_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start: Any
 ) -> None:

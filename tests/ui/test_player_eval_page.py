@@ -9,8 +9,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import chess
-import chess.engine
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QKeySequence, QMouseEvent
@@ -19,6 +17,7 @@ from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
 from chess_trainer.analysis import Opened
+from chess_trainer.chesscore import engine as uci_engine
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.i18n import set_language, tr
 from chess_trainer.openings import Opening as RepertoireOpening
@@ -120,10 +119,12 @@ class StubEngine:
     def configure(self, options: Mapping[str, Any]) -> None:
         pass
 
-    def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+    def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
         white = 25 * len(board.move_stack)
-        relative = white if board.turn == chess.WHITE else -white  # as engines: the mover's view
-        score = chess.engine.PovScore(chess.engine.Cp(relative), board.turn)
+        relative = (
+            white if board.turn == chesscore.WHITE else -white
+        )  # as engines: the mover's view
+        score = uci_engine.PovScore(uci_engine.Cp(relative), board.turn)
         return [{"score": score, "pv": [next(iter(board.legal_moves))]}]
 
     def quit(self) -> None:
@@ -509,17 +510,17 @@ def test_a_clicked_game_opens_on_the_analysis_board(
     assert page.viewing_game
     view = page.game_view
     assert view.isVisible() and view.game is not None and view.game.id == "g01"
-    assert view.board.orientation() == chess.BLACK  # the player at the bottom
+    assert view.board.orientation() == chesscore.BLACK  # the player at the bottom
     assert view.top_label.text() == "Rival" and view.bottom_label.text() == "Me (1500)"
     assert view.result_label.text() == "Lost · resignation"
     assert view.book_box.itemText(0) == "C68 Ruy Lopez: Exchange Variation"
     assert view.book_box.count() == 1 and not view.book_box.isEnabled()  # no openings
     assert [b.text() for b in view.move_list.buttons] == list(GAME_MOVES)
-    assert view.shown_ply == 0 and view.board.board().fen() == chess.STARTING_FEN
+    assert view.shown_ply == 0 and view.board.board().fen() == chesscore.STARTING_FEN
     assert not view.previous_button.isEnabled() and view.forward_button.isEnabled()
 
     view.move_list.buttons[4].click()  # 3. Bb5
-    expected = chess.Board()
+    expected = chesscore.Board()
     for san in GAME_MOVES[:5]:
         expected.push_san(san)
     assert view.shown_ply == 5 and view.board.board().fen() == expected.fen()
@@ -534,7 +535,7 @@ def test_a_clicked_game_opens_on_the_analysis_board(
     view.last_button.click()
     assert view.shown_ply == len(GAME_MOVES) and not view.forward_button.isEnabled()
     view.first_button.click()
-    assert view.board.board().fen() == chess.STARTING_FEN
+    assert view.board.board().fen() == chesscore.STARTING_FEN
 
     set_language("de")  # a new language keeps the platform Back shortcut
     set_language("en")
@@ -646,7 +647,7 @@ def test_progress_stands_in_for_the_graph_while_searching(
     gate = threading.Event()
 
     class Gated(StubEngine):
-        def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+        def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
             if len(board.move_stack) > 2:
                 gate.wait(5)
             return super().analyse(board, limit, multipv=multipv)
@@ -671,7 +672,7 @@ def test_a_deep_evaluation_shows_the_preview_graph_while_deepening(
     gate = threading.Event()
 
     class Gated(StubEngine):
-        def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+        def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
             if limit.depth == 20 and len(board.move_stack) > 2:
                 gate.wait(5)  # the preview runs, the full depth waits
             return super().analyse(board, limit, multipv=multipv)
@@ -732,7 +733,7 @@ def test_leaving_the_game_stops_and_new_settings_restart(
 # --- the move review on the analysis board -----------------------------------------------------
 
 
-def other_move(board: chess.Board) -> chess.Move:
+def other_move(board: chesscore.Board) -> chesscore.Move:
     """The first legal move that is not the game's next one."""
     ply = len(board.move_stack)
     played = board.parse_san(GAME_MOVES[ply]) if ply < len(GAME_MOVES) else None
@@ -744,18 +745,18 @@ def scripted(scores: Mapping[int, int]) -> type[StubEngine]:
     best move is never the one played."""
 
     class Scripted(StubEngine):
-        def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+        def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
             white = scores.get(len(board.move_stack), 0)
-            relative = white if board.turn == chess.WHITE else -white
-            score = chess.engine.PovScore(chess.engine.Cp(relative), board.turn)
+            relative = white if board.turn == chesscore.WHITE else -white
+            score = uci_engine.PovScore(uci_engine.Cp(relative), board.turn)
             return [{"score": score, "pv": [other_move(board)]}]
 
     return Scripted
 
 
-def first_legal(ply: int) -> tuple[chess.Square, chess.Square]:
+def first_legal(ply: int) -> tuple[chesscore.Square, chesscore.Square]:
     """The scripted engine's best move in the position after `ply` plies of the game."""
-    board = chess.Board()
+    board = chesscore.Board()
     for san in GAME_MOVES[:ply]:
         board.push_san(san)
     move = other_move(board)
@@ -790,8 +791,8 @@ def test_the_moves_are_reviewed_once_evaluated(
     accuracy = view.accuracy_table
     assert accuracy.isVisible() and accuracy.white_header.text() == "Me"
     assert accuracy.title.text() == "Accuracy" and accuracy.names[Phase.OVERALL].text() == "Overall"
-    mine = [r for r in view.reviews if r.color == chess.WHITE]
-    theirs = [r for r in view.reviews if r.color == chess.BLACK]
+    mine = [r for r in view.reviews if r.color == chesscore.WHITE]
+    theirs = [r for r in view.reviews if r.color == chesscore.BLACK]
     white, black = accuracy.values[Phase.OPENING]  # the whole game is the opening (< 10 plies)
     assert white.text() == f"{blended_accuracy(mine):.1f}"
     assert black.text() == f"{blended_accuracy(theirs):.1f}" == "100.0"
@@ -855,7 +856,7 @@ def test_no_review_until_every_position_is_known(
     gate = threading.Event()
 
     class Gated(StubEngine):
-        def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+        def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
             if len(board.move_stack) > 2:
                 gate.wait(5)
             return super().analyse(board, limit, multipv=multipv)
@@ -979,7 +980,7 @@ def test_a_chosen_opening_counts_its_moves_as_book(
 
     view.go_to(5)  # 3. Bb5 left the book: its move there in brown
     assert view.board.fixed_arrows() == [
-        (chess.F1, chess.C4, AnnotationColor.BROWN),
+        (chesscore.F1, chesscore.C4, AnnotationColor.BROWN),
     ]
     view.go_to(4)
     assert view.board.fixed_arrows() == []
@@ -1014,7 +1015,7 @@ def test_each_game_starts_without_a_book(
     view.go_to(2)  # the player's 1… e5 left it: 1… c6 in brown
     from chess_trainer.ui.annotations import AnnotationColor
 
-    assert (chess.C7, chess.C6, AnnotationColor.BROWN) in view.board.fixed_arrows()
+    assert (chesscore.C7, chesscore.C6, AnnotationColor.BROWN) in view.board.fixed_arrows()
 
 
 def test_the_game_opens_in_the_analysis_board(

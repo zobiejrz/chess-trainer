@@ -1,6 +1,6 @@
 """The UCI engine client (native DESIGN §13): pure Python, Qt-free, written from the UCI protocol
 description and from what python-chess's `chess.engine` was observed to send and parse (§13.4).
-Nothing in the app uses it yet (card 10b moves the engine users over).
+Every engine the app starts runs on it (through `engines.process`, card 10b).
 
 - **Process**: `popen_uci` starts the engine (hooks for its environment, working directory,
   creation flags, stderr lines and the moment it exists) and completes the handshake; `quit` asks
@@ -12,7 +12,8 @@ Nothing in the app uses it yet (card 10b moves the engine users over).
   from several threads run one at a time.
 - **Untrusted output**: a line that is malformed, unknown, too long or not UTF-8 never stops the
   reader; a value that does not parse is logged and left out (§13.4 lists the rules). An engine
-  that exits raises `EngineTerminatedError` in every waiting caller.
+  that exits raises `EngineTerminatedError` in every waiting caller, once the stderr lines it
+  wrote before exiting have reached `on_stderr`.
 """
 
 from __future__ import annotations
@@ -800,11 +801,15 @@ class _Connection:
                 _log.warning("engine stderr: %s", line)
 
     def _ended(self) -> None:
-        """Stdout reached its end: the process is exiting (or was killed)."""
+        """Stdout reached its end: the process is exiting (or was killed). The stderr reader is
+        waited for first (bounded), so that what the engine said before it exited (a traceback,
+        Maia-3's checkpoint lines) has reached `on_stderr` when the waiters learn of the exit."""
         try:
             code: int | None = self.process.wait(TERMINATE_TIMEOUT_S)
         except subprocess.TimeoutExpired:
             code = None
+        if self.stderr_reader is not None and self.stderr_reader.ident is not None:
+            self.stderr_reader.join(TERMINATE_TIMEOUT_S)
         self._terminated(code)
 
     def _terminated(self, code: int | None) -> None:
@@ -874,7 +879,8 @@ class _Connection:
             self.cond.wait(remaining)
 
     def send(self, line: str) -> None:
-        """Write one line; `EngineTerminatedError` if the process is gone."""
+        """Write one line; `EngineTerminatedError` if the process is gone (with its exit code
+        once the reader has seen it exit, waited for briefly)."""
         if "\n" in line or "\r" in line:
             raise EngineError(f"a line break in a command: {line!r}")
         with self.write_lock:
@@ -885,8 +891,13 @@ class _Connection:
             try:
                 stdin.write(line.encode("utf-8") + b"\n")
                 stdin.flush()
+                failed = False
             except OSError, ValueError:
-                raise EngineTerminatedError(self.exit_message) from None
+                failed = True
+        if failed:
+            with self.cond:
+                self.cond.wait_for(lambda: self.terminated, TERMINATE_TIMEOUT_S)
+                raise EngineTerminatedError(self.exit_message)
         _log.debug("engine << %s", line)
 
     # -- the end ---------------------------------------------------------------------------------
@@ -1047,7 +1058,8 @@ class UciEngine:
     def configure(self, options: Mapping[str, object], *, timeout: float | None = None) -> None:
         """Set options; only values that differ from what the engine has are sent. Raises
         `EngineError` (nothing sent) for an unknown option, a managed one (`MultiPV`, `Ponder`,
-        `UCI_Chess960`, `UCI_Variant`) or a value the option does not take."""
+        `UCI_Chess960`, `UCI_Variant`) or a value the option does not take, and
+        `EngineTerminatedError` once the engine has ended, even with nothing to send."""
         changes: list[tuple[str, Option, Any]] = []
         for name, value in options.items():
             if name.casefold() in MANAGED_OPTIONS:
@@ -1063,15 +1075,18 @@ class UciEngine:
                 raise EngineError(f"a line break in the value of option {name}")
             changes.append((name, option, parsed))
         with self._command:
-            self._settle(timeout)
+            self._settle(self._budget(timeout))
+            if self._connection.terminated:
+                raise EngineTerminatedError(self._connection.exit_message)
             for name, option, value in changes:
                 self._set(name, option, value)
 
     def ping(self, *, timeout: float | None = None) -> None:
         """`isready`, then wait for `readyok`."""
         with self._command:
-            self._settle(timeout)
-            self._ping(timeout)
+            budget = self._budget(timeout)
+            self._settle(budget)
+            self._ping(budget)
 
     def analyse(
         self,
@@ -1085,14 +1100,15 @@ class UciEngine:
     ) -> Any:
         """Search `board` (with its move stack) until `limit` and return the last `info` of
         each line, merged: an `InfoDict`, or with `multipv` a list of them (every line the
-        engine reported). `timeout` defaults to none, or the limit's time plus the engine's
-        timeout."""
+        engine reported). `timeout` bounds the whole call; it defaults to none, or the limit's
+        time plus the engine's timeout."""
         if timeout is None and limit.time is not None:
             timeout = limit.time + self.timeout
+        budget = self._budget(timeout)
         result = self._go(
-            board, limit, multipv=multipv, game=game, info=info, analysing=True, timeout=timeout
+            board, limit, multipv=multipv, game=game, info=info, analysing=True, budget=budget
         )
-        result.wait(timeout)
+        result.wait(None if timeout is None else budget())
         return result.info if multipv is None else result.multipv
 
     def analysis(
@@ -1103,11 +1119,20 @@ class UciEngine:
         multipv: int | None = None,
         game: object = None,
         info: Info = INFO_ALL,
+        timeout: float | None = None,
     ) -> AnalysisResult:
         """Start searching `board` (with its move stack) until `limit` (`None`: until stopped,
-        `go infinite`); the result streams each `info` as the engine sends it."""
+        `go infinite`); the result streams each `info` as the engine sends it. `timeout` bounds
+        what comes before the search (a running search's end, the `isready` of a new game),
+        the engine's timeout for each of them when `None`."""
         return self._go(
-            board, limit, multipv=multipv, game=game, info=info, analysing=True, timeout=None
+            board,
+            limit,
+            multipv=multipv,
+            game=game,
+            info=info,
+            analysing=True,
+            budget=self._budget(timeout),
         )
 
     def play(
@@ -1119,13 +1144,15 @@ class UciEngine:
         info: Info = INFO_NONE,
         timeout: float | None = None,
     ) -> PlayResult:
-        """Search `board` for a move to play (no pondering)."""
+        """Search `board` for a move to play (no pondering). `timeout` bounds the whole call, as
+        for `analyse`."""
         if timeout is None and limit.time is not None:
             timeout = limit.time + self.timeout
+        budget = self._budget(timeout)
         result = self._go(
-            board, limit, multipv=None, game=game, info=info, analysing=False, timeout=timeout
+            board, limit, multipv=None, game=game, info=info, analysing=False, budget=budget
         )
-        best = result.wait(timeout)
+        best = result.wait(None if timeout is None else budget())
         return PlayResult(best.move, best.ponder, result.last)
 
     def quit(self, *, timeout: float | None = None) -> None:
@@ -1171,7 +1198,15 @@ class UciEngine:
 
     # -- inside ----------------------------------------------------------------------------------
 
-    def _settle(self, timeout: float | None) -> None:
+    def _budget(self, timeout: float | None) -> Callable[[], float]:
+        """How long each wait of a command may take: what is left of `timeout` (one bound for
+        the whole command), or the engine's timeout for each wait when `None`."""
+        if timeout is None:
+            return lambda: self.timeout
+        deadline = time.monotonic() + timeout
+        return lambda: max(0.0, deadline - time.monotonic())
+
+    def _settle(self, budget: Callable[[], float]) -> None:
         """A search still under way is stopped (`stop`, as a new command must) and its
         `bestmove` awaited, so that the next command finds the engine idle."""
         connection = self._connection
@@ -1181,18 +1216,15 @@ class UciEngine:
                 return
         connection.send("stop")
         with connection.cond:
-            connection.wait_for(lambda: search.finished, self._wait(timeout))
+            connection.wait_for(lambda: search.finished, budget())
 
-    def _wait(self, timeout: float | None) -> float:
-        return self.timeout if timeout is None else timeout
-
-    def _ping(self, timeout: float | None) -> None:
+    def _ping(self, budget: Callable[[], float]) -> None:
         connection = self._connection
         with connection.cond:
             target = connection.readyok + 1
         connection.send("isready")
         with connection.cond:
-            connection.wait_for(lambda: connection.readyok >= target, self._wait(timeout))
+            connection.wait_for(lambda: connection.readyok >= target, budget())
 
     def _set(self, name: str, option: Option, value: Any) -> None:
         key = option.name.casefold()
@@ -1219,13 +1251,13 @@ class UciEngine:
         game: object,
         info: Info,
         analysing: bool,
-        timeout: float | None,
+        budget: Callable[[], float],
     ) -> AnalysisResult:
-        """Send the search; `timeout` bounds the waits before it (a running search's end, the
-        `isready` after `ucinewgame`), the engine's timeout when `None`."""
+        """Send the search; `budget` bounds the waits before it (a running search's end, the
+        `isready` after `ucinewgame`)."""
         connection = self._connection
         with self._command:
-            self._settle(timeout)
+            self._settle(budget)
             self._managed("Ponder", False)
             self._managed("UCI_AnalyseMode", analysing)
             option = self.options.get("MultiPV")
@@ -1239,7 +1271,7 @@ class UciEngine:
                 self._set(option.name, option, option.parse(lines))
             if self._first_search or game != self._game:
                 connection.send("ucinewgame")
-                self._ping(timeout)
+                self._ping(budget)
                 self._first_search = False
                 self._game = game
             self._managed("UCI_Variant", "chess")

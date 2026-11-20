@@ -8,9 +8,8 @@ checkpoint its stderr names has the pinned SHA-256 (hashed once per path and mod
 time in a run). A checkpoint missing from the Hugging Face cache makes the process exit while
 resolving it: `MODEL_NOT_CACHED`.
 
-Boards in and moves out are the native core's; the UCI client is still python-chess's, so each
-`go` converts the board with its move stack and the moves back (bridge B12, native DESIGN §9.3,
-until card 10).
+Boards in and moves out are the native core's, and so is the UCI client (`chesscore.engine`):
+each `go` sends the board with its move stack.
 """
 
 from __future__ import annotations
@@ -25,10 +24,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import chess.engine
-
 from chess_trainer import chesscore
-from chess_trainer._chess_bridge import board_from_native, move_to_native
+from chess_trainer.chesscore import engine as uci
 from chess_trainer.engines import process
 from chess_trainer.engines.types import (
     Candidate,
@@ -88,7 +85,7 @@ def maia_threads(judge_threads: int, cpus: int | None = None) -> int:
     return max(1, cpus - judge_threads)
 
 
-def option_problem(options: Mapping[str, chess.engine.Option]) -> EngineProblem | None:
+def option_problem(options: Mapping[str, uci.Option]) -> EngineProblem | None:
     """Whether the UCI options lack one the opponent needs (§12.5)."""
     for name in ("SelfElo", "OppoElo"):
         option = options.get(name)
@@ -208,35 +205,30 @@ class MaiaProcess:
             "OppoElo": oppo_elo,
         }
         try:
-            self._engine.call(lambda p: p.configure(options), GO_TIMEOUT_S)
+            self._engine.engine.configure(options, timeout=GO_TIMEOUT_S)
         except Exception as exc:
             return self._engine.problem(exc, "configuring")
         return None
 
     def go(self, board: chesscore.Board) -> MaiaReply | EngineProblem:
-        position = board_from_native(board)  # bridge: removed by card 10
-
-        async def search(
-            protocol: chess.engine.UciProtocol,
-        ) -> tuple[chess.engine.BestMove, list[chess.engine.InfoDict]]:
-            limit = chess.engine.Limit(depth=1)
-            analysis = await protocol.analysis(position, limit, multipv=MULTIPV)
-            best = await analysis.wait()
-            return best, [info.copy() for info in analysis.multipv]
-
+        deadline = time.monotonic() + GO_TIMEOUT_S
         try:
-            best, lines = self._engine.call(search, GO_TIMEOUT_S)
+            analysis = self._engine.engine.analysis(
+                board, uci.Limit(depth=1), multipv=MULTIPV, timeout=GO_TIMEOUT_S
+            )
+            best = analysis.wait(max(0.0, deadline - time.monotonic()))
+            lines = analysis.multipv
         except Exception as exc:
             return self._engine.problem(exc, "searching")
         if best.move is None:
             return EngineProblem(ProblemKind.CRASHED, f"no move in {board.fen()}")
-        return MaiaReply(move_to_native(best.move), candidates(lines))  # bridge: removed by card 10
+        return MaiaReply(best.move, candidates(lines))
 
     def close(self) -> None:
         self._engine.close()
 
 
-def candidates(lines: Sequence[chess.engine.InfoDict]) -> tuple[Candidate, ...]:
+def candidates(lines: Sequence[uci.InfoDict]) -> tuple[Candidate, ...]:
     """The candidate lines with a move and a WDL, in MultiPV order."""
     found = []
     for info in sorted(lines, key=lambda i: i.get("multipv", 1)):
@@ -244,8 +236,7 @@ def candidates(lines: Sequence[chess.engine.InfoDict]) -> tuple[Candidate, ...]:
         if not pv or wdl is None:
             continue
         relative = wdl.relative
-        move = move_to_native(pv[0])  # bridge: removed by card 10
-        found.append(Candidate(move, (relative.wins, relative.draws, relative.losses)))
+        found.append(Candidate(pv[0], (relative.wins, relative.draws, relative.losses)))
     return tuple(found)
 
 
@@ -297,8 +288,8 @@ class MaiaProcessLauncher:
     def _load(started: process.EngineProcess, timeout: float) -> EngineProblem | None:
         """`isready`: Maia-3 loads its checkpoint now."""
         try:
-            started.call(lambda p: p.ping(), timeout)
-        except chess.engine.EngineTerminatedError:
+            started.engine.ping(timeout=timeout)
+        except uci.EngineTerminatedError:
             stderr = list(started.stderr)
             if any(_RESOLVING in line for line in stderr) and named_checkpoint(stderr) is None:
                 return EngineProblem(ProblemKind.MODEL_NOT_CACHED, process.last_line(stderr))

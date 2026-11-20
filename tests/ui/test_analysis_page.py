@@ -7,8 +7,6 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-import chess
-import chess.engine
 import pytest
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
@@ -16,6 +14,7 @@ from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
 from chess_trainer.analysis import AnalysisTree, NodePath, comment_text, from_line, line_game
+from chess_trainer.chesscore import engine as uci_engine
 from chess_trainer.chesscore import pgn
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.player_eval.positions import position_key
@@ -65,7 +64,7 @@ class FakeDialogs:
 
 
 class FakeAnalysis:
-    def __init__(self, board: chess.Board, multipv: int) -> None:
+    def __init__(self, board: chesscore.Board, multipv: int) -> None:
         self.board, self.multipv = board, multipv
         self.stopped = threading.Event()
 
@@ -85,7 +84,7 @@ class FakeAnalysis:
             after = self.board.copy()
             after.push(first)
             reply = min(after.legal_moves, key=lambda m: m.uci())
-            score = chess.engine.PovScore(chess.engine.Cp(30 - index), self.board.turn)
+            score = uci_engine.PovScore(uci_engine.Cp(30 - index), self.board.turn)
             yield {"depth": 20, "multipv": index, "score": score, "pv": [first, reply]}
         self.stopped.wait(5)
 
@@ -98,12 +97,12 @@ class FakeEngine:
     def configure(self, options: Mapping[str, Any]) -> None:
         pass
 
-    def analysis(self, board: chess.Board, *, multipv: int) -> FakeAnalysis:
+    def analysis(self, board: chesscore.Board, *, multipv: int) -> FakeAnalysis:
         self.searches.append(FakeAnalysis(board, multipv))
         return self.searches[-1]
 
-    def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
-        score = chess.engine.PovScore(chess.engine.Cp(5), board.turn)
+    def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
+        score = uci_engine.PovScore(uci_engine.Cp(5), board.turn)
         return [{"score": score, "pv": [min(board.legal_moves, key=lambda m: m.uci())]}]
 
     def quit(self) -> None:
@@ -480,7 +479,7 @@ def test_shutting_down_stops_a_search_still_starting(
             yield from ()
 
     class Starting(FakeEngine):
-        def analysis(self, board: chess.Board, *, multipv: int) -> FakeAnalysis:
+        def analysis(self, board: chesscore.Board, *, multipv: int) -> FakeAnalysis:
             entered.set()
             gate.wait(5)
             self.searches.append(Endless(board, multipv))
@@ -536,7 +535,7 @@ def test_the_quick_pass_pauses_while_the_page_is_hidden(
     searched: list[str] = []
 
     class Gated(FakeEngine):
-        def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+        def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
             searched.append(board.epd())
             if len(board.move_stack) > 1:
                 gate.wait(5)  # the pass is under way when the page is left

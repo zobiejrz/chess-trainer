@@ -12,9 +12,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
-import chess
-import chess.engine
-
+from chess_trainer import chesscore
+from chess_trainer.chesscore import engine as uci
 from chess_trainer.endgames.pool import Target
 from endgame_pool.common import DRAW_CP, LABEL_NODES, MATE_SCORE, WIN_CP
 
@@ -30,7 +29,7 @@ def label_of(score: int) -> Target | None:
     return None
 
 
-def score_of(score: chess.engine.PovScore, turn: chess.Color) -> int:
+def score_of(score: uci.PovScore, turn: chesscore.Color) -> int:
     pov = score.pov(turn)
     mate = pov.mate()
     if mate is not None:
@@ -44,15 +43,15 @@ class Labeller(Protocol):
     def scores(self, fens: Sequence[str]) -> list[int]: ...
 
 
-_engine: chess.engine.SimpleEngine | None = None
+_engine: uci.UciEngine | None = None
 _nodes = LABEL_NODES
 
 
 def _init(path: str, syzygy: str | None, nodes: int) -> None:
     global _engine, _nodes
     _nodes = nodes
-    _engine = chess.engine.SimpleEngine.popen_uci(path)
-    options: dict[str, chess.engine.ConfigValue] = {"Threads": 1, "Hash": HASH_MB}
+    _engine = uci.popen_uci(path)
+    options: dict[str, str | int] = {"Threads": 1, "Hash": HASH_MB}
     if syzygy:
         options["SyzygyPath"] = syzygy
     _engine.configure(options)
@@ -60,14 +59,14 @@ def _init(path: str, syzygy: str | None, nodes: int) -> None:
 
 def _score(fen: str) -> int:
     assert _engine is not None
-    board = chess.Board(fen)
-    info = _engine.analyse(board, chess.engine.Limit(nodes=_nodes), game=object())
+    board = chesscore.Board(fen)
+    info = _engine.analyse(board, uci.Limit(nodes=_nodes), game=object())
     return score_of(info["score"], board.turn)
 
 
 def engine_name(path: str) -> str:
     """The engine's `id name` (recorded in the intermediate and the pool's metadata)."""
-    engine = chess.engine.SimpleEngine.popen_uci(path)
+    engine = uci.popen_uci(path)
     try:
         return str(engine.id.get("name", "unknown"))
     finally:

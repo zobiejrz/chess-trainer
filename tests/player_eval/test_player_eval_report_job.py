@@ -8,11 +8,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import chess
-import chess.engine
 import pytest
 
 from chess_trainer import chesscore
+from chess_trainer.chesscore import engine as uci_engine
 from chess_trainer.clock import Instant, ManualClock
 from chess_trainer.player_eval.adapters.base import (
     FetchItem,
@@ -184,8 +183,8 @@ class StubEngine:
     def configure(self, options: Mapping[str, Any]) -> None:
         pass
 
-    def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
-        score = chess.engine.PovScore(chess.engine.Cp(len(board.move_stack) * 10), board.turn)
+    def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
+        score = uci_engine.PovScore(uci_engine.Cp(len(board.move_stack) * 10), board.turn)
         legal = sorted(board.legal_moves, key=lambda m: m.uci())
         return [{"score": score, "pv": [m]} for m in legal[:multipv]] or [{"score": score}]
 

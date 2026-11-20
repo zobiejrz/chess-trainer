@@ -6,9 +6,6 @@ import time
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-import chess
-import chess.engine
-
 from chess_trainer import chesscore
 from chess_trainer.analysis import (
     AnalysisTree,
@@ -22,6 +19,7 @@ from chess_trainer.analysis.engine import (
     SearchResult,
     quick_pass_boards,
 )
+from chess_trainer.chesscore import engine as uci_engine
 from chess_trainer.chesscore import pgn
 from chess_trainer.player_eval.engine_pass import EngineError
 from chess_trainer.player_eval.live_eval import EnginePool
@@ -90,10 +88,10 @@ class PassEngine:
     def configure(self, options: Mapping[str, Any]) -> None:
         self.threads.append(int(options["Threads"]))
 
-    def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
+    def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
         assert limit.depth == QUICK_DEPTH
         best = min(board.legal_moves, key=lambda m: m.uci())
-        score = chess.engine.PovScore(chess.engine.Cp(len(board.move_stack)), board.turn)
+        score = uci_engine.PovScore(uci_engine.Cp(len(board.move_stack)), board.turn)
         return [{"score": score, "pv": [best]}]
 
     def quit(self) -> None:
@@ -151,7 +149,7 @@ def test_a_failing_pass_reports_once() -> None:
 class FakeAnalysis:
     """Reports `depths` depths at `multipv` lines, then searches until stopped."""
 
-    def __init__(self, board: chess.Board, multipv: int, depths: int) -> None:
+    def __init__(self, board: chesscore.Board, multipv: int, depths: int) -> None:
         self.board, self.multipv, self.depths = board, multipv, depths
         self.stopped = threading.Event()
 
@@ -171,7 +169,7 @@ class FakeAnalysis:
                 return
             yield {"depth": depth, "currmove": moves[0]}  # no line: skipped
             for index in range(1, self.multipv + 1):
-                score = chess.engine.PovScore(chess.engine.Cp(10 * index), self.board.turn)
+                score = uci_engine.PovScore(uci_engine.Cp(10 * index), self.board.turn)
                 yield {"depth": depth, "multipv": index, "score": score, "pv": [moves[index - 1]]}
         self.stopped.wait(WAIT_S)
 
@@ -187,7 +185,7 @@ class LiveEngine:
     def configure(self, options: Mapping[str, Any]) -> None:
         self.options.append(dict(options))
 
-    def analysis(self, board: chess.Board, *, multipv: int) -> FakeAnalysis:
+    def analysis(self, board: chesscore.Board, *, multipv: int) -> FakeAnalysis:
         self.searches.append(FakeAnalysis(board, multipv, self.depths))
         return self.searches[-1]
 

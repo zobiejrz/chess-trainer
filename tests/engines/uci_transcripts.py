@@ -6,7 +6,7 @@ to an engine, run through the app's own wrappers against the logging fake engine
 `tests/engines/transcripts/`; `scripts/generate_engine_transcripts.py` writes the fixtures
 (temporary: card 11 deletes it; the fixtures and the tests stay). The fixtures were recorded with
 python-chess's `chess.engine` under the wrappers (card 10a); the app on its own UCI client
-(card 10b) must produce them unchanged.
+(since card 10b) produces them unchanged.
 
 Normalised: only paths (the scenario's scratch folder as `<tmp>`, this Python as `<python>`, the
 fake as `<fake>`). The fake writes no timing fields, so nothing else varies.

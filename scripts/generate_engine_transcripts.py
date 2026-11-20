@@ -4,8 +4,8 @@ Temporary: card 11 deletes this script (the fixtures and their tests stay). Each
 `tests/engines/uci_transcripts.py` runs one of the app's engine call paths through the app's own
 wrappers against the logging fake engine (`tests/engines/fake_uci.py`, never a real engine) and
 writes what the engine received and answered, line for line. Card 10a recorded them with
-python-chess's `chess.engine` under the wrappers; the app on its own UCI client (card 10b) must
-reproduce them unchanged, which `tests/engines/test_engine_transcripts.py` checks.
+python-chess's `chess.engine` under the wrappers; the app on its own UCI client (since card 10b)
+reproduces them unchanged, which `tests/engines/test_engine_transcripts.py` checks.
 
     .venv/bin/python scripts/generate_engine_transcripts.py [--check]
 """

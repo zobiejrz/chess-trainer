@@ -120,8 +120,8 @@ Core jobs (`jobs.py`) are plain functions taking `cancel: threading.Event` and a
 callback (pattern of `tablebase/store.py`). The UI runs them on a `QThread` with a
 `moveToThread` worker and `progress/succeeded/cancelled/failed` signals connected to
 `thread.quit` directly (pattern of `ui/endgame_view.py`). `engine_pass` owns N single-thread
-`chess.engine.SimpleEngine` processes, checks `cancel` between
-games and between plies, and on cancel/close kills the processes. Stockfish is **not**
+`chesscore.engine.UciEngine` processes, checks `cancel` between games and between plies, and on
+cancel/close kills the processes. Stockfish is **not**
 bundled: `player_eval.engine_path` setting, default = `shutil.which("stockfish")`; engine
 features are disabled with a message when none is found.
 

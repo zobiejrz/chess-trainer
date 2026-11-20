@@ -4,8 +4,6 @@ import threading
 import time
 from typing import Any, ClassVar
 
-import chess
-import chess.engine
 import pytest
 from test_player_eval_engine import (
     LONG,
@@ -21,6 +19,7 @@ from test_player_eval_engine import (
 )
 
 from chess_trainer import chesscore
+from chess_trainer.chesscore import engine as uci_engine
 from chess_trainer.player_eval.cache.analysis_store import (
     MATE_SCORE_CP,
     AnalysisStore,
@@ -160,7 +159,7 @@ class OrderEngine(HashEngine):
     searched: ClassVar[list[int]] = []
 
     def analyse(
-        self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+        self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
     ) -> Any:
         OrderEngine.searched.append(len(board.move_stack))
         return super().analyse(board, limit, multipv=multipv)
@@ -266,7 +265,7 @@ class SlowEngine(HashEngine):
     """Slow enough for every engine to join in."""
 
     def analyse(
-        self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+        self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
     ) -> Any:
         time.sleep(0.01)
         return super().analyse(board, limit, multipv=multipv)
@@ -302,10 +301,10 @@ def test_no_engine_is_reported() -> None:
 def test_an_engine_failure_is_reported() -> None:
     class Broken(HashEngine):
         def analyse(
-            self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+            self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
         ) -> Any:
             if len(board.move_stack) == 3:
-                raise chess.engine.EngineTerminatedError("engine process died")
+                raise uci_engine.EngineTerminatedError("engine process died")
             return super().analyse(board, limit, multipv=multipv)
 
     factory = Factory(Broken)
@@ -321,7 +320,7 @@ def test_cancel_stops_the_searches() -> None:
 
     class Slow(HashEngine):
         def analyse(
-            self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+            self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
         ) -> Any:
             gate.wait(5)
             return super().analyse(board, limit, multipv=multipv)
@@ -362,8 +361,7 @@ def test_a_deep_evaluation_shows_a_quick_preview_first() -> None:
 
 
 def _white(board: chesscore.Board) -> tuple[int, str]:
-    position = chess.Board(board.fen())  # the stub engine's python-chess board (card 10)
-    line = HashEngine().analyse(position, chess.engine.Limit(depth=1), multipv=1)[0]
+    line = HashEngine().analyse(board, uci_engine.Limit(depth=1), multipv=1)[0]
     score = line["score"].white().score(mate_score=MATE_SCORE_CP)
     return score, line["pv"][0].uci()
 
@@ -396,7 +394,7 @@ def test_a_cancelled_evaluation_keeps_what_it_searched() -> None:
 
     class Gated(HashEngine):
         def analyse(
-            self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+            self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
         ) -> Any:
             if self.calls >= 3:
                 searched.set()

@@ -3,18 +3,17 @@
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import os
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
-import chess.engine
 import pytest
 
 from chess_trainer.analysis.engine import popen_analysis_engine
+from chess_trainer.chesscore.engine import UciEngine
 from chess_trainer.engines import process
 from chess_trainer.player_eval.engine_pass import popen_engine
 from chess_trainer.player_eval.missed_tactics import popen_puzzle_engine
@@ -110,7 +109,7 @@ def record_popen(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         calls.append(kwargs)
         raise Recorded
 
-    monkeypatch.setattr(chess.engine.SimpleEngine, "popen", staticmethod(popen))
+    monkeypatch.setattr(UciEngine, "popen", staticmethod(popen))
     return calls
 
 
@@ -178,14 +177,26 @@ def test_frozen_windows_resets_the_dll_directory_while_creating_the_process(
     assert kernel32.set[2:] == [None, None]
 
 
-def test_the_dll_directory_is_set_back_once_the_process_exists() -> None:
+@pytest.mark.parametrize(
+    "start",
+    [lambda: process.start(["engine"], 1.0), lambda: process.popen_uci("stockfish")],
+    ids=["start", "popen_uci"],
+)
+def test_the_dll_directory_is_set_back_once_the_process_exists(
+    monkeypatch: pytest.MonkeyPatch, start: Callable[[], object]
+) -> None:
     restored = threading.Event()
-    protocol = process._spawned(chess.engine.UciProtocol, restored.set)
 
-    async def connect() -> None:
-        protocol().connection_made(object())  # type: ignore[arg-type]
+    @contextlib.contextmanager
+    def spawning() -> Iterator[Callable[[], None]]:
+        yield restored.set
 
-    asyncio.run(connect())
+    monkeypatch.setattr(process, "spawning", spawning)
+    calls = record_popen(monkeypatch)
+    with contextlib.suppress(Recorded):
+        start()
+    assert not restored.is_set()
+    calls[0]["on_spawned"]()  # the client calls it once the process exists
     assert restored.is_set()
 
 

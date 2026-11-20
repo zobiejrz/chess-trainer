@@ -1,4 +1,5 @@
-"""Engine processes through python-chess: start, call with a deadline, close. See SPEC.md §12.5.
+"""Engine processes on the core's UCI client (`chesscore.engine`): start, close. See SPEC.md
+§12.5.
 
 Every failure becomes an `EngineProblem`. The process's stderr is kept (its last lines) so that
 a problem can name what the engine said, and so that Maia-3's checkpoint line can be read.
@@ -9,7 +10,6 @@ build they undo the library search path the build set for itself (SPEC §11).
 
 from __future__ import annotations
 
-import asyncio
 import collections
 import contextlib
 import logging
@@ -19,27 +19,22 @@ import posixpath
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
-from typing import Any, Protocol, TypeVar, cast
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from typing import Any, Protocol, cast
 
-import chess.engine
-
+from chess_trainer.chesscore import engine as uci
 from chess_trainer.engines.types import EngineProblem, ProblemKind
 
 _log = logging.getLogger(__name__)
 
-T = TypeVar("T")
-
 STDERR_LINES = 200
 """How many of the last stderr lines are kept."""
 CLOSE_TIMEOUT_S = 2.0
-"""How long `quit` may take before the process is killed (DESIGN §10)."""
-CALL_GRACE_S = 1.0
-"""How much longer than a call's own timeout the caller waits for the engine's event loop."""
+"""How long `quit` may take before the process is terminated (DESIGN §10)."""
 
 
-UCI_TIMEOUT_S = 10.0
-"""How long `popen_uci` waits for `uciok` (python-chess's default)."""
+UCI_TIMEOUT_S = uci.ENGINE_TIMEOUT_S
+"""How long `popen_uci` waits for `uciok` (10 s, the client's default)."""
 BUNDLE_PATH_VARIABLES = ("PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH")
 """Search paths PyInstaller's runtime hooks may prepend the bundle to: `PATH` on Windows,
 `DYLD_LIBRARY_PATH` on macOS (outside a `.app`)."""
@@ -151,30 +146,16 @@ def _nothing() -> None:
     pass
 
 
-def _spawned(
-    protocol: type[chess.engine.UciProtocol], restore: Callable[[], None]
-) -> type[chess.engine.UciProtocol]:
-    """`protocol`, calling `restore` once its process exists."""
-
-    class Spawned(protocol):  # type: ignore[misc,valid-type]
-        def connection_made(self, transport: asyncio.BaseTransport) -> None:
-            restore()
-            super().connection_made(transport)
-
-    return cast(type[chess.engine.UciProtocol], Spawned)
-
-
-def popen_uci(
-    command: str | Sequence[str], timeout: float = UCI_TIMEOUT_S
-) -> chess.engine.SimpleEngine:
-    """`chess.engine.SimpleEngine.popen_uci` with an engine process's environment and flags
-    (player evaluation's and the analysis board's Stockfish); raises what it raises."""
+def popen_uci(command: str | Sequence[str], timeout: float = UCI_TIMEOUT_S) -> uci.UciEngine:
+    """`chesscore.engine.popen_uci` with an engine process's environment and flags (player
+    evaluation's and the analysis board's Stockfish); raises what it raises (native DESIGN
+    §13.5). Its stderr lines go to the log."""
     with spawning() as restore:
-        return chess.engine.SimpleEngine.popen(
-            _spawned(chess.engine.UciProtocol, restore),
+        return uci.popen_uci(
             command if isinstance(command, str) else list(command),
             timeout=timeout,
             env=child_environment(),
+            on_spawned=restore,
             **popen_flags(),
         )
 
@@ -205,70 +186,15 @@ def run(command: Sequence[str], stdin: str, timeout: float) -> tuple[str, str]:
 
 
 class EngineProcess:
-    """A started UCI engine with its stderr; `call` runs one protocol coroutine."""
+    """A started UCI engine with its stderr. Callers use `engine` directly, each call with its
+    own `timeout=`."""
 
-    def __init__(self, engine: chess.engine.SimpleEngine, stderr: collections.deque[str]) -> None:
+    def __init__(self, engine: uci.UciEngine, stderr: collections.deque[str]) -> None:
         self.engine = engine
         self.stderr = stderr
         self.name = str(engine.id.get("name", ""))
         """The engine's `id name`."""
-        self.options: Mapping[str, chess.engine.Option] = dict(engine.options)
-        self._closed = False
-
-    @property
-    def protocol(self) -> chess.engine.UciProtocol:
-        return cast(chess.engine.UciProtocol, self.engine.protocol)
-
-    def call(
-        self,
-        coroutine: Callable[[chess.engine.UciProtocol], Coroutine[Any, Any, T]],
-        timeout: float,
-    ) -> T:
-        """Run `coroutine(protocol)` in the engine's event loop; raises what it raises, or
-        `TimeoutError` after `timeout` seconds (also when the loop is shutting down), or
-        `EngineTerminatedError` once the process has exited."""
-        if self._closed:
-            raise chess.engine.EngineTerminatedError("engine closed")
-        return self._call(coroutine, timeout)
-
-    @property
-    def exited(self) -> bool:
-        """The process has ended: python-chess then stops and closes its event loop."""
-        return self.engine.returncode.done() or self.protocol.loop.is_closed()
-
-    def _call(
-        self,
-        coroutine: Callable[[chess.engine.UciProtocol], Coroutine[Any, Any, T]],
-        timeout: float,
-    ) -> T:
-        async def run() -> T:
-            # Never cancelled: a timeout must not cancel python-chess's own futures, or the
-            # process's exit can no longer be reported and `close` never sees it end.
-            task = asyncio.ensure_future(coroutine(self.protocol))
-            done, _ = await asyncio.wait({task}, timeout=timeout)
-            if not done:
-                task.add_done_callback(_consume)
-                raise TimeoutError
-            return task.result()
-
-        # Once the process has exited the loop is closing or closed: scheduling on it would
-        # leave the coroutine never awaited, or (cancelled after the wait) make the future's
-        # callback raise "Event loop is closed" into the log. Neither is a real error.
-        loop = self.protocol.loop
-        if self.exited:
-            raise chess.engine.EngineTerminatedError("engine process has exited")
-        call = run()
-        try:
-            future = asyncio.run_coroutine_threadsafe(call, loop)
-        except RuntimeError:  # the loop closed since the check
-            call.close()
-            raise chess.engine.EngineTerminatedError("engine process has exited") from None
-        try:
-            return future.result(timeout + CALL_GRACE_S)
-        except TimeoutError:
-            if not loop.is_closed():
-                future.cancel()
-            raise
+        self.options: Mapping[str, uci.Option] = dict(engine.options)
 
     def problem(self, exc: BaseException, doing: str) -> EngineProblem:
         """The problem `exc`, raised while `doing` something, stands for (logged)."""
@@ -277,23 +203,9 @@ class EngineProcess:
         return problem
 
     def close(self) -> None:
-        """Ask the engine to quit; kill it if it does not within `CLOSE_TIMEOUT_S`."""
-        if self._closed:
-            return
-        self._closed = True
-        try:
-            if not self.exited:
-                self._call(lambda protocol: protocol.quit(), CLOSE_TIMEOUT_S)
-        except Exception:  # dead, hung or already gone: closing the transport kills it
-            pass
-        finally:
-            self.engine.close()
-
-
-def _consume(task: asyncio.Future[Any]) -> None:
-    """Retrieve an abandoned call's outcome (the engine was closed under it)."""
-    if not task.cancelled():
-        task.exception()
+        """Ask the engine to quit; terminate, then kill it, if it does not within
+        `CLOSE_TIMEOUT_S` (idempotent; quick for an engine that has exited)."""
+        self.engine.quit(timeout=CLOSE_TIMEOUT_S)
 
 
 def failure(exc: BaseException, doing: str, stderr: Sequence[str] = ()) -> EngineProblem:
@@ -305,7 +217,7 @@ def failure(exc: BaseException, doing: str, stderr: Sequence[str] = ()) -> Engin
         return EngineProblem(ProblemKind.NOT_FOUND, str(exc))
     if isinstance(exc, OSError):
         return EngineProblem(ProblemKind.NOT_EXECUTABLE, str(exc))
-    if isinstance(exc, chess.engine.EngineTerminatedError):
+    if isinstance(exc, uci.EngineTerminatedError):
         return EngineProblem(ProblemKind.CRASHED, _joined(f"exited while {doing}", said))
     return EngineProblem(ProblemKind.CRASHED, _joined(f"{doing}: {exc}", said))
 
@@ -322,21 +234,17 @@ def _joined(text: str, said: str) -> str:
 def start(
     command: Sequence[str], timeout: float, env: Mapping[str, str] | None = None
 ) -> EngineProcess | EngineProblem:
-    """Start `command` and complete the UCI handshake within `timeout` seconds."""
+    """Start `command` and complete the UCI handshake within `timeout` seconds; its stderr
+    lines are kept."""
     stderr: collections.deque[str] = collections.deque(maxlen=STDERR_LINES)
-
-    class Capturing(chess.engine.UciProtocol):
-        def error_line_received(self, line: str) -> None:
-            stderr.append(line)
-
     try:
         with spawning() as restore:
-            engine = chess.engine.SimpleEngine.popen(
-                _spawned(Capturing, restore),
+            engine = uci.popen_uci(
                 list(command),
                 timeout=timeout,
-                stderr=subprocess.PIPE,
                 env=child_environment(env),
+                on_stderr=stderr.append,
+                on_spawned=restore,
                 **popen_flags(),
             )
     except TimeoutError:  # an OSError: first

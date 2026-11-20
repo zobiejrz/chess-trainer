@@ -8,13 +8,12 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-import chess
-import chess.engine
 import pytest
 from PySide6.QtCore import QDate
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
+from chess_trainer.chesscore import engine as uci_engine
 from chess_trainer.clock import ManualClock
 from chess_trainer.i18n import tr
 from chess_trainer.player_eval.adapters.base import FetchItem, ProfileStats
@@ -133,8 +132,8 @@ class StubEngine:
     def configure(self, options: Mapping[str, Any]) -> None:
         pass
 
-    def analyse(self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int) -> Any:
-        score = chess.engine.PovScore(chess.engine.Cp(0), board.turn)
+    def analyse(self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int) -> Any:
+        score = uci_engine.PovScore(uci_engine.Cp(0), board.turn)
         legal = sorted(board.legal_moves, key=lambda m: m.uci())
         return [{"score": score, "pv": [m]} for m in legal[:multipv]] or [{"score": score}]
 

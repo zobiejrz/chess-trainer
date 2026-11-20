@@ -14,11 +14,10 @@ import zlib
 from collections.abc import Mapping
 from typing import Any
 
-import chess
-import chess.engine
 import pytest
 
 from chess_trainer import chesscore
+from chess_trainer.chesscore import engine as uci_engine
 from chess_trainer.player_eval import engine_pass
 from chess_trainer.player_eval.cache.analysis_store import (
     AnalysisStore,
@@ -60,20 +59,20 @@ from chess_trainer.settings import Settings, settings_from_json, settings_to_jso
 # --- the stub engine ---------------------------------------------------------------------------
 
 
-def hash_lines(board: chess.Board, n: int) -> list[dict[str, Any]]:
+def hash_lines(board: chesscore.Board, n: int) -> list[dict[str, Any]]:
     """Deterministic "analysis" of a position: a score and up to `n` legal moves, all derived
     from a hash of the position alone (no search history, no move counters: as the position
     caches key it)."""
     epd = board.epd()
     h = zlib.crc32(epd.encode())
-    score: chess.engine.Score
+    score: uci_engine.Score
     if h % 61 == 0:
-        score = chess.engine.Mate(1 + h % 5)
+        score = uci_engine.Mate(1 + h % 5)
     elif h % 67 == 0:
-        score = chess.engine.Mate(-(1 + h % 5))
+        score = uci_engine.Mate(-(1 + h % 5))
     else:
-        score = chess.engine.Cp(h % 1201 - 600)
-    pov = chess.engine.PovScore(score, board.turn)
+        score = uci_engine.Cp(h % 1201 - 600)
+    pov = uci_engine.PovScore(score, board.turn)
     legal = sorted(board.legal_moves, key=lambda m: zlib.crc32((epd + m.uci()).encode()))
     return [{"score": pov, "pv": [move]} for move in legal[:n]] or [{"score": pov}]
 
@@ -88,7 +87,7 @@ class HashEngine:
         pass
 
     def analyse(
-        self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+        self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
     ) -> Any:
         self.calls += 1
         lines = hash_lines(board, multipv or 1)
@@ -116,7 +115,7 @@ LONG = SCHOLAR[:6] + ["b1c3", "f8c5", "g1f3", "d7d6", "e1g1", "c8g4", "d2d3", "d
 def walk(plies: int, salt: str = "") -> list[str]:
     """A game of `plies` moves that never reaches a position twice (deterministic; another
     `salt`, another game)."""
-    board, seen, moves = chess.Board(), {chess.Board().epd()}, list[str]()
+    board, seen, moves = chesscore.Board(), {chesscore.Board().epd()}, list[str]()
     while len(moves) < plies:
         for move in sorted(board.legal_moves, key=lambda m: zlib.crc32((salt + m.uci()).encode())):
             board.push(move)
@@ -195,7 +194,7 @@ def test_analysis_layout_and_uci_storage() -> None:
     # the opening phase (10 plies here) is searched at multipv 1; nothing after it in Scholar's
     assert all(len(p.top_uci) <= 1 for p in analysis.plies)
     # evals are White-relative: position after 1.e4 has Black to move
-    board = chess.Board()
+    board = chesscore.Board()
     board.push_uci("e2e4")
     raw = hash_lines(board, 1)[0]["score"].relative.score(mate_score=100_000)
     assert analysis.evals[1] == -raw
@@ -263,7 +262,7 @@ def test_cancel_between_games_keeps_finished_ones() -> None:
 
     class Slow(HashEngine):  # slow enough that the cancel lands before the last game
         def analyse(
-            self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+            self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
         ) -> Any:
             time.sleep(0.005)
             return super().analyse(board, limit, multipv=multipv)
@@ -290,10 +289,10 @@ def test_cancel_between_games_keeps_finished_ones() -> None:
 def test_engine_failures() -> None:
     class Broken(HashEngine):
         def analyse(
-            self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+            self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
         ) -> Any:
             if len(board.move_stack) == 3:
-                raise chess.engine.EngineTerminatedError("engine process died")
+                raise uci_engine.EngineTerminatedError("engine process died")
             return super().analyse(board, limit, multipv=multipv)
 
     factory = Factory(Broken)
@@ -319,7 +318,7 @@ def test_engine_that_cannot_be_configured_is_stopped() -> None:
 
     class Unconfigurable(HashEngine):
         def configure(self, options: Mapping[str, Any]) -> None:
-            raise chess.engine.EngineError("unsupported option")
+            raise uci_engine.EngineError("unsupported option")
 
     factory = Factory(Unconfigurable)
     with pytest.raises(EngineError, match="cannot start"):
@@ -409,7 +408,7 @@ class ThreadsEngine(HashEngine):
         self.threads.append(int(options["Threads"]))
 
     def analyse(
-        self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+        self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
     ) -> Any:
         time.sleep(0.005)
         return super().analyse(board, limit, multipv=multipv)
@@ -438,7 +437,7 @@ class SearchLog(HashEngine):
         self.searches: list[tuple[int, int, int]] = []
 
     def analyse(
-        self, board: chess.Board, limit: chess.engine.Limit, *, multipv: int | None = None
+        self, board: chesscore.Board, limit: uci_engine.Limit, *, multipv: int | None = None
     ) -> Any:
         self.searches.append((len(board.move_stack), limit.depth or 0, multipv or 1))
         return super().analyse(board, limit, multipv=multipv)
@@ -469,7 +468,7 @@ def test_only_weak_moves_get_candidates_from_a_shallower_multipv_search() -> Non
         if ply >= start and p.move_class not in GOOD
     ]
     assert weak and [s[0] for s in wide] == [ply - 1 for ply in weak]  # the position before
-    board = chess.Board()
+    board = chesscore.Board()
     for ply, (move, p) in enumerate(zip(game.moves, analysis.plies, strict=True), start=1):
         best = hash_lines(board, 1)[0]["pv"][0].uci()
         if ply in weak:
@@ -597,7 +596,7 @@ def _check_report(player: Account, games: list[Game], sections: dict[str, Any]) 
                 {
                     "id": g.id,
                     "end_time": g.end_time,
-                    "color": "white" if g.color_of(player) == chess.WHITE else "black",
+                    "color": "white" if g.color_of(player) == chesscore.WHITE else "black",
                     "outcome": g.outcome_for(player).value,
                     "opp_rating": None,
                     "opening_family": None,

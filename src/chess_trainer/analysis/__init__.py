@@ -2,8 +2,8 @@
 
 Nothing here imports Qt; the page is `ui/analysis/`. The engine analysis is imported from
 `chess_trainer.analysis.engine` itself, not re-exported here: the views that open a line on the
-board import this package at startup, and the engine stack (`chess.engine`, asyncio) is only
-needed once the analysis board shows.
+board import this package at startup, and the engine stack (the UCI client, the engine pass)
+is only needed once the analysis board shows.
 """
 
 from chess_trainer.analysis.files import (

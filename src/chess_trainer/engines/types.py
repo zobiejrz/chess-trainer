@@ -2,9 +2,9 @@
 §5.4.
 
 Core code takes the Protocols; the real classes (`maia.MaiaProcess`, `stockfish.StockfishJudge`)
-wrap python-chess's engine client (native DESIGN §9.3, B12, until card 10). Boards and moves are
-the native core's. Nothing here raises for an engine failure: every failure is an
-`EngineProblem` value, returned in place of the result.
+wrap the core's UCI client (`chesscore.engine`). Boards and moves are the native core's. Nothing
+here raises for an engine failure: every failure is an `EngineProblem` value, returned in place
+of the result.
 """
 
 from __future__ import annotations

@@ -13,11 +13,10 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
 
-import chess
-import chess.engine
 import pytest
 
 from chess_trainer import chesscore
+from chess_trainer.chesscore import engine as uci_engine
 from chess_trainer.i18n import tr
 from chess_trainer.player_eval.cache.analysis_store import (
     MATE_SCORE_CP,
@@ -94,11 +93,11 @@ Score = int | tuple[str, int]
 # --- the stub engine -----------------------------------------------------------------------
 
 
-def pov(board: chess.Board, score: Score) -> chess.engine.PovScore:
-    value: chess.engine.Score = (
-        chess.engine.Mate(score[1]) if isinstance(score, tuple) else chess.engine.Cp(score)
+def pov(board: chesscore.Board, score: Score) -> uci_engine.PovScore:
+    value: uci_engine.Score = (
+        uci_engine.Mate(score[1]) if isinstance(score, tuple) else uci_engine.Cp(score)
     )
-    return chess.engine.PovScore(value, board.turn)
+    return uci_engine.PovScore(value, board.turn)
 
 
 class TableEngine:
@@ -108,12 +107,12 @@ class TableEngine:
     def __init__(
         self,
         table: Mapping[str, Sequence[tuple[str, Score]]] | None = None,
-        default: Callable[[chess.Board], list[tuple[str, Score]]] | None = None,
+        default: Callable[[chesscore.Board], list[tuple[str, Score]]] | None = None,
     ) -> None:
         self.table = dict(table or {})
         self.default = default or quiet_default
         self.calls: list[tuple[str, int, int | None, object]] = []
-        self.limits: list[chess.engine.Limit] = []
+        self.limits: list[uci_engine.Limit] = []
         self.options: dict[str, Any] = {}
         self.closed = False
 
@@ -122,8 +121,8 @@ class TableEngine:
 
     def analyse(
         self,
-        board: chess.Board,
-        limit: chess.engine.Limit,
+        board: chesscore.Board,
+        limit: uci_engine.Limit,
         *,
         multipv: int,
         game: object = None,
@@ -134,9 +133,9 @@ class TableEngine:
         found = self.table.get(epd)
         rows = list(found) if found is not None else self.default(board)
         for uci, _ in rows[:multipv]:
-            assert board.is_legal(chess.Move.from_uci(uci)), f"{uci} in {board.fen()}"
+            assert board.is_legal(chesscore.Move.from_uci(uci)), f"{uci} in {board.fen()}"
         return [
-            {"pv": [chess.Move.from_uci(uci)], "score": pov(board, score)}
+            {"pv": [chesscore.Move.from_uci(uci)], "score": pov(board, score)}
             for uci, score in rows[:multipv]
         ]
 
@@ -144,24 +143,24 @@ class TableEngine:
         self.closed = True
 
 
-def sorted_moves(board: chess.Board) -> list[chess.Move]:
+def sorted_moves(board: chesscore.Board) -> list[chesscore.Move]:
     return sorted(board.legal_moves, key=lambda m: (m.from_square, m.to_square, m.promotion or 0))
 
 
-def quiet_default(board: chess.Board) -> list[tuple[str, Score]]:
+def quiet_default(board: chesscore.Board) -> list[tuple[str, Score]]:
     """Equal moves: never unique."""
     return [(m.uci(), 0) for m in sorted_moves(board)]
 
 
-def forcing_default(board: chess.Board) -> list[tuple[str, Score]]:
+def forcing_default(board: chesscore.Board) -> list[tuple[str, Score]]:
     """The first quiet move far ahead of the rest: always unique, never wins material."""
     return forcing(500, -500)(board)
 
 
-def forcing(best: int, rest: int) -> Callable[[chess.Board], list[tuple[str, Score]]]:
+def forcing(best: int, rest: int) -> Callable[[chesscore.Board], list[tuple[str, Score]]]:
     """Like `forcing_default`, the first quiet move at `best`, the others at `rest`."""
 
-    def default(board: chess.Board) -> list[tuple[str, Score]]:
+    def default(board: chesscore.Board) -> list[tuple[str, Score]]:
         moves = sorted(sorted_moves(board), key=board.is_capture)
         return [(m.uci(), best if i == 0 else rest) for i, m in enumerate(moves)]
 
@@ -169,7 +168,7 @@ def forcing(best: int, rest: int) -> Callable[[chess.Board], list[tuple[str, Sco
 
 
 def epd_after(fen: str, *ucis: str) -> str:
-    board = chess.Board(fen)
+    board = chesscore.Board(fen)
     for uci in ucis:
         board.push_uci(uci)
     return board.epd()
@@ -341,26 +340,26 @@ def engine_config(tmp_path: Path, engines: int = 1) -> EngineConfig:
 @pytest.mark.parametrize(
     ("move_class", "before", "after", "color", "expected"),
     [
-        ("mistake", WIN, 0, chess.WHITE, True),  # winning → equal
-        ("blunder", 0, -WIN, chess.WHITE, True),  # equal → losing
-        ("blunder", -WIN, -MATE_SCORE_CP + 3, chess.WHITE, True),  # losing → mated
-        ("mistake", -WIN, WIN, chess.BLACK, True),  # Black: winning → losing
-        ("mistake", 200, -100, chess.WHITE, False),  # equal both times
-        ("blunder", -WIN, -2 * WIN, chess.WHITE, False),  # losing both times
-        ("inaccuracy", 200, -50, chess.WHITE, False),  # equal both times
-        ("inaccuracy", 400, 100, chess.WHITE, True),  # winning → equal
-        ("good", WIN, 0, chess.WHITE, False),
-        ("best", WIN, 0, chess.WHITE, False),
+        ("mistake", WIN, 0, chesscore.WHITE, True),  # winning → equal
+        ("blunder", 0, -WIN, chesscore.WHITE, True),  # equal → losing
+        ("blunder", -WIN, -MATE_SCORE_CP + 3, chesscore.WHITE, True),  # losing → mated
+        ("mistake", -WIN, WIN, chesscore.BLACK, True),  # Black: winning → losing
+        ("mistake", 200, -100, chesscore.WHITE, False),  # equal both times
+        ("blunder", -WIN, -2 * WIN, chesscore.WHITE, False),  # losing both times
+        ("inaccuracy", 200, -50, chesscore.WHITE, False),  # equal both times
+        ("inaccuracy", 400, 100, chesscore.WHITE, True),  # winning → equal
+        ("good", WIN, 0, chesscore.WHITE, False),
+        ("best", WIN, 0, chesscore.WHITE, False),
         # far ahead after the move anyway: only a quick mate is worth it
-        ("blunder", MATE_SCORE_CP - 3, 1500, chess.WHITE, True),
-        ("blunder", MATE_SCORE_CP - 5, 1500, chess.WHITE, True),
-        ("blunder", MATE_SCORE_CP - 6, 1500, chess.WHITE, False),
-        ("blunder", -(MATE_SCORE_CP - 6), -1500, chess.BLACK, False),
-        ("inaccuracy", MATE_SCORE_CP - 9, 400, chess.WHITE, True),  # mate missed, still ahead
+        ("blunder", MATE_SCORE_CP - 3, 1500, chesscore.WHITE, True),
+        ("blunder", MATE_SCORE_CP - 5, 1500, chesscore.WHITE, True),
+        ("blunder", MATE_SCORE_CP - 6, 1500, chesscore.WHITE, False),
+        ("blunder", -(MATE_SCORE_CP - 6), -1500, chesscore.BLACK, False),
+        ("inaccuracy", MATE_SCORE_CP - 9, 400, chesscore.WHITE, True),  # mate missed, still ahead
     ],
 )
 def test_missed_tactic_rules(
-    move_class: str, before: int, after: int, color: chess.Color, expected: bool
+    move_class: str, before: int, after: int, color: chesscore.Color, expected: bool
 ) -> None:
     assert is_missed_tactic(move_class, before, after, color) is expected
 
@@ -374,34 +373,34 @@ def test_candidates_are_the_users_missed_tactics() -> None:
         7: ("inaccuracy", 200, -50, "a2a3"),  # no outcome lost
         9: ("mistake", WIN, 0, "c2c3"),  # the move played was the best
     }
-    found = find_candidates([AnalysedGame(game, chess.WHITE, analysis(game, errors))])
+    found = find_candidates([AnalysedGame(game, chesscore.WHITE, analysis(game, errors))])
     assert [(c.ply, c.best_uci, c.setup_move.uci()) for c in found] == [(5, "a2a3", "b8c6")]
-    before_setup = chess.Board()
+    before_setup = chesscore.Board()
     for uci in GAME_MOVES[:3]:
         before_setup.push_uci(uci)
     assert found[0].position.epd() == before_setup.epd()
-    assert found[0].color == chess.WHITE
-    assert found[0].puzzle_board().turn == chess.WHITE
+    assert found[0].color == chesscore.WHITE
+    assert found[0].puzzle_board().turn == chesscore.WHITE
 
 
 def test_candidates_of_black() -> None:
     game = make_game("g1", GAME_MOVES, white=False)
     errors = {4: ("mistake", -WIN, 0, "a7a6"), 5: MISTAKE}
-    found = find_candidates([AnalysedGame(game, chess.BLACK, analysis(game, errors))])
+    found = find_candidates([AnalysedGame(game, chesscore.BLACK, analysis(game, errors))])
     assert [c.ply for c in found] == [4]
-    assert found[0].color == chess.BLACK
+    assert found[0].color == chesscore.BLACK
 
 
 def test_a_shot_missed_on_consecutive_moves_counts_once() -> None:
     game = make_game("g1", GAME_MOVES)
     again = {3: MISTAKE, 5: MISTAKE, 7: MISTAKE}
-    found = find_candidates([AnalysedGame(game, chess.WHITE, analysis(game, again))])
+    found = find_candidates([AnalysedGame(game, chesscore.WHITE, analysis(game, again))])
     assert [c.ply for c in found] == [3]
     other = {3: MISTAKE, 5: ("mistake", WIN, 0, "h2h3"), 7: MISTAKE}
-    found = find_candidates([AnalysedGame(game, chess.WHITE, analysis(game, other))])
+    found = find_candidates([AnalysedGame(game, chesscore.WHITE, analysis(game, other))])
     assert [c.ply for c in found] == [3, 5, 7]
     gap = {3: MISTAKE, 7: MISTAKE}  # not consecutive: missed again later
-    found = find_candidates([AnalysedGame(game, chess.WHITE, analysis(game, gap))])
+    found = find_candidates([AnalysedGame(game, chesscore.WHITE, analysis(game, gap))])
     assert [c.ply for c in found] == [3, 7]
 
 
@@ -410,8 +409,8 @@ def test_a_position_counts_once_in_the_report() -> None:
     second = make_game("g2", GAME_MOVES, day=1)
     errors = {5: MISTAKE}
     games = [
-        AnalysedGame(first, chess.WHITE, analysis(first, errors)),
-        AnalysedGame(second, chess.WHITE, analysis(second, errors | {9: MISTAKE})),
+        AnalysedGame(first, chesscore.WHITE, analysis(first, errors)),
+        AnalysedGame(second, chesscore.WHITE, analysis(second, errors | {9: MISTAKE})),
     ]
     found = find_candidates(games)
     assert [(c.game.id, c.ply) for c in found] == [("g1", 5), ("g2", 9)]
@@ -429,7 +428,10 @@ def test_load_analysed_games(caches: tuple[GameStore, AnalysisStore]) -> None:
     )
     games = [white, black, missing, short, make_game("g5", GAME_MOVES, day=5)]  # g5: not cached
     loaded = load_analysed_games(report_json(games), *caches)
-    assert [(a.game.id, a.color) for a in loaded] == [("g2", chess.BLACK), ("g1", chess.WHITE)]
+    assert [(a.game.id, a.color) for a in loaded] == [
+        ("g2", chesscore.BLACK),
+        ("g1", chesscore.WHITE),
+    ]
     sampled = load_analysed_games(report_json(games, sampled=["g1", "g3"]), *caches)
     assert [a.game.id for a in sampled] == ["g1"]
     assert load_analysed_games(report_json(games, engine=False), *caches) == ()
@@ -456,7 +458,7 @@ def test_a_mate_line() -> None:
     assert ucis(found) == ["c6b6", "a8b8", "h1h8"]
     assert found is not None and found.kind is PuzzleKind.MATE
     assert found.puzzle.setup_move == chesscore.Move.from_uci("b8a8")
-    assert found.puzzle.position.epd() == chess.Board(MATE_IN_2).epd()
+    assert found.puzzle.position.epd() == chesscore.Board(MATE_IN_2).epd()
     # user moves at multipv 2, the opponent's reply at multipv 1, all to the report's depth
     assert [(multipv, depth) for _, multipv, depth, _ in engine.calls] == [
         (2, DEPTH),
@@ -515,7 +517,7 @@ def test_an_advantage_kept_ends_on_the_last_forced_move() -> None:
     ],
 )
 def test_uniqueness(best: Score, second: Score, unique: bool) -> None:
-    board = chess.Board()
+    board = chesscore.Board()
 
     def line(score: Score) -> lines.SearchLine:
         info = pov(board, score).relative.score(mate_score=MATE_SCORE_CP)
@@ -555,8 +557,8 @@ def test_the_shallow_check_is_looser() -> None:
     class Deeper(TableEngine):
         def analyse(
             self,
-            board: chess.Board,
-            limit: chess.engine.Limit,
+            board: chesscore.Board,
+            limit: uci_engine.Limit,
             *,
             multipv: int,
             game: object = None,
@@ -604,11 +606,11 @@ def test_net_gain_counts_the_immediate_recapture() -> None:
     start = chesscore.Board("4k3/8/2p5/3n4/8/8/8/3RK3 w - - 0 1")
     takes_defended = start.copy()
     takes_defended.push_uci("d1d5")  # RxN, then cxd5
-    assert net_gain(start, takes_defended, chess.WHITE) == 3 - 5
+    assert net_gain(start, takes_defended, chesscore.WHITE) == 3 - 5
     loose = chesscore.Board("4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1")
     takes_loose = loose.copy()
     takes_loose.push_uci("d1d5")
-    assert net_gain(loose, takes_loose, chess.WHITE) == 3
+    assert net_gain(loose, takes_loose, chesscore.WHITE) == 3
 
 
 def test_only_one_legal_move_is_no_puzzle() -> None:
@@ -695,7 +697,7 @@ def mate_game(game_id: str, day: int, last: str = "h2h3") -> tuple[Game, GameAna
 
 
 def mate_engine() -> TableEngine:
-    start = epd_after(chess.STARTING_FEN, *MATE_GAME)
+    start = epd_after(chesscore.STARTING_FEN, *MATE_GAME)
     return TableEngine({start: [("h5f7", ("mate", 1)), ("h5e5", 300)]})
 
 
@@ -703,8 +705,8 @@ def test_generate_puzzles(tmp_path: Path) -> None:
     later, later_analysis = mate_game("late", 3)
     early = make_game("early", GAME_MOVES, day=1)
     analysed = [
-        AnalysedGame(later, chess.WHITE, later_analysis),
-        AnalysedGame(early, chess.WHITE, analysis(early, {5: MISTAKE})),
+        AnalysedGame(later, chesscore.WHITE, later_analysis),
+        AnalysedGame(early, chesscore.WHITE, analysis(early, {5: MISTAKE})),
     ]
     seen: list[PuzzleProgress] = []
     factory = Factory(mate_engine)
@@ -735,11 +737,11 @@ def missed_mates(
     errors = {}
     table: dict[str, list[tuple[str, Score]]] = {}
     for start in range(0, len(waits), 4):
-        table[epd_after(chess.STARTING_FEN, *moves)] = [("h5f7", ("mate", 1)), ("h5e5", 300)]
+        table[epd_after(chesscore.STARTING_FEN, *moves)] = [("h5f7", ("mate", 1)), ("h5e5", 300)]
         errors[len(moves) + 1] = ("blunder", MATE_SCORE_CP - 1, 0, "h5f7")
         moves += waits[start : start + 4]
     game = make_game(game_id, moves, day=day)
-    return AnalysedGame(game, chess.WHITE, analysis(game, errors)), table
+    return AnalysedGame(game, chesscore.WHITE, analysis(game, errors)), table
 
 
 THREE_MISSES = ["h2h3", "a7a6", "g2g3", "h7h6", "c2c3", "a6a5", "b2b3", "b7b6", "a2a4"]
@@ -778,7 +780,7 @@ def test_no_candidates_starts_no_engine(tmp_path: Path) -> None:
     game = make_game("g1", GAME_MOVES)
     factory = Factory(TableEngine)
     result = generate_puzzles(
-        [AnalysedGame(game, chess.WHITE, analysis(game))],
+        [AnalysedGame(game, chesscore.WHITE, analysis(game))],
         engine_config(tmp_path),
         depth=DEPTH,
         engine_factory=factory,
@@ -811,7 +813,7 @@ def test_cancel_closes_every_engine(tmp_path: Path) -> None:
 def test_engine_failure(tmp_path: Path) -> None:
     class Broken(TableEngine):
         def analyse(self, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
-            raise chess.engine.EngineTerminatedError("gone")
+            raise uci_engine.EngineTerminatedError("gone")
 
     factory = Factory(Broken)
     with pytest.raises(EngineError):

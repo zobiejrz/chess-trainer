@@ -4,6 +4,7 @@ import gc
 import json
 import os
 import shutil
+import time
 import traceback
 import uuid
 from collections.abc import Iterator
@@ -11,10 +12,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-import chess.engine
 import pytest
 
 from chess_trainer import chesscore, i18n
+from chess_trainer.chesscore.engine import UciEngine
 from chess_trainer.clock import ManualClock
 from chess_trainer.engines.maia import MAIA_EXECUTABLE
 from chess_trainer.engines.stockfish import STOCKFISH_EXECUTABLE
@@ -138,43 +139,53 @@ ENGINE_QUIT_S = 5.0
 
 @pytest.fixture(autouse=True)
 def no_engine_left_running(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """Fail a test that leaves an engine process running, and stop the engine. An engine left
-    searching takes every CPU until the test run ends, starving the tests after it (as the
-    analysis board's live search did when its page shut down while the engine was starting,
-    and an idle one when the page started another search as its window hid). Every engine the
-    app starts goes through `SimpleEngine.popen`."""
-    started: list[concurrent.futures.Future[chess.engine.SimpleEngine]] = []
-    popen = chess.engine.SimpleEngine.popen
+    """Fail a test that leaves an engine process or its reader threads running, and stop the
+    engine. An engine left searching takes every CPU until the test run ends, starving the tests
+    after it (as the analysis board's live search did when its page shut down while the engine
+    was starting, and an idle one when the page started another search as its window hid).
+    Every engine the app starts goes through `UciEngine.popen`. Only the engine's connection
+    (process and reader threads) is kept here, so an engine nobody holds can still be collected
+    (which kills it)."""
+    started: list[concurrent.futures.Future[Any]] = []
+    popen = UciEngine.popen
 
-    def recorded_popen(*args: Any, **kwargs: Any) -> chess.engine.SimpleEngine:
-        future: concurrent.futures.Future[chess.engine.SimpleEngine] = concurrent.futures.Future()
+    def recorded_popen(*args: Any, **kwargs: Any) -> UciEngine:
+        future: concurrent.futures.Future[Any] = concurrent.futures.Future()
         started.append(future)  # before it starts: the test may end while it does
         try:
             engine = popen(*args, **kwargs)
         except BaseException as exc:
             future.set_exception(exc)
             raise
-        future.set_result(engine)
+        future.set_result(engine._connection)
         return engine
 
-    monkeypatch.setattr(chess.engine.SimpleEngine, "popen", staticmethod(recorded_popen))
+    monkeypatch.setattr(UciEngine, "popen", staticmethod(recorded_popen))
     yield
     if not started:
         return
     concurrent.futures.wait(started, ENGINE_QUIT_S)
-    engines = [f.result() for f in started if f.done() and f.exception() is None]
-    _, running = concurrent.futures.wait([e.returncode for e in engines], ENGINE_QUIT_S)
-    left = [engine for engine in engines if engine.returncode in running]
-    for engine in left:
-        engine.close()  # kills the process
-    concurrent.futures.wait([engine.returncode for engine in left], ENGINE_QUIT_S)
+    connections = [f.result() for f in started if f.done() and f.exception() is None]
+    deadline = time.monotonic() + ENGINE_QUIT_S
+    while any(map(_running, connections)) and time.monotonic() < deadline:
+        time.sleep(0.02)
+    left = [connection for connection in connections if _running(connection)]
+    for connection in left:
+        connection.kill()  # kills the process, joins its reader threads
     starting = sum(not f.done() for f in started)
     if left or starting:
-        pids = ", ".join(str(engine.transport.get_pid()) for engine in left) or "none"
+        pids = ", ".join(str(connection.process.pid) for connection in left) or "none"
         pytest.fail(
             "engines started in this test were still running after it "
             f"(pid {pids}; {starting} still starting)"
         )
+
+
+def _running(connection: Any) -> bool:
+    """An engine's process, or one of its reader threads, is still alive."""
+    readers = (connection.reader, connection.stderr_reader)
+    alive = any(thread is not None and thread.is_alive() for thread in readers)
+    return connection.process.poll() is None or alive
 
 
 ENGINES_ON_PATH = frozenset({STOCKFISH_EXECUTABLE, MAIA_EXECUTABLE, ENGINE_NAME})
