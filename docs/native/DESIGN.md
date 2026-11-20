@@ -143,8 +143,8 @@ reasons and the exact file lists, §A.2 the card of every file); 05 is split int
 | after 06b (not a card) | done | ff88dbd | **Decoded-set cache removed (native decoding is faster)**, the user's decision on 06b's recommendation; no visible change, the next card is still 07a. Measured first (§10.2): a cache hit was slower than decoding, 9 % for the bundled sets and 35 % for a 50,000-puzzle set. Removed `storage/set_cache.py` (`DecodedSetCache`, `prune`), `setfile/_convert.py` (nothing else used it; `Board.from_raw`/`to_raw` and `Move.packed`/`from_packed` stay), the `cache` parameters of `SetLibrary`, `OpeningLibrary` and `savefile.merge`'s decoding, and `AppPaths.decoded_sets_dir` (`cache_dir` stays: player evaluation uses it). New: `AppPaths.remove_old_set_cache()`, run on startup (`create_main_window`, where `prune` ran), deletes the cache's own files in `user_cache_dir/sets/` (`<64 hex>.json`, `.<8 chars>.tmp`, regular files only), then the folder if empty; INFO log, errors ignored, a link or non-folder `sets` left alone (SPEC §4.1). SPEC §4.1/§4.2/§16.12 updated. **Tests removed** with the feature: all of `tests/storage/test_set_cache.py` (11 tests, 56 cases: round trips, damaged entries as misses, the entry layout, pruning, the touch rule, old formats, unwritable cache, the library's use of it) and the cache part of `test_merge.py`'s `test_set_files_decoded_once_come_from_the_decoded_set_cache` (kept as `test_set_files_of_both_sides_are_decoded` with its merge actions). **Switched to plain decoding / `to_raw()` and `packed`** (same values): `test_golden_app.py`'s two set-codec tests (renamed `…_raw_form`), `test_native_codec.py`. `generate_chess_golden.py` calls `to_raw()`/`packed` instead of the removed converters; `--check` up to date, fixture bytes unchanged (their `format` texts still name the cache). Doc comments that called the 14 integers the cache's (SPEC §4.2) now cite §11.2 or `from_raw` (facade, stub, bridge, tests, Rust; module rebuilt, no code change). §2 records the FEN-counter exception. |
 | 07a | done | 086c662 | Native types in every 07a file of §A.2 (AST scan: none of the 22 imports `chess` or the bridge): `ui/board.py` (`ChessBoardWidget` takes native `Board`s, emits native `Move`s, paints native `Piece`s), `ui/annotations.py`, `ui/pieces.py`, `ui/mini_board.py`, `ui/sound.py` (`move_sound` native), `ui/solving_view.py`, `ui/opening_library.py`, `ui/opening_view.py`, `ui/set_info_dialog.py`, `ui/settings_dialog.py` (preview), `pieceset/folder.py` (`piece_key`), `app.py`, `scripts/board_demo.py`, and their tests. **B6 removed**: the solving view, the widget's premoves (`premove_targets(self._board, square)`, no copy), `MiniBoards` and the demo are back to their pre-06b form with the core's names; `solving_view._move_sound` went. **Bridges added** (§9.3, as built): B9 `analysis.sources.from_line` takes the native line (until 09); B10 `ui/endgame_session_view.py` (until 07b); B8 `ui/analysis/page.py` `_native_board(path)`, the tree's start with its clocks reset (the widget never reads them) plus the path's moves (until 09); B7 shrank to `show_game`'s `Game.moves` conversion (the widget and `move_sound` take the history's native objects). No site in `move_text.py`/`engine_box.py` (they hand nothing to the widget). **Hot paths**: painting reads `piece_map()` once per paint as before; the last-move highlight no longer builds `move_stack` per frame (its length is read once per move and kept with the shown board and each transition); `MiniBoards` reads `piece_map()` once per miss instead of 64 `piece_at`; pixmap caches key on `piece_key` strings and `board_fen()`, so `Piece`'s hash does not matter (§11.11). Timings (480 px widget, `render`, median, before = `ff88dbd` scratch copy with the same `.so`): paint 839 → 816 µs (Qt-bound), selecting 13 pieces 305 → 34 µs, premove selection ×15 144 → 67 µs, play + undo on a 200-move stack 943 → 61 µs, animation frame 718 → 708 µs, 9 mini-board misses 1.90 → 1.65 ms. **Renders**: a throw-away script (outside the repo) rendered 53 states offscreen on `ff88dbd` and after (start position both orientations and two sizes, check and last move, selections with dots, rings, en passant and castling, premove targets and queued premoves incl. a promotion, arrows, highlights, fixed arrows and an arrow being drawn, four promotion pickers, marks, a drag, the paused board, mid-animation frames of castling, a capture, an undo and a promotion, two other piece sets, 13 mini boards, the settings preview): **all pixel-identical**. **Tests** (mechanical): the nine 07a test files build positions with the core; `test_solving_view`'s check of the opened analysis game compares UCI strings (the `chess.pgn` game stays python-chess until 09, the history is native); two 09 test files build `from_line` inputs and the widget's moves and boards with the core (`tests/ui/test_analysis_page.py`, `tests/analysis/test_eco_and_sources.py`). `ui/board.py`'s private `_transition` and `_last_move` keep their signatures (`test_board.py` calls them; the stack length is an optional argument of `_last_move`). `generate_chess_golden.py --check` up to date, `test_golden_app.py` unchanged. No Rust change, no facade change, no new crate. pytest 5,184 passed, 165 skipped (as on `ff88dbd`); `-m slow` not needed (no save-file, merge, event-log or set-loading change). |
 | 07b | done | fec58f7 | **Endgames only**: the coordinator split the planned 07b into 07b (endgames) and 07c (player evaluation, §4.1, §9.2) while 07a landed. Native types in every 07b file (AST scan of the card's 37 files: `endgames/*`, `engines/{__init__,types,maia,stockfish}.py`, `tablebase/service.py`, `ui/endgame_session_view.py`, the four scripts, `tests/endgame/*`, `tests/engines/{fakes,test_fakes,test_maia,test_stockfish}.py`, `tests/tablebase/*`, `tests/ui/test_endgame_session_view.py`: only the B11/B12 sites import `chess` or the bridge). `endgames.pool` (B2 removed): ids, the writer and `Pool.position` on native boards, `orient` with `transform(chesscore.flip_horizontal)` (the native path) and `mirror()`. `endgames.attempt`/`judge`/`opponent`/`turn`, `engines.types` (Protocols, `Candidate`, `MaiaReply`, `Evaluation`) and `tests/engines/fakes.py` native (types only; `Attempt.take_back` reads the stack once, not once per pop). `ui/endgame_session_view.py` back to its pre-06b form with the core's names (B10's 7 lines removed). `analysis.sources.from_endgame` takes native input (B9, until 09). `scripts/endgame_pool/sim.py`, `scripts/rated_endgame_demo.py` on the facade; `selection.py`, `fit_endgame_offsets.py` take `Candidate.board()` as is (B16 removed). **Bridges added** (§9.3, as built): **B11** `tablebase/service.py` (each public method converts the native board once, stackless; `MoveEval.move` native; until 08), **B12** `engines/maia.py`, `engines/stockfish.py` (the board with its move stack, so the engines get the same `position … moves …`; moves back native; until 10). B3/B4/B5/B7 left for 07c (their markers still say 07b). **Unchanged, shown by** (throw-away scripts outside the repo, before = `086c662` with the same compiled module): (1) a dump of every record of both pools (99,599 + 500): stored fields, the reader's and the recomputed position ids, FEN, the 14 integers and `fen(en_passant="fen")` of the stored board and of all four orientations, the user's colour, plus the tablebase service's result, WDL, DTZ, classified and result-preserving moves for every orientation of the ≤ 5-piece records among the first 3,000: byte-identical; (2) 400 attempts over both pools with the test fakes (judge scores and Maia candidates hashed from the EPD) and the real tablebase service, through `SessionEngines`, `Attempt` and an `EventStore` (all modes, retries, hints, 334 take-backs, mates, held draws, stalls, a repetition, vetoes with candidate and best-move fallbacks): every turn's moves, checks, chances, vetoes and sources, the attempt states, the `endgame_attempts` rows as stored and the derived Glicko history and current rating byte-identical; (3) the `position` commands the Maia and Stockfish wrappers send (the tests' fake UCI engine logging its stdin: pool roots after six plies with repetitions, `startpos` with a repetition, a root with an en passant square) and the replies mapped back: identical; (4) `build_endgame_pool.py --check` (both profiles), `test_content_sync`, `generate_chess_golden.py --check` up to date and `test_golden_app.py` unchanged (its tablebase board is native now). Endgame attempts store no move or position, only the position id (SHA-256 over the §3.5 encoding, the same bytes); `pytest -m slow` run anyway. **Threading**: the worker thread owns the engines; results still reach the view only through `_EngineWorker.done` → the slot `_on_turn_done`; boards cross threads only as copies made by the sender (`Attempt` puts `self._board.copy()` in every `TurnRequest`; `run_turn` hands Maia's thread `board.copy()`), results carry only `Check`s and interned immutable `Move`s; the native `Board` pyclass is not `unsendable` and no board method releases the GIL, so even a shared board could not be borrowed by two threads at once (the interning table's `__missing__` may race to build one `Move` twice: harmless, equality is by value). **Numbers** (§10.10): serving a position 57.5 → 29.0 µs, `Pool.position` 27.6 → 11.3 µs, orientations 5–8× faster, `validate()` 2.62 → 1.09 s, `encode_pool` 1.82 → 1.24 s, `build_endgame_pool.py --check` 10.2 → 8.1 s; loading unchanged (0.59 s, it builds no board); the tablebase calls +3 % (B11's conversion; card 08). **Real engines**: `rated_endgame_demo.py --auto --count 6 --seed 7` with Stockfish 17.1, the user's Maia-3 and `data/syzygy`, before and after: six attempts, the same positions and rating path (1000 → 1594?), exit 0, no traceback (move counts differ: two-thread Stockfish is not deterministic). **Tests** (mechanical renames only, no assertion changed): the 13 test files above plus the fakes; `engines/test_maia.py` and `test_stockfish.py` (card 10's in §A.2) hand native boards to `go`/`evaluate`, whose types changed here. Docs: `docs/endgames/DESIGN.md` §5.4's Protocols (§7). No Rust change, no facade change, no new crate. pytest 5,184 passed, 165 skipped (as on `086c662`: no test added or removed); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; smoke launch clean. |
-| 07c | done | (this change) | Native types in every 07c file (AST scan of `player_eval/*`, `ui/player_eval/*`, `analysis/engine.py`, `analysis/sources.py`, `ui/analysis/page.py`: only the B8, B9, B13, B14 and B15 sites import `chess` or the bridge, and `missed_tactics/generate.py` keeps `chess.engine` for its exception classes, card 10's): `player_eval.models` (`Game.moves` native, hub 4), `adapters/lichess.py` (the core's `push_san`; a `NativePanicError` on the untrusted SAN is a bad move list, `BAD_MOVES`, like any `ValueError`), `cache/game_store.py`, `book.py`, `positions.py`, `move_review.py`, `stats/{stats,tactics,forks,skewers,engine_sections}.py`, `missed_tactics/candidates.py`, `live_eval.py` (no python-chess left), `ui/player_eval/{eval_widgets,game_view}.py`; docs/player_eval/DESIGN.md's `Game.moves` type (§7). **Bridges** (§9.3): **B3, B4, B5, B7 removed** (back to their pre-06b form with the core's names); **added** B13 (`engine_pass.search_position`, `missed_tactics.lines.Searcher.search`: the board with its stack to the engine, the line's first move back; the engine Protocols and `chess.engine` stay inside; none needed in `live_eval.py`, which searches through `search_eval`; until 10), B14 (`adapters/chesscom.py`: `chess.pgn` mainline moves → native; until 09), B15 (`analysis/engine.py`: each quick-pass tree board converted once with its stack, counters above 2^64 − 1 reset, the only change there; `LiveSearch`, `SearchResult`/`Line` stay python-chess; until 09); extended B9 (`from_eval_game` takes native moves) and B8 (`page.py`: `position_key`/`terminal_eval` on `_native_board(path)` in four places). **New native batch call**: `.wpgames` crossed the boundary once per move, so `chesscore.encode_game_moves`/`decode_game_moves` encode and decode a game's moves in one call with the GIL released, over `wpset::encode_game`/`decode_game` (the set codec's indices; messages and end-of-data offsets as before; Rust tests in `rust/core/tests/wpset.rs`, facade tests in `tests/setfile/test_native_codec.py`, §11.12); `stats/forks.py` and `stats/skewers.py` read masks instead of a `piece_at` per square (§11.11). No new crate. **Unchanged, shown by** (throw-away scripts outside the repo, before = `fec58f7` with the same compiled module): a corpus of 1,500 real games from the local Lichess dump as lichess export and chess.com archive objects, plus the fixtures, read through both adapters (every `Game` field, `termination` included), `.wpgames` written per month by `dumps` and by `GameStore.record_fetch` and read back, the report job end to end on both platforms with stub engines and a fake adapter (1,000 games each: the saved report JSON files, every row of `analysis.sqlite3`, `position` = EPD, `best`, `top_uci`, `engine_id`), the same report again from the cache before and after (an analysis DB written before the change hits: the report is built from it with no search), the missed-tactic sets built from both reports (23 puzzles each: `.wpset` bytes and the default name), live evaluation, move review (all ten classes occur), `apply_book`/`book_length`/`missed_book_moves` against the three bundled openings for 120 games, the quick pass over 40 trees from `from_eval_game` (keys, evals, the trees' PGN), and the 3,439 `position …` commands a fake UCI engine (`tests/engines/fake_uci.py` behind a logging tee) received from the engine pass, the quick pass and missed tactics: **all byte-identical** (only a field naming the moves' module differs, `chess` vs the facade, by design). **Real engine**: Stockfish 17.1 (`/usr/games/stockfish`), one engine on one thread at depth 10, 20 corpus games (1,451 plies): the report JSON, all 1,434 analysis rows and the 6 missed-tactic puzzles with their `.wpset` byte-identical before and after (one thread and a fixed depth make the search deterministic); 20.08 → 20.28 s, 6 puzzles from 53 candidates. **Renders**: the game view offscreen (1200×760) in 36 states over four corpus games (unevaluated, evaluated at the start, at errors with the better-move and reply arrows, at brilliant/great moves, at the end, each bundled opening of the player's side as the book, before and after it is left), the eval bar's slide let finish: **pixel-identical**. **Threading**: `FetchTask` and `ReportJobTask` workers' signals are connected only to bound methods (`page.py`, `add_player.py`, `new_report.py`, `puzzles_dialog.py`, `report_view.py`), the evaluator's updates go through `_EvalSignals.updated` to the slot `_on_eval_update`, the quick pass's through the page's signals; boards crossing threads are fresh objects nobody else holds (`game_positions` copies, `quick_pass_boards`' converted boards, each candidate's `copy(stack=False)`), read-only in the workers (B13 converts a copy), and results carry ints, strings, interned immutable `Move`s and the finished puzzles; checked by reading every `connect` of a worker signal and each worker's inputs (the native `Board` is not `unsendable` and no method releases the GIL, 07b). **Numbers** (§10.11): report from cached analysis 2.29 → 0.92 s (1,000 games), `.wpgames` dumps/loads 1,272/1,153 → 325/335 ms, engine sections 3.23 → 1.03 s, move review 7.0 → 1.56 s, lichess parsing 17×, position walks 25–45×; a fresh stub-engine pass +25 % (B13's conversion, < 0.1 % with Stockfish; card 10). **Tests** (mechanical): `Game`s, boards and moves handed to the migrated code are built with the core (`test_player_eval_{models,stats,network,game_store,book,move_review,engine,live_eval,missed_tactics,report_job}.py`, `ui/test_player_eval_{reports,page,new_report}.py`, `analysis/test_engine.py`, `analysis/test_eco_and_sources.py`, `ui/test_analysis_page.py`); the engine stubs (`HashEngine`, `StubEngine`, `TableEngine`, `PassEngine`) keep python-chess boards, as the engine Protocols do until 10 (one helper, `_white` in `test_player_eval_live_eval.py`, hands its stub `chess.Board(board.fen())`); no assertion changed. +3 tests (`test_native_codec.py`), +3 Rust tests. pytest 5,187 passed, 165 skipped (`fec58f7`'s 5,184 + 3); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; `generate_chess_golden.py --check` up to date, `test_golden_app.py` and the report view's golden structure unchanged; smoke launch clean. **For later cards**: 09 removes B9/B14/B15 and B8's new sites (the tree turns native, `chess.pgn` goes from the chess.com adapter); 10 removes B13 (`search_position`, `Searcher.search`, the engine Protocols' python-chess boards, `chess.engine` in `engine_pass.py`, `lines.py`, `generate.py`) and must keep sending `position fen <root> moves …` with the stack (the fake-UCI log of this card's scripts checks it). |
-| 08 | not started | — | |
+| 07c | done | 385ff13 | Native types in every 07c file (AST scan of `player_eval/*`, `ui/player_eval/*`, `analysis/engine.py`, `analysis/sources.py`, `ui/analysis/page.py`: only the B8, B9, B13, B14 and B15 sites import `chess` or the bridge, and `missed_tactics/generate.py` keeps `chess.engine` for its exception classes, card 10's): `player_eval.models` (`Game.moves` native, hub 4), `adapters/lichess.py` (the core's `push_san`; a `NativePanicError` on the untrusted SAN is a bad move list, `BAD_MOVES`, like any `ValueError`), `cache/game_store.py`, `book.py`, `positions.py`, `move_review.py`, `stats/{stats,tactics,forks,skewers,engine_sections}.py`, `missed_tactics/candidates.py`, `live_eval.py` (no python-chess left), `ui/player_eval/{eval_widgets,game_view}.py`; docs/player_eval/DESIGN.md's `Game.moves` type (§7). **Bridges** (§9.3): **B3, B4, B5, B7 removed** (back to their pre-06b form with the core's names); **added** B13 (`engine_pass.search_position`, `missed_tactics.lines.Searcher.search`: the board with its stack to the engine, the line's first move back; the engine Protocols and `chess.engine` stay inside; none needed in `live_eval.py`, which searches through `search_eval`; until 10), B14 (`adapters/chesscom.py`: `chess.pgn` mainline moves → native; until 09), B15 (`analysis/engine.py`: each quick-pass tree board converted once with its stack, counters above 2^64 − 1 reset, the only change there; `LiveSearch`, `SearchResult`/`Line` stay python-chess; until 09); extended B9 (`from_eval_game` takes native moves) and B8 (`page.py`: `position_key`/`terminal_eval` on `_native_board(path)` in four places). **New native batch call**: `.wpgames` crossed the boundary once per move, so `chesscore.encode_game_moves`/`decode_game_moves` encode and decode a game's moves in one call with the GIL released, over `wpset::encode_game`/`decode_game` (the set codec's indices; messages and end-of-data offsets as before; Rust tests in `rust/core/tests/wpset.rs`, facade tests in `tests/setfile/test_native_codec.py`, §11.12); `stats/forks.py` and `stats/skewers.py` read masks instead of a `piece_at` per square (§11.11). No new crate. **Unchanged, shown by** (throw-away scripts outside the repo, before = `fec58f7` with the same compiled module): a corpus of 1,500 real games from the local Lichess dump as lichess export and chess.com archive objects, plus the fixtures, read through both adapters (every `Game` field, `termination` included), `.wpgames` written per month by `dumps` and by `GameStore.record_fetch` and read back, the report job end to end on both platforms with stub engines and a fake adapter (1,000 games each: the saved report JSON files, every row of `analysis.sqlite3`, `position` = EPD, `best`, `top_uci`, `engine_id`), the same report again from the cache before and after (an analysis DB written before the change hits: the report is built from it with no search), the missed-tactic sets built from both reports (23 puzzles each: `.wpset` bytes and the default name), live evaluation, move review (all ten classes occur), `apply_book`/`book_length`/`missed_book_moves` against the three bundled openings for 120 games, the quick pass over 40 trees from `from_eval_game` (keys, evals, the trees' PGN), and the 3,439 `position …` commands a fake UCI engine (`tests/engines/fake_uci.py` behind a logging tee) received from the engine pass, the quick pass and missed tactics: **all byte-identical** (only a field naming the moves' module differs, `chess` vs the facade, by design). **Real engine**: Stockfish 17.1 (`/usr/games/stockfish`), one engine on one thread at depth 10, 20 corpus games (1,451 plies): the report JSON, all 1,434 analysis rows and the 6 missed-tactic puzzles with their `.wpset` byte-identical before and after (one thread and a fixed depth make the search deterministic); 20.08 → 20.28 s, 6 puzzles from 53 candidates. **Renders**: the game view offscreen (1200×760) in 36 states over four corpus games (unevaluated, evaluated at the start, at errors with the better-move and reply arrows, at brilliant/great moves, at the end, each bundled opening of the player's side as the book, before and after it is left), the eval bar's slide let finish: **pixel-identical**. **Threading**: `FetchTask` and `ReportJobTask` workers' signals are connected only to bound methods (`page.py`, `add_player.py`, `new_report.py`, `puzzles_dialog.py`, `report_view.py`), the evaluator's updates go through `_EvalSignals.updated` to the slot `_on_eval_update`, the quick pass's through the page's signals; boards crossing threads are fresh objects nobody else holds (`game_positions` copies, `quick_pass_boards`' converted boards, each candidate's `copy(stack=False)`), read-only in the workers (B13 converts a copy), and results carry ints, strings, interned immutable `Move`s and the finished puzzles; checked by reading every `connect` of a worker signal and each worker's inputs (the native `Board` is not `unsendable` and no method releases the GIL, 07b). **Numbers** (§10.11): report from cached analysis 2.29 → 0.92 s (1,000 games), `.wpgames` dumps/loads 1,272/1,153 → 325/335 ms, engine sections 3.23 → 1.03 s, move review 7.0 → 1.56 s, lichess parsing 17×, position walks 25–45×; a fresh stub-engine pass +25 % (B13's conversion, < 0.1 % with Stockfish; card 10). **Tests** (mechanical): `Game`s, boards and moves handed to the migrated code are built with the core (`test_player_eval_{models,stats,network,game_store,book,move_review,engine,live_eval,missed_tactics,report_job}.py`, `ui/test_player_eval_{reports,page,new_report}.py`, `analysis/test_engine.py`, `analysis/test_eco_and_sources.py`, `ui/test_analysis_page.py`); the engine stubs (`HashEngine`, `StubEngine`, `TableEngine`, `PassEngine`) keep python-chess boards, as the engine Protocols do until 10 (one helper, `_white` in `test_player_eval_live_eval.py`, hands its stub `chess.Board(board.fen())`); no assertion changed. +3 tests (`test_native_codec.py`), +3 Rust tests. pytest 5,187 passed, 165 skipped (`fec58f7`'s 5,184 + 3); `-m slow` 325 passed; the four cargo checks, stubtest, ruff, mypy clean; `generate_chess_golden.py --check` up to date, `test_golden_app.py` and the report view's golden structure unchanged; smoke launch clean. **For later cards**: 09 removes B9/B14/B15 and B8's new sites (the tree turns native, `chess.pgn` goes from the chess.com adapter); 10 removes B13 (`search_position`, `Searcher.search`, the engine Protocols' python-chess boards, `chess.engine` in `engine_pass.py`, `lines.py`, `generate.py`) and must keep sending `position fen <root> moves …` with the stack (the fake-UCI log of this card's scripts checks it). |
+| 08 | done | (this change) | **Fathom vendored and probing; B11 removed** (§8.8 has the design as built, §9.3, §10.12). Fathom `c9c6fef` (https://github.com/jdart1/Fathom) copied unchanged into `rust/core/vendor/fathom/` (`LICENSE`, `src/tbprobe.c`, `tbchess.c`, `tbprobe.h`, `tbconfig.h`; `VENDORED.md` with URL, commit and SHA-256 of each file, checked by `tests/test_about.py`); licence check: all MIT, no GPL. **User decisions (2026-11-19)**: (1) Fathom's `stdendian.h` is marked public domain, not MIT: not vendored, `rust/core/fathom/stdendian.h` written instead (byte order and swaps; big-endian refused); (2) damaged tables: **hash on first use**, i.e. before any probe the service checks every table it may read (the dependency closure) against the bundled manifest, size and SHA-256, each file hashed once per run; a mismatch or a table not in the manifest is `MISSING_TABLES` and Fathom never opens it (SPEC §12.3/§12.13 updated: "tables found otherwise are not hashed" is gone). Build: `rust/core/build.rs` with `cc` 1.11.2 (build-only; `find-msvc-tools`, `shlex`; `NOT_LINKED`; `cargo deny` passes), `-std=gnu11 -w` / MSVC `/std:c11 /experimental:c11atomics /w`, asserts on, `TB_NO_HELPER_API`; Linux verified, macOS/Windows written only (card 16). Rust: `src/fathom.rs` the only `unsafe` (crate `forbid` → `deny`, one module `allow`, a SAFETY comment per call), one process-wide mutex around every Fathom call, index rebuilt per directory/generation and freed at the last close; `src/syzygy.rs` names (python-chess's `calc_key`, `all_dependencies`, `is_tablename`, matched by observation on every material ≤ 7 pieces and every string ≤ 7 characters), probes and the DTZ derivation from `tb_probe_root`; bindings `rust/py/src/syzygy.rs` (`Tablebase`, GIL released, `TableError`); facade `chesscore.syzygy` (python-chess's names plus `probe_root`). **A Fathom quirk found and avoided**: `tb_init("")` frees the tables but leaves dangling hash entries; a probe after it segfaulted (a facade test caught it), so a `Tables` without a usable directory never calls Fathom (it answers bare kings itself) and every probe after a free first rebuilds the index. **Service** (`tablebase/service.py`, no `chess` import): one `probe_root` per `classify_moves` (invariant 6), `MoveEval` from Fathom's per-move DTZ (identical by construction, §8.8), a panic → `MISSING_TABLES`; `supports()`/`tables` stay name-based; `TablebaseStore.open_service` passes its manifest. **Unchanged, shown by**: `test_golden_syzygy.py` now runs for chesscore (74 tests, the skips gone) and passes; `test_golden_app.py` unchanged and passing; a 56,084-position raw differential (20,000 random valid ≤ 5-piece positions incl. 382 with en passant and 23 cursed/blessed, the fixtures, pool positions and their children) byte-identical to python-chess; a 38,387-record service dump (every ≤ 5-piece pool position in four orientations, clocks 0/37/63/90/99, children) byte-identical; `rated_endgame_demo.py --auto --count 6 --seed 7` with Stockfish 17.1, Maia-3 and `data/syzygy`: the same six positions and rating path (1000 → 1594?) before and after. **Raw-value differences**: none on valid positions; invalid positions now raise `MissingTableError` where python-chess returned arbitrary values (examples in §8.8; the service never probes them, the golden tests skip them). **Visible changes**: the About dialog lists Fathom (licence credit, required); a Syzygy folder whose path contains `:` (`;` on Windows) gives `MISSING_TABLES` (Fathom splits on it; Stockfish cannot use such a folder either); a damaged table is now `MISSING_TABLES` with Stockfish judging, where it used to end the attempt as `CRASHED` (what SPEC §12.13 already promised). **Numbers** (§10.12): `classify_moves` 10.8 ms → 121 µs, the judge's exact check 11.0 ms → 203 µs, raw WDL 49 → 0.6 µs, `result`/raw DTZ 1.4–1.7×; first-use hashing 0.89 s for every ≤ 5-piece pool position. Tests: new `tests/chesscore/test_syzygy.py` (8), `tests/tablebase/test_tablebase_files.py` (5), `rust/core/tests/syzygy.rs` (5) and 7 unit tests; `tests/test_about.py` + 1 test, `NOT_LINKED` += 3, the credits list extended by the Fathom row (mechanical). pytest 5,275 passed, 91 skipped (pgn, 09). **For card 16**: build Fathom on macOS and Windows (MSVC 2022 17.5+ for C11 atomics); Windows opens tables with `CreateFileA`, so a non-ASCII folder needs a UTF-8 process code page (the packaged app's manifest); ship `THIRD_PARTY_NOTICES.md` (Fathom's MIT notice) with the binaries, which the PyInstaller build does not do today. **For card 10**: nothing; the tablebase no longer touches python-chess. |
 | 09 | not started | — | |
 | 10 | not started | — | |
 | 11 | not started | — | |
@@ -589,6 +589,8 @@ Syzygy:
   values follow python-chess conventions with mate as DTZ 0: the service's value is right, the
   "python-chess conventions" wording is loose there (reported; neither changed).
 - KvK probes as 0/0 with no table; `all_dependencies(["KQvK"])` includes `KQvK` itself.
+- Card 08's Fathom path gives all of these unchanged (mate DTZ −1 is Fathom's `probe_dtz` value
+  too; KvK needs no table in Fathom either), §8.8.
 
 **App bug found, then fixed: the one pin changed on purpose** (between cards 02 and 03):
 - Card 02 found that `[Variant " Standard "]` passed `analysis/files.load_game`'s variant check,
@@ -764,13 +766,13 @@ the same cards edit it.
 | SPEC.md | §3.6, l. 258–259 | "using python-chess numbering. Castling is the king's two-square move … as python-chess generates it" | 11 |
 | SPEC.md | §4.2, l. 456–461 | decoded-set cache: "promoted pieces … castling rights as a bitboard" (python-chess's internal fields, not named) | gone: the paragraph went with the cache after 06b (§4.2) |
 | SPEC.md | §11, l. 1914–1960 | "Stand-alone builds are made with PyInstaller from the checked-in specs"; `chess-trainer.spec`, `wpset.spec`; the engine environment "from before PyInstaller pointed the library search path at the bundle" (`LD_LIBRARY_PATH_ORIG` …); "Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`)"; "such as PyInstaller's own dependencies" | 16 (04 added the Rust build: done; "Both specs bundle the native module … as a hidden import" goes with the specs) |
-| SPEC.md | §12.3, l. 2024 | "(`chess.syzygy.all_dependencies`)" | 08 |
-| SPEC.md | §12.3, l. 2028 | "the raw Syzygy values (clock-blind, python-chess conventions)" | 08 |
-| SPEC.md | §12.3, l. 2041 | "python-chess documents DTZ as possibly off by one ply" | 08 |
-| SPEC.md | §12.3, l. 2044 | "en passant (probed by python-chess, including its effect on DTZ)" | 08 |
-| SPEC.md | §12.3, l. 2050 | "Thread safety: python-chess probes are thread-safe on distinct board objects but `probe_dtz` pushes and pops moves" | 08 |
+| SPEC.md | §12.3, l. 2024 | "(`chess.syzygy.all_dependencies`)" | 08 (done: the dependency rule and the table naming in words) |
+| SPEC.md | §12.3, l. 2028 | "the raw Syzygy values (clock-blind, python-chess conventions)" | 08 (done: the WDL and DTZ conventions in words) |
+| SPEC.md | §12.3, l. 2041 | "python-chess documents DTZ as possibly off by one ply" | 08 (done) |
+| SPEC.md | §12.3, l. 2044 | "en passant (probed by python-chess, including its effect on DTZ)" | 08 (done) |
+| SPEC.md | §12.3, l. 2050 | "Thread safety: python-chess probes are thread-safe on distinct board objects but `probe_dtz` pushes and pops moves" | 08 (done: Fathom's process-wide lock and index; the table check before probing added) |
 | SPEC.md | §12.6, l. 2162 | "colour swap (python-chess `Board.mirror()`: …)" | 11 |
-| SPEC.md | §12.13, l. 2358 | "standard Syzygy tables named as in python-chess (`KRPvKR.rtbw`, `.rtbz`)" | 08 |
+| SPEC.md | §12.13, l. 2358 | "standard Syzygy tables named as in python-chess (`KRPvKR.rtbw`, `.rtbz`)" | 08 (done; "tables found otherwise are not hashed" replaced by the check on first use) |
 | SPEC.md | §13.14, l. 3215 | "drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG" | 14 |
 | SPEC.md | §13.14, l. 3225–3226 | "Matplotlib (with NumPy, Pillow and its other dependencies) is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec)." | 15 (16: "PyInstaller spec") |
 | SPEC.md | §13.15, l. 3243–3244 | "in DejaVu Sans (from Matplotlib; fpdf2's built-in fonts are Latin-1 only)" | 15 |
@@ -827,8 +829,14 @@ rust/                        Cargo workspace (not a Python package)
                              FEN/SAN/UCI (05a, §11), the .wpset codec (06a), PGN (09),
                              Syzygy (08); unit, perft, golden-fixture and garbage-input
                              tests; `cargo test` needs no Python
-    vendor/fathom/           card 08: Fathom at a pinned commit + its LICENSE (MIT)
-    build.rs                 card 08: compiles Fathom with the `cc` crate
+    vendor/fathom/           Fathom (MIT) at commit c9c6fef, copied unchanged: LICENSE,
+                             src/tbprobe.c, tbchess.c, tbprobe.h, tbconfig.h; VENDORED.md
+                             (provenance, SHA-256 of each file; §8.8)
+    fathom/stdendian.h       ours: the byte-order header tbprobe.c includes (Fathom's own copy
+                             is public domain, not vendored; §8.8)
+    build.rs                 compiles Fathom with the `cc` crate (card 08)
+    src/fathom.rs            the crate's only `unsafe`: the calls into Fathom, one process-wide
+                             lock; src/syzygy.rs the safe layer (names, probes, §8.8)
   py/                        crate `chesscore-py` (cdylib, [lib] name = "_chesscore",
                              test = false): PyO3 bindings only — argument conversion, GIL
                              release, error mapping; tested from Python (a Rust test binary
@@ -845,8 +853,9 @@ src/chess_trainer/
                              names, `build_id`), and from card 05b _guard.py (`_native`,
                              `NativePanicError`, the move error classes), _types.py
                              (constants, `Move`, `Piece`, `SquareSet`, `Status`, tables),
-                             _board.py (`Board`) (§11.10); from later cards syzygy.py (08),
-                             pgn.py (09), engine.py (10, pure Python UCI client)
+                             _board.py (`Board`) (§11.10), _wpset.py (06a), syzygy.py (08,
+                             §8.8); from later cards pgn.py (09), engine.py (10, pure Python
+                             UCI client)
   _chess_bridge.py           temporary adapters (§9.3), from card 05b until card 11
   py.typed                   already present
 hatch_build.py               build hook (§8.3)
@@ -954,7 +963,14 @@ no `attr`/file source), which would make Cargo.toml the version. So:
   `rust-toolchain.toml` and the notices' "| Crate | Licence | Source |" table by name, licence
   and source. Card 08's `cc` is a build dependency and goes into `NOT_LINKED`; Fathom (vendored C,
   linked) gets a `CRATES`-style row of its own (or a `LIBRARIES` row with
-  `distribution=None`), whichever card 08 finds simpler.
+  `distribution=None`), whichever card 08 finds simpler. *As built (08)*: `cc`,
+  `find-msvc-tools` and `shlex` in `NOT_LINKED`; Fathom in a tuple of its own,
+  `about.VENDORED` (`_Vendored(name, version = the abbreviated commit, licence, author,
+  source)`), listed by `library_credits()` after `CRATES`, and in its own table "| Code |
+  Licence | Source |" of `THIRD_PARTY_NOTICES.md` with the MIT notice and its copyright lines.
+  `tests/test_about.py` checks the table, the folder's `VENDORED.md` (commit, files, SHA-256)
+  and the copyright lines (a `LIBRARIES` row with `distribution=None` would have shown
+  Python's version).
 - `.gitignore` already ignored `*.so` and `target/` (which covers `rust/target/`); card 04
   added `*.pyd` (Windows) and `*.dylib`.
 - Card 04 verified the hook with maturin reading a `[project]` table it does not own (`dynamic
@@ -1025,7 +1041,9 @@ by §8.3's crate-row rule it gets **no** About or notices row (it is in `tests/t
 or not, is again the user's decision.
 
 Fathom is vendored C, not a crate: its `LICENSE` sits next to it, and its row is in
-`THIRD_PARTY_NOTICES.md` and the About list (card 08; see §8.3 for where).
+`THIRD_PARTY_NOTICES.md` and the About list (card 08: `about.VENDORED`, §8.3). Its build
+crate `cc` (with `find-msvc-tools`, `shlex`; all MIT OR Apache-2.0) passes `cargo deny`
+unchanged.
 
 ### 8.7 PyO3 and Python 3.14
 
@@ -1039,14 +1057,202 @@ types with interior mutability must still be `Sync` or marked `unsendable`.
 
 ### 8.8 Fathom (card 08)
 
-Vendored from `github.com/jdart1/Fathom` (MIT) at a pinned commit into `rust/core/vendor/fathom/`
-(`src/tbprobe.c`, which includes `tbchess.c`, plus `tbprobe.h`, `tbconfig.h`, `stdendian.h`,
-`LICENSE`), compiled by `rust/core/build.rs` with the `cc` crate (C99/C11; warnings off for the
-vendored file only). Points card 08 must settle: Fathom keeps **global state** (`tb_init(path)`),
-so one process-wide instance guarded by a lock, re-initialised only with no probe in flight when
-the Syzygy folder changes (settings, download); `tb_probe_wdl` is thread-safe, the root/DTZ
-probes have historically not been — serialise them if so; MSVC needs C11 atomics support (or
-Fathom's no-atomics configuration); DTZ conventions vs python-chess's (card 02 fixtures decide).
+*The plan* (card 01): vendor `github.com/jdart1/Fathom` (MIT) at a pinned commit into
+`rust/core/vendor/fathom/`, compile it with `cc` from `rust/core/build.rs`, and settle Fathom's
+global state, its thread safety, MSVC's C11 atomics and the DTZ conventions. *As built* (card 08):
+
+**What is vendored.**
+- Upstream `https://github.com/jdart1/Fathom`, commit `c9c6fef0dddc05d2e242c183acf5833149ab676d`
+  (2025-12-23), fetched into an empty scratch directory. Copied unchanged into
+  `rust/core/vendor/fathom/`, at their upstream paths: `LICENSE`, `src/tbprobe.c` (which
+  includes `src/tbchess.c`), `src/tbchess.c`, `src/tbprobe.h`, `src/tbconfig.h`.
+- `VENDORED.md` there records the URL, the commit, every file with its SHA-256 and what was left
+  out. `tests/test_about.py` checks the hashes, so an edit or an unrecorded file fails.
+- **Licence check**: `LICENSE` is MIT (Ronald de Man 2013–2018, basil00 2015, Jon Dart
+  2016–2025), and each copied file's header carries the MIT notice; none mentions the GPL.
+  Fathom's README says the probing code derives from Cfish's `tbprobe.c`, which Ronald de Man
+  released for unrestricted use, and the board code is basil00's MIT code: nothing comes from
+  Stockfish's GPL `tbprobe`.
+- **Not vendored: `src/stdendian.h`**, whose header says "Public Domain" (a gist by Michael
+  Clark), not MIT. The user's decision (2026-11-19): write our own. `rust/core/fathom/stdendian.h`
+  supplies the byte order and 16/32/64-bit swaps that `tbprobe.c` uses, and stops a big-endian
+  build. `tbprobe.c` includes it with quotes; the vendored folder has none, so the include path
+  finds ours. Also left out: `src/apps/`, `Makefile`, `README.md`.
+
+**Build.**
+- `rust/core/build.rs` uses `cc` 1.11.2, a build-only crate (with `find-msvc-tools` and `shlex`;
+  in `tests/test_about.py`'s `NOT_LINKED`; `cargo deny` passes). It compiles `tbprobe.c` alone
+  into `libfathom.a`, linked into `chesscore`.
+- Include path: `fathom/` (ours) before `vendor/fathom/src` (`tbprobe.h` includes
+  `<tbconfig.h>`). `TB_NO_HELPER_API` drops Fathom's unused helpers.
+- Flags: `-std=gnu11 -w` with gcc and clang (C11 `<stdatomic.h>`, POSIX `mmap` and `pthread`);
+  `/std:c11 /experimental:c11atomics /w` with MSVC (Visual Studio 2022 17.5 or later; current
+  Fathom has no no-atomics configuration). Warnings are off for the vendored code only.
+- `NDEBUG` is not defined, so Fathom's `assert`s stay on: a table that failed one (it never
+  reaches Fathom, below) would stop the process with a message rather than read out of bounds.
+  Optimisation follows the cargo profile.
+- Verified on Linux (gcc 15.2). macOS (clang, Fathom's POSIX code) and Windows (MSVC, Fathom's
+  Win32 mutexes and file mapping) are written but not built: card 16.
+- The build id (§8.4) already hashes every `.c` and `.h` under `rust/`.
+
+**Code.**
+- `rust/core/src/fathom.rs` holds the crate's only `unsafe`. The crate went from
+  `forbid(unsafe_code)` to `deny`, because `forbid` cannot be lifted for one module; this module
+  has `allow` and a `SAFETY` comment per call. It declares `tb_init`, `tb_probe_wdl_impl` and
+  `tb_probe_root_impl`. The header's `tb_probe_wdl`/`tb_probe_root` are `static inline`
+  wrappers that refuse castling rights and, for WDL, a non-zero halfmove clock: we refuse
+  castling ourselves and always pass a zero clock.
+- `rust/core/src/syzygy.rs` is the safe layer. The names: `material_key`, `is_tablename`,
+  `dependencies`. `Tables` (`open`, `close`, `probe_wdl`, `probe_dtz`, `probe_root`) and
+  `ProbeError`.
+- Before every Fathom call, `check` refuses castling rights and more than 7 pieces (python-chess's
+  `KeyError` texts) and invalid positions (`MissingTableError`). So Fathom only sees what its
+  fixed-size move arrays (`TB_MAX_MOVES`, `TB_MAX_CAPTURES`) are sized for.
+- Bindings (`rust/py/src/syzygy.rs`): a frozen pyclass `Tablebase(directory=None)` whose probes
+  release the GIL; `TableError(kind, message)`; and `syzygy_key`, `syzygy_dependencies`,
+  `syzygy_is_tablename`.
+- Facade `chess_trainer.chesscore.syzygy`, with python-chess's names:
+  - `Tablebase()`; `add_directory(directory)`, one directory per instance, which returns the
+    number of table files; `probe_wdl`, `probe_dtz`, `close`, and a context manager.
+  - `open_tablebase`, `calc_key`, `all_dependencies`, and `is_tablename` with python-chess's
+    keywords.
+  - `MissingTableError(KeyError)`.
+  - Added: `probe_root(board)` → `RootProbe(dtz, moves)`, each `RootMove(move, dtz, zeroing,
+    end)` in `legal_moves` order, `end` a `MoveEnd` (none, checkmate, stalemate, insufficient
+    material). It is one native call per position.
+
+**Names** were matched to python-chess by observing it, never by reading its code:
+- `is_tablename` against every string of up to 7 characters over `KQRBNPvx` with six keyword
+  combinations: 14.4 million cases, no difference.
+- `all_dependencies` against every material of up to 7 pieces (3,003), and `calc_key` against
+  the fixtures.
+- The rules: a material key is White's pieces, `v`, Black's, each in `K Q R B N P` order. A
+  table name puts the side with more pieces first; between equal counts, the side with the
+  stronger pieces (Q > R > B > N > P). The dependencies close under captures of non-kings and
+  promotions, with KvK left out. `is_tablename` wants two non-empty sides of piece letters;
+  with `one_king`, each side starts with `K` and the name is not KvK; then the piece count; then,
+  if `normalized`, sorted sides with the stronger side first.
+
+**From Fathom to python-chess's raw values** (also in `syzygy.rs`):
+- **WDL** is `tb_probe_wdl_impl` minus 2. It is clock-blind like the raw value.
+- **DTZ** comes from `tb_probe_root`, which first runs Ronald de Man's `probe_dtz` (the algorithm
+  python-chess's probe follows: capture resolution, en passant, the off-by-one) and then probes
+  every legal move. Its result holds |DTZ| and a WDL computed from the DTZ, whose sign is the
+  DTZ's. A root without moves comes back as `TB_RESULT_CHECKMATE` (raw DTZ −1, python-chess's
+  value, §5.6) or `TB_RESULT_STALEMATE` (0).
+- **Per move**, Fathom gives the DTZ counted from the root, for the mover:
+  - 1 for a mate;
+  - after a zeroing move, −1, −101, 0, 101 or 1 from the child's WDL (win, cursed win, draw,
+    blessed loss or loss for the opponent);
+  - after any other move, the child's DTZ, negated and one ply further from 0.
+- That is the service's `MoveEval.dtz` exactly. `tablebase/service.py` recovers the child's raw
+  DTZ for the clock judgement:
+  - after a non-zeroing move, it is exact;
+  - after a zeroing move, Fathom gives only the child's WDL, so the service uses a DTZ with the
+    same sign and on the same side of 100. That is all a judgement at clock 0 reads, because a
+    win's raw DTZ is within 1…100 exactly when its WDL is 2 (likewise for losses, cursed wins
+    and blessed losses). Every pin and both dumps below agree.
+- Per-move results are matched to our legal moves by from, to and promotion. A count or a move
+  that does not match is `ProbeError::Inconsistent`, a `MissingTableError`; it has never
+  happened.
+- No raw value differs on a valid position:
+  - `tests/chesscore/test_golden_syzygy.py` passes for both implementations, so the 74 chesscore
+    skips are gone;
+  - `rust/core/tests/syzygy.rs` checks the same fixture plus the service's per-move DTZ from
+    `probe_root`;
+  - a throw-away differential matched python-chess byte for byte on 56,084 positions: 20,000
+    seeded random valid ≤ 5-piece positions (382 with an en passant square, 23 cursed or
+    blessed), the fixture positions, and every fourth ≤ 5-piece pool position in all four
+    orientations with all its children.
+- **Invalid positions** differ, and nothing probes them. python-chess's values there are
+  accidents of its search: `4k3/8/8/8/8/8/8/P3K3 w` (a pawn on the first rank) and
+  `3kk3/8/8/8/8/8/8/4K3 w` probe 0/0; `4k3/4Q3/8/8/8/8/8/4K3 w` (the side not to move in check)
+  raises `MissingTableError` for "KQv" after "capturing" the king. The facade raises
+  `MissingTableError` for every invalid board, because Fathom's own validity check is weaker
+  and some invalid boards are unsafe to hand it. The service checks `is_valid()` first, and the
+  golden tests skip invalid positions.
+
+**Global state and locking** (also in `fathom.rs`):
+- Fathom keeps one process-wide index. `tb_init(path)` indexes a directory, opening each table
+  file only to check its size, and probes map the tables they need lazily.
+- Every call into Fathom happens under one Rust `Mutex` (`fathom::STATE`); a `Prober` exists
+  only while it is held. So `tb_init` never runs during a probe, and the root probe, which
+  Fathom says is not thread-safe, is serialised. The WDL probe, which is thread-safe, goes
+  through the same lock: one rule, and a probe takes microseconds.
+- The index follows the `Tables` probing. It is rebuilt when another directory probes, or a
+  `Tables` opened after the last rebuild (a generation number): a finished download or a new
+  settings folder is seen by the next service. It is freed when the last `Tables` closes.
+- **A Fathom quirk found here**: freeing is `tb_init("")`, which unmaps every table but leaves
+  the hash index pointing at the freed entries, and the path list freed. A probe after it
+  segfaulted: a facade test caught it. So nothing probes until `tb_init(path)` has rebuilt the
+  index, and a `Tables` without a usable directory never calls Fathom; it answers bare kings,
+  the one position Fathom needs no table for, itself (0/0, every move 0). Pinned by
+  `probes_after_the_last_close_are_safe` (Rust) and the facade tests.
+- The bindings call `py.detach` before taking the lock, and nothing under the lock takes the
+  GIL, so they cannot deadlock.
+- **Our threads**:
+  - In the app, only the endgame session's worker thread probes. `start_engines` creates the
+    session's one service on the worker; the endgame page (`ui/endgame_view.py`) creates none;
+    the settings Engines tab uses only `TablebaseStore`, which downloads and checks files and
+    never opens a service (`open_service` is used by tests only).
+  - A session closing while the next one starts may leave two services on one folder for a
+    moment. The newer one's first probe rebuilds the index, and the older one keeps working on
+    it.
+  - The pool scripts' `multiprocessing` workers (`scripts/endgame_pool/sim.py`'s `JudgePool`;
+    `forkserver` on Linux since Python 3.14, `spawn` on macOS and Windows) each create their
+    own service in their own process, so each has its own Fathom; the parent never probes.
+  - `tests/tablebase/test_tablebase_service.py`'s eight-thread test and
+    `tests/chesscore/test_syzygy.py`'s two-directory thread test match one thread's results.
+
+**Untrusted table files** (invariant 5; the user's decision, 2026-11-19: "hash on first use"):
+- Fathom does not bounds-check what it reads. Corrupt header fields become wild offsets; a
+  symbol count trips an `assert` (abort); a failed `mmap` calls `exit()`.
+- Table files reach it from:
+  - the app's download folder (`user_data_dir/tablebases`; each file checked for size and
+    SHA-256 as it arrives, `tablebase/store.py`);
+  - a user-chosen folder (`engines.syzygy_path`, never checked before);
+  - `data/syzygy` (dev only; `scripts/fetch_tablebases.py` checks it against
+    `scripts/tablebases.sha256`, the same hashes).
+- The tablebase service, the app's only way to Fathom, checks before every probe that every
+  table the probe may read matches the bundled manifest (both files, size and SHA-256): the
+  position's own table and every table reachable by captures and promotions, a superset of
+  what Fathom opens for it.
+- Each file is hashed once per run, keyed by path, size and modification time, the first time
+  a probe needs it. The service also remembers each checked material key.
+- A table that fails, or is not in the manifest (more than 5 pieces), is `MISSING_TABLES` with
+  the table names, and the judge uses Stockfish, as SPEC §12.13 already promised. Today that
+  promise did not hold: python-chess raised `ValueError`, `OSError`, `struct.error` or
+  `IndexError` on a damaged file, which the session worker's last guard turned into `CRASHED`,
+  or it returned wrong values (a zeroed tail of a WDL file).
+- `supports()` and `tables` stay name-based (`tests/tablebase/test_tablebase_support.py` builds
+  services on empty files). `tb_init` only opens, `fstat`s and closes the files it indexes
+  (printing "Incomplete tablebase file" for a size that is not 16 mod 64), so an unchecked file
+  is never read.
+- Tests: `tests/tablebase/test_tablebase_files.py` covers a damaged body behind an intact header
+  (only the hash shows it), a truncated file, a table not in the manifest, and a restored file
+  hashed again.
+- Cost: hashing runs at about 334 MiB/s on the reference machine. The median dependency closure
+  is 5.5 MiB (about 16 ms); the largest, KPPvKP, is 850 MiB (about 2.5 s), once per run; all 290
+  files take 2.8 s.
+- **Residual risk**:
+  - (a) a file changed during a run after it was hashed: truncated in place while mapped
+    (`SIGBUS`, which python-chess's `mmap` shared), or replaced between hashing and Fathom's
+    first open;
+  - (b) Fathom's `exit()` if mapping a checked file fails (address space or memory exhausted);
+  - (c) the facade trusts the directory it is given (only the service, the golden tests and
+    the scripts use it, the last two on `data/syzygy`);
+  - (d) a bug in Fathom itself on valid tables (mature, widely used code).
+
+**Platform notes for card 16.**
+- Fathom takes a list of directories separated by `:` (`;` on Windows), so a folder whose path
+  contains one holds no tables for it. The facade then probes nothing: `MISSING_TABLES`, and
+  Stockfish judges. Stockfish's `SyzygyPath` has the same limit.
+- On Windows, Fathom opens files with `CreateFileA` (`_UNICODE` not defined), so a non-ASCII
+  folder path (a user name with accents in the default download folder) works only if the
+  process code page is UTF-8. The packaged app's manifest can set that (`activeCodePage`);
+  otherwise the tables are not found (`MISSING_TABLES`, never a crash).
+- `THIRD_PARTY_NOTICES.md`, which holds Fathom's MIT notice, is not bundled in builds today. A
+  binary distribution must ship that notice.
 
 ### 8.9 What each build machine needs
 
@@ -1054,7 +1260,8 @@ Fathom's no-atomics configuration); DTZ conventions vs python-chess's (card 02 f
   and **cargo-deny** (`cargo install --locked cargo-deny`).
 - **A C compiler** for Fathom and for linking: Linux gcc or clang (`build-essential`), macOS the
   Xcode Command Line Tools, Windows Visual Studio Build Tools with "Desktop development with C++"
-  (also what Rust's MSVC target links with).
+  (also what Rust's MSVC target links with; 2022 17.5 or later for `/experimental:c11atomics`,
+  card 08; unverified until card 16).
 - maturin comes from pip (build requirement, `dev` extra).
 - The cargo commands of §8.6 configure PyO3 from the `python3` on PATH (`PYO3_PYTHON`
   overrides it); the build hook and `maturin develop` pass the venv's interpreter themselves.
@@ -1286,6 +1493,15 @@ B5 and B7 still read `removed by card 07b` (written before the split); they are 
   repetitions (§5.4 row 15); the sampled move, each candidate line's first move (`candidates`)
   and the best move of `stockfish.evaluation` come back through `move_to_native`. Options,
   validation, process handling and score parsing are untouched.
+
+**B11 removed (08).** `tablebase/service.py` imports no `chess`: it probes through the facade's
+`chesscore.syzygy` (Fathom, §8.8). `_work(board)` is now `board.copy(stack=False)`, a private
+native copy so that no other thread can change the position mid-call (the copy the probes needed
+for python-chess's push/pop is no longer needed for that). `classify_moves` makes one native call
+per position (`probe_root`) instead of a python-chess probe per move, and `_judge_move` reads the
+root probe's `RootMove` (the move native already). The service's own logic (support, the 50-move
+judgement, terminal and dead positions, `MoveEval`) is unchanged; the probes now first check
+every table they may read against the manifest (§8.8). The golden pins are unchanged.
 
 **B3, B4, B5, B7 removed (07c).** `Game.moves` is native (hub 4), so `game_store` encodes and
 decodes it directly (one native call per game since 07c, §10.11), `book.book_graph` stores
@@ -1684,6 +1900,44 @@ Card 10 removes it. Everything else is the native board (`push`, `epd`, `copy` a
 5–50× faster, §11.9), the `.wpgames` codec's one call per game (§11.12) and the statistics'
 mask reads (§11.11). The throw-away scripts (`make_corpus.py`, `dump.py`, `bench.py`,
 `real_engine.py`, `render_game_view.py`) are kept with card 07c's notes, outside the repo.
+
+### 10.12 Syzygy probing (card 08)
+
+The tablebase service and the raw probes, before (python-chess's `chess.syzygy` plus B11's
+conversion) and after (Fathom through `chesscore.syzygy`). Same machine and method, medians of
+5 rounds per call, warm (tables mapped, files hashed), both runs back to back on an idle machine
+(2026-11-19); "before" = `385ff13` (`git archive` with the same compiled module first on
+`PYTHONPATH`); `data/syzygy`. "Pool" = the first 300 served ≤ 5-piece positions of the bundled
+pool, 19.8 legal moves each; "golden" = the 100 valid, supported positions of `syzygy.json`,
+11.7 legal moves each.
+
+| What (per position) | Pool before | Pool after | Golden before | Golden after |
+|---|---|---|---|---|
+| `TablebaseService.classify_moves` | 10,849 µs | 121 µs | 6,366 µs | 88 µs |
+| `result_preserving_moves` | 10,851 µs | 120 µs | 6,388 µs | 84 µs |
+| `PositionJudge.check`, exact (`result` + `classify_moves`) | 10,983 µs | 203 µs | 7,137 µs | 139 µs |
+| `TablebaseService.result` | 138 µs | 80 µs | 761 µs | 61 µs |
+| `TablebaseService.probe_dtz` | 129 µs | 79 µs | 763 µs | 62 µs |
+| `TablebaseService.probe_wdl` | 69 µs | 4.2 µs | 56 µs | 3.6 µs |
+| raw `Tablebase.probe_wdl` (pool) | 49.4 µs (20,000/s) | 0.6 µs (1.6 M/s) | | |
+| raw `Tablebase.probe_dtz` (pool) | 106 µs (9,400/s) | 75 µs (13,400/s) | | |
+
+`classify_moves` is now one root probe in Fathom instead of a python-chess DTZ probe per move
+(90×); the judge's exact check, which also calls `result`, is 54× faster. A DTZ alone gains
+least (1.4–1.7×): Fathom's public route to it, `tb_probe_root`, probes every legal move too.
+A one-entry cache of the last root probe would halve the judge's check (`result` then
+`classify_moves` on the same position); not done, since 0.2 ms per check is already far below
+a Stockfish call. B11's conversion (about 3 %, §10.10) is gone with python-chess.
+
+First use, in a fresh process (hashing every table a probe needs, once per run, §8.8): the
+first exact check of one KPvKB position 4.9 ms (0.05 ms again); all 2,666 served ≤ 5-piece
+positions of the pool 0.89 s in the first pass, 0.33 s in the second. Hashing runs at about
+334 MiB/s; the worst single closure, KPPvKP's 850 MiB, takes about 2.5 s, once per run.
+
+Whole runs: the 56,084-position raw differential (§8.8) 3.6 s after; the service dump over the
+pool's ≤ 5-piece positions (38,387 records, every orientation, several clocks, children) 9.6 s
+after (each run took minutes before). The throw-away scripts (`card08.py`, `damage.py`,
+`firstuse.py`) are kept with card 08's notes, outside the repo.
 
 ## 11. The chess core (card 05a)
 
@@ -2263,8 +2517,18 @@ subclass, `to_raw()` read once per position in the encoder and `setfile.position
   failures are `SetRecordError` with `setfile`'s messages, and `game_store` reads a truncated
   record's moves up to the end of data, so even its end-of-data offset is the old one.
 
-**Later cards:** `chess.pgn` and `chess.svg.Arrow` (09), `chess.syzygy` (08), `chess.engine`
-(10), `chess.__version__` in `tests/test_about.py` (11).
+**08** (all done in 08)
+- `chess.syzygy` is the facade's `chesscore.syzygy` (§8.8) with python-chess's names for what
+  the service and the golden tests use: `Tablebase()`, `add_directory` (one directory per
+  instance), `probe_wdl`, `probe_dtz`, `close`, `open_tablebase`, `calc_key`,
+  `all_dependencies`, `is_tablename`, `MissingTableError`. Not offered: `add_directory`'s
+  `load_wdl`/`load_dtz`, `calc_key`'s `mirror`, `all_dependencies`'s `one_king` (no caller), the
+  DTM probes. Added: `probe_root`, a position's DTZ and every move's in one call, which the
+  service's `classify_moves` uses (invariant 6). Invalid boards raise `MissingTableError`
+  (python-chess probes some of them, with arbitrary values; §8.8).
+
+**Later cards:** `chess.pgn` and `chess.svg.Arrow` (09), `chess.engine` (10),
+`chess.__version__` in `tests/test_about.py` (11).
 
 ### 11.12 The `.wpset` codec (card 06a)
 

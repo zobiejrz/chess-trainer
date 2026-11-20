@@ -6,8 +6,12 @@
 //! FEN, SAN, UCI and raw positions' integers are untrusted input: nothing here may panic on
 //! them, so the crate denies `unwrap`, `expect`, `panic!` and indexing outside its tests
 //! (invariant 5).
+//!
+//! `unsafe` is denied everywhere but in `fathom`, the calls into the vendored C Syzygy prober
+//! (native DESIGN §8.8), where each call carries its safety argument. (Until card 08 the crate
+//! forbade it outright; `forbid` cannot be lifted for one module.)
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![cfg_attr(
     not(test),
     deny(
@@ -22,11 +26,13 @@ pub mod attacks;
 pub mod bitboard;
 pub mod board;
 pub mod error;
+mod fathom;
 pub mod fen;
 pub mod movegen;
 pub mod position;
 pub mod san;
 pub mod status;
+pub mod syzygy;
 pub mod types;
 pub mod uci;
 pub mod wpset;

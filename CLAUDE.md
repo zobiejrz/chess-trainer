@@ -63,7 +63,8 @@ hook in `hatch_build.py` runs maturin (native DESIGN §8). Every build machine n
   (`. "$HOME/.cargo/env"`).
 - **A C compiler and linker**: gcc or clang on Linux (`build-essential`); the Xcode Command
   Line Tools on macOS (`xcode-select --install`); on Windows, the Visual Studio Build Tools
-  with "Desktop development with C++" (Rust's MSVC target links with it).
+  with "Desktop development with C++" (Rust's MSVC target links with it; 2022 17.5 or later,
+  for the C11 atomics the vendored Fathom needs). The compiler also builds Fathom.
 - **cargo-deny** for the licence check: `cargo install --locked cargo-deny`.
 
 The `cargo` commands configure PyO3 from the `python3` on PATH (set `PYO3_PYTHON` to the
@@ -112,7 +113,9 @@ src/chess_trainer/
                i18n/<code>.json language files (read via importlib.resources)
   app.py       QApplication bootstrap, logging, startup error dialog
 rust/          Cargo workspace of the native module (native DESIGN §8.1): core/ (crate `chesscore`,
-               the chess logic, no PyO3), py/ (crate `chesscore-py`: the PyO3 bindings, built as
+               the chess logic, no PyO3; vendor/fathom/ = the Syzygy prober, MIT C copied
+               unchanged and compiled by core/build.rs, the only `unsafe` in core/src/fathom.rs;
+               fathom/stdendian.h is ours), py/ (crate `chesscore-py`: the PyO3 bindings, built as
                chess_trainer._chesscore; build.rs embeds the source hash), Cargo.lock,
                deny.toml (crate licence allowlist)
 rust-toolchain.toml  the pinned Rust toolchain (at the root: rustup reads it from the cwd up)

@@ -129,10 +129,11 @@ class TablebaseStore:
             (self.directory / f.name).unlink(missing_ok=True)
 
     def open_service(self) -> TablebaseService:
-        """A service on the downloaded tables; they must all be there."""
+        """A service on the downloaded tables, checked against this manifest; they must all be
+        there."""
         if not self.is_complete():
             raise FileNotFoundError(f"the tablebases in {self.directory} are incomplete")
-        return TablebaseService(self.directory)
+        return TablebaseService(self.directory, self.files)
 
     # --- download -------------------------------------------------------------------------
 

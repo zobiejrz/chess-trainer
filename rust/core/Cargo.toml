@@ -7,6 +7,11 @@ publish.workspace = true
 [lib]
 crate-type = ["rlib"]
 
+# Build-only: compiles the vendored Fathom (vendor/fathom/, native DESIGN §8.8) in build.rs.
+# Runs while compiling and is not linked into the module (tests/test_about.py, NOT_LINKED).
+[build-dependencies]
+cc = "1.11.1"
+
 # Test-only: the fixture-driven tests read card 02's JSON and zstd fixtures in
 # tests/chesscore/golden/ (native DESIGN §11.8). Never linked into the module.
 [dev-dependencies]

@@ -13,6 +13,8 @@ __all__ = [  # PyO3 lists every export
     "MoveError",
     "PanicException",
     "RecordError",
+    "TableError",
+    "Tablebase",
     "_panic_for_tests",
     "attack_tables",
     "build_id",
@@ -27,6 +29,9 @@ __all__ = [  # PyO3 lists every export
     "move_from_uci",
     "move_uci",
     "scan_forward",
+    "syzygy_dependencies",
+    "syzygy_is_tablename",
+    "syzygy_key",
 ]
 
 class PanicException(BaseException):
@@ -42,6 +47,10 @@ class RecordError(Exception):
     fen, number)`; `puzzle` is the record's index or `None` between records; kind 0: `text` is
     the message; kind 1, an invalid position: `fen` and the status bits in `number`; kind 2, an
     illegal move: `fen`, the move's UCI in `text` and its ply in `number`."""
+
+class TableError(Exception):
+    """A Syzygy probe that gives no value: `args` is `(kind, message)`, kind 0 a table missing
+    or unreadable (or an invalid position), 1 castling rights or too many pieces."""
 
 def build_id() -> str:
     """The hash of the Rust sources the module was built from (`rust/py/build.rs`)."""
@@ -184,3 +193,34 @@ class Board:
         """By one of the core's flips: 0 vertical, 1 horizontal, 2 diagonal, 3 anti-diagonal."""
 
     def transform_with(self, f: Callable[[int], int]) -> Board: ...
+
+@final
+class Tablebase:
+    """The Syzygy tables of one directory (none: no tables), probed through Fathom; probes
+    release the GIL and may run from several threads."""
+
+    def __new__(cls, directory: str | None = None) -> Tablebase: ...
+    def close(self) -> None:
+        """Ends the use of the tables (probes then fail); the last open one frees Fathom's maps."""
+
+    def probe_wdl(self, board: Board) -> int:
+        """The raw WDL for the side to move (`TableError`)."""
+
+    def probe_dtz(self, board: Board) -> int:
+        """The raw DTZ for the side to move (`TableError`)."""
+
+    def probe_root(self, board: Board) -> tuple[int, list[tuple[int, int, bool, int]]]:
+        """The raw DTZ and, in `legal_moves` order, every legal move as `(packed move, DTZ from
+        the root for the mover, zeroing, end)`, end 0 none, 1 checkmate, 2 stalemate,
+        3 insufficient material (`TableError`)."""
+
+def syzygy_key(board: Board) -> str:
+    """python-chess's `calc_key(board)`: `KRPvKR`."""
+
+def syzygy_dependencies(targets: Sequence[str]) -> list[str]:
+    """python-chess's `all_dependencies(targets)`, sorted (`ValueError` for a malformed key)."""
+
+def syzygy_is_tablename(
+    name: str, one_king: bool, piece_count: int | None, normalized: bool
+) -> bool:
+    """python-chess's `is_tablename(name, one_king=…, piece_count=…, normalized=…)`."""

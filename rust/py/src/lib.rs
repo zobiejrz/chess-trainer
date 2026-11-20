@@ -16,6 +16,7 @@
 mod board;
 mod convert;
 mod errors;
+mod syzygy;
 mod wpset;
 
 use pyo3::prelude::*;
@@ -38,6 +39,10 @@ mod _chesscore {
     use crate::board::Board;
     #[pymodule_export]
     use crate::errors::MoveError;
+    #[pymodule_export]
+    use crate::syzygy::{
+        TableError, Tablebase, syzygy_dependencies, syzygy_is_tablename, syzygy_key,
+    };
     #[pymodule_export]
     use crate::wpset::{
         RecordError, decode_game_moves, decode_set_records, encode_game_moves, encode_set_lines,

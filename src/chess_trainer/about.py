@@ -7,8 +7,9 @@ exists; sounds and the icon have no metadata container, so their credits are con
 the files' `LICENSE.md`. Library licences are fixed SPDX expressions (package metadata is
 inconsistent, and a frozen build may not ship it); versions are read from the installed
 distributions when available. The Rust code compiled into the native module has no distribution
-metadata, so its versions are constants, checked against `rust/Cargo.lock` by a test. Credit
-texts are in the current language (§8.1); names, licences and sources are not translated.
+metadata, so its versions are constants, checked against `rust/Cargo.lock` by a test; so is the
+C code vendored into it (Fathom), whose version is the upstream commit. Credit texts are in the
+current language (§8.1); names, licences and sources are not translated.
 """
 
 from __future__ import annotations
@@ -149,6 +150,30 @@ shipped targets. Proc-macro and build-only crates run while compiling and are no
 they are not listed (cargo-deny vets their licences too). Kept apart from `LIBRARIES`, whose
 entries are Python distributions with metadata the build copies; a test checks it against
 `rust/Cargo.lock`, the toolchain pin and the crate table in `THIRD_PARTY_NOTICES.md`."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Vendored:
+    name: str
+    version: str
+    """The upstream commit copied, abbreviated (its `VENDORED.md` names it in full)."""
+    license: str
+    author: str
+    source: str
+
+
+VENDORED: tuple[_Vendored, ...] = (
+    _Vendored(
+        "Fathom (Syzygy tablebase probing)",
+        "c9c6fef",
+        "MIT",
+        "Ronald de Man, basil00, Jon Dart",
+        "https://github.com/jdart1/Fathom",
+    ),
+)
+"""The C code compiled into the native module, vendored at a pinned commit under
+`rust/core/vendor/` with its licence (native DESIGN §8.8). A test checks it against each
+folder's `VENDORED.md` and the C code table in `THIRD_PARTY_NOTICES.md`."""
 
 
 @functools.cache
@@ -293,7 +318,7 @@ def asset_credits(
 
 
 def library_credits() -> list[Credit]:
-    """The libraries the app runs on, with their installed versions, then the Rust code
+    """The libraries the app runs on, with their installed versions, then the Rust and C code
     compiled into its native module, with the versions it was built from."""
     credits = [
         Credit(lib.name, _version(lib.distribution), lib.license, sources=(lib.source,))
@@ -302,6 +327,10 @@ def library_credits() -> list[Credit]:
     credits += [
         Credit(crate.name, crate.version, crate.license, sources=(crate.source,))
         for crate in CRATES
+    ]
+    credits += [
+        Credit(code.name, code.version, code.license, code.author, (code.source,))
+        for code in VENDORED
     ]
     return credits
 

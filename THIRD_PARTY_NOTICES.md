@@ -150,6 +150,41 @@ macOS, Windows). Proc-macro and build-only crates, such as PyO3's macros, `syn` 
 | libc | MIT OR Apache-2.0 | https://github.com/rust-lang/libc |
 | once_cell | MIT OR Apache-2.0 | https://github.com/matklad/once_cell |
 
+## C code in the native module
+
+The native module also contains C code, copied unchanged at a pinned commit into
+`rust/core/vendor/` with its licence (each folder's `VENDORED.md` names the commit and the files)
+and compiled by `rust/core/build.rs` with the build-only crate `cc`. The About dialog lists it
+with the commit.
+
+| Code | Licence | Source |
+|---|---|---|
+| Fathom (Syzygy tablebase probing) | MIT | https://github.com/jdart1/Fathom |
+
+Fathom, commit `c9c6fef0dddc05d2e242c183acf5833149ab676d` (`rust/core/vendor/fathom/LICENSE`):
+
+> Copyright (c) 2013-2018 Ronald de Man<br>
+> Copyright (c) 2015 basil00<br>
+> Copyright (c) 2016-2025 by Jon Dart
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+> and associated documentation files (the "Software"), to deal in the Software without
+> restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+> Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or
+> substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+> BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+> NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The byte-order header Fathom includes (`stdendian.h`) is not Fathom's own copy, which is marked
+public domain rather than MIT: `rust/core/fathom/stdendian.h` was written for this project.
+
 ## Not included: engines the app runs
 
 Rated endgames (SPEC §12) run two chess engines that the user installs and chooses in

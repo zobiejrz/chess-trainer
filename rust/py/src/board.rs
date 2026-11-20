@@ -59,7 +59,7 @@ pub struct Board {
 }
 
 impl Board {
-    fn position(&self) -> &Position {
+    pub(crate) fn position(&self) -> &Position {
         self.inner.position()
     }
 

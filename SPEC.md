@@ -1493,7 +1493,8 @@ included; it is disabled otherwise. Rated endgames have no pause.
   metadata, §12.6, piece-set manifests, including installed user piece sets); the sounds and icon, which have none, use constants that
   match their `LICENSE.md`. Library versions are read from the installed
   distributions; the Rust standard library and the crates compiled into the native module
-  (§11), which have no distribution metadata, show the versions it is built from. A separate list names the engines the app runs but does not ship (Stockfish,
+  (§11), which have no distribution metadata, show the versions it is built from, and the C
+  code vendored into it (Fathom, the Syzygy prober, §12.3) the upstream commit. A separate list names the engines the app runs but does not ship (Stockfish,
   GPL-3.0; Maia-3, AGPL-3.0, §12.5) and the data it downloads on request (the Syzygy
   tablebases, §12.13).
 - **Startup failure**: if the app cannot start (a damaged bundled set,
@@ -1944,7 +1945,10 @@ cross-compile, so each OS builds its own.
   The Rust standard library and every crate linked into the module are credited in the About
   dialog (§8) and `THIRD_PARTY_NOTICES.md`; proc-macro and build-only crates, which run only
   while compiling, are not. Every crate the build uses, linked or not, must be under a
-  licence that `rust/deny.toml` allows (checked by `cargo deny`).
+  licence that `rust/deny.toml` allows (checked by `cargo deny`). The module also links C
+  code vendored unchanged at a pinned commit under `rust/core/vendor/` (Fathom, MIT, the
+  Syzygy prober), compiled by `rust/core/build.rs` with the build-only crate `cc`; it is
+  credited the same way, with its commit, and its folder's `VENDORED.md` lists the files.
 - Builds install pinned versions: `pyproject.toml` keeps ranges (what the app supports, used
   by development installs), and `packaging/requirements-build.txt` pins every package of the
   runtime and the `build` extra, transitive ones included, with platform markers, so one file
@@ -2018,13 +2022,19 @@ lazily.
 
 - `supports(board)` is true iff the board is valid, has no castling rights and
   every table it may need is available. "Needed" is the position's own table
-  plus every table reachable by captures and promotions
-  (`chess.syzygy.all_dependencies`). Positions with insufficient material need
-  no table.
+  plus every table reachable by captures (of anything but a king) and promotions,
+  KvK aside. A table is named by its material, each side `K Q R B N P` in that
+  order, the side with more pieces first and, between equal counts, the side with
+  the stronger pieces (Q > R > B > N > P): `KRPvKR`, `KBvKN`. Positions with
+  insufficient material need no table.
 - `result(board)`: `Result.WIN` / `DRAW` / `LOSS` for the side to move, §12.4.
-- `probe_wdl(board)`, `probe_dtz(board)`: the raw Syzygy values (clock-blind,
-  python-chess conventions); checkmate is WDL -2 / DTZ 0, stalemate and
-  insufficient material are 0 / 0.
+- `probe_wdl(board)`, `probe_dtz(board)`: the raw Syzygy values for the side to
+  move, blind to the halfmove clock. WDL: -2 loss, -1 blessed loss (a loss the
+  50-move rule saves), 0 draw, 1 cursed win (a win it spoils), 2 win. DTZ: the
+  plies to the next capture or pawn move with best play, positive when winning
+  (1 to 100 for a win, above 100 for a cursed win), negative when losing (-1 to
+  -100, below -100 for a blessed loss), 0 for a draw. Checkmate is WDL -2 / DTZ 0,
+  stalemate and insufficient material are 0 / 0.
 - `classify_moves(board)`: `MoveEval(move, result, dtz)` for every legal move,
   in `board.legal_moves` order. `result` is for the mover, judged on the
   position the move leads to with its updated halfmove clock. `dtz` is signed,
@@ -2036,19 +2046,34 @@ lazily.
   resistance).
 - `result_preserving_moves(board)`: the moves achieving the best result among
   the legal moves. It equals `result(board)` except where DTZ rounding puts a
-  win exactly on the 50-move boundary (python-chess documents DTZ as possibly
-  off by one ply).
+  win exactly on the 50-move boundary (a DTZ value can be one ply short of the
+  true distance).
 - Checkmate (loss for the mated side, a mating move is a win with `dtz` 1),
-  stalemate, insufficient material and en passant (probed by python-chess,
-  including its effect on DTZ) are handled exactly.
+  stalemate, insufficient material and en passant (the probes take en passant
+  captures into account, including their effect on DTZ) are handled exactly.
 - A position the service cannot judge yields a typed `Unsupported(reason,
   detail)` (`INVALID_POSITION`, `CASTLING_RIGHTS`, `MISSING_TABLES`) from every
   method; `MissingTableError` never reaches callers. The judge (§12.9) then uses Stockfish.
 
-Thread safety: python-chess probes are thread-safe on distinct board objects
-but `probe_dtz` pushes and pops moves on its argument, so the service probes a
-private copy of every board it is given. It has no other mutable state, so one
-instance may be shared between threads.
+The probes run in Fathom (MIT, vendored C compiled into the native module, §11), which does
+not check what it reads from a table file, so a damaged file could crash the app. Before
+anything is probed, every table the probe may read (the position's own and every table
+reachable by captures and promotions) is therefore checked against the tablebase manifest
+(§12.13): both files listed, with that size and SHA-256. A file is hashed the first time a
+probe needs it, once per run (again if its size or modification time changes). A table
+that does not match, or is not in the manifest (tables of more than 5 pieces), is
+`MISSING_TABLES` for those probes, with the table names as detail, and the prober never opens
+it; `supports()` and `tables` still go by file names only. A folder whose path contains the
+path-list separator (`:`, or `;` on Windows) holds no tables for the prober, so its probes are
+`MISSING_TABLES` too (Stockfish's `SyzygyPath` cannot use such a folder either).
+
+Thread safety: the prober keeps one index of the tables for the whole process, and every
+probe holds one process-wide lock in the native module (the GIL released while waiting and
+probing), so probes from several threads and services run one at a time. The index is
+rebuilt, only between probes, when a service on another folder probes, or one created since
+the last rebuild (a download may have added files); it is freed when the last service
+closes. Each public method reads a private copy of the board it is given, and the record of
+checked tables is behind a lock, so one instance may be shared between threads.
 
 ### 12.4 Tablebase results and the 50-move rule
 
@@ -2353,7 +2378,8 @@ rating in practice (§12.12), and the original attempt's in a retry.
 `resources/tablebases/manifest.json` (`{"schema_version": 1, "tables": [{"file", "size",
 "sha256"}, ...]}`, sorted by file name) lists the 290 files of `scripts/tablebases.sha256` with
 their sizes (about 1 GB), written by `scripts/build_tablebase_manifest.py` (`--check` compares).
-The files are standard Syzygy tables named as in python-chess (`KRPvKR.rtbw`, `.rtbz`). Their
+The files are standard Syzygy tables, named by their material as in §12.3 (`KRPvKR.rtbw`,
+`.rtbz`). Their
 licence is not verified (the Syzygy generator is GPL-2.0 and the probing code unrestricted, but
 no licence for the table data was found); the app does not redistribute them: the user downloads
 them from the Lichess tablebase server, which `THIRD_PARTY_NOTICES.md` credits.
@@ -2375,8 +2401,10 @@ piece count), and while the download folder is in use and incomplete "Download (
 the download a progress bar, "N MB of M MB", "File i of n: name" and Cancel (keeping what was
 fetched); a failure shows the reason (or the free-space shortfall) and "Try again". The download
 runs in a worker thread; closing the window cancels it without waiting out a timeout. Downloaded
-files are verified as they arrive; tables found otherwise are not hashed (a damaged table is a
-`MISSING_TABLES`-like failure of the service, and the judge falls back to Stockfish).
+files are verified as they arrive. Whatever folder is in use, the tablebase service also checks
+each table against this manifest, size and SHA-256, the first time a probe needs it in a run
+(§12.3): a damaged or unknown table is `MISSING_TABLES` for those probes, and the judge falls
+back to Stockfish.
 
 ### 12.14 The endgame page
 

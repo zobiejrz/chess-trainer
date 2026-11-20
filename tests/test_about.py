@@ -1,3 +1,4 @@
+import hashlib
 import platform
 import re
 import tomllib
@@ -13,6 +14,7 @@ from chess_trainer.about import (
     ENGINES,
     LIBRARIES,
     UNKNOWN_LICENSE,
+    VENDORED,
     asset_credits,
     external_credits,
     library_credits,
@@ -113,7 +115,7 @@ def test_library_credits_have_versions_and_licences() -> None:
     credits = library_credits()
     assert [c.name for c in credits] == [lib.name for lib in LIBRARIES] + [
         crate.name for crate in CRATES
-    ]
+    ] + [code.name for code in VENDORED]
     python, *rest = credits
     assert python.detail == platform.python_version()
     chess_credit = next(c for c in credits if c.name == "python-chess")
@@ -121,7 +123,7 @@ def test_library_credits_have_versions_and_licences() -> None:
     assert chess_credit.license == "GPL-3.0-or-later"
     assert all(c.license and c.sources for c in rest)
     # the native module's crates show the versions it was built from
-    crate_credits = credits[len(LIBRARIES) :]
+    crate_credits = credits[len(LIBRARIES) : len(LIBRARIES) + len(CRATES)]
     assert [c.detail for c in crate_credits] == [crate.version for crate in CRATES]
     pyo3 = next(c for c in crate_credits if c.name == "PyO3")
     assert pyo3.license == "MIT OR Apache-2.0"
@@ -201,6 +203,10 @@ NOT_LINKED = {
     "target-lexicon",
     # PyO3 uses it only on targets without 64-bit atomics, none of which is shipped
     "portable-atomic",
+    # chesscore's build script compiles the vendored Fathom with cc (native DESIGN §8.8)
+    "cc",
+    "find-msvc-tools",
+    "shlex",
     # chesscore's dev-dependencies (its fixture tests and bench only; Cargo.lock does not
     # separate them): ruzstd and serde_json with what they pull in
     "itoa",
@@ -277,3 +283,44 @@ def test_notices_list_the_same_crates() -> None:
     assert list(rows) == [crate.name for crate in CRATES]
     for crate in CRATES:
         assert f"| {crate.license} | {crate.source} |" in rows[crate.name], crate.name
+
+
+VENDOR_FOLDERS = {"Fathom (Syzygy tablebase probing)": ROOT / "rust" / "core" / "vendor" / "fathom"}
+"""Where each entry of `VENDORED` is copied."""
+
+
+def test_vendored_code_is_recorded_and_noticed() -> None:
+    """Each vendored folder holds its licence and a `VENDORED.md` naming the upstream source,
+    the commit the About row shows and every file copied with its SHA-256 (so an edit or a file
+    added without a record fails here); every copied source file carries the licence; the C
+    code table of THIRD_PARTY_NOTICES.md lists the entry and the notices quote the licence's
+    copyright lines."""
+    notices = NOTICES.read_text(encoding="utf-8")
+    table = notices[notices.index("| Code | Licence | Source |") :].split("\n\n")[0]
+    rows = {row.split("|")[1].strip(): row for row in table.splitlines()[2:]}
+    assert list(rows) == [code.name for code in VENDORED]
+    assert sorted(VENDOR_FOLDERS) == sorted(code.name for code in VENDORED)
+    for code in VENDORED:
+        assert f"| {code.license} | {code.source} |" in rows[code.name], code.name
+        folder = VENDOR_FOLDERS[code.name]
+        record = (folder / "VENDORED.md").read_text(encoding="utf-8")
+        assert code.source in record
+        assert re.search(rf"Commit: `{code.version}[0-9a-f]{{33}}`", record), code.name
+        listed = dict(re.findall(r"\| `([^`]+)` \| `([0-9a-f]{64})` \|", record))
+        copied = {
+            path.relative_to(folder).as_posix(): path
+            for path in folder.rglob("*")
+            if path.is_file() and path.name != "VENDORED.md"
+        }
+        assert sorted(listed) == sorted(copied), code.name
+        for name, path in copied.items():
+            assert hashlib.sha256(path.read_bytes()).hexdigest() == listed[name], name
+        licence = (folder / "LICENSE").read_text(encoding="utf-8")
+        assert licence.startswith("The MIT License") and code.license == "MIT"
+        for line in licence.splitlines():
+            if line.startswith("Copyright"):
+                assert line in notices, line
+        for name, path in copied.items():
+            if name.endswith((".c", ".h")):
+                text = path.read_text(encoding="utf-8")
+                assert "Permission is hereby granted, free of charge" in text, name
