@@ -1,0 +1,15 @@
+## process 1
+> uci
+< id name Maia3
+< id author CSSLab
+< option name SelfElo type spin default 1500 min 0 max 5000
+< option name OppoElo type spin default 1500 min 0 max 5000
+< option name Temperature type string default 0.0
+< option name MultiPV type spin default 5 min 1 max 20
+< uciok
+> isready
+! resolving Maia3 checkpoint for Maia3 5M
+! loading Maia3 checkpoint <tmp>/maia3-5m.pt
+! Maia3 ready
+< readyok
+> quit

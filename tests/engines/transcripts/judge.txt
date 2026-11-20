@@ -1,0 +1,26 @@
+## process 1
+> uci
+< id name Fakefish 17
+< id author Tests
+< option name Threads type spin default 1 min 1 max 1024
+< option name Hash type spin default 16 min 1 max 33554432
+< option name SyzygyPath type string default <empty>
+< option name MultiPV type spin default 1 min 1 max 256
+< uciok
+> setoption name Threads value 3
+> setoption name Hash value 128
+> setoption name SyzygyPath value <tmp>/syzygy
+> isready
+< readyok
+> ucinewgame
+> isready
+< readyok
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8
+> go nodes 150000
+< info depth 5 seldepth 7 multipv 1 score cp 37 nodes 1000 pv a2a3
+< bestmove a2a3
+> position fen rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3 moves e5f6
+> go nodes 150000
+< info depth 5 seldepth 7 multipv 1 score cp 37 nodes 1000 pv a7a5
+< bestmove a7a5
+> quit

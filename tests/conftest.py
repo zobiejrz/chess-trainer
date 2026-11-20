@@ -3,6 +3,7 @@ import functools
 import gc
 import json
 import os
+import shutil
 import traceback
 import uuid
 from collections.abc import Iterator
@@ -15,6 +16,9 @@ import pytest
 
 from chess_trainer import chesscore, i18n
 from chess_trainer.clock import ManualClock
+from chess_trainer.engines.maia import MAIA_EXECUTABLE
+from chess_trainer.engines.stockfish import STOCKFISH_EXECUTABLE
+from chess_trainer.player_eval.engine_pass import ENGINE_NAME
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 from chess_trainer.solving import Trainer
@@ -171,6 +175,37 @@ def no_engine_left_running(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
             "engines started in this test were still running after it "
             f"(pid {pids}; {starting} still starting)"
         )
+
+
+ENGINES_ON_PATH = frozenset({STOCKFISH_EXECUTABLE, MAIA_EXECUTABLE, ENGINE_NAME})
+"""The names the app looks engines up by on `PATH` when no path is configured."""
+
+
+@pytest.fixture(autouse=True)
+def no_real_engine_on_path(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    """Tests never run real engines (native DESIGN invariant 8): an engine the app would look up
+    on `PATH` (an unconfigured Stockfish or Maia-3: the analysis board, the settings dialog's
+    Engines tab, the engine pass) is not found unless a test put it there itself (under pytest's
+    temporary folder), as on a computer without engines. Only a test marked `real_engines`,
+    deselected by default (`pytest -m real_engines`), finds the real ones."""
+    if request.node.get_closest_marker("real_engines") is not None:
+        return
+    which = shutil.which
+    ours = tmp_path_factory.getbasetemp().resolve()
+
+    def without_real_engines(
+        cmd: str, mode: int = os.F_OK | os.X_OK, path: str | None = None
+    ) -> str | None:
+        found = which(cmd, mode, path)
+        if found is None or os.path.basename(cmd) not in ENGINES_ON_PATH:
+            return found
+        return found if Path(found).resolve().is_relative_to(ours) else None
+
+    monkeypatch.setattr(shutil, "which", without_real_engines)
 
 
 @pytest.fixture

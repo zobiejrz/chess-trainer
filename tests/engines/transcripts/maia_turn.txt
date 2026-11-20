@@ -1,0 +1,64 @@
+## process 1
+> uci
+< id name Maia3
+< id author CSSLab
+< option name SelfElo type spin default 1500 min 0 max 5000
+< option name OppoElo type spin default 1500 min 0 max 5000
+< option name Temperature type string default 0.0
+< option name MultiPV type spin default 5 min 1 max 20
+< uciok
+> isready
+! resolving Maia3 checkpoint for Maia3 5M
+! loading Maia3 checkpoint <tmp>/maia3-5m.pt
+! Maia3 ready
+< readyok
+> setoption name Temperature value 1.0
+> setoption name SelfElo value 2400
+> setoption name OppoElo value 1312
+> setoption name MultiPV value 10
+> ucinewgame
+> isready
+! resolving Maia3 checkpoint for Maia3 5M
+! loading Maia3 checkpoint <tmp>/maia3-5m.pt
+! Maia3 ready
+< readyok
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8
+> go depth 1
+< info depth 1 multipv 1 score cp 10 wdl 100 50 850 pv a2a3
+< info depth 1 multipv 2 score cp 20 wdl 200 50 750 pv a2a4
+< info depth 1 multipv 3 score cp 30 wdl 300 50 650 pv b1a3
+< info depth 1 multipv 4 score cp 40 wdl 400 50 550 pv b1c3
+< info depth 1 multipv 5 score cp 50 wdl 500 50 450 pv b2b3
+< info depth 1 multipv 6 score cp 60 wdl 600 50 350 pv b2b4
+< info depth 1 multipv 7 score cp 70 wdl 700 50 250 pv c2c3
+< info depth 1 multipv 8 score cp 80 wdl 800 50 150 pv c2c4
+< info depth 1 multipv 9 score cp 90 wdl 900 50 50 pv d2d3
+< info depth 1 multipv 10 score cp 100 wdl 0 50 950 pv d2d4
+< bestmove b2b4
+> position fen rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3 moves e5f6 g8f6
+> go depth 1
+< info depth 1 multipv 1 score cp 10 wdl 100 50 850 pv a2a3
+< info depth 1 multipv 2 score cp 20 wdl 200 50 750 pv a2a4
+< info depth 1 multipv 3 score cp 30 wdl 300 50 650 pv b1a3
+< info depth 1 multipv 4 score cp 40 wdl 400 50 550 pv b1c3
+< info depth 1 multipv 5 score cp 50 wdl 500 50 450 pv b2b3
+< info depth 1 multipv 6 score cp 60 wdl 600 50 350 pv b2b4
+< info depth 1 multipv 7 score cp 70 wdl 700 50 250 pv c2c3
+< info depth 1 multipv 8 score cp 80 wdl 800 50 150 pv c2c4
+< info depth 1 multipv 9 score cp 90 wdl 900 50 50 pv d1e2
+< info depth 1 multipv 10 score cp 100 wdl 0 50 950 pv d1f3
+< bestmove b1a3
+> position startpos
+> go depth 1
+< info depth 1 multipv 1 score cp 10 wdl 100 50 850 pv a2a3
+< info depth 1 multipv 2 score cp 20 wdl 200 50 750 pv a2a4
+< info depth 1 multipv 3 score cp 30 wdl 300 50 650 pv b1a3
+< info depth 1 multipv 4 score cp 40 wdl 400 50 550 pv b1c3
+< info depth 1 multipv 5 score cp 50 wdl 500 50 450 pv b2b3
+< info depth 1 multipv 6 score cp 60 wdl 600 50 350 pv b2b4
+< info depth 1 multipv 7 score cp 70 wdl 700 50 250 pv c2c3
+< info depth 1 multipv 8 score cp 80 wdl 800 50 150 pv c2c4
+< info depth 1 multipv 9 score cp 90 wdl 900 50 50 pv d2d3
+< info depth 1 multipv 10 score cp 100 wdl 0 50 950 pv d2d4
+< bestmove c2c3
+> quit

@@ -1,0 +1,15 @@
+## process 1
+> uci
+< id name Fakefish 17
+< id author Tests
+< option name Threads type spin default 1 min 1 max 1024
+< option name Hash type spin default 16 min 1 max 33554432
+< option name SyzygyPath type string default <empty>
+< option name MultiPV type spin default 1 min 1 max 256
+< uciok
+> isready
+< readyok
+> compiler
+< Compiled by                : g++ (GNUC) 13.2.0 on Linux
+< Compilation settings       : 64bit AVX2 POPCNT
+> quit

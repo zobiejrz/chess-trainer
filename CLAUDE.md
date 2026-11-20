@@ -19,6 +19,7 @@ python3.14 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup (compile
 .venv/bin/python -m chess_trainer                         # run the app
 CHESS_TRAINER_DATA_ROOT=/tmp/device-b .venv/bin/python -m chess_trainer  # dev-only second "device" (SPEC §4.1)
 .venv/bin/pytest                                                 # tests (Qt runs offscreen)
+.venv/bin/pytest -m real_engines                                 # opt-in: tests that run the real Stockfish on PATH
 .venv/bin/ruff check . && .venv/bin/ruff format .                # lint + format
 .venv/bin/mypy                                                   # strict type check
 .venv/bin/python -m mypy.stubtest chess_trainer._chesscore --mypy-config-file pyproject.toml  # native stub check
@@ -42,6 +43,7 @@ cargo run --manifest-path rust/Cargo.toml -p chesscore --release --example bench
 .venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.svg
 .venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
 .venv/bin/python scripts/build_eco.py                            # rebuild opening-name table (SPEC §15.5)
+.venv/bin/python scripts/generate_engine_transcripts.py [--check]  # engine transcripts (native DESIGN §13.6)
 .venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt  # PyInstaller + Pillow, pinned
 .venv/bin/uv pip compile pyproject.toml --extra build --universal --python-version 3.14 -o packaging/requirements-build.txt  # re-pin build deps (SPEC §11)
 .venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec  # app (SPEC §11)
@@ -51,7 +53,9 @@ cargo run --manifest-path rust/Cargo.toml -p chesscore --release --example bench
 All checks must pass before a change is done: pytest, ruff check, ruff format --check, mypy,
 stubtest, and the four cargo commands (fmt --check, clippy, test, deny). `pytest` skips `slow`
 tests; run `pytest -m slow` (minutes: save-file scale and merge runs) after changing save
-files, merging or the event log. On Windows the venv binaries are in `.venv\Scripts\`.
+files, merging or the event log. It also skips `real_engines` tests, the only ones allowed to
+start a real engine (a test fixture hides engines on `PATH` from every other test); run
+`pytest -m real_engines` by hand where Stockfish is installed. On Windows the venv binaries are in `.venv\Scripts\`.
 
 **Native module.** `pip install -e` also compiles `chess_trainer._chesscore` from `rust/`: the
 hook in `hatch_build.py` runs maturin (native DESIGN §8). Every build machine needs:
@@ -100,7 +104,7 @@ src/chess_trainer/
   analysis/    analysis board: game tree + undo, PGN files + autosave, engine, opening names (SPEC §15)
   chesscore/   facade over the native module, the only importer of `_chesscore`; every native call
                goes through `_native`, which turns a Rust panic into `NativePanicError`
-               (native DESIGN §8.2)
+               (native DESIGN §8.2); engine.py is the pure-Python UCI client (native DESIGN §13)
   _chesscore.pyi  stub of the compiled module `_chesscore.<EXT_SUFFIX>` (built, gitignored)
   _chess_bridge.py  temporary python-chess ↔ native adapters, until card 11 (native DESIGN §9.3)
   about.py     asset/library credits for the About dialog (SPEC §8, §9.3)

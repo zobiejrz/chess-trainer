@@ -511,6 +511,7 @@ def test_positions_are_shared_between_games_and_stored() -> None:
     assert run.analyses[third.key] == analyze_game(HashEngine(), third, depth=14, multipv=1)
 
 
+@pytest.mark.real_engines  # opt-in: never in the default run (native DESIGN invariant 8)
 @pytest.mark.skipif(shutil.which("stockfish") is None, reason="no stockfish on PATH")
 def test_real_stockfish_smoke() -> None:
     run = analyze_games(

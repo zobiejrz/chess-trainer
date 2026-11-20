@@ -13,6 +13,7 @@ CORE_PACKAGES = [
     "chess_trainer.analysis",
     "chess_trainer.audio",
     "chess_trainer.chesscore",
+    "chess_trainer.chesscore.engine",
     "chess_trainer.clock",
     "chess_trainer.endgames",
     "chess_trainer.engines",
@@ -183,6 +184,30 @@ def test_the_native_module_import_check() -> None:
     assert not imports("from chess_trainer.chesscore import build_id")
     assert not imports("from . import _chesscore")  # chess_trainer.ui._chesscore
     assert not imports("import chess_trainer._chesscore_notes")
+
+
+ENGINE_CLIENT = "chess_trainer.chesscore.engine"
+
+
+def test_no_app_module_uses_the_uci_client_yet() -> None:
+    """Card 10a builds the UCI client next to python-chess's `chess.engine` and wires nothing
+    in; card 10b moves the engine users over and drops this check (native DESIGN §13)."""
+    root = Path(chess_trainer.__file__).parent
+    offenders = []
+    for path in root.rglob("*.py"):
+        relative = path.relative_to(root)
+        if relative.parts[0] == "chesscore":
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+            else:
+                continue
+            if any(name == ENGINE_CLIENT or name.startswith(f"{ENGINE_CLIENT}.") for name in names):
+                offenders.append(relative.as_posix())
+    assert not offenders
 
 
 BUILD_TIME_MODULES = (

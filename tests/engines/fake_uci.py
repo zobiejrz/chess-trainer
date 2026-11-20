@@ -5,10 +5,19 @@ Run as `python fake_uci.py [flags]`. The environment chooses the behaviour:
 - `FAKE_UCI`: comma-separated words. `maia` or `stockfish` (default) picks the dialect; faults:
   `exit_at_start`, `silent`, `no_selfelo`, `small_multipv`, `no_temperature`, `not_cached`,
   `no_checkpoint_line`, `crash_on_go`, `hang_on_go`, `crash_on_ready`, `no_avx2`, `neon`,
-  `old_compiler`, `mate`.
+  `old_compiler`, `mate`. Extras for the engine transcripts (native DESIGN §5.5 H22), none of
+  which changes the default behaviour: `hold` keeps `go infinite`'s `bestmove` until `stop`
+  (or `quit`); `lines` makes the Stockfish dialect answer one `info` per `MultiPV` line (the
+  sorted legal moves in turn, each with its reply as a two-move `pv`, scores 10 cp apart),
+  and for `go infinite` at depths 1 and 2; `varied` gives each position its own score (from a
+  CRC of its FEN; one in eleven a mate), so that move classes vary.
 - `FAKE_UCI_CHECKPOINT`: the checkpoint Maia names on stderr when it loads.
 - `FAKE_UCI_LOG`: a file to which one JSON line per event is appended (the command line and
   `OMP_NUM_THREADS` at start, every `setoption` and `go`).
+- `FAKE_UCI_TRANSCRIPT` (or the argument `--transcript FOLDER`): a folder in which each process
+  writes its whole conversation, in order, to the next free `NN.txt` (`01.txt`, `02.txt`, … in
+  the order the processes started): `> line` for every line received, `< line` for every line
+  sent on stdout, `! line` on stderr, and `> (eof)` when the input ends without `quit`.
 """
 
 from __future__ import annotations
@@ -18,6 +27,7 @@ import os
 import random
 import sys
 import time
+import zlib
 
 import chess
 
@@ -32,11 +42,44 @@ def log(**event: object) -> None:
             f.write(json.dumps(event) + "\n")
 
 
+def transcript_folder() -> str | None:
+    argv = sys.argv
+    if "--transcript" in argv:
+        return argv[argv.index("--transcript") + 1]
+    return os.environ.get("FAKE_UCI_TRANSCRIPT")
+
+
+def transcript_file() -> str | None:
+    """This process's transcript: the next free `NN.txt` in the folder, taken atomically."""
+    folder = transcript_folder()
+    if not folder:
+        return None
+    for number in range(1, 1000):
+        path = os.path.join(folder, f"{number:02d}.txt")
+        try:
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError:
+            continue
+        return path
+    raise RuntimeError(f"no free transcript name in {folder}")
+
+
+TRANSCRIPT = transcript_file()
+
+
+def record(direction: str, line: str) -> None:
+    if TRANSCRIPT:
+        with open(TRANSCRIPT, "a", encoding="utf-8", newline="\n") as f:
+            f.write(f"{direction} {line}\n")
+
+
 def say(line: str) -> None:
+    record("<", line)
     print(line, flush=True)
 
 
 def err(line: str) -> None:
+    record("!", line)
     print(line, file=sys.stderr, flush=True)
 
 
@@ -107,6 +150,27 @@ def position(line: str) -> chess.Board:
     return board
 
 
+def score_of(board: chess.Board, rank: int) -> str:
+    """The `score` of line `rank`: 37 cp, or (`varied`) the position's own, 10 cp per rank
+    lower."""
+    if "mate" in MODE:
+        return "mate -3"
+    if "varied" not in MODE:
+        return f"cp {37 - 10 * (rank - 1)}"
+    crc = zlib.crc32(board.epd().encode("ascii"))
+    if crc % 11 == 0 and rank == 1:
+        return f"mate {1 + crc % 3}"
+    return f"cp {crc % 501 - 250 - 10 * (rank - 1)}"
+
+
+def reply_to(board: chess.Board, move: chess.Move) -> str:
+    """`move` and the first of the opponent's sorted replies, as a `pv`."""
+    board.push(move)
+    replies = sorted(board.legal_moves, key=lambda m: m.uci())
+    board.pop()
+    return f"{move.uci()} {replies[0].uci()}" if replies else move.uci()
+
+
 def go(board: chess.Board, line: str, multipv: int, rng: random.Random) -> None:
     log(go=line, fen=board.fen())
     if "crash_on_go" in MODE:
@@ -115,6 +179,17 @@ def go(board: chess.Board, line: str, multipv: int, rng: random.Random) -> None:
     if "hang_on_go" in MODE:
         time.sleep(60)
     moves = sorted(board.legal_moves, key=lambda m: m.uci())
+    infinite = "infinite" in line.split()
+    if "lines" in MODE and not MAIA:
+        for depth in (1, 2) if infinite else (1,):
+            for rank, move in enumerate(moves[:multipv], start=1):
+                say(
+                    f"info depth {depth} seldepth {depth + 2} multipv {rank} "
+                    f"score {score_of(board, rank)} nodes {1000 * depth} "
+                    f"pv {reply_to(board, move)}"
+                )
+        finish(moves[0] if moves else None, infinite)
+        return
     if MAIA:
         lines = moves[:multipv]
         for rank, move in enumerate(lines, start=1):
@@ -125,11 +200,23 @@ def go(board: chess.Board, line: str, multipv: int, rng: random.Random) -> None:
             )
         best = rng.choice(lines) if lines else None
     else:
-        score = "mate -3" if "mate" in MODE else "cp 37"
+        score = score_of(board, 1)
         best = moves[0] if moves else None
         pv = f" pv {best.uci()}" if best else ""
         say(f"info depth 5 seldepth 7 multipv 1 score {score} nodes 1000{pv}")
-    say(f"bestmove {best.uci() if best else '0000'}")
+    finish(best, infinite)
+
+
+HELD: list[str] = []
+"""The `bestmove` line `hold` keeps until `stop`, if any."""
+
+
+def finish(best: chess.Move | None, infinite: bool) -> None:
+    line = f"bestmove {best.uci() if best else '0000'}"
+    if infinite and "hold" in MODE:
+        HELD[:] = [line]
+    else:
+        say(line)
 
 
 def main() -> None:
@@ -141,6 +228,7 @@ def main() -> None:
     multipv = 1
     rng = random.Random(seed())
     for raw in sys.stdin:
+        record(">", raw.rstrip("\r\n"))
         line = raw.strip()
         if not line or "silent" in MODE:
             continue
@@ -161,8 +249,11 @@ def main() -> None:
             board = position(line)
         elif line.startswith("go"):
             go(board, line, multipv, rng)
+        elif line == "stop" and HELD:
+            say(HELD.pop())
         elif line == "quit":
             return
+    record(">", "(eof)")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,198 @@
+## process 1
+> uci
+< id name Fakefish 17
+< id author Tests
+< option name Threads type spin default 1 min 1 max 1024
+< option name Hash type spin default 16 min 1 max 33554432
+< option name SyzygyPath type string default <empty>
+< option name MultiPV type spin default 1 min 1 max 256
+< uciok
+> setoption name Threads value 2
+> ucinewgame
+> isready
+< readyok
+> position startpos
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -215 nodes 1000 pv a2a3 a7a5
+< bestmove a2a3
+> position startpos moves g1f3
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -124 nodes 1000 pv a7a5 a2a3
+< bestmove a7a5
+> position startpos moves g1f3 g8f6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 137 nodes 1000 pv a2a3 a7a5
+< bestmove a2a3
+> position startpos moves g1f3 g8f6 f3g1
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 97 nodes 1000 pv a7a5 a2a3
+< bestmove a7a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -237 nodes 1000 pv a7a5 a2a3
+< bestmove a7a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 71 nodes 1000 pv a2a3 a7a5
+< bestmove a2a3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -31 nodes 1000 pv a7a5 a2a3
+< bestmove a7a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -161 nodes 1000 pv a2a3 a7a5
+< bestmove a2a3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 114 nodes 1000 pv a7a5 a2a3
+< bestmove a7a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 106 nodes 1000 pv a2a3 a7a5
+< bestmove a2a3
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 114 nodes 1000 pv a7a5 a2a3
+< info depth 1 seldepth 3 multipv 2 score cp 104 nodes 1000 pv a7a6 a2a3
+< info depth 1 seldepth 3 multipv 3 score cp 94 nodes 1000 pv a8b8 a2a3
+< bestmove a7a5
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -174 nodes 1000 pv a7a5 a2a3
+< bestmove a7a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -224 nodes 1000 pv a2a3 a7a5
+< bestmove a2a3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -59 nodes 1000 pv a7a5 a2a3
+< bestmove a7a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -13 nodes 1000 pv a2a3 a7a5
+< bestmove a2a3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -25 nodes 1000 pv a7a5 a2a3
+< bestmove a7a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -102 nodes 1000 pv a2a3 a7a5
+< bestmove a2a3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 132 nodes 1000 pv a7a5 a1a2
+< bestmove a7a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 249 nodes 1000 pv a1a2 a6a5
+< bestmove a1a2
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 132 nodes 1000 pv a7a5 a1a2
+< info depth 1 seldepth 3 multipv 2 score cp 122 nodes 1000 pv a7a6 a1a2
+< info depth 1 seldepth 3 multipv 3 score cp 112 nodes 1000 pv a8b8 a1a2
+< bestmove a7a5
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 195 nodes 1000 pv a6a5 a1a2
+< bestmove a6a5
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 249 nodes 1000 pv a1a2 a6a5
+< info depth 1 seldepth 3 multipv 2 score cp 239 nodes 1000 pv a1a3 a6a5
+< info depth 1 seldepth 3 multipv 3 score cp 229 nodes 1000 pv a4a5 a8a7
+< bestmove a1a2
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -19 nodes 1000 pv a1a2 a6a5
+< bestmove a1a2
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 195 nodes 1000 pv a6a5 a1a2
+< info depth 1 seldepth 3 multipv 2 score cp 185 nodes 1000 pv a8a7 a1a2
+< info depth 1 seldepth 3 multipv 3 score cp 175 nodes 1000 pv a8b8 a1a2
+< bestmove a6a5
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -113 nodes 1000 pv a6a5 a1a2
+< bestmove a6a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score mate 3 nodes 1000 pv a1a2 a6a5
+< bestmove a1a2
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -113 nodes 1000 pv a6a5 a1a2
+< info depth 1 seldepth 3 multipv 2 score cp -123 nodes 1000 pv a8a7 a1a2
+< info depth 1 seldepth 3 multipv 3 score cp -133 nodes 1000 pv a8b8 a1a2
+< bestmove a6a5
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 10 nodes 1000 pv a6a5 a1a2
+< bestmove a6a5
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score mate 3 nodes 1000 pv a1a2 a6a5
+< info depth 1 seldepth 3 multipv 2 score cp 114 nodes 1000 pv a1a3 a6a5
+< info depth 1 seldepth 3 multipv 3 score cp 104 nodes 1000 pv a4a5 a8a7
+< bestmove a1a2
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4 g7g5
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score mate 2 nodes 1000 pv a1a2 a6a5
+< bestmove a1a2
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 10 nodes 1000 pv a6a5 a1a2
+< info depth 1 seldepth 3 multipv 2 score cp 0 nodes 1000 pv a8a7 a1a2
+< info depth 1 seldepth 3 multipv 3 score cp -10 nodes 1000 pv a8b8 a1a2
+< bestmove a6a5
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4 g7g5 h4g3
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score mate 1 nodes 1000 pv a6a5 a1a2
+< bestmove a6a5
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4 g7g5
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score mate 2 nodes 1000 pv a1a2 a6a5
+< info depth 1 seldepth 3 multipv 2 score cp 14 nodes 1000 pv a1a3 a6a5
+< info depth 1 seldepth 3 multipv 3 score cp 4 nodes 1000 pv a4a5 a8a7
+< bestmove a1a2
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4 g7g5 h4g3 c8g4
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp 17 nodes 1000 pv a1a2 a6a5
+< bestmove a1a2
+> setoption name MultiPV value 3
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4 g7g5 h4g3
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score mate 1 nodes 1000 pv a6a5 a1a2
+< info depth 1 seldepth 3 multipv 2 score cp -29 nodes 1000 pv a8a7 a1a2
+< info depth 1 seldepth 3 multipv 3 score cp -39 nodes 1000 pv a8b8 a1a2
+< bestmove a6a5
+> setoption name MultiPV value 1
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4 g7g5 h4g3 c8g4 b1d2
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -204 nodes 1000 pv a6a5 a1a2
+< bestmove a6a5
+> position startpos moves g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3 f8c5 c2c3 d7d6 b2b4 c5b6 a2a4 a7a6 e1g1 e8g8 c1g5 h7h6 g5h4 g7g5 h4g3 c8g4 b1d2 d8e7
+> go depth 14
+< info depth 1 seldepth 3 multipv 1 score cp -131 nodes 1000 pv a1a2 a6a5
+< bestmove a1a2
+> quit

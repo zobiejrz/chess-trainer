@@ -57,8 +57,11 @@ python-source = "src"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not slow"]
-markers = ["slow: minutes long (save-file scale and merge runs); run with -m slow"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not slow and not real_engines"]
+markers = [
+    "slow: minutes long (save-file scale and merge runs); run with -m slow",
+    "real_engines: starts the real engines on this computer (never by default); run with -m real_engines",
+]
 xfail_strict = true
 pythonpath = ["scripts", "tests/engines"]  # tests/engines: the engine fakes (fakes.py)
 qt_api = "pyside6"
