@@ -18,6 +18,7 @@ mod convert;
 mod errors;
 mod pgn;
 mod syzygy;
+mod wpsave;
 mod wpset;
 
 use pyo3::prelude::*;
@@ -46,6 +47,8 @@ mod _chesscore {
     use crate::syzygy::{
         TableError, Tablebase, syzygy_dependencies, syzygy_is_tablename, syzygy_key,
     };
+    #[pymodule_export]
+    use crate::wpsave::{EventsError, EventsTable, decode_events, encode_events};
     #[pymodule_export]
     use crate::wpset::{
         RecordError, decode_game_moves, decode_set_records, encode_game_moves, encode_set_lines,
@@ -122,9 +125,11 @@ mod _chesscore {
         ]
     }
 
-    /// Re-exports `PanicException` (a `BaseException`) so the facade can name it.
+    /// Re-exports `PanicException` (a `BaseException`) so the facade can name it, and adds
+    /// `EVENT_TYPES`, the event types' names by the codes of `EventsTable.rows`.
     #[pymodule_init]
     fn init(module: &Bound<'_, PyModule>) -> PyResult<()> {
-        module.add("PanicException", module.py().get_type::<PanicException>())
+        module.add("PanicException", module.py().get_type::<PanicException>())?;
+        module.add("EVENT_TYPES", crate::wpsave::event_types())
     }
 }

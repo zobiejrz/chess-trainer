@@ -6,7 +6,13 @@ bytes for one zstd version, §16.4); `decode`, `read` and `read_manifest` check 
 every rule of §16.6 and raise a `SaveFileError` subclass, never anything else, for one that
 breaks a rule (an `OSError` opening or reading a path is the caller's "cannot read", §16.15);
 `verify` is `read` without keeping the events (an export's read-back, §16.9).
-Records validate themselves when constructed, so a writer cannot build a file a reader rejects.
+Records validate themselves when constructed, and `encode` reads back the events member it
+wrote, so a writer cannot build a file a reader rejects.
+
+The events member is framed, read, cross-checked and written natively (`chesscore`'s events
+codec, native DESIGN §14.7): one call per member or file. The native fast path takes the plain
+event lines; every other line (one with `d`, anything unusual, every line in error) is read
+here by `_parse` and `_event_fields`, which word every per-line error.
 
 Writers write format 2 (§16.5): member 5 is `endgame_attempts.jsonl.zst`. Readers also read
 format 1 (schema 6), whose member 5 `endgames.jsonl.zst` (the themed trainer's statistics) is
@@ -36,6 +42,7 @@ from typing import Any, BinaryIO, ClassVar, NoReturn
 
 import zstandard
 
+from chess_trainer import chesscore
 from chess_trainer.scheduling.strategies import strategy_from_config
 from chess_trainer.settings.synced import (
     DEVICE_LOCAL_PLAYER_EVAL_SETTINGS,
@@ -550,6 +557,46 @@ class EventRecord:
         return (self.ord, self.origin.bytes, self.origin_seq)
 
 
+_new_object = object.__new__
+_set_field = object.__setattr__
+
+
+def _prechecked_event(
+    origin: uuid.UUID,
+    origin_seq: int,
+    ord_: int,
+    type_: EventType,
+    ts_ms: int,
+    utc_offset_s: int,
+    set_id: uuid.UUID,
+    cycle: int,
+    puzzle_index: int | None,
+    shown_seq: int | None,
+    ply: int | None,
+    move_uci: str | None,
+    correct: bool | None,
+    data: None,
+) -> EventRecord:
+    """An `EventRecord` of a line the native fast path took, which has made `_check_event`'s
+    checks (and `_event_fields`') already: built without making them again."""
+    record: EventRecord = _new_object(EventRecord)
+    _set_field(record, "origin", origin)
+    _set_field(record, "origin_seq", origin_seq)
+    _set_field(record, "ord", ord_)
+    _set_field(record, "type", type_)
+    _set_field(record, "ts_ms", ts_ms)
+    _set_field(record, "utc_offset_s", utc_offset_s)
+    _set_field(record, "set_id", set_id)
+    _set_field(record, "cycle", cycle)
+    _set_field(record, "puzzle_index", puzzle_index)
+    _set_field(record, "shown_seq", shown_seq)
+    _set_field(record, "ply", ply)
+    _set_field(record, "move_uci", move_uci)
+    _set_field(record, "correct", correct)
+    _set_field(record, "data", data)
+    return record
+
+
 def _check_event(
     origin_seq: int,
     ord_: int,
@@ -1007,30 +1054,93 @@ def _manifest_from_json(obj: Mapping[str, object]) -> Manifest:
 # --- record JSON -------------------------------------------------------------------------
 
 
-def _event_json(e: EventRecord) -> dict[str, object]:
-    obj: dict[str, object] = {
-        "o": e.origin.hex,
-        "s": e.origin_seq,
-        "ord": e.ord,
-        "t": e.type.value,
-        "ts": e.ts_ms,
-        "off": e.utc_offset_s,
-        "set": e.set_id.hex,
-        "c": e.cycle,
-    }
-    if e.puzzle_index is not None:
-        obj["i"] = e.puzzle_index
-    if e.shown_seq is not None:
-        obj["sh"] = e.shown_seq
-    if e.ply is not None:
-        obj["p"] = e.ply
-    if e.move_uci is not None:
-        obj["m"] = e.move_uci
-    if e.correct is not None:
-        obj["ok"] = int(e.correct)
-    if e.data is not None:
-        obj["d"] = e.data
-    return obj
+_ENCODED_FIELDS: Callable[[EventRecord], chesscore.EventFields] = operator.attrgetter(
+    "origin.int",
+    "origin_seq",
+    "ord",
+    "type",
+    "ts_ms",
+    "utc_offset_s",
+    "set_id.int",
+    "cycle",
+    "puzzle_index",
+    "shown_seq",
+    "ply",
+    "move_uci",
+    "correct",
+)
+"""What the native encoder writes of an event: its fields but `data`, the ids as `UUID.int`."""
+_DATA: Callable[[EventRecord], Mapping[str, object] | None] = operator.attrgetter("data")
+_PART = 8192
+"""Events per native call when the events member is written or its records built: neither the
+fields of every event nor the GIL are held at once (a year is 37 parts)."""
+
+
+def _events_content(events: Sequence[EventRecord]) -> bytes:
+    """The events member's content (§16.4, §16.5): each event's canonical line, written
+    natively from its fields, with its `d` written by Python's `json` (`_data_json`)."""
+    return b"".join(
+        _events_part(events[start : start + _PART], start) for start in range(0, len(events), _PART)
+    )
+
+
+def _events_part(events: Sequence[EventRecord], start: int) -> bytes:
+    """The lines of `events`, the `start`-th event of the member and on."""
+    datas = list(map(_DATA, events))
+    with_data = itertools.compress(
+        itertools.count(), map(operator.is_not, datas, itertools.repeat(None))
+    )
+    data: list[tuple[int, bytes]] = []
+    for n in with_data:
+        try:
+            data.append((n, _data_json(datas[n])))
+        except SaveFileError:
+            _encode_events(events[:n], data, start)  # a line above the limit before it first
+            raise
+    return _encode_events(events, data, start)
+
+
+def _data_json(data: object) -> bytes:
+    """`d` as it is written inside its event's canonical line: Python's canonical JSON of the
+    value, at the depth it has in the line (an object around it)."""
+    return canonical_json({"d": data})[5:-2]
+
+
+def _encode_events(
+    events: Sequence[EventRecord], data: Sequence[tuple[int, bytes]], start: int
+) -> bytes:
+    try:
+        return chesscore.encode_events(list(map(_ENCODED_FIELDS, events)), data, start + 1)
+    except chesscore.EventsError as exc:
+        raise _native_error(exc) from None
+    except chesscore.NativePanicError as exc:
+        raise _panic_error(exc, "written") from None
+    except (TypeError, ValueError, OverflowError) as exc:  # not what a valid record holds
+        raise SaveFileError(f"not representable as JSON: {exc}") from None
+
+
+_NATIVE_ERRORS: dict[int, type[SaveFileError]] = {
+    chesscore.EventsError.FRAMING: FramingError,
+    chesscore.EventsError.LIMIT: LimitError,
+    chesscore.EventsError.RECORD: RecordError,
+}
+_NATIVE_MEMBERS = {
+    chesscore.EventsError.EVENTS: EVENTS,
+    chesscore.EventsError.KNOWN_SETS: KNOWN_SETS,
+    chesscore.EventsError.TOMBSTONES: TOMBSTONES,
+    chesscore.EventsError.ENDGAME_ATTEMPTS: ENDGAME_ATTEMPTS,
+}
+
+
+def _native_error(exc: chesscore.EventsError) -> SaveFileError:
+    """The events codec's error as this module's class, with its member and line."""
+    return _NATIVE_ERRORS[exc.kind](exc.message, member=_NATIVE_MEMBERS[exc.member], line=exc.line)
+
+
+def _panic_error(exc: chesscore.NativePanicError, done: str) -> RecordError:
+    """A panic in the events codec: the member cannot be read (or written), never an exception
+    that is not a `SaveFileError` (§16.6, §16.15)."""
+    return RecordError(f"cannot be {done} (NativePanicError: {exc})", member=EVENTS)
 
 
 _EventFields = tuple[
@@ -1289,7 +1399,7 @@ class SaveFile:
         save = cls(
             manifest, events_, known_sets_, tombstones_, attempts_, settings_, openings, files_
         )
-        encoded = _Encoded(_sources(save), contents, max_seq, sets, members)
+        encoded = _Encoded(_sources(save), contents, members)
         object.__setattr__(save, "_encoded", encoded)
         return save
 
@@ -1309,14 +1419,12 @@ def _sources(save: SaveFile) -> tuple[object, ...]:
 
 @dataclass(frozen=True, slots=True)
 class _Encoded:
-    """A save's contents (members 2 to 7) and its manifest's tallies and digests, made by
-    `SaveFile.build`. `encode` reuses them while the save holds the very objects they were made
-    from, so an export encodes every line once."""
+    """A save's contents (members 2 to 7) and its manifest's digests, made by `SaveFile.build`.
+    `encode` reuses them while the save holds the very objects they were made from, so an export
+    encodes every line once."""
 
     sources: tuple[object, ...]
     contents: Mapping[str, bytes]
-    max_seq: Mapping[uuid.UUID, int]
-    sets: Mapping[uuid.UUID, SetCounts]
     members: Mapping[str, MemberDigest]
 
     def made_from(self, save: SaveFile) -> bool:
@@ -1363,7 +1471,8 @@ def _tallies(
     tombstones: Sequence[TombstoneRecord],
     attempts: Sequence[EndgameAttemptRecord],
 ) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, SetCounts]]:
-    """The manifest's `max_seq` and `sets` of these records (the events as their views)."""
+    """The manifest's `max_seq` and `sets` of these records (the events as their views), for
+    `SaveFile.build`; `encode` and the readers have the events codec's (`_check_table`)."""
     max_seq: dict[int, int] = {}
     per_set: dict[int, list[int]] = {}
     solved = EventType.PUZZLE_SOLVED
@@ -1408,7 +1517,7 @@ def _contents(
 ) -> dict[str, bytes]:
     """The contents of members 2 to 7 (§16.5), in order; `openings.json` only when present."""
     contents = {
-        EVENTS: _jsonl(map(_event_json, events), EVENTS),
+        EVENTS: _events_content(events),
         KNOWN_SETS: _jsonl(map(_known_set_json, known_sets), KNOWN_SETS),
         TOMBSTONES: _jsonl(map(_tombstone_json, tombstones), TOMBSTONES),
         ENDGAME_ATTEMPTS: _jsonl(map(_attempt_json, attempts), ENDGAME_ATTEMPTS),
@@ -1436,91 +1545,31 @@ def _members(contents: Mapping[str, bytes], files: Iterable[FileEntry]) -> dict[
     return members
 
 
-def _check_records(
+def _check_table(
+    table: chesscore.EventsTable,
     known_sets: Sequence[KnownSetRecord],
-    events: Iterable[_EventView],
     tombstones: Sequence[TombstoneRecord],
     attempts: Sequence[EndgameAttemptRecord],
-) -> None:
-    """The cross-checks of §16.5 (the events as their views): order, uniqueness, known sets and
-    indexes, every `sh`. The tombstones and attempts are checked after the events (their
-    identities shared)."""
-    previous_set = b""
-    for n, known in enumerate(known_sets, 1):
-        if known.set_id.bytes <= previous_set:
-            raise RecordError("sets must be unique and sorted by set", member=KNOWN_SETS, line=n)
-        previous_set = known.set_id.bytes
-    puzzle_counts = {known.set_id.int: known.puzzle_count for known in known_sets}
-
-    identities: set[tuple[int, int]] = set()
-    shown: dict[tuple[int, int], tuple[int, int, int | None]] = {}
-    previous: tuple[int, int, int] | None = None
-    shown_type = EventType.PUZZLE_SHOWN
-    for n, (ord_, origin, seq, set_id, cycle, index, type_, shown_seq) in enumerate(events, 1):
-        key = (ord_, origin, seq)
-        if previous is not None and key <= previous:
-            raise RecordError(
-                "events must be in strictly ascending log order", member=EVENTS, line=n
-            )
-        previous = key
-        identity = (origin, seq)
-        if identity in identities:
-            raise RecordError(f'repeats "o", "s" {_identity(identity)}', member=EVENTS, line=n)
-        identities.add(identity)
-        count = puzzle_counts.get(set_id)
-        if count is None:
-            raise RecordError(f'"set" {set_id:032x} is not in {KNOWN_SETS}', member=EVENTS, line=n)
-        if index is not None and index >= count:
-            raise RecordError(
-                f'"i" {index} is not below the set\'s puzzle count {count}',
-                member=EVENTS,
-                line=n,
-            )
-        place = (set_id, cycle, index)
-        if type_ is shown_type:
-            shown[identity] = place
-        elif shown_seq is not None and shown.get((origin, shown_seq)) != place:
-            raise RecordError(
-                f'"sh" {shown_seq} does not name an earlier puzzle_shown of the same origin, '
-                "set, cycle and puzzle",
-                member=EVENTS,
-                line=n,
-            )
-
-    previous_key: tuple[int, bytes, int] | None = None
-    for n, tombstone in enumerate(tombstones, 1):
-        log_key = tombstone.log_key
-        if previous_key is not None and log_key <= previous_key:
-            raise RecordError(
-                "tombstones must be in strictly ascending log order", member=TOMBSTONES, line=n
-            )
-        previous_key = log_key
-        identity = (tombstone.origin.int, tombstone.origin_seq)
-        if identity in identities:
-            raise RecordError(f'repeats "o", "s" {_identity(identity)}', member=TOMBSTONES, line=n)
-        identities.add(identity)
-
-    previous_key = None
-    for n, attempt in enumerate(attempts, 1):
-        log_key = attempt.log_key
-        if previous_key is not None and log_key <= previous_key:
-            raise RecordError(
-                "endgame attempts must be in strictly ascending log order",
-                member=ENDGAME_ATTEMPTS,
-                line=n,
-            )
-        previous_key = log_key
-        identity = (attempt.origin.int, attempt.origin_seq)
-        if identity in identities:
-            raise RecordError(
-                f'repeats "o", "s" {_identity(identity)}', member=ENDGAME_ATTEMPTS, line=n
-            )
-        identities.add(identity)
-
-
-def _identity(identity: tuple[int, int]) -> str:
-    """An identity of `_check_records` as `UUID.hex` and the number."""
-    return f"{identity[0]:032x} {identity[1]}"
+) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, SetCounts]]:
+    """The cross-checks of §16.5 over the events member read into `table` and the other
+    records, natively: the known sets sorted and unique; the events in strictly ascending log
+    order, `(o, s)` unique, each set known and each index below its count, every `sh`; then the
+    tombstones and the endgame attempts in log order, their identities unique with the events'.
+    Returns the manifest's `max_seq` and `sets` of the records."""
+    try:
+        max_seq, sets = table.check(
+            [(k.set_id.int, k.puzzle_count) for k in known_sets],
+            [(t.ord, t.origin.int, t.origin_seq) for t in tombstones],
+            [(a.attempt.ord, a.attempt.origin.int, a.attempt.origin_seq) for a in attempts],
+        )
+    except chesscore.EventsError as exc:
+        raise _native_error(exc) from None
+    except chesscore.NativePanicError as exc:
+        raise _panic_error(exc, "read") from None
+    return (
+        {uuid.UUID(int=origin): seq for origin, seq in max_seq},
+        {uuid.UUID(int=set_id): SetCounts(n, solved) for set_id, n, solved in sets},
+    )
 
 
 # --- writing -----------------------------------------------------------------------------
@@ -1553,13 +1602,10 @@ def encode(save: SaveFile) -> bytes:
             save.openings,
         )
     events, tombstones, attempts = save.events, save.tombstones, save.endgame_attempts
-    _check_records(save.known_sets, map(_EVENT_VIEW, events), tombstones, attempts)
+    table, _ = _read_events(contents[EVENTS], keep=False)  # the lines read back as a reader would
+    max_seq, sets = _check_table(table, save.known_sets, tombstones, attempts)
     files = sorted(save.files, key=lambda f: f.member)
-    if encoded is not None:
-        max_seq, sets, digests = encoded.max_seq, encoded.sets, encoded.members
-    else:
-        max_seq, sets = _tallies(map(_EVENT_VIEW, events), tombstones, attempts)
-        digests = _members(contents, files)
+    digests = encoded.members if encoded is not None else _members(contents, files)
     counts = Counts(len(events), len(tombstones), len(save.known_sets), len(attempts), len(files))
     expected = _Header.of(save.manifest).manifest(counts, max_seq, sets, digests)
     if expected != save.manifest:
@@ -1880,6 +1926,67 @@ def _records[R](
     return tuple(records)
 
 
+def _read_events(
+    content: bytes, *, keep: bool
+) -> tuple[chesscore.EventsTable, list[tuple[int, EventRecord]]]:
+    """The events member read (§16.6 rules 3 and 5 per line): framed and read natively; each
+    line the fast path does not take is read here, as `_records` reads a line, and gives its
+    record or this module's error for it. Returns the table and, with `keep`, those lines'
+    records with their indexes (from 0)."""
+    records: list[tuple[int, EventRecord]] = []
+    try:
+        table = chesscore.decode_events(content)
+        for number, start, end in table.pending():
+            try:
+                obj = _parse(content[start:end])
+                if not isinstance(obj, dict):
+                    raise _Invalid("a record must be an object")
+                if keep:
+                    record = _event_from_json(obj)
+                    records.append((number - 1, record))
+                    view = _EVENT_VIEW(record)
+                else:
+                    view = _event_view_from_json(obj)
+            except _Invalid as exc:
+                raise RecordError(str(exc), member=EVENTS, line=number) from None
+            except SaveFileError as exc:
+                raise exc.at(EVENTS, number) from None
+            table.add(view)
+    except chesscore.EventsError as exc:
+        raise _native_error(exc) from None
+    except chesscore.NativePanicError as exc:
+        raise _panic_error(exc, "read") from None
+    return table, records
+
+
+_EVENT_TYPES = tuple(EventType(name) for name in chesscore.EVENT_TYPES)
+
+
+def _event_records(
+    table: chesscore.EventsTable, records: Sequence[tuple[int, EventRecord]]
+) -> tuple[EventRecord, ...]:
+    """Every event of a member `_read_events` read (and `_check_table` checked), in order: the
+    fast path's, built from its rows a part at a time, and the lines read here, at their
+    indexes."""
+    try:
+        ids = [uuid.UUID(int=i) for i in table.ids()]
+        parts = (
+            table.rows(ids, _EVENT_TYPES, start, start + _PART)
+            for start in range(0, len(table) - len(records), _PART)
+        )
+        fast = itertools.starmap(_prechecked_event, itertools.chain.from_iterable(parts))
+        if not records:
+            return tuple(fast)
+        events: list[EventRecord] = []
+        for index, record in records:
+            events.extend(itertools.islice(fast, index - len(events)))
+            events.append(record)
+        events.extend(fast)
+        return tuple(events)
+    except chesscore.NativePanicError as exc:
+        raise _panic_error(exc, "read") from None
+
+
 def _document(archive: _Archive, name: str) -> object:
     content = b"".join(archive.content(name))
     try:
@@ -1893,12 +2000,9 @@ def _read_save(zip_archive: zipfile.ZipFile, *, keep_events: bool = True) -> Sav
     the same way but kept only as its view for the cross-checks: the result holds no events."""
     archive = _Archive(zip_archive)
     manifest = archive.manifest
-    events: tuple[EventRecord, ...] = ()
-    views: tuple[_EventView, ...] | None = None
-    if keep_events:
-        events = _records(archive, EVENTS, _event_from_json)
-    else:
-        views = _records(archive, EVENTS, _event_view_from_json)
+    content = b"".join(archive.content(EVENTS))  # size and SHA-256 hold before any line is read
+    table, records = _read_events(content, keep=keep_events)
+    del content
     known_sets = _records(archive, KNOWN_SETS, _known_set_from_json)
     tombstones = _records(archive, TOMBSTONES, _tombstone_from_json)
     if manifest.format == FORMAT_1:
@@ -1930,41 +2034,36 @@ def _read_save(zip_archive: zipfile.ZipFile, *, keep_events: bool = True) -> Sav
             FileEntry(archive.kinds[name], name.rsplit("/", 1)[1], b"".join(archive.content(name)))
         )
 
-    save = SaveFile(
-        manifest, events, known_sets, tombstones, attempts, settings, openings, tuple(files)
-    )
-
-    def event_views() -> Iterable[_EventView]:
-        return map(_EVENT_VIEW, events) if views is None else views
-
-    _check_records(known_sets, event_views(), tombstones, attempts)
+    max_seq, sets = _check_table(table, known_sets, tombstones, attempts)
     found = Counts(
-        len(events) if views is None else len(views),
+        len(table),
         len(tombstones),
         len(known_sets),
         len(attempts) if format_1_rows is None else format_1_rows,
         len(files),
     )
-    _compare_manifest(manifest, found, event_views(), tombstones, attempts)
-    return save
+    _compare_manifest(manifest, found, max_seq, sets)
+    events = _event_records(table, records) if keep_events else ()
+    return SaveFile(
+        manifest, events, known_sets, tombstones, attempts, settings, openings, tuple(files)
+    )
 
 
 def _compare_manifest(
     manifest: Manifest,
     found: Counts,
-    events: Iterable[_EventView],
-    tombstones: Sequence[TombstoneRecord],
-    attempts: Sequence[EndgameAttemptRecord],
+    max_seq: Mapping[uuid.UUID, int],
+    sets: Mapping[uuid.UUID, SetCounts],
 ) -> None:
     """`counts` (`found`: a format-1 file's `endgame_rows` the lines of its
-    `endgames.jsonl.zst`), `max_seq` and `sets` match the records (rule 5)."""
+    `endgames.jsonl.zst`), `max_seq` and `sets` (the records', `_check_table`'s) match the
+    records (rule 5)."""
     for key in ("events", "tombstones", "known_sets", "endgame_attempts", "files"):
         if (listed := getattr(manifest.counts, key)) != (held := getattr(found, key)):
             name = _attempts_key(manifest.format) if key == "endgame_attempts" else key
             raise RecordError(
                 f'"counts.{name}" is {listed}, but the file holds {held}', member=MANIFEST
             )
-    max_seq, sets = _tallies(events, tombstones, attempts)
     if manifest.max_seq != max_seq:
         raise RecordError(
             '"max_seq" does not match the events, endgame attempts and tombstones',

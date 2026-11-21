@@ -1,7 +1,9 @@
 //! The chess core (native DESIGN §8.1, §11): board, move generation in python-chess's
-//! observed order, FEN, SAN and UCI, position status and game end, without PyO3. Written from
-//! the rules of chess and the FEN, SAN and UCI conventions; the behaviour it matches is what
-//! card 02's golden fixtures recorded (`tests/chesscore/golden/`, native DESIGN §5.6).
+//! observed order, FEN, SAN and UCI, position status and game end, without PyO3; also the
+//! `.wpset` record codec (§11.12), the PGN layer (§12), Syzygy probing (§8.8) and the events
+//! member of `.wpsave` files (§14.7). Written from the rules of chess and the FEN, SAN and UCI
+//! conventions; the behaviour it matches is what card 02's golden fixtures recorded
+//! (`tests/chesscore/golden/`, native DESIGN §5.6).
 //!
 //! FEN, SAN, UCI and raw positions' integers are untrusted input: nothing here may panic on
 //! them, so the crate denies `unwrap`, `expect`, `panic!` and indexing outside its tests
@@ -36,6 +38,7 @@ pub mod status;
 pub mod syzygy;
 pub mod types;
 pub mod uci;
+pub mod wpsave;
 pub mod wpset;
 
 pub use bitboard::Bitboard;

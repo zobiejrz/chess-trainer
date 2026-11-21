@@ -9,7 +9,10 @@ from collections.abc import Callable, Sequence
 from typing import NoReturn, final
 
 __all__ = [  # PyO3 lists every export
+    "EVENT_TYPES",
     "Board",
+    "EventsError",
+    "EventsTable",
     "MoveError",
     "PanicException",
     "RecordError",
@@ -18,8 +21,10 @@ __all__ = [  # PyO3 lists every export
     "_panic_for_tests",
     "attack_tables",
     "build_id",
+    "decode_events",
     "decode_game_moves",
     "decode_set_records",
+    "encode_events",
     "encode_game_moves",
     "encode_set_lines",
     "flip_anti_diagonal",
@@ -50,6 +55,11 @@ class RecordError(Exception):
     fen, number)`; `puzzle` is the record's index or `None` between records; kind 0: `text` is
     the message; kind 1, an invalid position: `fen` and the status bits in `number`; kind 2, an
     illegal move: `fen`, the move's UCI in `text` and its ply in `number`."""
+
+class EventsError(Exception):
+    """A rule of SPEC §16.6 that a save file's records break: `args` is `(kind, member, line,
+    message)`; kind 0 framing, 1 a size limit, 2 a record; member 0 events, 1 known sets,
+    2 tombstones, 3 endgame attempts; `line` from 1; `message` as `savefile.format` words it."""
 
 class TableError(Exception):
     """A Syzygy probe that gives no value: `args` is `(kind, message)`, kind 0 a table missing
@@ -101,6 +111,97 @@ def decode_game_moves(indices: bytes) -> list[int]:
     """The packed moves of a game from the initial position whose move indices (SPEC §3.6)
     are `indices`. `RecordError` (kind 0, `puzzle` None) at the first index out of range. The
     GIL is released while the core works."""
+
+EVENT_TYPES: list[str]
+"""The event types' names, by the codes of `EventsTable.rows`."""
+
+type _EventView = tuple[int, int, int, int, int, int | None, str, int | None]
+type _EventRow = tuple[
+    object,
+    int,
+    int,
+    object,
+    int,
+    int,
+    object,
+    int,
+    int | None,
+    int | None,
+    int | None,
+    str | None,
+    bool | None,
+    None,
+]
+type _EventFields = tuple[
+    int,
+    int,
+    int,
+    str,
+    int,
+    int,
+    int,
+    int,
+    int | None,
+    int | None,
+    int | None,
+    str | None,
+    bool | None,
+]
+
+@final
+class EventsTable:
+    """The events member of one save file, framed (`decode_events`); it keeps the member's bytes
+    until every line is read."""
+
+    def __len__(self) -> int:
+        """The member's number of lines."""
+
+    def next_pending(self) -> tuple[int, int, int] | None:
+        """Reads lines with the fast path, the GIL released, up to the next one it does not
+        take: `(line, start, end)`, its number from 1 and its bytes' range in the member, which
+        must be given back with `add` before the next call. `None` once every line is read."""
+
+    def add(self, view: _EventView) -> None:
+        """Gives back the pending line as Python's reader read it: its view `(ord, origin, s,
+        set, c, i, type, sh)` (`_EventView`, ids as `UUID.int`)."""
+
+    def check(
+        self,
+        known_sets: Sequence[tuple[int, int]],
+        tombstones: Sequence[tuple[int, int, int]],
+        attempts: Sequence[tuple[int, int, int]],
+    ) -> tuple[list[tuple[int, int]], list[tuple[int, int, int]]]:
+        """The cross-checks of SPEC §16.5 and the manifest's tallies, the GIL released, once
+        every line is read: `known_sets` as `(set, puzzle_count)` in the file's order,
+        `tombstones` and `attempts` as `(ord, origin, s)`. Returns `max_seq` as `(origin, s)`
+        and the sets as `(set, events, solved)`, each in order of first appearance;
+        `EventsError` (kind 2) at the first failed check."""
+
+    def ids(self) -> list[int]:
+        """The distinct ids the events name, origins and sets, as `UUID.int`."""
+
+    def rows(
+        self, ids: Sequence[object], types: Sequence[object], start: int, stop: int
+    ) -> list[_EventRow]:
+        """The events the fast path read from the `start`-th to before the `stop`-th, in order
+        (so the caller can take them in parts), each as `EventRecord`'s 14 fields: its ids and
+        type as the objects `ids` (by `ids()`'s index) and `types` (by `EVENT_TYPES`' index)
+        hold, `ok` as a bool, `m` as text, missing fields and `data` as `None`. The pending
+        lines are the caller's."""
+
+def decode_events(content: bytes) -> EventsTable:
+    """Frames the events member `content` (SPEC §16.6 rule 3, as `_lines` checks it): its
+    table, no line read yet. `EventsError` (kind 0 or 1) for a member that breaks the rule."""
+
+def encode_events(
+    rows: list[_EventFields], data: Sequence[tuple[int, bytes]], first_line: int
+) -> bytes:
+    """Lines of the events member's content (SPEC §16.4, §16.5): the canonical line of each row
+    (an `EventRecord`'s fields but `data`, ids as `UUID.int`) with the `d` of the rows `data`
+    names by index (ascending) spliced in as the bytes given, Python's canonical JSON of the
+    value; `first_line` is the first row's line in the member, which the caller writes in parts.
+    The rows are read with the GIL held, the lines written with it released. `EventsError`
+    (kind 1, member 0) for the first line above 1 MiB."""
 
 type _PgnError = tuple[int, str, str, str]
 type _PgnRoot = tuple[int, list[int] | None]

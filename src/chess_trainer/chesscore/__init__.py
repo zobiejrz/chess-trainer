@@ -10,8 +10,9 @@ input turn that into their own problem class (`SetFileError`, `PgnError`, …) l
 failure of the input.
 
 The public names live here; the code is in `_guard` (the boundary and the error classes),
-`_types` (constants, `Move`, `Piece`, `SquareSet`, `Status`), `_board` (`Board`) and `_wpset`
-(the `.wpset` record codec, §11.12).
+`_types` (constants, `Move`, `Piece`, `SquareSet`, `Status`), `_board` (`Board`), `_wpset`
+(the `.wpset` record codec, §11.12) and `_wpsave` (the events member of `.wpsave` files,
+§14.7).
 """
 
 from __future__ import annotations
@@ -148,6 +149,16 @@ from chess_trainer.chesscore._types import (
     square_name,
     square_rank,
 )
+from chess_trainer.chesscore._wpsave import (
+    EVENT_TYPES,
+    EventFields,
+    EventRow,
+    EventsError,
+    EventsTable,
+    EventView,
+    decode_events,
+    encode_events,
+)
 from chess_trainer.chesscore._wpset import (
     DecodedRecord,
     SetRecordError,
@@ -216,6 +227,7 @@ __all__ = [
     "E6",
     "E7",
     "E8",
+    "EVENT_TYPES",
     "F1",
     "F2",
     "F3",
@@ -261,6 +273,11 @@ __all__ = [
     "Color",
     "DecodedRecord",
     "EnPassantMode",
+    "EventFields",
+    "EventRow",
+    "EventView",
+    "EventsError",
+    "EventsTable",
     "IllegalMoveError",
     "InvalidMoveError",
     "LegalMoveGenerator",
@@ -273,8 +290,10 @@ __all__ = [
     "SquareSet",
     "Status",
     "build_id",
+    "decode_events",
     "decode_game_moves",
     "decode_set_records",
+    "encode_events",
     "encode_game_moves",
     "encode_set_lines",
     "flip_anti_diagonal",
