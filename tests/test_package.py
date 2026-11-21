@@ -266,7 +266,7 @@ def _importers(module: str) -> set[str]:
         *(root / "tests").rglob("*.py"),
         *(root / "scripts").rglob("*.py"),
         *root.glob("*.py"),
-        *(root / "packaging").glob("*.spec"),
+        *(root / "packaging").glob("*.py"),
     ]
     return {
         path.relative_to(root).as_posix()

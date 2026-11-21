@@ -116,6 +116,19 @@ Nothing users see may change. The refactor serves four goals:
   plus the existing Python line reader as the fallback for lines with free-form data (`d`, or
   anything else the fast path does not take) and for the wording of every error, the two proven
   equal by equivalence tests (§14.7's plan, §14.8 risk 1). Every other card keeps the rule.
+- **Decision (2026-11-21, card 16; the user's, relayed to card 16 by the coordinator session):
+  Nuitka 4.3.5 is accepted under its licence**, the AGPL-3.0-or-later with the Nuitka Runtime
+  Library Exception, version 1.0 (this file had planned Apache-2.0, §6.3). The compiler never
+  ships; only its runtime library is compiled into the executables, and the exception lets that
+  output (the "Target Code") be conveyed under any terms. Builds ship the exception's text
+  (`licenses/nuitka/LICENSE-RUNTIME.txt`, copied from the installed Nuitka), and
+  THIRD_PARTY_NOTICES.md names the runtime library with its version (a test checks it against
+  the pin).
+- **Decision (2026-11-21, card 16; the user's, relayed likewise): builds ship the GPL-3.0 and
+  LGPL-3.0 texts** that LGPL-3.0 §4(b) asks to accompany Qt, PySide6 and fpdf2: the FSF texts,
+  unmodified, copied from Debian's `/usr/share/common-licenses/` into `packaging/licenses/`
+  (SHA-256 in THIRD_PARTY_NOTICES.md, checked by a test), so a build never depends on the build
+  machine's copies; `build.py` puts them in each output's `licenses/`.
 
 Decisions this file adds (§8, §9): the crate lives in `rust/`; the compiled module is
 `chess_trainer._chesscore`; hatchling stays the build backend and a build hook runs maturin, so
@@ -228,8 +241,8 @@ user's decision of 2026-11-20 (§2); where §14 says "card 13" for the native co
 | 13a | done | 8d23f7b | (`0ee95c2`, the user's README update, landed between 12 and 13a.) **§14.6's five Python fixes; no format, behaviour or SPEC change** (§14.9 has the shapes, the proof and every number). (1) `SaveFile.build` keeps the contents, tallies and digests it made in `SaveFile._encoded` (outside `__init__`, equality, `repr`); `encode` reuses them while the save holds the same objects (`_Encoded.made_from`); `export_to` releases the save before the read-back (else the export's heap peak grew 23 MB). (2) `canonical_json` uses one prebuilt `json.JSONEncoder` (not `c_make_encoder`). (3) `format.verify(path) -> Manifest` (new, exported from `savefile`) is the export's read-back: every check, the events kept only as `_EventView`s; `EventRecord`'s checks are now `_check_event(…)`, the event getters `_event_fields(…)`, shared by both read paths. (4) The cross-checks, tallies, *copied data*, the restore preview's `_sets` and `tombstones.Coverage` key ids by `UUID.int` (a slot: orders like `.bytes`, hashed in C), not `UUID` objects; deviation from §14.6's "bytes or hex keys", which are Python properties per access. `_check_records`, `_tallies` and `_compare_manifest` take event views; `tombstones.covered` still returns `(UUID, int)` identities. (5) `_copied_data` builds content tuples only for identities held here; `Coverage.empty` lets `covered` and `_merge` skip coverage; `restore._history` and `_sets` skip what cannot apply. **Tests**: two tests that faked a failed read-back by patching `fmt.read` patch `fmt.verify` (mechanical); nothing else changed. **Proof** against `5d98a22` (throw-away scripts with card 13a's notes): all 23,894 encodes of the default and slow suites byte-identical, so are the year's export and 22 backups; 43 restore, merge, undo and preview steps in both §10.5 directions plus tombstone and *copied data* scenarios: every table in log order, preview, result and tombstone identical; 1,569 corrupted and fuzzed files: the same outcome (class, rule, member, line, text) from `read`, `decode`, `read_manifest` and `verify`; no SQL changed. **Measured** (§10.5, §14.9; idle but for desktop apps, load 1.0–2.0): export 8.04 → 5.55 s (§14.6 ≈ 5.8), preview restore 4.05 → 3.29 (≈ 3.5), restore 6.60 → 5.77 (≈ 6.0), merge new 10.06 → 8.69 (≈ 9.1), merge lap 13.97 → 11.10 (≈ 11.6), each fix alone in §14.9; the export on quit ends at 5.64 s (8.36), **still after the 5 s wait**: that is 13b's. Heap peak: export 321 → 308 MB, lap preview 414 → 370, merge lap 491 → 478; the export's peak is now in `build_save` (the snapshot's rows live while the contents are encoded). **For 13b**: the plug points are in §14.9 (`_contents`' events entry; `_records(archive, EVENTS, …)` in `_read_save`; `_check_records`/`_compare_manifest` over any `_EventView` iterable; `_check_event` as the reference checks). **Checks**: pytest 4,454 passed, 315 deselected; `pytest -m slow` 313 passed; ruff, ruff format, mypy, stubtest, the four cargo checks (Rust unchanged) and the launch smoke check clean. `tests/engines/test_status.py::test_a_valid_maia` failed once while another pytest ran beside it (a fake engine's checkpoint line missed under load; passes alone 10 of 10 and in every other run): not save-file code, left as is. |
 | 13b | done | 5239a2a | **The native events codec of §14.7; no format, behaviour or SPEC change** (§14.10 has the design as built, the proof and every number). `rust/core/src/wpsave.rs` (std only, no new crate): rule 3's framing over the member, a hand-written fast path for plain event lines (no white space, no `\`, `i64` integers without `-0`, the event keys once with `_event_fields`' and `_check_event`'s checks, at most 16 scalar unknown keys; a line with `d` or anything else is *pending*), `_check_records`' cross-checks and messages, the tallies, and canonical lines from typed fields (`d` spliced in as Python's `canonical_json({"d": d})[5:-2]`). Bindings `rust/py/src/wpsave.rs` (`decode_events`, `EventsTable` with `next_pending`/`add`/`check`/`ids`/`rows`, `encode_events`, `EventsError`, `EVENT_TYPES`), facade `chesscore/_wpsave.py`, wiring in `savefile/format.py`: `_read_events` (the pending lines read by `_parse` + `_event_from_json`, which word every per-line error), `_check_table`, `_event_records` (records built by `_prechecked_event`, without re-running `_check_event`), `_events_content` (parts of 8,192 events: memory at parity, the GIL never held long), and `encode` reading its own events member back instead of `_check_records`. **Removed**: `_check_records`, `_identity`, `_event_json`, the events' `_records` loop. **Kept by the user's decision**: the Python line reader for pending lines and messages, `EventRecord`'s checks for writers, `_tallies` for `SaveFile.build` (checked against the native tallies on every encode). **Deviations**: (1) §14.7 item 1's one call per member became framing in one call plus one resumption per pending line (101 for the year), so a member of broken lines costs nothing per line before the first fails; (2) `rows` takes the id and type objects to place, and parts (`start`, `stop`); (3) a panic in `encode_events` reads "cannot be written (NativePanicError: …)" ("cannot be read" everywhere else); (4) two unreachable edges differ: a hand-built `EventRecord` whose `correct` is not a bool or `None` is refused by `encode` (it used to write a line the read-back rejected), and `json`'s stack-overflow message names a stack size that depends on the call path. **Proof** against `8d23f7b`: every encode/decode/read/verify/read_manifest of the default suite (5,557 calls) and of `pytest -m slow` (57,776) identical but the 11 calls of the forced-panic test; 117.8 M corpus lines (every year line truncated at each byte and mutated about 45 ways, 1 M random events, 200 k random JSON), of which the fast path took 5.40 M, each the record Python reads; 20,000 cross-check cases and 20,000 encoder cases identical; 1,724 corrupted files identical; the year's and the laptop's exports and the vector saves byte-identical. The year: 299,980 of 300,080 lines on the fast path. **Measured** (paired with `8d23f7b`, same conditions, §10.5): export 5.79 → 2.95 s, preview restore 3.58 → 1.38, restore 6.13 → 4.07, merge new 9.31 → 7.53, merge lap 11.82 → 6.63; **export on quit done in 2.97 s, within the 5 s wait** (6.06 s and "left to finish" in 5 of 5 runs before); `format.read` of the year 2.57 → 0.61 s, `verify` 2.12 → 0.26 s. Memory: RSS growth and Python heap at parity or lower (export 320 → 321 MB / 308 → 303; preview restore 223 → 169 / 219 → 169; merge lap 504 → 493 / 478 → 470). UI (offscreen probe): the status bar repaints throughout the export on quit (widest gap 51 ms, 70–77 before); the Data tab during a merge 59 times a second, widest gap 103 ms (98–100 before), a Python GC pass in both trees. **Tests**: `rust/core/tests/wpsave.rs` (17: vectors, rules, messages, truncations, bit flips, 200 k random lines, 5 k random members, round trips), `tests/chesscore/test_wpsave.py` (10), `tests/savefile/test_native_events.py` (8: fast path against the Python reader on a 4,455-line corpus, encoder against `canonical_json`, parts, error order, the forced panic). **Checks**: pytest 4,472 passed, 315 deselected; `pytest -m slow` 313 passed; ruff, ruff format, mypy, stubtest, the four cargo checks and the launch smoke check clean. |
 | 14 | done | 2d98504 | **The report view's 8 charts are SVG from our own Qt-free code, rendered with QtSvg; the PDF is unchanged** (§15 has the design as built, §10.14 the numbers). New package `player_eval/svg_charts/` (`fonts`, `canvas`, `plot`, `charts`; `CHARTS`/`iter_charts`/`render_charts` with the matplotlib module's signatures, returning SVG bytes), reproducing Matplotlib 3.11.2's defaults, tick locators and formatters (identical ticks and labels on 5,000 random linear and date ranges), `loc="best"`, tight layout and the 0.1 in crop. **Text** is the bundled DejaVu Sans 2.35 (Book, Bold; `resources/fonts/` with `LICENSE.md`, copied unmodified from Matplotlib 3.11.2's `mpl-data`, SHA-256 recorded), measured with fontTools and drawn as glyph outlines (`<use>` of one `<path>` per glyph), so measured and drawn text agree by construction and nothing registers a font (§15.2: the deviation from the brief's `QFontDatabase` suggestion, justified there). **View** (`report_view.py`): the worker draws each SVG and renders it to a `QImage` (`render_svg`, 860 px wide) off the GUI thread; the cache keeps SVG bytes; no matplotlib import. **Unchanged**: `charts.py` and `pdf.py` (the PDF still embeds matplotlib's PNGs; `charts.py`'s `_recolor`/`ChartStyle` path is now used only by its tests), the golden structure (`tests/ui/golden/` passes untouched). **Tests**: `test_player_eval_charts.py` ported to SVG assertions (hatch patterns and colour, whisker caps, background, dotted draws, log ticks, date labels, peak line dashes, labels, empty states) plus determinism (bytes equal across processes with another hash seed), light/dark styles, PAPER's two greys, font measurement and glyph placement, and Matplotlib's ticks recorded as fixed expectations; the old matplotlib tests kept unchanged as `test_player_eval_charts_matplotlib.py` until card 15 deletes `charts.py`; `test_player_eval_report_view_golden.py`: `_png` → `_svg`, the corner check through `render_svg`, `CHARTS` from `svg_charts`; `test_about.py`: the font credit and a check of the font files against `LICENSE.md`; `test_package.py`: `svg_charts` in `CORE_PACKAGES`, new `STARTUP_FREE_MODULES = ("chess_trainer.player_eval.svg_charts",)` (the list of top-level names cannot name an app module; fontTools stays in `STARTUP_FREE`). **Licences**: About credit "Font: DejaVu Sans" (`about.FONT_*`, `Bitstream-Vera AND LicenseRef-Arev-Fonts`), notices section "DejaVu Sans", fontTools row "(chart text; also with fpdf2 and Matplotlib)", Matplotlib row "(the PDF's report charts)"; `fonttools>=4.50` in `pyproject.toml` (imported directly; mypy override `fontTools.*`); `requirements-build.txt` not re-pinned (fontTools 4.68.0 already pinned, the resolved set unchanged; only uv's "via" comment would change). **Measured** (§10.14): all 8 charts 1.30 s → 0.047 s warm (1.68 → 0.28 s cold); the view's first chart 0.21 → 0.13 s, all charts 1.55 → 0.13 s (warm; cold 0.56 → 0.20 and 2.0 → 0.21); cache 466 → 252 KB per report; RSS after four reports 408 → 246 MB. **Checks**: see §15.7. **The user approved the before/after sheet** (§15.5). |
-| 15 | done | (this change) | **The PDF embeds the report view's SVG charts as vectors; matplotlib, NumPy and their stack are gone** (§15.8 has the design as built, §10.7 the sizes, §10.15 the PDF timings, §6.1 the removal). **fpdf2 2.9.0's SVG support verified first** on all 16 chart cases of card 14's sheet on `PAPER` (`pdf.image(BytesIO(svg), w=190 mm)`, rasterised with `pdftoppm`, compared with QtSvg): user-space pattern tiles (the hatching), `<use>` + `matrix` per glyph, a `viewBox` not at 0, `pt` sizes and the scale, dashes, opacity and arcs all render, drawn inline in the page (no XObject, no image), no warnings; **no fallback needed**. **`pdf.py`**: `FONT_FILES` + `_font_files` on `resources/fonts` through `importlib.resources` (`Path(str(…))`: fpdf2 needs a path); `_svg_size` (root `viewBox`) replaces `_png_size` for the same keep-together arithmetic; `render_charts` from `svg_charts` on `PAPER`. **Fonts**: `DejaVuSans-Oblique.ttf`, `DejaVuSans-BoldOblique.ttf` from Matplotlib 3.11.2's `mpl-data` like card 14's two (DejaVu 2.35, unmodified), SHA-256 in `LICENSE.md`, notices list four files, `tests/test_about.py` checks four; the About credit's detail now "Regular, bold and italic, for the report charts and PDFs" (`about.font_detail`, a deviation: the old text named only the charts). **Layout unchanged**: same page counts (fixture 9, no-engine 4) and identical extracted text on every page; chart heights within 0.3 mm of the PNGs'. **The user approved the before/after page sheet** (every page of both PDFs, `card-15-pages/comparison.html` with card 15's notes). **Removed**: `player_eval/charts.py`, `tests/player_eval/test_player_eval_charts_matplotlib.py` (14 tests that introspected matplotlib artists, ported by card 14), `chess_trainer.player_eval.charts` in `CORE_PACKAGES` (one parametrised case fewer), `matplotlib` from `pyproject.toml`, and from `about.LIBRARIES` and the notices Matplotlib, NumPy, contourpy, Cycler, kiwisolver, packaging, pyparsing and python-dateutil (Pillow now "with fpdf2", fontTools "chart text; also with fpdf2", the DejaVu note rewritten). **Re-pin** (the CLAUDE.md command): exactly contourpy, cycler, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil and tzdata leave, no version moves; `packaging` stays pinned only through PyInstaller and pyinstaller-hooks-contrib (no bundled library imports it at run time), so it moved to `LEFT_OUT` with the build tools and `tzdata` left `LEFT_OUT`. **Guard**: `tests/test_package.py` generalises the python-chess check (`_imports_module`, `_importers`) and forbids `matplotlib` and `numpy` everywhere in src, tests, scripts and the build files (`REMOVED_LIBRARIES`, no exemption) with its own check test; `STARTUP_FREE` = `("fpdf", "fontTools", "miniaudio")` (the two removed names dropped), `STARTUP_FREE_MODULES` unchanged. **Tests** (mechanical): `test_player_eval_pdf.py` imports `render_charts` from `svg_charts`; `test_given_charts_are_used` keeps its size check and adds: no raster image, tiling patterns with charts, neither without (HEAD's PDF has 8 images); the PDF-button tests unchanged. **Measured**: PDF 458 → 213 KB (fixture), 292 → 132 KB (no-engine); build 1.60 → 0.83 s warm (fixture); installed (fresh `.[dev]` venv) 544.3 → 431.3 MB (−113.0 MB); PyInstaller Linux build 283.4 → 216.8 MB (−66.6 MB; card 01 had 273.2 MB); the frozen app launches cleanly and a probe built from the same spec writes the fixture's PDF identical to a run from source but for `/CreationDate` and `/ID`. **Checks**: §15.9. **For card 16**: `packaging` leaves with PyInstaller unless Nuitka needs it; the PDF finds its fonts as real files (`resources/fonts` must ship as files); the PYZ held fontTools 1.7 MB, fpdf2 0.7 MB, PIL 0.6 MB. |
-| 16 | not started | — | |
+| 15 | done | 8f1fce0 | **The PDF embeds the report view's SVG charts as vectors; matplotlib, NumPy and their stack are gone** (§15.8 has the design as built, §10.7 the sizes, §10.15 the PDF timings, §6.1 the removal). **fpdf2 2.9.0's SVG support verified first** on all 16 chart cases of card 14's sheet on `PAPER` (`pdf.image(BytesIO(svg), w=190 mm)`, rasterised with `pdftoppm`, compared with QtSvg): user-space pattern tiles (the hatching), `<use>` + `matrix` per glyph, a `viewBox` not at 0, `pt` sizes and the scale, dashes, opacity and arcs all render, drawn inline in the page (no XObject, no image), no warnings; **no fallback needed**. **`pdf.py`**: `FONT_FILES` + `_font_files` on `resources/fonts` through `importlib.resources` (`Path(str(…))`: fpdf2 needs a path); `_svg_size` (root `viewBox`) replaces `_png_size` for the same keep-together arithmetic; `render_charts` from `svg_charts` on `PAPER`. **Fonts**: `DejaVuSans-Oblique.ttf`, `DejaVuSans-BoldOblique.ttf` from Matplotlib 3.11.2's `mpl-data` like card 14's two (DejaVu 2.35, unmodified), SHA-256 in `LICENSE.md`, notices list four files, `tests/test_about.py` checks four; the About credit's detail now "Regular, bold and italic, for the report charts and PDFs" (`about.font_detail`, a deviation: the old text named only the charts). **Layout unchanged**: same page counts (fixture 9, no-engine 4) and identical extracted text on every page; chart heights within 0.3 mm of the PNGs'. **The user approved the before/after page sheet** (every page of both PDFs, `card-15-pages/comparison.html` with card 15's notes). **Removed**: `player_eval/charts.py`, `tests/player_eval/test_player_eval_charts_matplotlib.py` (14 tests that introspected matplotlib artists, ported by card 14), `chess_trainer.player_eval.charts` in `CORE_PACKAGES` (one parametrised case fewer), `matplotlib` from `pyproject.toml`, and from `about.LIBRARIES` and the notices Matplotlib, NumPy, contourpy, Cycler, kiwisolver, packaging, pyparsing and python-dateutil (Pillow now "with fpdf2", fontTools "chart text; also with fpdf2", the DejaVu note rewritten). **Re-pin** (the CLAUDE.md command): exactly contourpy, cycler, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil and tzdata leave, no version moves; `packaging` stays pinned only through PyInstaller and pyinstaller-hooks-contrib (no bundled library imports it at run time), so it moved to `LEFT_OUT` with the build tools and `tzdata` left `LEFT_OUT`. **Guard**: `tests/test_package.py` generalises the python-chess check (`_imports_module`, `_importers`) and forbids `matplotlib` and `numpy` everywhere in src, tests, scripts and the build files (`REMOVED_LIBRARIES`, no exemption) with its own check test; `STARTUP_FREE` = `("fpdf", "fontTools", "miniaudio")` (the two removed names dropped), `STARTUP_FREE_MODULES` unchanged. **Tests** (mechanical): `test_player_eval_pdf.py` imports `render_charts` from `svg_charts`; `test_given_charts_are_used` keeps its size check and adds: no raster image, tiling patterns with charts, neither without (HEAD's PDF has 8 images); the PDF-button tests unchanged. **Measured**: PDF 458 → 213 KB (fixture), 292 → 132 KB (no-engine); build 1.60 → 0.83 s warm (fixture); installed (fresh `.[dev]` venv) 544.3 → 431.3 MB (−113.0 MB); PyInstaller Linux build 283.4 → 216.8 MB (−66.6 MB; card 01 had 273.2 MB); the frozen app launches cleanly and a probe built from the same spec writes the fixture's PDF identical to a run from source but for `/CreationDate` and `/ID`. **Checks**: §15.9. **For card 16**: `packaging` leaves with PyInstaller unless Nuitka needs it; the PDF finds its fonts as real files (`resources/fonts` must ship as files); the PYZ held fontTools 1.7 MB, fpdf2 0.7 MB, PIL 0.6 MB. |
+| 16 | done | (this change) | **Nuitka 4.3.5 builds the app and the wpset CLI; PyInstaller is gone** (§6.2 has the mapping from the specs, §10.6 and §10.7 the numbers, §6.3 Nuitka's licence). **Build**: `packaging/build.py` (`app`, `wpset`, both by default; Nuitka's work in `build/nuitka/`, the outputs in `dist/`; checked by mypy, scanned by the import guard). App: `--mode=app-dist`, the PySide6 plugin with its default Qt plugins plus `platforminputcontexts` (Linux) and without `printsupport`, `tls`, the plugins that cannot load from PySide6-Essentials (`qpdf`, `qtvirtualkeyboard`) and the Qt QML/Quick libraries only the latter pulled in (17 MB); no Qt translations; the package data as plain files (no stubs); `chess_trainer._chesscore`, `_cffi_backend`; zstandard's C backend only; the metadata of every `about.LIBRARIES` entry inside the executable; fpdf2 not compiled (`--nofollow-import-to=fpdf`, its files and `dist-info` copied, the modules its sources import found by an `ast` scan and built in); fontTools and Pillow as bytecode (measured: compiled they added 30 MB and doubled the build for a PDF no faster); `THIRD_PARTY_NOTICES.md` and `licenses/` (the GPL-3.0 and LGPL-3.0 texts from `packaging/licenses/`, Nuitka's runtime exception, Fathom's licence and the bundled libraries' licence files, chosen from Nuitka's compilation report: Nuitka keeps metadata inside the executable, so the `dist-info` licence files PyInstaller shipped are copied instead); Linux `install.sh`, `uninstall.sh` and the icon; Windows `.ico` (Pillow), version information and a manifest with a UTF-8 active code page (rewritten with `UpdateResourceW` after Nuitka; Nuitka has no option for it); macOS bundle id, version, category and `--macos-app-icon`, plus `NSRequiresAquaSystemAppearance` added and the bundle signed again ad hoc. wpset: `--mode=onefile` without PySide6, shiboken6 and miniaudio, in `dist/wpset/` with the notices next to it (it bundles no resources). **Nuitka's version and licence**: 4.3.5 supports Python 3.14 (2.8.10, the last Apache-2.0 release, only partially) and checks no upper PySide6 version (6.12.0 builds and runs); since 4.0 Nuitka is **AGPL-3.0-or-later with the Nuitka Runtime Library Exception**, not Apache-2.0 as this file planned: the compiled output may be conveyed under any terms (§6.3); accepted by the user (§2, 2026-11-21): the exception's text ships as `licenses/nuitka/LICENSE-RUNTIME.txt` and THIRD_PARTY_NOTICES.md names the runtime library at the pinned version (tested). **LGPL, verified in the Linux output**: the executable needs only libm, libpython and libc and defines no Qt symbol; Qt, PySide6 and shiboken6 are `.so` files in the folder, and a running app maps them from there (`/proc/PID/maps`); fpdf2 is 37 plain `.py` files in `fpdf/`, imported by `SourceFileLoader`; replacing `fpdf/output.py` in a built folder with a copy whose PDF header comment is changed changed the next PDF. How a user replaces either: SPEC §11. **Engines**: `engines/process.py` recognises a build by Nuitka's `__compiled__` (`standalone`, `python_runtime_dir`; `build_folder()`) and removes the folder from `PATH`, `LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH` and **`QML2_IMPORT_PATH`**, which Nuitka's Qt support sets on every OS (it also puts the folder first on `PATH` on Windows); Nuitka restores `PATH` and `PYTHONHOME` itself before the app runs and sets no `LD_LIBRARY_PATH` (rpaths), so the `LD_LIBRARY_PATH_ORIG` restore is gone; on Windows the DLL directory a Nuitka executable sets (`SetDllDirectoryW("")`) is still reset while an engine starts and set back to empty (`GetDllDirectoryW` cannot tell empty from unset). Checked by hand with Stockfish 17.1 (`/usr/games/stockfish`) and Maia-3 (as configured) from a probe built with the app's options: their `/proc/PID/environ` equals the launch environment (a user `LD_LIBRARY_PATH` kept) but for Maia-3's `OMP_NUM_THREADS` (SPEC §12.5) and shiboken6's `PYSIDE6_OPTION_PYTHON_ENUM` (set from source too); a plain `subprocess` in the same process gets `QML2_IMPORT_PATH`; the endgame page finds and validates both engines. **Found**: Nuitka finds included metadata by the distribution's name ignoring case only (`PySide6-Essentials` ≠ `PySide6_Essentials`), so the About dialog showed "version unknown" for Qt for Python: `about.LIBRARIES` now spells `PySide6_Essentials` as its metadata does (no visible change), with a test. **Native module**: `strip = "debuginfo"` replaces `debug = "line-tables-only"` in the release profile, 9.17 → 1.46 MB; panic messages keep file and line, backtraces the function names (§8.4, with the override for debugging). **Removed**: both specs, the `.gitignore` exception for them, and from the `build` extra `pyinstaller` (with `pyinstaller-hooks-contrib`, `altgraph`, `macholib`, `pefile`, `pywin32-ctypes`, `setuptools`, `packaging`); added `nuitka==4.3.5` (exact) and `patchelf` (Linux); the re-pin moved no other version. **Measured** (§10.6, §10.7): app folder 216.8 → 210.5 MB (tar.gz 86.3 → 76.4 MB), wpset 17.6 → 11.2 MB; start-up equal (0.41 s cold, 0.39 s warm, both builds); build 17 s → 154 s (app) and 10 → 29 s (wpset) on 12 cores without ccache; the PDF byte-identical to a source run but for date and id; wpset's output byte-identical. **Tests** (mechanical, the packaging tool's change): `test_process_environment.py` fakes `__compiled__` instead of `sys.frozen`/`sys._MEIPASS`; its three `LD_LIBRARY_PATH_ORIG` cases become the same cases without the PyInstaller variable (the build's entries removed, a variable of only the build's removed, a user's empty one kept), the Windows paths lose `_internal`, the DLL-directory case expects Nuitka's empty directory set back (was `None`), plus `QML2_IMPORT_PATH` and `build_folder()` tests; `test_about.py` `LEFT_OUT` = the build tools `nuitka`, `patchelf` (+ shiboken6, pycparser), and a test of the metadata spelling; `test_package.py` scans `packaging/*.py`; `test_linux_install.py`'s stand-in folder has no `_internal`; new: `tests/test_build.py` (`build.py`'s steps without Nuitka: replacing an earlier output, the licences shipped, fpdf2's imports limited to the standard library and dependencies, foreign packages never bundled, unpinned packages found) and in `test_about.py` the licence texts' checksums and the Nuitka notices row. **macOS and Windows are written, not verified** (SPEC §11, README, §8.9): neither Fathom's flags nor Nuitka has run there. **Licence texts** (the user's decision, §2): the GPL-3.0 and LGPL-3.0 texts LGPL-3.0 §4(b) asks for now ship in both outputs (PySide6's wheels carry no licence file, fpdf2's only the LGPL; the PyInstaller builds had neither). **Fixed after the user's first run** (`.venv/bin/python packaging/build.py` in their dev `.venv`): (a) `dist/wpset` was the PyInstaller build's one-file executable and making the folder there failed (`FileExistsError`): an earlier output of either kind (file, link or folder) is now removed at exactly that path (`_clear`), nothing else in `dist/` (their `dist/chess-puzzle-trainer` stayed untouched); (b) NumPy (145 modules) and defusedxml, stale in that venv, were bundled, because the `ast` scan of fpdf2's sources took every installed module fpdf2 can import (NumPy is an optional import of fpdf2). Now the computed includes are only the standard library's and the app's runtime dependencies' (the closure of its requirements, extras left out; an installed outsider is named in a note), every installed top-level package that only a non-dependency provides is passed to `--nofollow-import-to` (in a fresh venv: `nuitka` and `pip`), the build fails if Nuitka's report still holds a module of an installed distribution that is neither the app nor a dependency, and `build.py` warns when the environment has packages the pins do not name. `unittest.mock` stays included: `fpdf/sign.py` imports it at module level, so `import fpdf` loads it. **For later**: the GTK3 theme no longer needs a decision (Nuitka bundles no system libraries, §6.2); zstandard's C backend stays at 11 MB. **Closing summary of the refactor against card 01's baselines (§10)**. *Licensing*: python-chess (GPL-3.0) is gone from the app, the tests and the scripts (one dev-only worker inside Maia-3's own environment excepted, §2) and the chess logic is our own Rust core (MIT/Apache crates only, Fathom MIT, cargo-deny gated, clean-room); the GPL mpchess piece set and the matplotlib/NumPy stack are gone; the shipped copyleft code is LGPL only (Qt and PySide6 as shared libraries, fpdf2 as replaceable sources, the GPL-3.0 and LGPL-3.0 texts with them), Nuitka's runtime goes in under its exception, and the app's own Python code ships compiled to C. *Speed*: decoding all bundled sets 537 → 18.7 ms; `wpset from-pgn`'s reading of the 142 opening games 174 → 6.2 ms and the analysis board's load 60 → 7.2 ms; writing a game's PGN 2.3 → 0.26 ms; `.wpgames` 754/642 → 245/135 ms (dump/load, 06b); chess.com parsing 17× (1,500 games); a Syzygy move classification 10.8 ms → 121 µs; save files at year scale: export 7.99 → 2.95 s, restore 6.52 → 4.07 s, merge laptop → year 13.91 → 6.63 s, so the export on quit finishes within its 5 s wait; the report's charts 1.30 s → 47 ms, the PDF 458 → 213 KB; cold start 1.28 → 0.41 s (frozen; 0.38 s from source), warm 0.42 → 0.39 s. *Size*: the Linux build 273.2 MB (card 01) → 210.5 MB; the installed venv 544.3 → 431.3 MB (card 15). *Checks*: pytest 3,211 → 4,507 passed (card 16, §10.8), slow 301 → 313, plus 119 Rust tests, stubtest and the cargo checks; ruff, format and mypy strict clean throughout. |
 
 ### 4.3 How the status is kept
 
@@ -786,7 +799,43 @@ and can hold `go infinite` until `stop`; a launcher script covers the path-only 
   any import of `matplotlib` or `numpy` in src, tests, scripts and the build files, by the
   python-chess guard's rules (`REMOVED_LIBRARIES`, no exemption).
 
-### 6.2 PyInstaller (card 16)
+### 6.2 PyInstaller (card 16; done)
+
+**Done by card 16**: Nuitka 4.3.5 replaced it; the specs below are deleted and
+`packaging/build.py` does the same (SPEC §11 describes the builds). Item by item:
+`collect_data_files` → `--include-package-data=chess_trainer` (stubs and `py.typed` left out);
+`copy_metadata` → `--include-distribution-metadata` per `about.LIBRARIES` entry (kept inside
+the executable; Nuitka matches names ignoring case only, so `LIBRARIES` now spells
+`PySide6_Essentials` as its metadata does, guarded by a test), fpdf2's `dist-info` copied next
+to its sources, and the libraries' licence files copied to `licenses/` (PyInstaller had them
+in the copied `dist-info` folders); `hiddenimports` → `--include-module` (`_cffi_backend`,
+`chess_trainer._chesscore`); `excludes` → `--nofollow-import-to` (`tkinter`,
+`zstandard.backend_cffi`, `zstandard._cffi`, `PySide6.QtQml`, `PySide6.QtQuick`); dropping
+`translations/` → `--noinclude-qt-translations`; the Qt plugins → Nuitka's PySide6 plugin
+with its default families plus `platforminputcontexts` (Linux), without `printsupport`, `tls`,
+the plugins that cannot load from PySide6-Essentials (`qpdf`, `qtvirtualkeyboard`) and the
+Qt QML/Quick libraries only the latter needs (PyInstaller's set also had `generic` and
+`networkinformation`, unused); one folder, no console → `--mode=app-dist`,
+`--windows-console-mode=disable`; `upx=False` → Nuitka's default (no UPX);
+icons → Pillow in `build.py`, `--windows-icon-from-ico` / `--macos-app-icon`; the Linux
+scripts and icon → copied by `build.py`; `BUNDLE` → `--macos-app-name`,
+`--macos-signed-app-name` (the bundle id), `--macos-app-version`,
+`--macos-app-category-type` (Nuitka writes `CFBundleDisplayName`, both version keys and
+`NSHighResolutionCapable` itself; `build.py` adds `NSRequiresAquaSystemAppearance` and signs
+again ad hoc); `wpset.spec` → `--mode=onefile` without PySide6, shiboken6, miniaudio. New:
+fpdf2 as plain sources (`--nofollow-import-to=fpdf`, its files copied, the modules its
+sources import found by an `ast` scan and built in, the standard library's and the app's
+dependencies' only), fontTools and Pillow as bytecode (`--noinclude-custom-mode=…:bytecode`,
+§10.7), nothing an installed non-dependency provides (`--nofollow-import-to` for each such
+package, and the build fails if Nuitka's report holds one), `THIRD_PARTY_NOTICES.md` and
+`licenses/` in both outputs (with the GPL-3.0 and LGPL-3.0 texts of `packaging/licenses/` and
+Nuitka's runtime exception), the Windows manifest with a UTF-8 active code page. The run-time code:
+`engines/process.py` recognises a build by Nuitka's `__compiled__` (`standalone`,
+`python_runtime_dir`) instead of `sys._MEIPASS`, and removes the build's folder from `PATH`,
+`LD_LIBRARY_PATH`, `DYLD_LIBRARY_PATH` and `QML2_IMPORT_PATH` (what Nuitka's Qt support sets;
+Nuitka sets no `LD_LIBRARY_PATH`, so the `LD_LIBRARY_PATH_ORIG` restore is gone); on Windows
+the DLL directory Nuitka's executable sets (`SetDllDirectoryW("")`) is still reset while an
+engine starts, and set back to that empty directory. What PyInstaller did, for the record:
 
 - `packaging/chess-trainer.spec`: entry `src/chess_trainer/__main__.py`, `pathex` `src`;
   `datas` = `collect_data_files("chess_trainer")` (every resource, no `__pycache__`) plus
@@ -820,6 +869,11 @@ and can hold `go infinite` until `stop`; a launcher script covers the path-only 
 - Observed in the measured build (§10.7), for card 16 to decide on: Qt's GTK3 platform-theme
   plugin (`libqgtk3.so`) pulls in ≈ 33 MB of system libraries (GTK 3, glycin, cairo, X11, GLib,
   OpenSSL, systemd); zstandard's C backend is 11.0 MB.
+  **Card 16**: Nuitka bundles no such system libraries (X11, GTK, GLib, cairo, fontconfig,
+  OpenGL, krb5, systemd; it keeps only what the standard library's own modules need: OpenSSL,
+  SQLite, libffi, liblzma, libbz2, expat, uuid, zstd), so the GTK3 theme plugin stays and uses
+  the system's GTK, and those ≈ 33 MB are gone without a decision. zstandard's C backend stays
+  (11.0 MB; the options are in card 16's report).
 
 ### 6.3 Licence audit
 
@@ -844,10 +898,12 @@ Runtime libraries (pinned in `packaging/requirements-build.txt`, metadata as ins
 | zstandard 0.25.0 | BSD-3-Clause | yes | stays |
 | Python 3.14 | PSF-2.0 | yes | stays |
 
-Build and dev tools (never shipped): pyinstaller 6.22.3 (GPL-2.0-or-later **with the bootloader
-exception**; the bootloader it adds to the build is covered by the exception) and
-pyinstaller-hooks-contrib (GPL-2.0 / Apache-2.0) — both leave with card 16; altgraph, setuptools,
-macholib, pefile, pywin32-ctypes (MIT/BSD-style); mypy (MIT) with **pathspec (MPL-2.0)**, librt,
+Build and dev tools (never shipped): **Nuitka 4.3.5** (card 16; see the note below),
+**patchelf 0.19.3.0** (GPL-3.0-or-later, a build tool that rewrites the Linux libraries' search
+paths, Linux only; nothing of it enters the build); until card 16 pyinstaller 6.22.3
+(GPL-2.0-or-later **with the bootloader exception**) and pyinstaller-hooks-contrib (GPL-2.0 /
+Apache-2.0), altgraph, setuptools, macholib, pefile, pywin32-ctypes (MIT/BSD-style), all gone with
+it; mypy (MIT) with **pathspec (MPL-2.0)**, librt,
 ast_serialize (MIT); pytest, pytest-qt, ruff, uv, pypdf, Pygments, pluggy, iniconfig,
 typing_extensions (MIT/BSD/PSF). Leftovers in the reference venv that nothing requires at run
 time: defusedxml (PSF), six (MIT). Added by card 04: maturin 1.16.0 (MIT OR Apache-2.0) and
@@ -858,8 +914,23 @@ pyo3-macros, pyo3-macros-backend, proc-macro2, quote, syn, heck (MIT OR Apache-2
 unicode-ident ((MIT OR Apache-2.0) AND Unicode-3.0), portable-atomic (Apache-2.0 OR MIT; only
 on targets without 64-bit atomics) and target-lexicon (**Apache-2.0 WITH LLVM-exception**,
 build-only, allowed by a crate-scoped cargo-deny exception the user approved, no About row,
-§8.6). Planned: Fathom (MIT, compiled in), the `cc` crate (MIT OR Apache-2.0, build-only),
-Nuitka (Apache-2.0; its run-time support compiled into the binary is Apache-2.0 too).
+§8.6). Added by card 08: Fathom (MIT, compiled in) and the `cc` crate (MIT OR Apache-2.0,
+build-only).
+
+**Nuitka's licence (card 16; this file planned Apache-2.0).** Nuitka 2.x was Apache-2.0; since
+4.0 Nuitka is **AGPL-3.0-or-later** (dist-info `LICENSE.txt`; `NOTICE.txt`: contributions were
+relicensed "under AGPLv3 and proprietary licenses") **with the "Nuitka Runtime Library Exception,
+Version 1.0"** (`LICENSE-RUNTIME.txt`, an additional permission under AGPLv3 §7). The exception
+covers the "Runtime Library" (the static C code, headers and helper functions linked or included
+into the generated code; every such file carries the notice) and lets the "Target Code" (the
+compiled executables) be conveyed "under terms of your choice", its stated intent being "to
+allow the creation of closed-source Python applications"; it gives nothing for the compiler
+itself (modifying and distributing Nuitka stays AGPL). Two bundled headers carry other notices:
+`incbin.h` (Unlicense) and `hedley.h` (CC0). This is the same arrangement as PyInstaller's
+GPL-2.0 with its bootloader exception. 4.x is needed: Nuitka 2.8.10, the last Apache-2.0 release,
+supports Python 3.14 only partially (`PythonVersions.py`); 4.3.5 lists it as supported.
+Accepted (§2, 2026-11-21): the builds ship the exception's text and the notices name the runtime
+library; the GPL-3.0 and LGPL-3.0 texts the LGPL asks for ship too (`packaging/licenses/`).
 
 Not shipped, run as the user's own executables: **Stockfish (GPL-3.0-or-later)** and **Maia-3
 (AGPL-3.0-only)**, both never bundled (SPEC §12.5). Test data only, never shipped:
@@ -876,8 +947,9 @@ and the report PDF (`resources/fonts/`, bundled by cards 14 and 15) are under th
 Vera / DejaVu licence (permissive).
 
 **Result: nothing GPL, LGPL or AGPL beyond the known ones.** Informational only, none of them
-shipped or copyleft of the GPL family: pathspec's MPL-2.0 (a mypy dependency), PyInstaller's
-GPL-with-exception (build tool), cburnett's GPL alternative (we use its BSD-3-Clause option).
+shipped or copyleft of the GPL family: pathspec's MPL-2.0 (a mypy dependency), Nuitka's
+AGPL-with-runtime-exception (build tool; its runtime is compiled in under the exception, above),
+patchelf's GPL (build tool), cburnett's GPL alternative (we use its BSD-3-Clause option).
 Stockfish is GPL like Maia-3 is AGPL, and in the same position: launched, never bundled.
 
 ## 7. Doc mentions to update (b)
@@ -953,7 +1025,7 @@ rust/                        Cargo workspace (not a Python package)
   Cargo.toml                 [workspace] members = ["core", "py"], resolver = "3";
                              [workspace.package] version = "0.0.0", edition = "2024",
                              publish = false; [profile.release] panic = "unwind",
-                             debug = "line-tables-only"
+                             strip = "debuginfo" (card 16; was debug = "line-tables-only")
   Cargo.lock                 committed (reproducible builds; the hook builds it --locked)
   deny.toml                  cargo-deny: licence allowlist, no git or unknown sources
   core/                      crate `chesscore` (rlib, no PyO3): board, move generation,
@@ -1116,8 +1188,17 @@ no `attr`/file source), which would make Cargo.toml the version. So:
 - Rust: `.venv/bin/maturin develop --skip-install --release` (maturin also goes into the `dev`
   extra) rebuilds `src/chess_trainer/_chesscore*.so` in place, incrementally; then rerun
   pytest/the app. Rerunning `.venv/bin/pip install -e ".[dev]"` also works (slower).
-- Tests and the app use the release profile (the chess core is hot in the slow tests); the
-  release profile keeps `debug = "line-tables-only"` for usable backtraces.
+- Tests and the app use the release profile (the chess core is hot in the slow tests). Card 16
+  replaced its `debug = "line-tables-only"` with `strip = "debuginfo"`: the module went from
+  9,172,464 to 1,456,664 B (line tables, mostly the standard library's; card 04 measured 5.7 MB
+  when the module held nothing but a smoke function). What the line tables bought was line
+  numbers in `RUST_BACKTRACE` frames; a panic's message still names its file, line and column
+  (`py/src/lib.rs:69:9`, compiled in by `#[track_caller]`, not debug information) and the
+  backtrace keeps the function names (the symbol table stays; fully stripped it is
+  1,086,984 B). Panics on input data are forbidden anyway (invariant 5), so the message is what
+  a bug report carries. For line numbers while debugging, build with
+  `CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+  .venv/bin/maturin develop --skip-install --release`.
 - A stale `.so` silently tests old Rust. Card 04's check: `rust/py/build.rs` embeds
   `CHESSCORE_BUILD_ID`, a 64-bit FNV-1a hash (16 hex digits) over `Cargo.toml`, `Cargo.lock`
   and every `.rs`, `.c` and `.h` under `rust/` outside `target` and hidden directories, in
@@ -1389,10 +1470,14 @@ global state, its thread safety, MSVC's C11 atomics and the DTZ conventions. *As
 
 - **rustup** (installs the toolchain `rust/rust-toolchain.toml` names, with rustfmt and clippy)
   and **cargo-deny** (`cargo install --locked cargo-deny`).
-- **A C compiler** for Fathom and for linking: Linux gcc or clang (`build-essential`), macOS the
-  Xcode Command Line Tools, Windows Visual Studio Build Tools with "Desktop development with C++"
-  (also what Rust's MSVC target links with; 2022 17.5 or later for `/experimental:c11atomics`,
-  card 08; unverified until card 16).
+- **A C compiler** for Fathom, for linking and for Nuitka's output (card 16): Linux gcc or
+  clang (`build-essential`), macOS the Xcode Command Line Tools (clang, `otool`, `codesign`),
+  Windows Visual Studio Build Tools with "Desktop development with C++" (also what Rust's MSVC
+  target links with; 2022 17.5 or later for `/experimental:c11atomics`, card 08). Card 16
+  verified Linux only (gcc 15.2): **macOS and Windows remain unverified**: neither Fathom's
+  `build.rs` flags nor the Nuitka build has been run there.
+- For the builds (card 16): Nuitka and, on Linux, patchelf come from the `build` extra; ccache
+  speeds rebuilds when installed (Nuitka finds it on PATH; the reference machine has none).
 - maturin comes from pip (build requirement, `dev` extra).
 - The cargo commands of §8.6 configure PyO3 from the `python3` on PATH (`PYO3_PYTHON`
   overrides it); the build hook and `maturin develop` pass the venv's interpreter themselves.
@@ -1967,6 +2052,25 @@ bench_startup.py 7`.
 The ≈ 0.86 s difference is mostly the first decode of the bundled sets and openings (§10.2)
 before the cache exists.
 
+**Card 16 (the builds; 2026-11-21, idle machine, back to back).** The same measurement for a
+frozen executable needs code in the process, so a throw-away probe package (kept outside the
+repo) whose `__main__` patches `QApplication.exec` as the script above does and then calls
+`chess_trainer.app.main` was built twice: with `8f1fce0`'s own PyInstaller spec (only the entry
+script changed) and with `packaging/build.py`'s app options (only the entry and the names
+changed); a variant of the script above runs the executable instead of `python -c` (7 cold and
+7 warm runs each):
+
+| What | cold (fresh data root) | warm (second start) |
+|---|---|---|
+| PyInstaller build of `8f1fce0` | 0.41 s (0.41–0.45) | 0.39 s (0.39–0.40) |
+| **Nuitka build (card 16)** | **0.41 s** (0.40–0.41) | **0.39 s** (0.39–0.39) |
+| from source (same probe, dev venv) | 0.38 s (0.38–0.41) | 0.38 s (0.37–0.39) |
+
+Start-up is the same in both builds. Card 01's cold-start gap (1.28 against 0.42 s) is gone:
+since card 06's native decoding (§10.2) and the cache's removal, a cold start decodes the
+bundled sets in about 19 ms. Compiling fontTools and Pillow too (§10.7) changes nothing here:
+neither is imported while starting (`STARTUP_FREE`, `tests/test_package.py`).
+
 ### 10.7 Packaged size (Linux, PyInstaller)
 
 ```bash
@@ -2039,6 +2143,62 @@ PYZ; fpdf2 0.7 MB PYZ. The frozen app launches offscreen with a fresh `CHESS_TRA
 from source but for `/CreationDate` and `/ID`, so the frozen build finds the bundled fonts and
 draws the SVG charts.
 
+**Card 16 (Nuitka replaces PyInstaller)**, both built on 2026-11-21 on this machine from scratch:
+`8f1fce0` (`git archive`) with its own specs in a fresh `.[build]` venv, as above (it measured
+216,809,053 B, 24 B off card 15's figure), and a copy of card 16's working tree exactly as
+the README says: a fresh venv, `pip install -e ".[build]" -c packaging/requirements-build.txt`
+(14 s, the Rust module built cold), then `python packaging/build.py`.
+
+| | PyInstaller (`8f1fce0`) | Nuitka (card 16) | Change |
+|---|---|---|---|
+| app folder `dist/chess-trainer` | 216,809,053 B (206.8 MiB) | 210,492,273 B (200.7 MiB) | **−6.3 MB** |
+| the same as a `tar.gz` (what users download) | 86,280,647 B | 76,397,503 B | **−9.9 MB** |
+| `wpset` (one file) | 17,600,920 B | 11,229,392 B | −6.4 MB |
+| build time (app; wpset), 12 cores, no ccache | 17 s; 10 s | 154 s; 29 s (19.4 CPU-minutes in all) | |
+
+Biggest contributors of the Nuitka folder: **Qt / PySide6 95.9 MB** (ICU 39.1 MB, the Qt
+libraries 34.5 MB, `PySide6/` 21.5 MB with the bindings and the plugins' 5.6 MB, libpyside6 and
+libshiboken6 0.8 MB; PyInstaller 96.8 MB); **the executable
+46.4 MB**: the app's code compiled to C plus the standard library, fontTools and Pillow as
+bytecode and the constants (PyInstaller's executable was 8.3 MB, with every pure-Python module
+as compressed bytecode); libpython, the standard library's extension modules and the system
+libraries they need (OpenSSL, SQLite, libffi, liblzma, libbz2, expat, uuid, zstd) 21.6 MB;
+Pillow 17.6 MB (`PIL` with its extension modules 3.9 MB, its bundled libraries 13.7 MB);
+zstandard 11.0 MB (its C backend; the cffi backend stays out); `chess_trainer` 7.3 MB (the
+resources 5.9 MB with the fonts 2.7 MB, the native module 1.47 MB, stripped: 5.7 MB before,
+§8.4); fontTools' compiled extensions 6.7 MB; miniaudio and cffi 2.2 MB; fpdf2's sources and
+metadata 1.6 MB; licences and notices 0.15 MB (with the GPL-3.0 and LGPL-3.0 texts the user's decision added, §2). **Gone**: the ≈ 33 MB of system libraries Qt's
+GTK3 theme pulled into the PyInstaller folder (GTK 3, GLib, cairo, X11, krb5, systemd, …):
+Nuitka bundles no system libraries but those the standard library's modules need, and the GTK3
+theme plugin uses the system's GTK. **Larger**: the code, compiled C being bigger than
+compressed bytecode.
+
+**Compiled or bytecode** (`BYTECODE_PACKAGES` in `build.py`): a first build compiled every
+module Nuitka followed; fontTools (233 modules, 44 MB of object files, a third of the total)
+and Pillow made its executable 76.9 MB against 46.5 MB with the two packages as bytecode, and
+its build 4 min 52 s against 2 min 34 s (36 against 18 CPU-minutes); the report PDF with its 8
+SVG charts, the work both packages do, took 1.25 s compiled and 1.17 s as bytecode (5 runs
+each, the fixture report in a probe build). The app's own code stays compiled (the point of
+the change); third-party open-source code gains nothing from it.
+
+Built once more in the developer's `.venv` (stale NumPy, matplotlib, defusedxml and PyInstaller
+in it, `dist/wpset` an old one-file executable): `build.py` warned about the 33 unpinned
+packages, left NumPy out of fpdf2's imports with a note, replaced `dist/wpset` and left
+`dist/chess-puzzle-trainer` alone, and made an app folder with the same files and sizes as the
+fresh environment's; neither build's report nor folder holds NumPy or defusedxml (the user's
+first run, before the fix, had bundled 145 NumPy modules: 263.7 MB). The frozen app launches
+offscreen with a fresh `CHESS_TRAINER_DATA_ROOT` (10 s, no traceback in its output or
+`trainer.log`) and, running, maps Qt, PySide6, shiboken6, the Qt plugins and the
+native module from its own folder (`/proc/PID/maps`). The throw-away probe built from the same
+options (§10.6) shows the About dialog with every library's version read from metadata, writes
+the fixture report's PDF byte-identical to a run from source but for `/CreationDate` and `/ID`
+(the fonts read as files from `chess_trainer/resources/fonts/`, fpdf2 imported by
+`SourceFileLoader` from `fpdf/`), and with `fpdf/output.py` in the built folder replaced by a
+copy whose PDF header comment is changed, the next PDF carries the change (pypdf reads it).
+`wpset --help`, `from-pgn` on `scripts/openings/*.pgn` (with and without `--strict`), `info`
+and a missing input give stdout, stderr, exit status and `.wpset` bytes identical to a run from
+source.
+
 ### 10.8 Checks on the unchanged code (card 01)
 
 `ruff check .` — all checks passed; `ruff format --check .` — 387 files already formatted;
@@ -2076,6 +2236,15 @@ and `cargo deny` pass; `cargo tree -p chesscore-py -e normal,no-proc-macro --tar
 `generate_chess_golden.py --check` up to date; launch smoke check (offscreen, fresh scratch data
 root, `timeout 12`) — ran until the timeout, no traceback. Full `pytest -m slow` not run (no
 save-file, merge, event-log or set-cache change).
+
+Card 16: `pytest` — 4,507 passed (+10: `QML2_IMPORT_PATH`, `build_folder()`, the metadata
+spelling, the licence texts, the Nuitka notices row, and `tests/test_build.py`'s 5), 315
+deselected (4 min 37 s); ruff and ruff format clean (428 files), mypy clean (428 files, now
+with `packaging/build.py`); stubtest clean; `cargo fmt --check`, `clippy -D
+warnings`, `cargo test` (119) and `cargo deny` pass; launch smoke check from source and of the
+Nuitka build (offscreen, fresh scratch data root, `timeout 10`) — ran until the timeout, no
+traceback in the output or `trainer.log`. `pytest -m slow` not run (no save-file, merge,
+event-log or set change); `-m real_engines` not run (the engines were checked by hand, §4.2).
 
 ### 10.9 Loading the openings (card 06b)
 

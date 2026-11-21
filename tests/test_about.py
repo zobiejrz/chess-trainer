@@ -3,6 +3,7 @@ import platform
 import re
 import tomllib
 import uuid
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -162,15 +163,9 @@ CARGO_LOCK = ROOT / "rust" / "Cargo.lock"
 TOOLCHAIN = ROOT / "rust-toolchain.toml"
 
 LEFT_OUT = {
-    # PyInstaller and its dependencies: build tools, not part of the app
-    "altgraph",
-    "macholib",
-    "packaging",
-    "pefile",
-    "pyinstaller",
-    "pyinstaller-hooks-contrib",
-    "pywin32-ctypes",
-    "setuptools",
+    # the build tools (packaging/build.py), not part of the app
+    "nuitka",
+    "patchelf",
     # bundled as part of Qt for Python, credited in its row
     "shiboken6",
     # cffi needs it only to compile modules; miniaudio's is compiled, and builds leave it out
@@ -199,6 +194,16 @@ def test_libraries_are_the_pinned_runtime_packages() -> None:
     assert not listed & LEFT_OUT
 
 
+def test_library_distributions_are_spelled_as_their_metadata() -> None:
+    """A Nuitka build finds the metadata it includes by the distribution's name ignoring case
+    only (`PySide6-Essentials` is not `PySide6_Essentials`), so each entry of `LIBRARIES` names
+    its distribution as the installed metadata does, or the About dialog shows no version."""
+    for library in LIBRARIES:
+        if library.distribution is not None:
+            spelled = metadata.distribution(library.distribution).metadata["Name"]
+            assert library.distribution.lower() == spelled.lower(), library.name
+
+
 def test_notices_list_the_same_libraries() -> None:
     """The library table of THIRD_PARTY_NOTICES.md has one row per entry of `LIBRARIES`,
     found by its source URL, with the same licence."""
@@ -208,6 +213,33 @@ def test_notices_list_the_same_libraries() -> None:
     assert sorted(rows) == sorted(lib.source for lib in LIBRARIES)
     for lib in LIBRARIES:
         assert lib.license in rows[lib.source], lib.name
+
+
+LICENCE_TEXTS = ROOT / "packaging" / "licenses"
+
+
+def test_the_licence_texts_are_the_noticed_ones() -> None:
+    """The GPL-3.0 and LGPL-3.0 texts every build ships (`packaging/licenses/`, SPEC §11) are
+    the files whose SHA-256 the notices record."""
+    text = NOTICES.read_text(encoding="utf-8")
+    section = text[text.index("## Licence texts in packaged builds") :].split("\n## ")[0]
+    listed = dict(re.findall(r"^\| `([^`]+)` \| `([0-9a-f]{64})` \|$", section, re.MULTILINE))
+    assert sorted(listed) == ["GPL-3.0.txt", "LGPL-3.0.txt"]
+    assert sorted(path.name for path in LICENCE_TEXTS.iterdir()) == sorted(listed)
+    for name, digest in listed.items():
+        assert hashlib.sha256((LICENCE_TEXTS / name).read_bytes()).hexdigest() == digest, name
+
+
+def test_the_notices_credit_nuitkas_runtime_at_the_pinned_version() -> None:
+    """Nuitka's runtime library is compiled into every executable: the notices name it with
+    its exception, at the Nuitka version the build pins."""
+    text = NOTICES.read_text(encoding="utf-8")
+    [row] = [line for line in text.splitlines() if line.startswith("| Nuitka runtime library |")]
+    _, version, licence, _ = (cell.strip() for cell in row.strip("|").split("|"))
+    pins = BUILD_PINS.read_text(encoding="utf-8").splitlines()
+    assert f"nuitka=={version}" in pins
+    assert licence == "AGPL-3.0-or-later WITH Nuitka-Runtime-Library-Exception-1.0"
+    assert "licenses/nuitka/LICENSE-RUNTIME.txt" in text
 
 
 NATIVE_MODULE_CRATE = "chesscore-py"

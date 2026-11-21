@@ -4,8 +4,8 @@
 Every failure becomes an `EngineProblem`. The process's stderr is kept (its last lines) so that
 a problem can name what the engine said, and so that Maia-3's checkpoint line can be read.
 
-Every engine process the app starts goes through `start`, `popen_uci` or `run`: in a PyInstaller
-build they undo the library search path the build set for itself (SPEC §11).
+Every engine process the app starts goes through `start`, `popen_uci` or `run`: in a Nuitka
+build they take the build's own folder out of the search paths it set for itself (SPEC §11).
 """
 
 from __future__ import annotations
@@ -35,9 +35,10 @@ CLOSE_TIMEOUT_S = 2.0
 
 UCI_TIMEOUT_S = uci.ENGINE_TIMEOUT_S
 """How long `popen_uci` waits for `uciok` (10 s, the client's default)."""
-BUNDLE_PATH_VARIABLES = ("PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH")
-"""Search paths PyInstaller's runtime hooks may prepend the bundle to: `PATH` on Windows,
-`DYLD_LIBRARY_PATH` on macOS (outside a `.app`)."""
+BUNDLE_PATH_VARIABLES = ("PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "QML2_IMPORT_PATH")
+"""Search paths that may name the build's folder: Nuitka's PySide6 support sets
+`QML2_IMPORT_PATH` to it (every OS) and prepends it to `PATH` (Windows); the library paths are
+cleaned too, so that nothing of the build reaches an engine whatever set them."""
 
 
 def popen_flags() -> dict[str, Any]:
@@ -47,30 +48,34 @@ def popen_flags() -> dict[str, Any]:
     return {}
 
 
+def build_folder() -> str | None:
+    """The folder of the Nuitka standalone build this runs in (the app folder;
+    `Contents/MacOS` in the macOS bundle), or `None` when run from source. Nuitka gives every
+    compiled module a `__compiled__` global describing the build."""
+    compiled = globals().get("__compiled__")
+    if not getattr(compiled, "standalone", False):
+        return None
+    folder = getattr(compiled, "python_runtime_dir", None)
+    return folder if isinstance(folder, str) else None
+
+
 def child_environment(env: Mapping[str, str] | None = None) -> dict[str, str] | None:
     """The environment for an engine process: `env`, or this process's when `None`. In a
-    PyInstaller build it is cleaned of the bundle's library paths (`clean_environment`), so
-    that the user's engine (Maia-3's torch, above all) loads its own libraries, not ours.
-    Not frozen, it is `env` unchanged (`None`: inherit)."""
-    bundle = getattr(sys, "_MEIPASS", None)
-    if not getattr(sys, "frozen", False) or not isinstance(bundle, str):
+    Nuitka build it is cleaned of the build's folder (`clean_environment`), so that the user's
+    engine (Maia-3's torch, above all) loads its own libraries, not ours. Run from source, it
+    is `env` unchanged (`None`: inherit)."""
+    folder = build_folder()
+    if folder is None:
         return None if env is None else dict(env)
-    return clean_environment(os.environ if env is None else env, bundle, sys.platform)
+    return clean_environment(os.environ if env is None else env, folder, sys.platform)
 
 
 def clean_environment(env: Mapping[str, str], bundle: str, platform: str) -> dict[str, str]:
-    """`env` as it was before PyInstaller's bootloader and runtime hooks changed it for the
-    build in folder `bundle`, following PyInstaller's guidance for launching external programs:
-    on Linux (and other Unix but macOS) `LD_LIBRARY_PATH` is restored from
-    `LD_LIBRARY_PATH_ORIG`, or removed when there was none; then every entry inside `bundle`
-    is removed from the `BUNDLE_PATH_VARIABLES`, and a variable left empty by that with it."""
+    """`env` without the build in folder `bundle`: every entry inside `bundle` is removed from
+    the `BUNDLE_PATH_VARIABLES`, and a variable left empty by that with it. Nuitka restores
+    everything else it changes while starting (`PATH`, `PYTHONHOME`) before the app runs, and
+    finds its libraries through the executables' own search paths, not `LD_LIBRARY_PATH`."""
     clean = dict(env)
-    if platform not in ("win32", "darwin"):
-        original = clean.pop("LD_LIBRARY_PATH_ORIG", None)
-        if original is None:
-            clean.pop("LD_LIBRARY_PATH", None)
-        else:
-            clean["LD_LIBRARY_PATH"] = original
     paths = ntpath if platform == "win32" else posixpath
     separator = ";" if platform == "win32" else ":"
     root = paths.normcase(paths.normpath(bundle))
@@ -101,8 +106,8 @@ class _Kernel32(Protocol):
 
 
 def _frozen_kernel32() -> _Kernel32 | None:
-    """kernel32 in a PyInstaller build on Windows, else `None`."""
-    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+    """kernel32 in a Nuitka build on Windows, else `None`."""
+    if sys.platform != "win32" or build_folder() is None:
         return None
     import ctypes
 
@@ -114,11 +119,13 @@ _dll_directory_lock = threading.Lock()
 
 @contextlib.contextmanager
 def spawning() -> Iterator[Callable[[], None]]:
-    """Around creating an engine process. In a PyInstaller build on Windows the bootloader's
-    DLL directory (`SetDllDirectoryW`), which child processes inherit, is reset for as long as
-    it takes to create the process (one at a time) and then set back; the yielded callable sets
-    it back as soon as the process exists (idempotent, from any thread). Elsewhere it does
-    nothing."""
+    """Around creating an engine process. In a Nuitka build on Windows the DLL directory the
+    executable sets while starting (`SetDllDirectoryW("")`, which takes the current directory
+    out of the DLL search order) is inherited by child processes; it is reset for as long as it
+    takes to create the process (one at a time) and then set back; the yielded callable sets it
+    back as soon as the process exists (idempotent, from any thread). `GetDllDirectoryW` cannot
+    tell that empty directory from none, and a Nuitka executable always starts with it, so an
+    empty one is set back as empty. Elsewhere it does nothing."""
     kernel32 = _frozen_kernel32()
     if kernel32 is None:
         yield _nothing
@@ -132,7 +139,7 @@ def spawning() -> Iterator[Callable[[], None]]:
 
     def restore() -> None:
         if restored.acquire(blocking=False):
-            kernel32.SetDllDirectoryW(previous or None)
+            kernel32.SetDllDirectoryW(previous)
             _dll_directory_lock.release()
 
     try:

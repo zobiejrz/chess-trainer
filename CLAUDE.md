@@ -43,10 +43,9 @@ cargo run --manifest-path rust/Cargo.toml -p chesscore --release --example bench
 .venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.svg
 .venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
 .venv/bin/python scripts/build_eco.py                            # rebuild opening-name table (SPEC §15.5)
-.venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt  # PyInstaller + Pillow, pinned
+.venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt  # Nuitka, patchelf, Pillow, pinned
 .venv/bin/uv pip compile pyproject.toml --extra build --universal --python-version 3.14 -o packaging/requirements-build.txt  # re-pin build deps (SPEC §11)
-.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec  # app (SPEC §11)
-.venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec  # wpset CLI executable
+.venv/bin/python packaging/build.py [app] [wpset]               # Nuitka builds into dist/ (SPEC §11; minutes)
 ```
 
 All checks must pass before a change is done: pytest, ruff check, ruff format --check, mypy,
@@ -67,7 +66,8 @@ hook in `hatch_build.py` runs maturin (native DESIGN §8). Every build machine n
 - **A C compiler and linker**: gcc or clang on Linux (`build-essential`); the Xcode Command
   Line Tools on macOS (`xcode-select --install`); on Windows, the Visual Studio Build Tools
   with "Desktop development with C++" (Rust's MSVC target links with it; 2022 17.5 or later,
-  for the C11 atomics the vendored Fathom needs). The compiler also builds Fathom.
+  for the C11 atomics the vendored Fathom needs). The compiler also builds Fathom and, in
+  `packaging/build.py`, the C code Nuitka makes of the app.
 - **cargo-deny** for the licence check: `cargo install --locked cargo-deny`.
 
 The `cargo` commands configure PyO3 from the `python3` on PATH (set `PYO3_PYTHON` to the
@@ -122,7 +122,9 @@ rust/          Cargo workspace of the native module (native DESIGN §8.1): core/
                deny.toml (crate licence allowlist)
 rust-toolchain.toml  the pinned Rust toolchain (at the root: rustup reads it from the cwd up)
 hatch_build.py build hook: compiles the native module with maturin (native DESIGN §8.3)
-packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)
+packaging/     build.py: the Nuitka builds of the app (one folder) and the wpset CLI (one file);
+               linux/ install scripts; licenses/ the GPL-3.0 and LGPL-3.0 texts the builds
+               ship; requirements-build.txt, the pins (SPEC §11)
 scripts/       default-set and default-openings builders (openings/*.pgn), icon and
                goal-chime writers, board demo,
                endgame_pool/ + build_endgame_pool.py (build-time pool pipeline),
@@ -273,7 +275,7 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
   in alongside them; don't hand-edit or commit unexplained binaries.
 - A new bundled asset also gets a credit in the About dialog (`about.py`,
   from its metadata where it has some). A new runtime dependency gets a row
-  in `about.LIBRARIES` (the build copies its metadata from there) and
+  in `about.LIBRARIES` (the build includes its metadata from there) and
   `THIRD_PARTY_NOTICES.md`, and a regenerated `packaging/requirements-build.txt`;
   `tests/test_about.py` checks all three agree (SPEC §11). A crate linked into the native module
   (and the Rust standard library) is a row in `about.CRATES` and the notices' crate table

@@ -67,7 +67,8 @@ class Credit:
 class _Library:
     name: str
     distribution: str | None
-    """Distribution name for the version lookup; `None` for Python itself."""
+    """Distribution name for the version lookup, as its metadata spells it (a Nuitka build
+    finds metadata by the name ignoring case only, not `-` against `_`); `None` for Python."""
     license: str
     source: str
 
@@ -76,7 +77,7 @@ LIBRARIES: tuple[_Library, ...] = (
     _Library("Python", None, "PSF-2.0", "https://www.python.org"),
     _Library(
         "Qt for Python (PySide6)",
-        "PySide6-Essentials",
+        "PySide6_Essentials",
         "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
         "https://pyside.org",
     ),
@@ -93,8 +94,8 @@ LIBRARIES: tuple[_Library, ...] = (
     _Library("fontTools", "fonttools", "MIT", "https://github.com/fonttools/fonttools"),
     _Library("fpdf2", "fpdf2", "LGPL-3.0-only", "https://github.com/py-pdf/fpdf2"),
 )
-"""Every library a build bundles (§11), the one list of them: `packaging/chess-trainer.spec`
-copies their distribution metadata, and a test checks it against the runtime packages pinned
+"""Every library a build bundles (§11), the one list of them: `packaging/build.py` includes
+their distribution metadata, and a test checks it against the runtime packages pinned
 in `packaging/requirements-build.txt` and the table in `THIRD_PARTY_NOTICES.md`."""
 
 

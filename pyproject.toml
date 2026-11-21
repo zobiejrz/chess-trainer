@@ -31,8 +31,9 @@ dev = [
     "uv>=0.9",           # regenerates packaging/requirements-build.txt (SPEC §11)
 ]
 build = [
-    "pillow>=10",        # PyInstaller converts the PNG app icon to .ico / .icns with it
-    "pyinstaller>=6.10",
+    "nuitka==4.3.5",     # compiles the app and the wpset CLI (packaging/build.py, SPEC §11)
+    "patchelf; sys_platform == 'linux'",  # Nuitka sets the Linux build's library paths with it
+    "pillow>=10",        # converts the PNG app icon to .ico / .icns (packaging/build.py)
 ]
 
 [project.scripts]
@@ -76,7 +77,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.14"
 strict = true
-files = ["src", "tests", "scripts", "hatch_build.py"]
+files = ["src", "tests", "scripts", "hatch_build.py", "packaging/build.py"]
 mypy_path = "src:scripts"
 
 [[tool.mypy.overrides]]

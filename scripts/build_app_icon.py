@@ -2,9 +2,9 @@
 
 The icon is original to this project (CC0-1.0, `resources/icons/LICENSE.md`): a white knight
 on a blue rounded square. Edit the SVG and run this script to change it; the app window, the
-About dialog and the PyInstaller builds pick up the PNG. Rendering uses QtSvg, so the output is
-deterministic for a given Qt version. QtSvg ignores `clipPath`, so the outer group's clip path
-(the rounded square) is applied here as an alpha mask.
+About dialog and the builds (`packaging/build.py`) pick up the PNG. Rendering uses QtSvg, so
+the output is deterministic for a given Qt version. QtSvg ignores `clipPath`, so the outer
+group's clip path (the rounded square) is applied here as an alpha mask.
 
     .venv/bin/python scripts/build_app_icon.py [--size 1024] [--svg scripts/app_icon.svg]
 """

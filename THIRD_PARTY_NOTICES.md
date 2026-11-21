@@ -123,8 +123,9 @@ licence text and SHA-1 checksums of each set are in
 
 ## Libraries in packaged builds
 
-The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries; the
-About dialog lists them with their versions.
+The stand-alone builds (`packaging/build.py`, SPEC §11) bundle these libraries; the
+About dialog lists them with their versions. Each build carries this file and the libraries'
+own licence files (`licenses/`).
 
 | Library | Licence | Source |
 |---|---|---|
@@ -140,6 +141,34 @@ About dialog lists them with their versions.
 
 Report PDFs embed the bundled DejaVu Sans fonts (see "DejaVu Sans" above; the Bitstream Vera
 licence lets them be embedded and redistributed); the app bundles no other font.
+
+## Licence texts in packaged builds
+
+Qt, Qt for Python (PySide6, shiboken6) and fpdf2 are under the GNU Lesser General Public License
+version 3 (Qt for Python is also offered under the GPL; the app uses it under the LGPL), which
+adds permissions to the GNU General Public License version 3. LGPL-3.0 §4 asks for both texts to
+accompany the app. They are in `packaging/licenses/` (the Free Software Foundation's texts,
+unmodified, as Debian's `base-files` package ships them in `/usr/share/common-licenses/`), and
+every build copies them into its `licenses/` folder. The app folder holds Qt and PySide6 as
+separate shared libraries and fpdf2 as its Python source files, which users may replace (SPEC
+§11 says how).
+
+| File | SHA-256 |
+|---|---|
+| `GPL-3.0.txt` | `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986` |
+| `LGPL-3.0.txt` | `e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118` |
+
+## Nuitka runtime library
+
+The packaged executables are compiled with Nuitka, which links its runtime library (static C code
+and headers) into them; the compiler itself is not part of them. Nuitka is under the AGPL-3.0;
+its runtime library carries the Nuitka Runtime Library Exception, version 1.0, which lets a
+program compiled with it be conveyed under terms of its author's choice. Every build ships the
+exception's text as `licenses/nuitka/LICENSE-RUNTIME.txt`, copied from the Nuitka that built it.
+
+| Code | Version | Licence | Source |
+|---|---|---|---|
+| Nuitka runtime library | 4.3.5 | AGPL-3.0-or-later WITH Nuitka-Runtime-Library-Exception-1.0 | https://nuitka.net |
 
 ## Rust code in the native module
 

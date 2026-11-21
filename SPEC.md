@@ -1929,43 +1929,96 @@ constant in that script:
 
 ## 11. Packaging
 
-Stand-alone builds are made with PyInstaller from the checked-in specs in
-`packaging/` (build instructions in the README). PyInstaller cannot
-cross-compile, so each OS builds its own.
+Stand-alone builds are made with Nuitka (pinned in the `build` extra) by the checked-in script
+`packaging/build.py` (build instructions in the README). Nuitka compiles the app's Python code
+to C and links it with Python into an executable; it cannot cross-compile, so each OS builds
+its own. The script runs Nuitka with the build environment's Python, keeps Nuitka's work in
+`build/nuitka/` and writes the outputs to `dist/`, adding what Nuitka does not; an earlier
+output at the same path, a file or a folder, is replaced, and nothing else in `dist/` is touched.
+A build bundles nothing but the app, the standard library and the app's runtime dependencies
+(its requirements and theirs): installed packages that only something else provides are never
+followed, and a build whose compilation report holds one fails. The script warns when the
+environment has packages `packaging/requirements-build.txt` does not pin (build from a fresh
+virtual environment). Only the Linux build has been verified; the macOS and Windows steps below
+are written but **unverified**.
 
-- `chess-trainer.spec`: the windowed app as one folder (not one file:
-  it starts faster and keeps Qt's LGPL libraries replaceable), plus a `.app`
-  bundle on macOS. It collects every file under `resources/` (read with
-  `importlib.resources`, §4.1) and the distribution metadata of every library
-  the About dialog lists (`about.LIBRARIES`, for their versions; a missing one fails the
-  build). The executable icon comes from
-  `resources/icons/app.png`, converted to `.ico` / `.icns` by PyInstaller
-  with Pillow. Unused weight is left out: zstandard's cffi backend, Qt's QML
-  modules and Qt's translations (the app's own texts are in its language
-  files, §8.1, which are collected with `resources/`). Stockfish, Maia-3 and the
-  Syzygy tables are never bundled (§12.5, §12.13). In a build, every engine process
-  (§12.5, §13.10, §15.4) starts with the environment from before PyInstaller pointed the
-  library search path at the bundle, so a user's engine (Maia-3's torch above all) loads
-  its own libraries: `LD_LIBRARY_PATH` is restored from `LD_LIBRARY_PATH_ORIG`, or
-  removed if there was none (Linux); entries inside the bundle are removed from `PATH`
-  and `DYLD_LIBRARY_PATH` (Windows, macOS); and on Windows the bootloader's DLL directory,
-  which child processes inherit, is reset while the process is created. Run from source,
-  engines inherit the environment unchanged.
-  On Linux the spec also copies `packaging/linux/install.sh`,
-  `uninstall.sh` and the icon (as `chess-trainer.png`) into the output
-  folder. `install.sh` installs for the current user without root: it copies
-  the folder to `~/.local/opt/chess-trainer/`, replacing an earlier
-  install (and removing one made under the old name, `chess-puzzle-trainer`,
-  with its desktop entry), and writes `chess-trainer.desktop` to
-  `$XDG_DATA_HOME/applications` (default `~/.local/share/applications`).
-  The app sets its desktop file name to `chess-trainer` so the
-  desktop matches its windows to that entry. `uninstall.sh` removes the
-  install folder and the entry, and never the data or settings directories
-  (§4.1).
-- `wpset.spec`: the `wpset` CLI (§10) as a single console executable, without
-  Qt.
-- Both specs bundle the native module `chess_trainer._chesscore` (below) as a hidden import.
-- Build-only dependencies are the `build` extra (`pyinstaller`, `pillow`).
+- **The app** (`build.py app`): standalone, one folder (not one file: it starts faster and
+  keeps the LGPL libraries replaceable), without a console window: `dist/chess-trainer/`
+  (executable `chess-trainer`, `chess-trainer.exe` on Windows), on macOS the bundle
+  `dist/Chess Trainer.app` (the folder is its `Contents/MacOS`). It holds:
+  - in the executable: the app's own code compiled to C; the standard library, fontTools and
+    Pillow as bytecode; the distribution metadata of every library the About dialog lists
+    (`about.LIBRARIES`, for their versions, §8; a missing one fails the build);
+  - every file under `resources/`, as plain files in `chess_trainer/resources/` (read with
+    `importlib.resources`, §4.1; the report PDF opens the fonts as files, §13.15), no type
+    stubs; Stockfish, Maia-3 and the Syzygy tables are never bundled (§12.5, §12.13);
+  - the native module `chess_trainer._chesscore` (below), miniaudio's compiled cffi module
+    with `_cffi_backend`, zstandard's C backend (its cffi backend, a duplicate, is left out);
+  - Qt for Python through Nuitka's PySide6 plugin: QtCore, QtGui, QtWidgets and QtSvg with
+    their Qt libraries; Nuitka's default Qt plugins and, on Linux, the input methods
+    (`platforminputcontexts`: IBus and compose), without print support, TLS, Qt PDF and the
+    virtual keyboard (unused, or unable to load from PySide6-Essentials) and so without Qt
+    QML and Qt Quick, and without Qt's translations (the app's own texts are in its language
+    files, §8.1);
+  - fpdf2, not compiled: its `.py` files in `fpdf/` and its metadata folder
+    (`fpdf2-<version>.dist-info`); the modules its sources import, where they are the standard
+    library's or a dependency's, are built in so that it finds them (an optional import of
+    anything else, such as NumPy, is not);
+  - `THIRD_PARTY_NOTICES.md` and `licenses/` next to the executable. `licenses/` holds the
+    GPL-3.0 and LGPL-3.0 texts (`GPL-3.0.txt`, `LGPL-3.0.txt`, copied from
+    `packaging/licenses/`), which LGPL-3.0 §4(b) asks to accompany Qt, PySide6 and fpdf2; the
+    Nuitka Runtime Library Exception (`nuitka/LICENSE-RUNTIME.txt`, from the Nuitka that built
+    it), under which Nuitka's runtime library, compiled into the executable, is conveyed;
+    Fathom's licence; and the bundled libraries' own licence files (`<distribution>/…`, from
+    their metadata). The bundled assets' `LICENSE.md` files are next to the assets in
+    `chess_trainer/resources/`.
+- **LGPL.** Qt and PySide6 (LGPL-3.0) are separate shared libraries in the app folder, which
+  the executable loads at run time: Qt's `libQt6*.so.6` and PySide6's `libpyside6` and
+  `libshiboken6` at the top, the Python bindings in `PySide6/` (`QtCore.so` …), the Qt plugins
+  in `PySide6/qt-plugins/` (`.dll` and `.pyd` files on Windows, the same places on macOS).
+  A user replaces them with builds of the same Qt and PySide6 version (the bindings are made
+  for that version's ABI) by overwriting those files. fpdf2 (LGPL-3.0) is imported from the
+  plain Python files in `fpdf/` the first time a PDF is written; a user replaces any of them,
+  or the whole folder, with a modified fpdf2 for Python 3.14, without recompiling anything.
+- **Engines in a build.** Every engine process (§12.5, §13.10, §15.4) starts without the
+  build's folder in its search paths, so a user's engine (Maia-3's torch above all) loads its
+  own libraries: a build is recognised by Nuitka's `__compiled__` (a standalone build), and
+  every entry inside the app folder is removed from `PATH`, `LD_LIBRARY_PATH`,
+  `DYLD_LIBRARY_PATH` and `QML2_IMPORT_PATH`, a variable left empty with it (Nuitka's Qt
+  support sets `QML2_IMPORT_PATH` to the folder on every OS and puts it first on `PATH` on
+  Windows; Nuitka restores everything else it changes while starting before the app runs). On
+  Windows the DLL directory the executable sets while starting (`SetDllDirectoryW("")`), which
+  child processes inherit, is reset while the process is created and then set back. Run from
+  source, engines inherit the environment unchanged.
+- **Linux**: `build.py` also copies `packaging/linux/install.sh`, `uninstall.sh` and the icon
+  (as `chess-trainer.png`) into the app folder. `install.sh` installs for the current user
+  without root: it copies the folder to `~/.local/opt/chess-trainer/`, replacing an earlier
+  install (and removing one made under the old name, `chess-puzzle-trainer`, with its desktop
+  entry), and writes `chess-trainer.desktop` to `$XDG_DATA_HOME/applications` (default
+  `~/.local/share/applications`). The app sets its desktop file name to `chess-trainer` so the
+  desktop matches its windows to that entry, and its window icon at run time. `uninstall.sh`
+  removes the install folder and the entry, and never the data or settings directories
+  (§4.1). Nuitka bundles no system libraries (X11, Wayland, GTK, OpenGL, fontconfig): the
+  build uses the system's, so Qt's GTK platform theme follows the desktop's GTK. Needs
+  patchelf (the `build` extra) and a C compiler.
+- **Windows** (unverified): the `.ico` icon, made from `resources/icons/app.png` with Pillow;
+  version information (product name, version); and a manifest with a UTF-8 active code page
+  (Windows 10 1903 or later), so that Fathom, which opens the Syzygy tables with the ANSI file
+  API, finds a folder whose path has non-ASCII characters. Nuitka and the native module need
+  the Visual Studio 2022 Build Tools, 17.5 or later (C11 atomics for Fathom).
+- **macOS** (unverified): the bundle has the id `org.chesstrainer.ChessTrainer`, the version
+  `__version__`, the `.icns` icon made with Pillow, and the Info.plist keys
+  `CFBundleDisplayName`, `CFBundleShortVersionString`, `CFBundleVersion`,
+  `NSHighResolutionCapable`, `LSApplicationCategoryType` (`public.app-category.board-games`)
+  and `NSRequiresAquaSystemAppearance: false` (dark mode, §8); `build.py` adds the last after
+  Nuitka and signs the bundle again ad hoc, as Nuitka did. Needs the Xcode Command Line Tools.
+- **wpset** (`build.py wpset`): the `wpset` CLI (§10) as one console executable,
+  `dist/wpset/wpset` (`wpset.exe`), with the native module and without Qt and miniaudio;
+  `THIRD_PARTY_NOTICES.md` and `licenses/` (the same texts and exception, Fathom's licence and
+  its libraries' licence files) are next to it. It bundles no resources. Each run
+  unpacks it into a temporary folder that it deletes on exit.
+- Build-only dependencies are the `build` extra: `nuitka`, `patchelf` (Linux) and `pillow`
+  (also a runtime dependency).
 - **Native module.** The package includes a compiled extension module,
   `chess_trainer._chesscore`, built from the Rust workspace in `rust/` (crates `chesscore`
   and `chesscore-py`, PyO3 bindings). hatchling stays the build backend: its build hook
@@ -1974,7 +2027,9 @@ cross-compile, so each OS builds its own.
   module with a `cp314-cp314-<platform>` tag; an editable install puts it into
   `src/chess_trainer/`. `__version__` stays the only version; the Cargo workspace's is
   `0.0.0` and unused. Building needs rustup (the toolchain `rust-toolchain.toml` pins) and a
-  C compiler; a missing `cargo` fails the build with one line naming rustup.
+  C compiler; a missing `cargo` fails the build with one line naming rustup. The release
+  profile strips the module's debug information (`strip = "debuginfo"`): a panic's message
+  still names its source file and line, and backtraces keep the function names.
   The Rust standard library and every crate linked into the module are credited in the About
   dialog (§8) and `THIRD_PARTY_NOTICES.md`; proc-macro and build-only crates, which run only
   while compiling, are not. Every crate the build uses, linked or not, must be under a
@@ -1989,8 +2044,8 @@ cross-compile, so each OS builds its own.
   by `uv pip compile --universal` (the command is in its header) and installed with
   `pip install -e ".[build]" -c packaging/requirements-build.txt`. Dependencies change only by
   regenerating it. A test checks that `about.LIBRARIES` names exactly the pinned runtime
-  packages the build bundles (the rest, such as PyInstaller's own dependencies, are listed
-  in the test with the reason), and that `THIRD_PARTY_NOTICES.md` lists the same libraries.
+  packages the build bundles (the rest, such as the build tools, are listed in the test with
+  the reason), and that `THIRD_PARTY_NOTICES.md` lists the same libraries.
 
 ---
 
@@ -3287,7 +3342,7 @@ status wraps on its own line. In the view a chart is drawn on the app's window c
 for titles, labels, axes and whiskers (labels on coloured marks stay black), and drawn again
 when the palette changes (light/dark). Every label goes through `tr()`. The PDF embeds the
 same charts, drawn again on white (§13.15). fontTools is a runtime dependency
-(`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec).
+(`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the build's metadata, §11).
 
 A golden test renders the fixture report (`tests/player_eval/fixtures/report_fixture.json`,
 made by the real pipeline on generated games) and a variant without engine analysis offscreen

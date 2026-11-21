@@ -228,19 +228,30 @@ in SPEC §9.2.
 
 ## Building
 
-PyInstaller turns the app into a stand-alone program that runs without Python
-installed. It can't cross-compile, so build on each OS you want to ship for.
-The specs are in [`packaging/`](packaging):
+[Nuitka](https://nuitka.net) compiles the app into a stand-alone program that
+runs without Python installed. It can't cross-compile, so build on each OS you
+want to ship for. The build script is [`packaging/build.py`](packaging/build.py):
 
-- `chess-trainer.spec` builds the app.
-- `wpset.spec` builds the `wpset` command-line tool as one executable.
+- `packaging/build.py app` builds the app as a folder (an app bundle on macOS).
+- `packaging/build.py wpset` builds the `wpset` command-line tool as one executable.
+- `packaging/build.py` with neither builds both.
 
 Use a 64-bit Python 3.14 from <https://www.python.org/downloads/>, or your
 Linux distribution's package. Build from a clean virtual environment with
-the `build` extra, which installs PyInstaller and Pillow. Pillow converts the
-PNG icon to `.icns` and `.ico`. The install step also compiles the app's Rust
-module, so the build machine needs Rust and a C compiler as well (see
-[Running from source](#running-from-source)).
+the `build` extra, which installs Nuitka, Pillow (it converts the PNG icon to
+`.icns` and `.ico`) and, on Linux, patchelf. Nuitka translates the app's
+Python code to C, so the build machine needs a C compiler. The install step
+also compiles the app's Rust module, so it needs Rust as well (see
+[Running from source](#running-from-source)). A build takes a few minutes and
+all CPU cores; Nuitka keeps its work in `build/nuitka/` and writes the result
+to `dist/`, replacing an earlier `dist/chess-trainer` or `dist/wpset` (from
+an older build too) and leaving anything else there alone. If
+[ccache](https://ccache.dev) is installed, Nuitka uses it and rebuilds faster.
+
+Use a fresh virtual environment for builds, not your development one: the
+script warns when it finds packages the pins don't name. It never bundles
+them, only the standard library and the app's own dependencies, and stops if
+a build would contain anything else.
 
 The `-c packaging/requirements-build.txt` in the install step pins every
 package, including the ones other packages pull in, to the versions the
@@ -249,41 +260,60 @@ libraries on every OS. Leave it out and pip installs the newest releases,
 which may not build. To update the pinned versions, see
 [Updating the pinned versions](#updating-the-pinned-versions).
 
+Each output carries `THIRD_PARTY_NOTICES.md` and a `licenses/` folder next to
+the executable; keep them with it when you share it. `licenses/` has the GPL
+and LGPL texts (version 3, from [`packaging/licenses/`](packaging/licenses)),
+the licence exception for the Nuitka runtime code compiled into the
+executables, and the bundled libraries' own licence files. The app's report
+PDFs use fpdf2, which is LGPL-licensed, like Qt: the app folder has fpdf2 as
+plain Python files in `fpdf/` and Qt as separate libraries, so users can
+replace them with their own versions (SPEC.md §11 says how).
+
+The macOS and Windows steps below are written but haven't been tried yet;
+only the Linux build has been checked.
+
 ### macOS
+
+Not yet tried. You need the Xcode Command Line Tools (`xcode-select
+--install`), which bring the C compiler and the `codesign` tool the build
+uses.
 
 ```bash
 python3.14 -m venv .venv
 .venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt
-.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec
-.venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
+.venv/bin/python packaging/build.py
 ```
 
-This produces `dist/Chess Trainer.app` and `dist/wpset`.
+This produces `dist/Chess Trainer.app` and `dist/wpset/wpset`.
 
 - To share the app, zip it with `ditto -c -k --keepParent "dist/Chess Trainer.app" ChessTrainer-mac.zip`,
   which keeps the bundle's symlinks intact.
 - The build matches the Python's architecture: an Apple Silicon Mac builds
   `arm64`, and an Intel Mac builds `x86_64`.
-- The app is unsigned, so on another Mac the first launch needs right-click →
-  *Open*. To distribute it widely, sign it and have Apple notarize it. Before
-  that, change `BUNDLE_ID` in the spec to your own reverse-DNS id.
+- The app is signed ad hoc only, so on another Mac the first launch needs
+  right-click → *Open*. To distribute it widely, sign it with your own
+  identity and have Apple notarize it. Before that, change `BUNDLE_ID` in
+  `packaging/build.py` to your own reverse-DNS id.
 
 ### Windows
 
-Run these in PowerShell or `cmd`:
+Not yet tried. You need the Visual Studio 2022 Build Tools, 17.5 or later,
+with the "Desktop development with C++" workload: they compile the Rust
+module's C code and Nuitka's output. Run these in PowerShell or `cmd`:
 
 ```bat
 py -3.14 -m venv .venv
 .venv\Scripts\pip install -e ".[build]" -c packaging\requirements-build.txt
-.venv\Scripts\pyinstaller --noconfirm --clean packaging\chess-trainer.spec
-.venv\Scripts\pyinstaller --noconfirm --clean packaging\wpset.spec
+.venv\Scripts\python packaging\build.py
 ```
 
 This produces `dist\chess-trainer\chess-trainer.exe` and
-`dist\wpset.exe`.
+`dist\wpset\wpset.exe`.
 
 - Ship the whole `dist\chess-trainer` folder, zipped, not just the
   `.exe`.
+- The app needs Windows 10 version 1903 or later for Syzygy folders whose
+  path has non-English characters (it asks Windows for UTF-8 file names).
 - An unsigned executable triggers a SmartScreen warning ("More info" → "Run
   anyway"). Signing it with a code-signing certificate avoids that.
 
@@ -292,13 +322,13 @@ This produces `dist\chess-trainer\chess-trainer.exe` and
 ```bash
 python3.14 -m venv .venv
 .venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt
-.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec
-.venv/bin/pyinstaller --noconfirm --clean packaging/wpset.spec
+.venv/bin/python packaging/build.py
 ```
 
-This produces `dist/chess-trainer/` and `dist/wpset`. Next to the
-`chess-trainer` executable, the folder has `install.sh`,
-`uninstall.sh` and the app icon. Ship the whole folder as a tarball:
+This produces `dist/chess-trainer/` and `dist/wpset/` (the `wpset`
+executable). Next to the `chess-trainer` executable, the folder has
+`install.sh`, `uninstall.sh` and the app icon. Ship the whole folder as a
+tarball:
 
 ```bash
 tar czf chess-trainer-linux.tar.gz -C dist chess-trainer
@@ -306,6 +336,8 @@ tar czf chess-trainer-linux.tar.gz -C dist chess-trainer
 
 - A build only runs on Linux systems at least as new as the one it was built
   on (glibc). Build on the oldest distribution you want to support.
+- The build uses the system's own X11, Wayland, GTK and OpenGL libraries
+  rather than bundling them, as Linux programs normally do.
 
 #### Installing on Linux
 
@@ -362,9 +394,17 @@ the pins on purpose, in their own commit:
 
 If a package was added or dropped, the test names it. Add it to (or remove it
 from) `LIBRARIES` in `src/chess_trainer/about.py` and the library table in
-`THIRD_PARTY_NOTICES.md`, or, if builds don't bundle it, to the test's list of
-packages left out. Then build in a fresh virtual environment and check the
-About dialog.
+`THIRD_PARTY_NOTICES.md`, or, if builds don't bundle it (a build tool, say),
+to the test's list of packages left out. Write the distribution's name in
+`LIBRARIES` the way its own metadata spells it (`PySide6_Essentials`, not
+`PySide6-Essentials`): the built app looks versions up by that exact name,
+ignoring only case, and the test checks it. Then build in a fresh virtual
+environment and check the About dialog.
+
+Nuitka is pinned exactly in `pyproject.toml` (the `build` extra) as well. To
+move to a newer Nuitka, change that pin, regenerate the pins as above, build,
+and check the app as SPEC.md §11 describes: the About dialog's versions, a
+report's PDF, and the endgame page with real engines.
 
 The Rust crates are pinned in `rust/Cargo.lock`, and the build hook builds
 exactly those versions. To update them:
@@ -391,5 +431,7 @@ The app icon is `src/chess_trainer/resources/icons/app.png`, rendered from
 `scripts/app_icon.svg` by `.venv/bin/python scripts/build_app_icon.py`. Edit
 the SVG and rerun the script (or replace the PNG with any square PNG, 1024 px
 recommended), then rebuild. The app window, the About dialog and the macOS
-and Windows executables all use it. Record the new icon's licence in
+and Windows executables all use it: `packaging/build.py` converts it to
+`.icns` and `.ico` with Pillow, and copies it next to the Linux executable for
+`install.sh`. Record the new icon's licence in
 `resources/icons/LICENSE.md` and `THIRD_PARTY_NOTICES.md`.

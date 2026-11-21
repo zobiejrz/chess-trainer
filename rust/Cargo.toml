@@ -14,4 +14,6 @@ publish = false
 
 [profile.release]
 panic = "unwind"  # never "abort": a panic must stay catchable at the Python boundary
-debug = "line-tables-only"  # usable backtraces without full debug info
+# No debug information in the module (9.2 MB → 1.4 MB, native DESIGN §8.3): a panic's message
+# still names its file and line, and backtraces keep the function names (the symbol table).
+strip = "debuginfo"

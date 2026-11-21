@@ -20,9 +20,9 @@ pytestmark = pytest.mark.skipif(
 
 
 def _release_folder(tmp_path: Path) -> Path:
-    """A stand-in for the PyInstaller output folder as the spec lays it out."""
+    """A stand-in for the app folder as `packaging/build.py` lays it out."""
     folder = tmp_path / "release" / APP_ID
-    (folder / "_internal").mkdir(parents=True)
+    (folder / "chess_trainer").mkdir(parents=True)
     exe = folder / APP_ID
     exe.write_text("#!/bin/sh\n", encoding="utf-8")
     exe.chmod(0o755)

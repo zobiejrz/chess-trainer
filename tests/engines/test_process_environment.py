@@ -1,5 +1,5 @@
-"""Engine processes in a PyInstaller build get the environment from before the bundle changed it
-(SPEC.md §11, §12.5). `sys.frozen`, the environment and kernel32 are faked; no engine starts."""
+"""Engine processes in a Nuitka build get the environment without the build's folder (SPEC.md
+§11, §12.5). `__compiled__`, the environment and kernel32 are faked; no engine starts."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import os
 import sys
 import threading
 from collections.abc import Callable, Iterator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -18,17 +19,17 @@ from chess_trainer.engines import process
 from chess_trainer.player_eval.engine_pass import popen_engine
 from chess_trainer.player_eval.missed_tactics import popen_puzzle_engine
 
-BUNDLE = "/opt/chess-trainer/_internal"
+BUNDLE = "/opt/chess-trainer"
 
 
 def frozen(monkeypatch: pytest.MonkeyPatch, platform: str = "linux") -> None:
-    monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "_MEIPASS", BUNDLE, raising=False)
+    compiled = SimpleNamespace(standalone=True, python_runtime_dir=BUNDLE)
+    monkeypatch.setattr(process, "__compiled__", compiled, raising=False)
     monkeypatch.setattr(sys, "platform", platform)
 
 
-def test_linux_restores_the_original_library_path() -> None:
-    env = {"LD_LIBRARY_PATH": f"{BUNDLE}:/usr/local/lib", "LD_LIBRARY_PATH_ORIG": "/usr/local/lib"}
+def test_linux_removes_the_build_from_the_library_path() -> None:
+    env = {"LD_LIBRARY_PATH": f"{BUNDLE}:/usr/local/lib"}
     assert process.clean_environment(env, BUNDLE, "linux") == {"LD_LIBRARY_PATH": "/usr/local/lib"}
 
 
@@ -38,8 +39,15 @@ def test_linux_removes_the_library_path_there_was_none_of() -> None:
 
 
 def test_an_original_empty_library_path_is_kept() -> None:
-    env = {"LD_LIBRARY_PATH": BUNDLE, "LD_LIBRARY_PATH_ORIG": ""}
+    env = {"LD_LIBRARY_PATH": ""}
     assert process.clean_environment(env, BUNDLE, "linux") == {"LD_LIBRARY_PATH": ""}
+
+
+def test_the_qml_import_path_nuitka_sets_is_removed() -> None:
+    env = {"QML2_IMPORT_PATH": f"{BUNDLE}/PySide6/qml", "HOME": "/home/u"}
+    assert process.clean_environment(env, BUNDLE, "linux") == {"HOME": "/home/u"}
+    mine = {"QML2_IMPORT_PATH": f"/usr/lib/qml:{BUNDLE}/PySide6/qml"}
+    assert process.clean_environment(mine, BUNDLE, "linux") == {"QML2_IMPORT_PATH": "/usr/lib/qml"}
 
 
 def test_only_entries_inside_the_bundle_leave_the_search_paths() -> None:
@@ -48,10 +56,10 @@ def test_only_entries_inside_the_bundle_leave_the_search_paths() -> None:
 
 
 def test_macos_removes_the_bundle_from_the_dyld_path_only() -> None:
-    bundle = "/Applications/Chess Trainer.app/Contents/Frameworks"
+    bundle = "/Applications/Chess Trainer.app/Contents/MacOS"
     env = {
         "DYLD_LIBRARY_PATH": f"{bundle}:/opt/homebrew/lib",
-        "LD_LIBRARY_PATH": "/x",  # not the bootloader's on macOS: left alone
+        "LD_LIBRARY_PATH": "/x",  # nothing of the build's: left alone
         "PATH": "/usr/bin:/bin",
     }
     assert process.clean_environment(env, bundle, "darwin") == {
@@ -63,21 +71,31 @@ def test_macos_removes_the_bundle_from_the_dyld_path_only() -> None:
 
 
 def test_windows_removes_the_bundle_from_path_ignoring_case_and_slashes() -> None:
-    bundle = r"C:\Program Files\Chess Trainer\_internal"
+    bundle = r"C:\Program Files\Chess Trainer"
     env = {
         "PATH": (
-            r"c:/program files/chess trainer/_internal;"
-            r"C:\Program Files\Chess Trainer\_internal\pywin32_system32;"
-            r"C:\Windows\system32;;C:\Program Files\Chess Trainer\_internal2"
+            r"c:/program files/chess trainer;"
+            r"C:\Program Files\Chess Trainer\PySide6;"
+            r"C:\Windows\system32;;C:\Program Files\Chess Trainer2"
         )
     }
     assert process.clean_environment(env, bundle, "win32") == {
-        "PATH": r"C:\Windows\system32;;C:\Program Files\Chess Trainer\_internal2"
+        "PATH": r"C:\Windows\system32;;C:\Program Files\Chess Trainer2"
     }
 
 
+def test_the_build_folder_is_a_standalone_builds_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(process, "__compiled__", raising=False)
+    assert process.build_folder() is None  # from source
+    accelerated = SimpleNamespace(standalone=False, python_runtime_dir="/usr/lib/python3.14")
+    monkeypatch.setattr(process, "__compiled__", accelerated, raising=False)
+    assert process.build_folder() is None  # compiled, but running on the installed Python
+    frozen(monkeypatch)
+    assert process.build_folder() == BUNDLE
+
+
 def test_not_frozen_the_environment_is_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.delattr(process, "__compiled__", raising=False)
     monkeypatch.setenv("LD_LIBRARY_PATH", BUNDLE)
     assert process.child_environment() is None  # inherited as it is
     env = {"LD_LIBRARY_PATH": BUNDLE, "OMP_NUM_THREADS": "2"}
@@ -89,10 +107,10 @@ def test_frozen_cleans_this_process_environment_or_the_given_one(
 ) -> None:
     frozen(monkeypatch)
     monkeypatch.setenv("LD_LIBRARY_PATH", f"{BUNDLE}:/mine")
-    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/mine")
+    monkeypatch.setenv("QML2_IMPORT_PATH", f"{BUNDLE}/PySide6/qml")
     env = process.child_environment()
     assert env is not None
-    assert env["LD_LIBRARY_PATH"] == "/mine" and "LD_LIBRARY_PATH_ORIG" not in env
+    assert env["LD_LIBRARY_PATH"] == "/mine" and "QML2_IMPORT_PATH" not in env
     assert env["PATH"] == os.environ["PATH"]
     given = process.child_environment({"LD_LIBRARY_PATH": BUNDLE, "OMP_NUM_THREADS": "2"})
     assert given == {"OMP_NUM_THREADS": "2"}
@@ -129,7 +147,6 @@ def test_every_engine_start_gets_the_clean_environment(
 ) -> None:
     frozen(monkeypatch)
     monkeypatch.setenv("LD_LIBRARY_PATH", BUNDLE)
-    monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
     calls = record_popen(monkeypatch)
     with contextlib.suppress(Recorded):
         start()
@@ -140,7 +157,6 @@ def test_every_engine_start_gets_the_clean_environment(
 def test_run_gives_the_clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     frozen(monkeypatch)
     monkeypatch.setenv("LD_LIBRARY_PATH", f"{BUNDLE}:/mine")
-    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/mine")
     code = "import os, sys; print(os.environ.get('LD_LIBRARY_PATH'), sys.stdin.read().strip())"
     stdout, _ = process.run([sys.executable, "-c", code], "uci\n", 10.0)
     assert stdout.split() == ["/mine", "uci"]
@@ -163,18 +179,18 @@ class FakeKernel32:
 def test_frozen_windows_resets_the_dll_directory_while_creating_the_process(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    kernel32 = FakeKernel32(r"C:\App\_internal")
+    kernel32 = FakeKernel32(r"C:\App")
     monkeypatch.setattr(process, "_frozen_kernel32", lambda: kernel32)
     with process.spawning() as restore:
         assert kernel32.set == [None]
         restore()
         restore()  # once
-        assert kernel32.set == [None, r"C:\App\_internal"]
-    assert kernel32.set == [None, r"C:\App\_internal"]
-    kernel32.directory = ""  # none set: back to the default search order
+        assert kernel32.set == [None, r"C:\App"]
+    assert kernel32.set == [None, r"C:\App"]
+    kernel32.directory = ""  # Nuitka's: the current directory out of the search order
     with pytest.raises(Recorded), process.spawning():
         raise Recorded
-    assert kernel32.set[2:] == [None, None]
+    assert kernel32.set[2:] == [None, ""]
 
 
 @pytest.mark.parametrize(
@@ -201,7 +217,7 @@ def test_the_dll_directory_is_set_back_once_the_process_exists(
 
 
 def test_spawning_does_nothing_when_not_frozen_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.delattr(process, "__compiled__", raising=False)
     monkeypatch.setattr(sys, "platform", "win32")
     assert process._frozen_kernel32() is None
     with process.spawning() as restore:
