@@ -50,6 +50,8 @@ START_TIMEOUT_S = 30.0
 """The handshake and the model load (`isready`) together (§12.5)."""
 GO_TIMEOUT_S = 10.0
 """One `go` (≈ 30 ms; DESIGN §10)."""
+STDERR_GRACE_S = 0.5
+"""How long to wait, after `readyok`, for the checkpoint line to arrive on stderr (§12.5)."""
 MULTIPV = 10
 TEMPERATURE = "1.0"
 """Maia-3 samples its policy (DESIGN §6); its `Temperature` is a string option."""
@@ -135,6 +137,18 @@ def named_checkpoint(stderr: Sequence[str]) -> Path | None:
         if found:
             return Path(found.group("path").strip())
     return None
+
+
+def _settled_stderr(started: process.EngineProcess) -> list[str]:
+    """The stderr lines once the checkpoint line has arrived, or after `STDERR_GRACE_S`.
+    Maia-3 writes it before `readyok`, but stdout and stderr are read by separate threads, so
+    `readyok` can be seen first."""
+    deadline = time.monotonic() + STDERR_GRACE_S
+    while True:
+        stderr = list(started.stderr)
+        if named_checkpoint(stderr) is not None or time.monotonic() >= deadline:
+            return stderr
+        time.sleep(0.01)
 
 
 def checkpoint_problem(stderr: Sequence[str]) -> tuple[EngineProblem | None, Path | None]:
@@ -278,7 +292,7 @@ class MaiaProcessLauncher:
         if problem is not None:
             started.close()
             return problem
-        problem, checkpoint = checkpoint_problem(list(started.stderr))
+        problem, checkpoint = checkpoint_problem(_settled_stderr(started))
         if problem is not None:
             started.close()
             return problem
