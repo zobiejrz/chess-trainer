@@ -54,7 +54,12 @@ def test_the_bundled_font_is_recorded_and_noticed() -> None:
     the notices name them."""
     licence = (FONTS / "LICENSE.md").read_text(encoding="utf-8")
     files = sorted(path.name for path in FONTS.glob("*.ttf"))
-    assert files == ["DejaVuSans-Bold.ttf", "DejaVuSans.ttf"]
+    assert files == [
+        "DejaVuSans-Bold.ttf",
+        "DejaVuSans-BoldOblique.ttf",
+        "DejaVuSans-Oblique.ttf",
+        "DejaVuSans.ttf",
+    ]
     for name in files:
         digest = hashlib.sha256((FONTS / name).read_bytes()).hexdigest()
         assert f"| `{name}` | `{digest}` |" in licence
@@ -160,6 +165,7 @@ LEFT_OUT = {
     # PyInstaller and its dependencies: build tools, not part of the app
     "altgraph",
     "macholib",
+    "packaging",
     "pefile",
     "pyinstaller",
     "pyinstaller-hooks-contrib",
@@ -169,9 +175,6 @@ LEFT_OUT = {
     "shiboken6",
     # cffi needs it only to compile modules; miniaudio's is compiled, and builds leave it out
     "pycparser",
-    # python-dateutil loads it by name through importlib.resources, which PyInstaller does not
-    # follow, so builds leave it out; the app never asks dateutil for a named time zone
-    "tzdata",
 }
 """Packages pinned for the build (SPEC §11) that the About dialog does not list, with why."""
 

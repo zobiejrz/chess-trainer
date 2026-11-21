@@ -14,7 +14,6 @@ dependencies = [
     "PySide6-Essentials>=6.7",
     "fonttools>=4.50",
     "fpdf2>=2.8",
-    "matplotlib>=3.9",
     "miniaudio>=1.71",
     "platformdirs>=4.2",
     "zstandard>=0.23",

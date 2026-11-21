@@ -2,7 +2,8 @@
 
 `charts` draws the 8 charts from a report's sections; `plot` lays out axes, ticks and legends
 as Matplotlib did; `canvas` writes the SVG; `fonts` measures and outlines the bundled DejaVu
-Sans with fontTools. Imported only where charts are drawn (a worker thread), not at startup.
+Sans with fontTools. Imported only where charts are drawn (the report view's worker thread,
+the PDF), not at startup.
 """
 
 from chess_trainer.player_eval.svg_charts.charts import (

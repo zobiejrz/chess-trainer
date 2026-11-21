@@ -1069,7 +1069,7 @@
       "eco": "Opening names",
       "eco_detail": "ECO codes and names on the analysis board",
       "font": "Font: {name}",
-      "font_detail": "Regular and bold, for the text of the report charts",
+      "font_detail": "Regular, bold and italic, for the report charts and PDFs",
       "endgame_pool": "Rated endgame positions",
       "endgame_pool_detail": {
         "one": "{count:,} position from Lichess games",

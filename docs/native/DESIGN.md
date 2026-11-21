@@ -227,8 +227,8 @@ user's decision of 2026-11-20 (§2); where §14 says "card 13" for the native co
 | 12 | done | 5d98a22 | **Docs only** (§14; nothing in `src/`, `tests/` or `scripts/` changed; scripts kept outside the repo with card 12's notes, commands in §14.1, the in-app quit timer in §B.4). **Baseline re-measured** on `75c61a7`, idle machine (§10.5, §14.2): within 1 % of card 01's (export 7.96 s, restore 6.57, merge lap 13.92); in the app the export on quit fills the 5 s wait and finishes 8.0 s after quitting began. **Where the time goes** (§14.3): reading a file is 2.8 s in every operation that reads one (JSON per line 0.86, field checks 1.02, `EventRecord`s 0.38, cross-checks and tallies 0.35; zstd, SHA-256 and ZIP 0.08); an export is build 2.87 + encode 2.17 + read-back 2.83, and encodes every line **twice** (1.28 s each); a backup is a whole export (7.93 s in the lap merge); SQLite (C) is 0.44 s of an export and 2.1–3.8 s of a restore or an all-new merge. About 60–65 % of each operation is Python bytecode or per-line calls into C (§14.4). Peak Python heap 219–491 MB. **Canonical JSON** (§14.5): every number in a field SPEC §16.5 defines is an integer; floats occur only inside `d`, settings and the openings document; serde_json/zmij differ from Python's `repr` on negative exponents and in [1e-5, 1e-4), turn big integers into floats, accept repeated keys. **Recommendation** (§14.7): the native events codec above plus §14.6's Python fixes: export ≈ 2.8 s (under the quit wait), restore ≈ 4.2, merge lap ≈ 6.8; §14.6 alone takes ≈ 27 % off an export (≈ 5.8 s, still over the wait) and 2–17 % off the rest. **For the user** (§14.8): the fast-path design leaves two acceptors of an event line (deliberately, against "leave one"); at the user's real scale (25k events) everything is already under 1 s, so card 13 matters for a year of heavy use. Native estimate measured with a throw-away Cargo project (typed parse of the year's 58 MB 0.18 s, encode 0.05 s, byte-identical). Also: §10.9's bare openings references now say "SPEC §14.x" (this file has a §14 now). Checks on the unchanged code: pytest 4,454 passed, 315 deselected; ruff, ruff format, mypy, the four cargo checks, the launch smoke check clean. |
 | 13a | done | 8d23f7b | (`0ee95c2`, the user's README update, landed between 12 and 13a.) **§14.6's five Python fixes; no format, behaviour or SPEC change** (§14.9 has the shapes, the proof and every number). (1) `SaveFile.build` keeps the contents, tallies and digests it made in `SaveFile._encoded` (outside `__init__`, equality, `repr`); `encode` reuses them while the save holds the same objects (`_Encoded.made_from`); `export_to` releases the save before the read-back (else the export's heap peak grew 23 MB). (2) `canonical_json` uses one prebuilt `json.JSONEncoder` (not `c_make_encoder`). (3) `format.verify(path) -> Manifest` (new, exported from `savefile`) is the export's read-back: every check, the events kept only as `_EventView`s; `EventRecord`'s checks are now `_check_event(…)`, the event getters `_event_fields(…)`, shared by both read paths. (4) The cross-checks, tallies, *copied data*, the restore preview's `_sets` and `tombstones.Coverage` key ids by `UUID.int` (a slot: orders like `.bytes`, hashed in C), not `UUID` objects; deviation from §14.6's "bytes or hex keys", which are Python properties per access. `_check_records`, `_tallies` and `_compare_manifest` take event views; `tombstones.covered` still returns `(UUID, int)` identities. (5) `_copied_data` builds content tuples only for identities held here; `Coverage.empty` lets `covered` and `_merge` skip coverage; `restore._history` and `_sets` skip what cannot apply. **Tests**: two tests that faked a failed read-back by patching `fmt.read` patch `fmt.verify` (mechanical); nothing else changed. **Proof** against `5d98a22` (throw-away scripts with card 13a's notes): all 23,894 encodes of the default and slow suites byte-identical, so are the year's export and 22 backups; 43 restore, merge, undo and preview steps in both §10.5 directions plus tombstone and *copied data* scenarios: every table in log order, preview, result and tombstone identical; 1,569 corrupted and fuzzed files: the same outcome (class, rule, member, line, text) from `read`, `decode`, `read_manifest` and `verify`; no SQL changed. **Measured** (§10.5, §14.9; idle but for desktop apps, load 1.0–2.0): export 8.04 → 5.55 s (§14.6 ≈ 5.8), preview restore 4.05 → 3.29 (≈ 3.5), restore 6.60 → 5.77 (≈ 6.0), merge new 10.06 → 8.69 (≈ 9.1), merge lap 13.97 → 11.10 (≈ 11.6), each fix alone in §14.9; the export on quit ends at 5.64 s (8.36), **still after the 5 s wait**: that is 13b's. Heap peak: export 321 → 308 MB, lap preview 414 → 370, merge lap 491 → 478; the export's peak is now in `build_save` (the snapshot's rows live while the contents are encoded). **For 13b**: the plug points are in §14.9 (`_contents`' events entry; `_records(archive, EVENTS, …)` in `_read_save`; `_check_records`/`_compare_manifest` over any `_EventView` iterable; `_check_event` as the reference checks). **Checks**: pytest 4,454 passed, 315 deselected; `pytest -m slow` 313 passed; ruff, ruff format, mypy, stubtest, the four cargo checks (Rust unchanged) and the launch smoke check clean. `tests/engines/test_status.py::test_a_valid_maia` failed once while another pytest ran beside it (a fake engine's checkpoint line missed under load; passes alone 10 of 10 and in every other run): not save-file code, left as is. |
 | 13b | done | 5239a2a | **The native events codec of §14.7; no format, behaviour or SPEC change** (§14.10 has the design as built, the proof and every number). `rust/core/src/wpsave.rs` (std only, no new crate): rule 3's framing over the member, a hand-written fast path for plain event lines (no white space, no `\`, `i64` integers without `-0`, the event keys once with `_event_fields`' and `_check_event`'s checks, at most 16 scalar unknown keys; a line with `d` or anything else is *pending*), `_check_records`' cross-checks and messages, the tallies, and canonical lines from typed fields (`d` spliced in as Python's `canonical_json({"d": d})[5:-2]`). Bindings `rust/py/src/wpsave.rs` (`decode_events`, `EventsTable` with `next_pending`/`add`/`check`/`ids`/`rows`, `encode_events`, `EventsError`, `EVENT_TYPES`), facade `chesscore/_wpsave.py`, wiring in `savefile/format.py`: `_read_events` (the pending lines read by `_parse` + `_event_from_json`, which word every per-line error), `_check_table`, `_event_records` (records built by `_prechecked_event`, without re-running `_check_event`), `_events_content` (parts of 8,192 events: memory at parity, the GIL never held long), and `encode` reading its own events member back instead of `_check_records`. **Removed**: `_check_records`, `_identity`, `_event_json`, the events' `_records` loop. **Kept by the user's decision**: the Python line reader for pending lines and messages, `EventRecord`'s checks for writers, `_tallies` for `SaveFile.build` (checked against the native tallies on every encode). **Deviations**: (1) §14.7 item 1's one call per member became framing in one call plus one resumption per pending line (101 for the year), so a member of broken lines costs nothing per line before the first fails; (2) `rows` takes the id and type objects to place, and parts (`start`, `stop`); (3) a panic in `encode_events` reads "cannot be written (NativePanicError: …)" ("cannot be read" everywhere else); (4) two unreachable edges differ: a hand-built `EventRecord` whose `correct` is not a bool or `None` is refused by `encode` (it used to write a line the read-back rejected), and `json`'s stack-overflow message names a stack size that depends on the call path. **Proof** against `8d23f7b`: every encode/decode/read/verify/read_manifest of the default suite (5,557 calls) and of `pytest -m slow` (57,776) identical but the 11 calls of the forced-panic test; 117.8 M corpus lines (every year line truncated at each byte and mutated about 45 ways, 1 M random events, 200 k random JSON), of which the fast path took 5.40 M, each the record Python reads; 20,000 cross-check cases and 20,000 encoder cases identical; 1,724 corrupted files identical; the year's and the laptop's exports and the vector saves byte-identical. The year: 299,980 of 300,080 lines on the fast path. **Measured** (paired with `8d23f7b`, same conditions, §10.5): export 5.79 → 2.95 s, preview restore 3.58 → 1.38, restore 6.13 → 4.07, merge new 9.31 → 7.53, merge lap 11.82 → 6.63; **export on quit done in 2.97 s, within the 5 s wait** (6.06 s and "left to finish" in 5 of 5 runs before); `format.read` of the year 2.57 → 0.61 s, `verify` 2.12 → 0.26 s. Memory: RSS growth and Python heap at parity or lower (export 320 → 321 MB / 308 → 303; preview restore 223 → 169 / 219 → 169; merge lap 504 → 493 / 478 → 470). UI (offscreen probe): the status bar repaints throughout the export on quit (widest gap 51 ms, 70–77 before); the Data tab during a merge 59 times a second, widest gap 103 ms (98–100 before), a Python GC pass in both trees. **Tests**: `rust/core/tests/wpsave.rs` (17: vectors, rules, messages, truncations, bit flips, 200 k random lines, 5 k random members, round trips), `tests/chesscore/test_wpsave.py` (10), `tests/savefile/test_native_events.py` (8: fast path against the Python reader on a 4,455-line corpus, encoder against `canonical_json`, parts, error order, the forced panic). **Checks**: pytest 4,472 passed, 315 deselected; `pytest -m slow` 313 passed; ruff, ruff format, mypy, stubtest, the four cargo checks and the launch smoke check clean. |
-| 14 | done | (this change) | **The report view's 8 charts are SVG from our own Qt-free code, rendered with QtSvg; the PDF is unchanged** (§15 has the design as built, §10.14 the numbers). New package `player_eval/svg_charts/` (`fonts`, `canvas`, `plot`, `charts`; `CHARTS`/`iter_charts`/`render_charts` with the matplotlib module's signatures, returning SVG bytes), reproducing Matplotlib 3.11.2's defaults, tick locators and formatters (identical ticks and labels on 5,000 random linear and date ranges), `loc="best"`, tight layout and the 0.1 in crop. **Text** is the bundled DejaVu Sans 2.35 (Book, Bold; `resources/fonts/` with `LICENSE.md`, copied unmodified from Matplotlib 3.11.2's `mpl-data`, SHA-256 recorded), measured with fontTools and drawn as glyph outlines (`<use>` of one `<path>` per glyph), so measured and drawn text agree by construction and nothing registers a font (§15.2: the deviation from the brief's `QFontDatabase` suggestion, justified there). **View** (`report_view.py`): the worker draws each SVG and renders it to a `QImage` (`render_svg`, 860 px wide) off the GUI thread; the cache keeps SVG bytes; no matplotlib import. **Unchanged**: `charts.py` and `pdf.py` (the PDF still embeds matplotlib's PNGs; `charts.py`'s `_recolor`/`ChartStyle` path is now used only by its tests), the golden structure (`tests/ui/golden/` passes untouched). **Tests**: `test_player_eval_charts.py` ported to SVG assertions (hatch patterns and colour, whisker caps, background, dotted draws, log ticks, date labels, peak line dashes, labels, empty states) plus determinism (bytes equal across processes with another hash seed), light/dark styles, PAPER's two greys, font measurement and glyph placement, and Matplotlib's ticks recorded as fixed expectations; the old matplotlib tests kept unchanged as `test_player_eval_charts_matplotlib.py` until card 15 deletes `charts.py`; `test_player_eval_report_view_golden.py`: `_png` → `_svg`, the corner check through `render_svg`, `CHARTS` from `svg_charts`; `test_about.py`: the font credit and a check of the font files against `LICENSE.md`; `test_package.py`: `svg_charts` in `CORE_PACKAGES`, new `STARTUP_FREE_MODULES = ("chess_trainer.player_eval.svg_charts",)` (the list of top-level names cannot name an app module; fontTools stays in `STARTUP_FREE`). **Licences**: About credit "Font: DejaVu Sans" (`about.FONT_*`, `Bitstream-Vera AND LicenseRef-Arev-Fonts`), notices section "DejaVu Sans", fontTools row "(chart text; also with fpdf2 and Matplotlib)", Matplotlib row "(the PDF's report charts)"; `fonttools>=4.50` in `pyproject.toml` (imported directly; mypy override `fontTools.*`); `requirements-build.txt` not re-pinned (fontTools 4.68.0 already pinned, the resolved set unchanged; only uv's "via" comment would change). **Measured** (§10.14): all 8 charts 1.30 s → 0.047 s warm (1.68 → 0.28 s cold); the view's first chart 0.21 → 0.13 s, all charts 1.55 → 0.13 s (warm; cold 0.56 → 0.20 and 2.0 → 0.21); cache 466 → 252 KB per report; RSS after four reports 408 → 246 MB. **Checks**: see §15.7. **The user approved the before/after sheet** (§15.5). |
-| 15 | not started | — | |
+| 14 | done | 2d98504 | **The report view's 8 charts are SVG from our own Qt-free code, rendered with QtSvg; the PDF is unchanged** (§15 has the design as built, §10.14 the numbers). New package `player_eval/svg_charts/` (`fonts`, `canvas`, `plot`, `charts`; `CHARTS`/`iter_charts`/`render_charts` with the matplotlib module's signatures, returning SVG bytes), reproducing Matplotlib 3.11.2's defaults, tick locators and formatters (identical ticks and labels on 5,000 random linear and date ranges), `loc="best"`, tight layout and the 0.1 in crop. **Text** is the bundled DejaVu Sans 2.35 (Book, Bold; `resources/fonts/` with `LICENSE.md`, copied unmodified from Matplotlib 3.11.2's `mpl-data`, SHA-256 recorded), measured with fontTools and drawn as glyph outlines (`<use>` of one `<path>` per glyph), so measured and drawn text agree by construction and nothing registers a font (§15.2: the deviation from the brief's `QFontDatabase` suggestion, justified there). **View** (`report_view.py`): the worker draws each SVG and renders it to a `QImage` (`render_svg`, 860 px wide) off the GUI thread; the cache keeps SVG bytes; no matplotlib import. **Unchanged**: `charts.py` and `pdf.py` (the PDF still embeds matplotlib's PNGs; `charts.py`'s `_recolor`/`ChartStyle` path is now used only by its tests), the golden structure (`tests/ui/golden/` passes untouched). **Tests**: `test_player_eval_charts.py` ported to SVG assertions (hatch patterns and colour, whisker caps, background, dotted draws, log ticks, date labels, peak line dashes, labels, empty states) plus determinism (bytes equal across processes with another hash seed), light/dark styles, PAPER's two greys, font measurement and glyph placement, and Matplotlib's ticks recorded as fixed expectations; the old matplotlib tests kept unchanged as `test_player_eval_charts_matplotlib.py` until card 15 deletes `charts.py`; `test_player_eval_report_view_golden.py`: `_png` → `_svg`, the corner check through `render_svg`, `CHARTS` from `svg_charts`; `test_about.py`: the font credit and a check of the font files against `LICENSE.md`; `test_package.py`: `svg_charts` in `CORE_PACKAGES`, new `STARTUP_FREE_MODULES = ("chess_trainer.player_eval.svg_charts",)` (the list of top-level names cannot name an app module; fontTools stays in `STARTUP_FREE`). **Licences**: About credit "Font: DejaVu Sans" (`about.FONT_*`, `Bitstream-Vera AND LicenseRef-Arev-Fonts`), notices section "DejaVu Sans", fontTools row "(chart text; also with fpdf2 and Matplotlib)", Matplotlib row "(the PDF's report charts)"; `fonttools>=4.50` in `pyproject.toml` (imported directly; mypy override `fontTools.*`); `requirements-build.txt` not re-pinned (fontTools 4.68.0 already pinned, the resolved set unchanged; only uv's "via" comment would change). **Measured** (§10.14): all 8 charts 1.30 s → 0.047 s warm (1.68 → 0.28 s cold); the view's first chart 0.21 → 0.13 s, all charts 1.55 → 0.13 s (warm; cold 0.56 → 0.20 and 2.0 → 0.21); cache 466 → 252 KB per report; RSS after four reports 408 → 246 MB. **Checks**: see §15.7. **The user approved the before/after sheet** (§15.5). |
+| 15 | done | (this change) | **The PDF embeds the report view's SVG charts as vectors; matplotlib, NumPy and their stack are gone** (§15.8 has the design as built, §10.7 the sizes, §10.15 the PDF timings, §6.1 the removal). **fpdf2 2.9.0's SVG support verified first** on all 16 chart cases of card 14's sheet on `PAPER` (`pdf.image(BytesIO(svg), w=190 mm)`, rasterised with `pdftoppm`, compared with QtSvg): user-space pattern tiles (the hatching), `<use>` + `matrix` per glyph, a `viewBox` not at 0, `pt` sizes and the scale, dashes, opacity and arcs all render, drawn inline in the page (no XObject, no image), no warnings; **no fallback needed**. **`pdf.py`**: `FONT_FILES` + `_font_files` on `resources/fonts` through `importlib.resources` (`Path(str(…))`: fpdf2 needs a path); `_svg_size` (root `viewBox`) replaces `_png_size` for the same keep-together arithmetic; `render_charts` from `svg_charts` on `PAPER`. **Fonts**: `DejaVuSans-Oblique.ttf`, `DejaVuSans-BoldOblique.ttf` from Matplotlib 3.11.2's `mpl-data` like card 14's two (DejaVu 2.35, unmodified), SHA-256 in `LICENSE.md`, notices list four files, `tests/test_about.py` checks four; the About credit's detail now "Regular, bold and italic, for the report charts and PDFs" (`about.font_detail`, a deviation: the old text named only the charts). **Layout unchanged**: same page counts (fixture 9, no-engine 4) and identical extracted text on every page; chart heights within 0.3 mm of the PNGs'. **The user approved the before/after page sheet** (every page of both PDFs, `card-15-pages/comparison.html` with card 15's notes). **Removed**: `player_eval/charts.py`, `tests/player_eval/test_player_eval_charts_matplotlib.py` (14 tests that introspected matplotlib artists, ported by card 14), `chess_trainer.player_eval.charts` in `CORE_PACKAGES` (one parametrised case fewer), `matplotlib` from `pyproject.toml`, and from `about.LIBRARIES` and the notices Matplotlib, NumPy, contourpy, Cycler, kiwisolver, packaging, pyparsing and python-dateutil (Pillow now "with fpdf2", fontTools "chart text; also with fpdf2", the DejaVu note rewritten). **Re-pin** (the CLAUDE.md command): exactly contourpy, cycler, kiwisolver, matplotlib, numpy, pyparsing, python-dateutil and tzdata leave, no version moves; `packaging` stays pinned only through PyInstaller and pyinstaller-hooks-contrib (no bundled library imports it at run time), so it moved to `LEFT_OUT` with the build tools and `tzdata` left `LEFT_OUT`. **Guard**: `tests/test_package.py` generalises the python-chess check (`_imports_module`, `_importers`) and forbids `matplotlib` and `numpy` everywhere in src, tests, scripts and the build files (`REMOVED_LIBRARIES`, no exemption) with its own check test; `STARTUP_FREE` = `("fpdf", "fontTools", "miniaudio")` (the two removed names dropped), `STARTUP_FREE_MODULES` unchanged. **Tests** (mechanical): `test_player_eval_pdf.py` imports `render_charts` from `svg_charts`; `test_given_charts_are_used` keeps its size check and adds: no raster image, tiling patterns with charts, neither without (HEAD's PDF has 8 images); the PDF-button tests unchanged. **Measured**: PDF 458 → 213 KB (fixture), 292 → 132 KB (no-engine); build 1.60 → 0.83 s warm (fixture); installed (fresh `.[dev]` venv) 544.3 → 431.3 MB (−113.0 MB); PyInstaller Linux build 283.4 → 216.8 MB (−66.6 MB; card 01 had 273.2 MB); the frozen app launches cleanly and a probe built from the same spec writes the fixture's PDF identical to a run from source but for `/CreationDate` and `/ID`. **Checks**: §15.9. **For card 16**: `packaging` leaves with PyInstaller unless Nuitka needs it; the PDF finds its fonts as real files (`resources/fonts` must ship as files); the PYZ held fontTools 1.7 MB, fpdf2 0.7 MB, PIL 0.6 MB. |
 | 16 | not started | — | |
 
 ### 4.3 How the status is kept
@@ -774,6 +774,17 @@ and can hold `go infinite` until `stop`; a launcher script covers the path-only 
   something else needs it at run time. **Stays**: Pillow and fontTools (fpdf2's dependencies).
   `about.LIBRARIES`, `THIRD_PARTY_NOTICES.md` (rows "with Matplotlib", and the DejaVu note) and
   `requirements-build.txt` change together (`tests/test_about.py`).
+- **Card 15 (done, §15.8)**: the PDF embeds `svg_charts`' SVG on `PAPER` as vectors
+  (`pdf.image(BytesIO(svg), w=190 mm)`, no fallback needed) and sets its text in the bundled
+  DejaVu Sans, now four files (Book, Bold, Oblique, Bold Oblique). Deleted: `charts.py`,
+  `tests/player_eval/test_player_eval_charts_matplotlib.py`, `chess_trainer.player_eval.charts`
+  in `CORE_PACKAGES`, `matplotlib` and `numpy` in `STARTUP_FREE` (now
+  `("fpdf", "fontTools", "miniaudio")`; `STARTUP_FREE_MODULES` unchanged). The re-pin dropped
+  exactly the eight packages above but `packaging`, which nothing bundled imports at run time:
+  it stays pinned as PyInstaller's (and pyinstaller-hooks-contrib's) dependency, moved to
+  `LEFT_OUT` with the build tools; `tzdata` left `LEFT_OUT`. `tests/test_package.py` forbids
+  any import of `matplotlib` or `numpy` in src, tests, scripts and the build files, by the
+  python-chess guard's rules (`REMOVED_LIBRARIES`, no exemption).
 
 ### 6.2 PyInstaller (card 16)
 
@@ -819,15 +830,15 @@ Runtime libraries (pinned in `packaging/requirements-build.txt`, metadata as ins
 | python-chess 1.11.2 | GPL-3.0-or-later | no longer (card 11) | **known**; removed by card 11: gone from `pyproject.toml`, `requirements-build.txt`, `about.LIBRARIES` and the notices; imported only by the exempt dev-only `scripts/endgame_pool/maia_worker.py` inside the user's Maia-3 environment (§2) |
 | PySide6-Essentials, shiboken6 6.12.0 (+ Qt) | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only | yes, shared libraries | **known**; stays, used under LGPL |
 | fpdf2 2.9.0 | LGPL-3.0-only | yes | **known**; stays as replaceable `.py` files (card 16 verifies) |
-| matplotlib 3.11.2 | Matplotlib licence (PSF-based) | yes | removed by card 15 |
-| numpy 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | yes | removed by card 15 |
-| contourpy 1.4.0, cycler 0.12.1, kiwisolver 1.5.1 | BSD-3-Clause | yes | removed by card 15 |
-| pyparsing 3.3.3 | MIT | yes | removed by card 15 |
-| python-dateutil 4.0.0 | BSD-3-Clause (metadata; notices say Apache-2.0 AND BSD-3-Clause) | yes | removed by card 15 |
-| tzdata 2026.6 | Apache-2.0 | pinned, left out of the About list | removed by card 15 |
-| packaging 26.3 | Apache-2.0 OR BSD-2-Clause | yes | probably removed by card 15 |
+| matplotlib 3.11.2 | Matplotlib licence (PSF-based) | no longer (card 15) | removed by card 15 |
+| numpy 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | no longer (card 15) | removed by card 15 |
+| contourpy 1.4.0, cycler 0.12.1, kiwisolver 1.5.1 | BSD-3-Clause | no longer (card 15) | removed by card 15 |
+| pyparsing 3.3.3 | MIT | no longer (card 15) | removed by card 15 |
+| python-dateutil 4.0.0 | BSD-3-Clause (metadata; notices say Apache-2.0 AND BSD-3-Clause) | no longer (card 15) | removed by card 15 |
+| tzdata 2026.6 | Apache-2.0 | no longer pinned (card 15) | removed by card 15 |
+| packaging 26.3 | Apache-2.0 OR BSD-2-Clause | no longer (card 15) | card 15: no bundled library imports it at run time; still pinned as PyInstaller's dependency (build-only, `LEFT_OUT`) until card 16 |
 | pillow 13.0.0 | MIT-CMU | yes | stays (fpdf2) |
-| fonttools 4.68.0 | MIT | yes | stays (fpdf2; card 14 measures text with it) |
+| fonttools 4.68.0 | MIT | yes | stays (fpdf2; card 14 measures text with it; a direct dependency) |
 | miniaudio 1.73, cffi 2.1.1, pycparser 3.12 | MIT, MIT-0, BSD-3-Clause | yes | stay |
 | platformdirs 4.14.7 | MIT | yes | stays |
 | zstandard 0.25.0 | BSD-3-Clause | yes | stays |
@@ -860,9 +871,9 @@ Bundled assets: the bundled sets, openings, endgame pool, ECO table, sounds, goa
 icon are CC0-1.0; piece sets: cburnett (BSD-3-Clause OR GPL-2.0-or-later OR GFDL OR CC-BY-SA-3.0,
 redistributed under BSD-3-Clause), celtic and spatial (MIT), chessnut (Apache-2.0), kiwen-suwi
 (CC-BY-4.0), rhosgfx (CC0-1.0); mpchess (GPL-3.0-or-later) was bundled too until card 03
-removed it (a setting naming it falls back to cburnett). The report PDF's
-DejaVu fonts (from matplotlib today, bundled by card 14) are under the Bitstream Vera / DejaVu
-licence (permissive).
+removed it (a setting naming it falls back to cburnett). The DejaVu Sans fonts of the charts
+and the report PDF (`resources/fonts/`, bundled by cards 14 and 15) are under the Bitstream
+Vera / DejaVu licence (permissive).
 
 **Result: nothing GPL, LGPL or AGPL beyond the known ones.** Informational only, none of them
 shipped or copyleft of the GPL family: pathspec's MPL-2.0 (a mypy dependency), PyInstaller's
@@ -894,16 +905,16 @@ the same cards edit it.
 | SPEC.md | §12.6, l. 2162 | "colour swap (python-chess `Board.mirror()`: …)" | 11 (done: the colour swap in words) |
 | SPEC.md | §12.13, l. 2358 | "standard Syzygy tables named as in python-chess (`KRPvKR.rtbw`, `.rtbz`)" | 08 (done; "tables found otherwise are not hashed" replaced by the check on first use) |
 | SPEC.md | §13.14, l. 3215 | "drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG" | 14 (done: "drawn from the sections by the app's own chart code as SVG … rendered in the view with QtSvg"; the PDF's "still drawn with Matplotlib") |
-| SPEC.md | §13.14, l. 3225–3226 | "Matplotlib (with NumPy, Pillow and its other dependencies) is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec)." | 15 (16: "PyInstaller spec") |
-| SPEC.md | §13.15, l. 3243–3244 | "in DejaVu Sans (from Matplotlib; fpdf2's built-in fonts are Latin-1 only)" | 15 |
+| SPEC.md | §13.14, l. 3225–3226 | "Matplotlib (with NumPy, Pillow and its other dependencies) is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec)." | 15 (done: "The PDF embeds the same charts, drawn again on white (§13.15). fontTools is a runtime dependency (…, the PyInstaller spec)"; 16: "PyInstaller spec") |
+| SPEC.md | §13.15, l. 3243–3244 | "in DejaVu Sans (from Matplotlib; fpdf2's built-in fonts are Latin-1 only)" | 15 (done: the four DejaVu Sans styles bundled in `resources/fonts`; the charts "the view's SVG charts (§13.14), drawn again on white … embedded as vectors at the full text width") |
 | SPEC.md | §15.1, l. 3919 | "(python-chess `Board.is_valid()`: e.g. a king missing, …)" | 11 (done: "the validity rules of §3.5") |
 | SPEC.md | §15.2, l. 3964 | "The tree is a `chess.pgn.Game`" | 09b (done: "a game tree as read from PGN") |
 | CLAUDE.md | intro, l. 4 | "Python 3.14, PySide6 (Qt Widgets), python-chess." | 11 (done: "our own chess core: a Rust extension module (PyO3) behind the facade `chess_trainer.chesscore`") |
 | CLAUDE.md | Commands, l. 35 | "# PyInstaller + Pillow, pinned" | 16 |
 | CLAUDE.md | Commands, l. 37–38 | "`.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec`", "… `wpset.spec`" | 16 |
 | CLAUDE.md | Layout, l. 79 | "packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)" | 16 |
-| CLAUDE.md | Player evaluation, l. 121 | "stats/  report statistics (no numpy/scipy)" | 15 (still true; may be dropped) |
-| CLAUDE.md | Player evaluation, l. 127 | "charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF" | 14 (done: a `svg_charts/` line; "the PDF's matplotlib (Agg) charts"), 15 |
+| CLAUDE.md | Player evaluation, l. 121 | "stats/  report statistics (no numpy/scipy)" | 15 (done: kept, still true) |
+| CLAUDE.md | Player evaluation, l. 127 | "charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF" | 14 (done: a `svg_charts/` line; "the PDF's matplotlib (Agg) charts"), 15 (done: "pdf.py  fpdf2 PDF from report JSON, the SVG charts as vectors"; `svg_charts/` "(view and PDF)") |
 | CLAUDE.md | Assets and licensing, l. 222 | "(the build copies its metadata from there)" (PyInstaller's `copy_metadata`) | 16 (keep true for Nuitka) |
 | CLAUDE.md | Code style, l. 235–236 | "python-chess conventions everywhere: square numbering a1 = 0 … h8 = 63, `chess.Move` / `chess.Board` as the in-memory types." | 11 (done: `chess_trainer.chesscore` conventions, the facade only, the guard; also the generator command and the bridge's layout line removed, a Testing rule on the frozen recordings added) |
 | README.md | intro, l. 10 | "(Python 3.14, PySide6, python-chess)" | 11 (done: "PySide6 and its own chess core in Rust") |
@@ -911,7 +922,7 @@ the same cards edit it.
 | README.md | Building, l. 208–227 | "PyInstaller turns the app into a stand-alone program"; the `.spec` list; "installs PyInstaller and Pillow" | 16 |
 | README.md | macOS / Windows / Linux, l. 234–235, 255–256, 272–273 | `pyinstaller --noconfirm --clean packaging/…spec` | 16 |
 | README.md | Installing on Linux, l. 287– | install.sh next to the PyInstaller output | 16 (check paths) |
-| README.md | Updating the pinned versions, l. 328– | re-pin and `tests/test_about.py` | 04 (Rust crates and toolchain: done), 15, 16 (as their dependencies change) |
+| README.md | Updating the pinned versions, l. 328– | re-pin and `tests/test_about.py` | 04 (Rust crates and toolchain: done), 15 (done: nothing to change, the steps name no package), 16 (as their dependencies change) |
 | docs/endgames/DESIGN.md | §4.3, l. 152 | "(`chess.flip_horizontal`), bit 1 = colour swap (python-chess `Board.mirror()` …" | 11 (done: `chesscore.flip_horizontal`, `chesscore.Board.mirror()`, SPEC §12.6) |
 | docs/endgames/DESIGN.md | §5.1, l. 254 | "python-chess `analysis(…, multipv=10)` gives the …" | 10b (done: "the UCI client's (`chesscore.engine`) `analysis(…, multipv=10)`") |
 | docs/endgames/DESIGN.md | §5.4, l. 291–302 | Protocols typed `chess.Move` / `chess.Board` | 07b (done: `chesscore.Move` / `chesscore.Board`) |
@@ -920,13 +931,13 @@ the same cards edit it.
 | docs/endgames/spike.md | l. 325 | "**8,467 games/s** on 10 processes (python-chess)" | none (historical measurement); 11 noted the deleted scripts (l. 8 and the appendix: done) |
 | docs/player_eval/DESIGN.md | l. 21 | "`moves: tuple[chess.Move, ...]`" | 07c (done: `chesscore.Move`) |
 | docs/player_eval/DESIGN.md | l. 123 | "`chess.engine.SimpleEngine` processes" | 10b (done: "`chesscore.engine.UciEngine` processes") |
-| docs/player_eval/DESIGN.md | l. 130–131 | "`charts.py`: matplotlib charts … using the `Agg` backend only, returning PNG bytes" | 14 (done: `svg_charts/` for the view, `charts.py` for the PDF), 15 |
-| docs/player_eval/DESIGN.md | l. 133–134 | "New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy come with matplotlib)" | 15 |
+| docs/player_eval/DESIGN.md | l. 130–131 | "`charts.py`: matplotlib charts … using the `Agg` backend only, returning PNG bytes" | 14 (done: `svg_charts/` for the view, `charts.py` for the PDF), 15 (done: `svg_charts/` for both) |
+| docs/player_eval/DESIGN.md | l. 133–134 | "New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy come with matplotlib)" | 15 (done: "`fpdf2` (with Pillow) and `fonttools`; matplotlib … left with numpy") |
 | docs/sync/DESIGN.md | — | no mention | — |
 | THIRD_PARTY_NOTICES.md | l. 62 | the `mpchess/*.svg` row | 03 (done, with "Six further piece sets" → "Five") |
 | THIRD_PARTY_NOTICES.md | l. 109 | "The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries" | 16 |
 | THIRD_PARTY_NOTICES.md | l. 116 | the python-chess row | 11 (done: removed) |
-| THIRD_PARTY_NOTICES.md | l. 121–130, 133 | the Matplotlib rows and "embed the DejaVu Sans fonts that ship with Matplotlib" | 14 (done: section "DejaVu Sans", the note names it), 15 (rows, the PDF's fonts) |
+| THIRD_PARTY_NOTICES.md | l. 121–130, 133 | the Matplotlib rows and "embed the DejaVu Sans fonts that ship with Matplotlib" | 14 (done: section "DejaVu Sans", the note names it), 15 (done: the Matplotlib, NumPy, contourpy, Cycler, kiwisolver, packaging, pyparsing and python-dateutil rows removed, Pillow "(with fpdf2)", fontTools "(chart text; also with fpdf2)", the note: PDFs embed the bundled DejaVu Sans; the "DejaVu Sans" section lists four files) |
 
 ## 8. Layout (c)
 
@@ -2000,6 +2011,34 @@ pyparsing 1.1 MB, python-dateutil 0.7 MB, tzdata 0.5 MB, cycler 0.04 MB, dist-in
 cd .venv/lib/python3.14/site-packages && du -scb matplotlib numpy numpy.libs kiwisolver contourpy cycler pyparsing dateutil tzdata {matplotlib,numpy,kiwisolver,contourpy,cycler,pyparsing,python_dateutil,tzdata}-*.dist-info
 ```
 
+**Card 15 (matplotlib stack removed)**, measured from scratch on both sides the same way
+(`measure_sizes.sh` in card 15's notes): `git archive HEAD` (`2d98504`) and a copy of the
+card's working tree, each with a fresh venv (`pip install -e ".[dev]"` for the installed size;
+another with `pip install -e ".[build]" -c packaging/requirements-build.txt`, then the
+PyInstaller build above with `--distpath`/`--workpath` outside the tree).
+
+| | Before (`2d98504`) | After (card 15) | Change |
+|---|---|---|---|
+| installed: `site-packages` of the `.[dev]` venv | 544,288,028 B (519.1 MiB) | 431,295,812 B (411.3 MiB) | **−112,992,216 B (−107.8 MiB)** |
+| packaged: `dist/chess-trainer` | 283,438,439 B (270.3 MiB) | 216,809,029 B (206.8 MiB) | **−66,629,410 B (−63.5 MiB)** |
+| of which the executable (PYZ inside) | 12,492,808 B | 8,325,536 B | −4.2 MB (matplotlib 2.09, numpy 1.44, pyparsing 0.23, dateutil 0.14, mpl_toolkits 0.12 MB of PYZ) |
+| PyInstaller build time | 23 s | 17 s | |
+
+Before, the stack in `_internal` was numpy.libs 23.8, matplotlib 18.2, numpy 14.4, kiwisolver
+5.7 and contourpy 1.0 MB (63.2 MB) plus the 4.2 MB in the PYZ and its metadata; `chess_trainer`
+grew 13.77 → 15.04 MB, the two oblique DejaVu files (1.28 MB). The 283.4 MB before is card 01's
+273.2 MB plus card 04's native module (+5.7 MB), card 14's fonts (+1.5 MB) and what the cards
+since added to `chess_trainer`; after is 56.4 MB below card 01's build. **Biggest
+contributors after**: Qt / PySide6 96.8 MB; the system libraries of Qt's GTK3 platform theme
+≈ 33 MB (§6.2); `chess_trainer` 15.0 MB on disk (resources with the endgame pool 2.2 MB and the
+fonts 2.7 MB, the native module 5.7 MB) + 1.9 MB PYZ; Pillow 15.4 MB (`pillow.libs` 11.5,
+`PIL` 3.9) + 0.6 MB PYZ; zstandard 11.0 MB; libpython + stdlib ≈ 12 MB; fontTools 6.7 MB + 1.7 MB
+PYZ; fpdf2 0.7 MB PYZ. The frozen app launches offscreen with a fresh `CHESS_TRAINER_DATA_ROOT`
+(10 s, no traceback in its output or `trainer.log`); a throw-away probe built from the same spec
+(entry script calling `pdf.write_pdf`) writes the fixture report's PDF byte-identical to a run
+from source but for `/CreationDate` and `/ID`, so the frozen build finds the bundled fonts and
+draws the SVG charts.
+
 ### 10.8 Checks on the unchanged code (card 01)
 
 `ruff check .` — all checks passed; `ruff format --check .` — 387 files already formatted;
@@ -2258,6 +2297,23 @@ card 14's notes (outside the repo).
 The view's time to its first chart is now mostly building the report's widgets before the
 drawing thread starts; each chart takes 2–6 ms to draw and 2–7 ms to render. A cache hit
 renders the 8 SVGs on the GUI thread (≈ 26 ms in all; it decoded and scaled 8 PNGs before).
+
+### 10.15 Report PDF (card 15)
+
+Same machine, idle, three rounds of fresh processes (agreeing within 2 %; medians shown).
+Before = `2d98504` (an export of HEAD with its built module, put first on `PYTHONPATH`), after =
+the card's tree; `build_pdf` drawing its own charts, the first build in the process and the
+median of 7 more (`time_pdf.py` with card 15's notes, outside the repo).
+
+| What | Before (matplotlib PNG) | After (SVG as vectors) |
+|---|---|---|
+| fixture report (8 charts, 9 pages): first / warm | 1.71 / 1.60 s | 0.87 / 0.83 s |
+| no-engine variant (4 charts, 4 pages): first / warm | 0.85 / 0.84 s | 0.48 / 0.49 s |
+| PDF size, fixture / no-engine | 458,318 / 291,823 B | 212,787 / 132,392 B |
+
+fpdf2 converting the 8 SVGs is ≈ 0.53 s of the fixture's 0.83 s (25–103 ms per chart, measured
+by the probe of §15.8); drawing them is 0.05 s (§10.14). The charts are ≈ 156 KB of the
+fixture's PDF; without them it is 56.8 KB (text and the four font subsets).
 
 ## 11. The chess core (card 05a)
 
@@ -4414,8 +4470,8 @@ native table, and checking the export's rows natively, remain possible later cha
 ## 15. The SVG charts (card 14)
 
 Card 14 draws the report view's 8 charts as SVG with our own Qt-free code and renders them with
-QtSvg; the PDF still embeds matplotlib's PNGs until card 15 (§15.6). The behaviour is SPEC
-§13.14; the numbers are §10.14.
+QtSvg; card 15 embeds the same SVG in the PDF as vectors (§15.8) and removes matplotlib. The
+behaviour is SPEC §13.14 and §13.15; the numbers are §10.14 and §10.15.
 
 ### 15.1 Modules (`player_eval/svg_charts/`)
 
@@ -4518,7 +4574,7 @@ The before/after sheet (every chart, its empty and edge states, light and dark, 
 (`cases.py`, `before.py`, `after.py`, `sheet.py`, `ticks_check.py`, `measure.py`).
 The user approved it before staging.
 
-### 15.6 For card 15 (the PDF)
+### 15.6 For card 15 (the PDF) (done, §15.8)
 
 - fpdf2 2.9.0's `svg.py` supports `<pattern>`, `<clipPath>`, `<use>` (`xlink:href`),
   `<text>`/`<tspan>`, `stroke-dasharray`, `fill-opacity` and arcs. The charts use only paths,
@@ -4546,6 +4602,67 @@ smoke check (offscreen, fresh `CHESS_TRAINER_DATA_ROOT`, 10 s) without a traceba
 output or `trainer.log`. `pytest -m slow` not run: nothing of save files, merging, the event
 log or set caching changed. `STARTUP_FREE` holds; a report shown in the view loads neither
 matplotlib nor NumPy.
+
+### 15.8 Card 15: the PDF on the SVG charts, as built
+
+**fpdf2 2.9.0's SVG support, verified** before any code changed, on all 16 chart cases of card
+14's sheet (every chart, its empty and edge states) on `PAPER`: each SVG embedded with
+`pdf.image(io.BytesIO(svg), x=10, w=190)` on its own A4 page, rasterised with `pdftoppm` and
+compared with QtSvg's rendering at the same pixel width (`probe.py` in card 15's notes).
+Everything the charts use works, and **no fallback was needed** (no hatching as clipped lines,
+no drawing from the `plot` model):
+
+- the SVG is drawn inline in the page's content stream (paths, no form XObject and no image);
+- pattern tiles in user space: one tiling `/Pattern` (type 1, `XStep`/`YStep` 12 × 12 or
+  6 × 12) per hatched path, its `/Matrix` the chart's own transform, so the hatching runs on
+  across neighbouring bars as in the view (identical pattern objects are not shared: the
+  fixture's PDF holds 72, 25 KB in all);
+- `<use xlink:href>` with `matrix(s 0 0 s x y)`, one per glyph: each is drawn as the glyph's
+  path where it is used, so the chart's share of the PDF grows with its glyphs (the fixture's
+  8 charts are ≈ 156 KB of its 213 KB);
+- a `viewBox` whose origin is not 0 and `width`/`height` in `pt`: placement and crop match
+  QtSvg's; with `w` given, the height follows the `width`/`height` ratio (the `viewBox`'s):
+  forks 640.8 × 309.6 pt → 190 × 91.8 mm, within 0.3 mm of the PNG's height for every chart;
+- dashes (`--`, `:`), `fill-opacity` (the trend band), arcs (the donuts), circles (markers);
+- no warning or log record from fpdf2; the default `SVGLimits` (100,000 elements) are far off.
+
+What differs in the rasters is the renderers': poppler snaps thin strokes to the pixel grid, so
+whiskers and hatch lines look heavier at 100–150 dpi than in Qt's antialiased rendering.
+
+**`pdf.py`**: `FONT_FILES` maps fpdf2's styles to the four bundled files and `_font_files`
+finds them through `importlib.resources` as `Path(str(…))`, like `app._endgame_pool` (fpdf2's
+`add_font` takes a path and fontTools reads the TTF lazily from it, so `as_file`'s temporary
+copy would not do); `_svg_size` reads the root `viewBox` (the chart's size in points) where
+`_png_size` read the PNG header, for the same keep-together arithmetic; `_chart` embeds the SVG
+at `CONTENT_WIDTH`; `build_pdf` draws `svg_charts.render_charts` (on `PAPER`) when not given
+charts. `report_view.py` is unchanged: `write_pdf` still draws the charts again on white.
+
+**Layout unchanged**: the same page count (fixture 9, no-engine variant 4) and the same
+extracted text on every page, so every break, keep-together, caption, footnote and "Page n"
+falls where it did. **Fonts**: `DejaVuSans-Oblique.ttf` and `DejaVuSans-BoldOblique.ttf` copied
+unmodified from Matplotlib 3.11.2's `mpl-data` (the release of card 14's two: `name` tables
+"Version 2.35", the `LICENSE_DEJAVU` text byte-identical to the one `LICENSE.md` quotes), their
+SHA-256 in `LICENSE.md` and checked by `tests/test_about.py`; the About credit's detail now
+reads "Regular, bold and italic, for the report charts and PDFs".
+
+**Tests** (mechanical): `test_player_eval_pdf.py` imports `render_charts` from `svg_charts`;
+`test_given_charts_are_used` keeps its size check (without charts 56.8 KB < half of 212.8 KB)
+and adds that the PDF holds no raster image and the hatching's tiling patterns, and that a PDF
+without charts holds neither (HEAD's PDF: 8 images, 0 patterns). The PDF-button tests needed no
+change. Deleted with `charts.py`: `test_player_eval_charts_matplotlib.py` (its assertions
+introspected matplotlib artists; card 14 ported them to SVG in `test_player_eval_charts.py`).
+
+### 15.9 Checks (card 15)
+
+`pytest` 4,497 passed, 315 deselected (313 slow, 2 real_engines; 4,509 before: −14 deleted
+matplotlib tests, −1 `test_core_does_not_import_qt` case for `player_eval.charts`, +3 guard
+tests), in the dev venv and again in the fresh `.[dev]` venv of §10.7, which has neither
+matplotlib nor NumPy installed (with the dev `data/` linked in; without it the 142 tests that
+need `data/syzygy` skip); ruff check, ruff format --check and mypy (strict) clean; stubtest
+clean; cargo fmt --check, clippy -D warnings, cargo test (119 passed) and cargo deny clean; the
+launch smoke check from source (offscreen, fresh `CHESS_TRAINER_DATA_ROOT`, 10 s) and the frozen
+app's (§10.7) without a traceback in their output or `trainer.log`. `pytest -m slow` not run:
+nothing of save files, merging, the event log or set caching changed.
 
 ## A. Inventory tables
 

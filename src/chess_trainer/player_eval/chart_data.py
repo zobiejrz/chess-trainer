@@ -1,8 +1,9 @@
 """What the report charts are, without drawing them. See SPEC.md §13.14.
 
 The report's text (and with it the player evaluation page) needs to know which sections have a
-chart and the rating peaks, but not matplotlib, which is imported only where charts are drawn
-(`charts`, in a worker thread), so the app starts without it.
+chart and the rating peaks, but not the chart code, which is imported only where charts are
+drawn (`svg_charts`, in the report view's worker thread and for the PDF), so the app starts
+without it.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ CHART_SECTIONS: dict[str, tuple[str, ...]] = {
     "advantage": ("advantage",),
     "mistakes_by_phase": ("mistakes_by_phase",),
 }
-"""Chart name → the sections it is drawn from (`charts.CHARTS` adds the functions)."""
+"""Chart name → the sections it is drawn from (`svg_charts.CHARTS` adds the functions)."""
 
 
 @dataclass(frozen=True, slots=True)

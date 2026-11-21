@@ -129,16 +129,16 @@ features are disabled with a message when none is found.
 
 `svg_charts/`: the charts drawn as SVG from report-JSON section dicts by our own code (no
 Qt), their text measured and outlined from the bundled DejaVu Sans with fontTools; the report
-view renders them with QtSvg in its drawing thread (native DESIGN §15). `charts.py`: the same
-charts drawn with matplotlib's `Agg` backend as PNG bytes, which the PDF still embeds.
-`pdf.py`: an fpdf2 document driven by the JSON. All labels via `tr()`;
-dates via `i18n.format_day_month*`. New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy
-come with matplotlib). scipy is **not** added: `stats/tdist.py` implements the Student-t
+view renders them with QtSvg in its drawing thread, and the PDF embeds them as vectors through
+fpdf2 (native DESIGN §15). `pdf.py`: an fpdf2 document driven by the JSON. All labels via
+`tr()`; dates via `i18n.format_day_month*`. New runtime deps: `fpdf2` (with Pillow) and
+`fonttools`; matplotlib, which drew the charts at first, left with numpy (native card 15).
+scipy is **not** added: `stats/tdist.py` implements the Student-t
 quantile (inverse regularized incomplete beta, tested against tabulated values); OLS in pure
 Python. Each dep gets `about.LIBRARIES` and `THIRD_PARTY_NOTICES.md` rows and a pin in
 `packaging/requirements-build.txt` (SPEC §11).
-PDF needs a bundled Unicode TTF (fpdf2 core fonts are Latin-1 only), recorded per
-CLAUDE.md "Assets and licensing".
+PDF needs a bundled Unicode TTF (fpdf2 core fonts are Latin-1 only): the four DejaVu Sans
+files of `resources/fonts`, recorded per CLAUDE.md "Assets and licensing".
 
 ## 13. Storage locations
 

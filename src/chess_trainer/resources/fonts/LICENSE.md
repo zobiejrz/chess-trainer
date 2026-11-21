@@ -1,9 +1,10 @@
 # DejaVu Sans — licence and source
 
-`DejaVuSans.ttf` (Book) and `DejaVuSans-Bold.ttf` are unmodified copies of the DejaVu Sans
-fonts, version 2.35, by the **DejaVu fonts project** (https://dejavu-fonts.github.io/), based on
-Bitstream Vera (Bitstream, Inc.) with glyphs from the Arev fonts (Tavmjong Bah). The report
-charts measure and draw their text with them (SPEC §13.14).
+`DejaVuSans.ttf` (Book), `DejaVuSans-Bold.ttf`, `DejaVuSans-Oblique.ttf` and
+`DejaVuSans-BoldOblique.ttf` are unmodified copies of the DejaVu Sans fonts, version 2.35, by
+the **DejaVu fonts project** (https://dejavu-fonts.github.io/), based on Bitstream Vera
+(Bitstream, Inc.) with glyphs from the Arev fonts (Tavmjong Bah). The report charts measure and
+draw their text with Book and Bold (SPEC §13.14); report PDFs embed all four (SPEC §13.15).
 
 They were copied from Matplotlib 3.11.2's `mpl-data/fonts/ttf/`, which ships the DejaVu 2.35
 release files and the licence below (its `LICENSE_DEJAVU`); each font's `name` table reads
@@ -13,6 +14,8 @@ release files and the licence below (its `LICENSE_DEJAVU`); each font's `name` t
 |---|---|
 | `DejaVuSans.ttf` | `3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22` |
 | `DejaVuSans-Bold.ttf` | `b184b89e3c1075f22f6b71575b6fc20d4972b3cfd3b23322ca6fd596dcaef167` |
+| `DejaVuSans-Oblique.ttf` | `ccdf74b350f11fd3dd5774de50e5e6346a1a5da1f5b7d5fb83590665e97a5213` |
+| `DejaVuSans-BoldOblique.ttf` | `6edf0283160186af451cbee71e7b845f2e4cabf264bb992ce668c83c25465e6f` |
 
 ## Licence
 

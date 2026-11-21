@@ -8,12 +8,13 @@ from typing import Any
 
 import pytest
 from pypdf import PdfReader
+from pypdf.generic import DictionaryObject
 
 from chess_trainer.i18n import tr
-from chess_trainer.player_eval.charts import render_charts
 from chess_trainer.player_eval.pdf import build_pdf, collapse_rare_openings, write_pdf
 from chess_trainer.player_eval.report_schema import validate_report
 from chess_trainer.player_eval.report_text import pdf_file_name
+from chess_trainer.player_eval.svg_charts import render_charts
 
 FIXTURE = Path(__file__).parent / "fixtures" / "report_fixture.json"
 BASIC = (
@@ -54,6 +55,18 @@ def text_of(pdf: bytes) -> tuple[int, str]:
 
 def squash(text: str) -> str:
     return " ".join(text.split())
+
+
+def drawing(pdf: bytes) -> tuple[int, int]:
+    """The raster images and the tiling patterns (the charts' hatching) on the pages of `pdf`."""
+    images = patterns = 0
+    for page in PdfReader(io.BytesIO(pdf)).pages:
+        resources = page["/Resources"].get_object()
+        assert isinstance(resources, DictionaryObject)
+        xobjects = resources.get("/XObject", DictionaryObject()).get_object()
+        images += sum(xobjects[name]["/Subtype"] == "/Image" for name in xobjects)
+        patterns += len(resources.get("/Pattern", DictionaryObject()).get_object())
+    return images, patterns
 
 
 @pytest.fixture(scope="module")
@@ -105,6 +118,10 @@ def test_given_charts_are_used(tmp_path: Path) -> None:
     assert [p.name for p in path.parent.iterdir()] == ["report.pdf"]  # written atomically
     without_charts = build_pdf(report, {})  # type: ignore[arg-type]
     assert len(without_charts) < path.stat().st_size / 2
+    # the charts are vector drawings (hatched with tiling patterns), not images
+    images, patterns = drawing(path.read_bytes())
+    assert images == 0 and patterns > 0
+    assert drawing(without_charts) == (0, 0)
 
 
 def test_rare_openings_are_folded() -> None:

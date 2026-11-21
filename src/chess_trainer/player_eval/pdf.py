@@ -6,26 +6,26 @@ best-played and to-study opening families per colour, charts at full width with 
 page numbers. Everything follows `report_text.report_document`, so the PDF and the report
 view say the same thing.
 
-Text is set in DejaVu Sans, which ships with matplotlib (fpdf2's built-in fonts are Latin-1
-only); the charts are drawn by `charts.render_charts` unless the caller has them already.
+Text is set in the bundled DejaVu Sans (fpdf2's built-in fonts are Latin-1 only). The charts
+are the report view's SVG charts (`svg_charts`) on white paper, embedded as vectors; they are
+drawn by `svg_charts.render_charts` unless the caller has them already.
 """
 
 from __future__ import annotations
 
 import io
-import struct
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from importlib import resources
 from pathlib import Path
 from typing import Any
 
-import matplotlib
 from fpdf import FPDF
 from fpdf.fonts import FontFace
 from fpdf.util import Padding
 
 from chess_trainer.i18n import tr, tr_key
-from chess_trainer.player_eval.charts import render_charts
 from chess_trainer.player_eval.report_schema import ReportJson
 from chess_trainer.player_eval.report_text import (
     Block,
@@ -39,8 +39,16 @@ from chess_trainer.player_eval.report_text import (
     report_document,
 )
 from chess_trainer.player_eval.storage import write_bytes_atomic
+from chess_trainer.player_eval.svg_charts import render_charts
 
 FONT = "DejaVu"
+FONT_FILES = {
+    "": "DejaVuSans.ttf",
+    "B": "DejaVuSans-Bold.ttf",
+    "I": "DejaVuSans-Oblique.ttf",
+    "BI": "DejaVuSans-BoldOblique.ttf",
+}
+"""fpdf2 style → the bundled file in `resources/fonts` (licence in its `LICENSE.md`)."""
 CONTENT_WIDTH = 190.0
 """mm: A4 minus 10 mm margins."""
 TABLE_HEADINGS_STYLE = FontFace(emphasis="BOLD", fill_color=(230, 230, 230))
@@ -72,13 +80,8 @@ TABLE_FOOTNOTES = {
 
 
 def _font_files() -> dict[str, Path]:
-    folder = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
-    return {
-        "": folder / "DejaVuSans.ttf",
-        "B": folder / "DejaVuSans-Bold.ttf",
-        "I": folder / "DejaVuSans-Oblique.ttf",
-        "BI": folder / "DejaVuSans-BoldOblique.ttf",
-    }
+    folder = resources.files("chess_trainer.resources").joinpath("fonts")
+    return {style: Path(str(folder.joinpath(name))) for style, name in FONT_FILES.items()}
 
 
 class ReportPDF(FPDF):
@@ -173,14 +176,21 @@ def _table(pdf: ReportPDF, table: Table, *, font_size: float = 9) -> None:
     pdf.ln(3)
 
 
-def _png_size(png: bytes) -> tuple[int, int]:
-    width, height = struct.unpack(">II", png[16:24])
+_VIEW_BOX = re.compile(rb'<svg\b[^>]*\sviewBox="([^"]*)"')
+
+
+def _svg_size(svg: bytes) -> tuple[float, float]:
+    """A chart's width and height: its root's `viewBox` (`svg_charts` draws in points)."""
+    found = _VIEW_BOX.search(svg)
+    if found is None:
+        raise ValueError("chart without a viewBox")
+    _x, _y, width, height = (float(value) for value in found.group(1).split())
     return width, height
 
 
-def _chart(pdf: ReportPDF, png: bytes, caption: str | None) -> None:
-    width_px, height_px = _png_size(png)
-    image_height = CONTENT_WIDTH * height_px / width_px
+def _chart(pdf: ReportPDF, svg: bytes, caption: str | None) -> None:
+    width, height = _svg_size(svg)
+    image_height = CONTENT_WIDTH * height / width
     caption_height = 0.0
     if caption:
         pdf.set_font(FONT, "", 9)
@@ -188,7 +198,7 @@ def _chart(pdf: ReportPDF, png: bytes, caption: str | None) -> None:
         caption_height = (measured if isinstance(measured, float | int) else 20.0) + 4
     if pdf.will_page_break(image_height + caption_height):
         pdf.add_page()
-    pdf.image(io.BytesIO(png), x=pdf.get_x(), w=CONTENT_WIDTH)
+    pdf.image(io.BytesIO(svg), x=pdf.get_x(), w=CONTENT_WIDTH)  # as vectors
     if caption:
         pdf.ln(2)
         pdf.set_font(FONT, "", 9)
@@ -284,8 +294,8 @@ def _block(pdf: ReportPDF, block: Block, report: ReportJson, charts: Mapping[str
     # keep the title with its notes and the start of its content (a whole chart)
     trailing = 30.0 if block.tables else 15.0
     if block.chart is not None and block.chart in charts:
-        width_px, height_px = _png_size(charts[block.chart])
-        trailing = CONTENT_WIDTH * height_px / width_px + 5
+        width, height = _svg_size(charts[block.chart])
+        trailing = CONTENT_WIDTH * height / width + 5
         caption_key = CHART_CAPTIONS.get(block.chart)
         if caption_key is not None:
             trailing += _notes_height(pdf, [Note(tr(caption_key), "caption")]) + 4
@@ -329,7 +339,8 @@ def _block(pdf: ReportPDF, block: Block, report: ReportJson, charts: Mapping[str
 
 
 def build_pdf(report: ReportJson, charts: Mapping[str, bytes] | None = None) -> bytes:
-    """The PDF of `report` in the current language; `charts` are drawn if not given."""
+    """The PDF of `report` in the current language; `charts` (SVG, on `chart_data.PAPER`) are
+    drawn if not given."""
     if charts is None:
         charts = render_charts(report["sections"])
     document = report_document(report)

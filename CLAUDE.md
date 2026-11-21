@@ -170,10 +170,10 @@ player_eval/            core, Qt-free
   move_review.py        analysis board's move classes (brilliant … blunder, miss)  §13.12
   book.py               analysis board's book: how far a game follows one of the user's openings  §13.12
   jobs/report_job.py    check → consent → download → analyse → build → save §13.11
-  svg_charts/           the report view's charts as SVG: charts, plot (axes, ticks,
+  svg_charts/           the report charts as SVG (view and PDF): charts, plot (axes, ticks,
                         legends, layout), canvas (SVG writer), fonts (bundled DejaVu Sans
                         via fontTools); no Qt, not imported at startup      §13.14
-  charts.py, pdf.py     the PDF's matplotlib (Agg) charts, fpdf2 PDF, from report JSON §13.15
+  pdf.py                fpdf2 PDF from report JSON, the SVG charts as vectors §13.15
   missed_tactics/       puzzle set from a report: candidates (caches), engine lines,
                         set build + save, default name                     §13.16
   report_text.py        the report as text: shared by the view and the PDF

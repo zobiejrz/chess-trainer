@@ -3285,10 +3285,9 @@ view, the height following) and centred. The view never scrolls
 sideways: tables shrink their columns and wrap their text and headers, and the PDF save
 status wraps on its own line. In the view a chart is drawn on the app's window colour, with its text colours
 for titles, labels, axes and whiskers (labels on coloured marks stay black), and drawn again
-when the palette changes (light/dark). Every label goes through `tr()`. The PDF's charts are
-still drawn with Matplotlib, on white (§13.15); Matplotlib (with NumPy, Pillow and its other
-dependencies) and fontTools are runtime dependencies (`about.LIBRARIES`,
-`THIRD_PARTY_NOTICES.md`, the PyInstaller spec).
+when the palette changes (light/dark). Every label goes through `tr()`. The PDF embeds the
+same charts, drawn again on white (§13.15). fontTools is a runtime dependency
+(`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec).
 
 A golden test renders the fixture report (`tests/player_eval/fixtures/report_fixture.json`,
 made by the real pipeline on generated games) and a variant without engine analysis offscreen
@@ -3303,10 +3302,12 @@ ISO; ".pdf" is added when missing), then writes the PDF in a worker thread (atom
 says "Saved to …" or why it failed.
 
 The PDF (`player_eval/pdf.py`, fpdf2) is made
-from the report JSON and its charts only (drawn again on white, not the view's): the same
+from the report JSON and its charts only: the view's SVG charts (§13.14), drawn again on white
+(not in the view's colours) and embedded as vectors at the full text width. It is the same
 document as the view (`player_eval/report_text.py`: title, meta lines, banners, blocks with
-their notes, insufficient states and method notes), on A4 portrait in DejaVu Sans (from
-Matplotlib; fpdf2's built-in fonts are Latin-1 only), laid out so: a section
+their notes, insufficient states and method notes), on A4 portrait in DejaVu Sans (regular,
+bold, oblique and bold oblique, bundled in `resources/fonts` with the charts' font; fpdf2's
+built-in fonts are Latin-1 only), laid out so: a section
 title is never left at the bottom of a page without its notes and content (a chart with its
 caption), grey-headed tables, an opening's variations indented under its family, opening
 families with at most 2 games folded into one "Other" row, per colour the 3 best-played and

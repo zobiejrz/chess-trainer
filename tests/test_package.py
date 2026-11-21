@@ -40,7 +40,6 @@ CORE_PACKAGES = [
     "chess_trainer.player_eval.engine_pass",
     "chess_trainer.player_eval.missed_tactics",
     "chess_trainer.player_eval.jobs.report_job",
-    "chess_trainer.player_eval.charts",
     "chess_trainer.player_eval.svg_charts",
     "chess_trainer.stats",
     "chess_trainer.tablebase",
@@ -201,10 +200,24 @@ PYTHON_CHESS_EXEMPT = {
 """The only files that may import python-chess, relative to the repository."""
 
 
+REMOVED_LIBRARIES = {
+    "matplotlib": "Matplotlib, which drew the report charts until the app's own SVG charts",
+    "numpy": "NumPy, Matplotlib's dependency, never used by the app's own code",
+}
+"""Libraries that left with Matplotlib (native DESIGN §6.1; card 15 removed them): no file of
+src, tests or scripts imports them, with no exemption."""
+
+
+def _is_module(name: str, module: str) -> bool:
+    """Whether the module name `name` is `module` or one of its submodules (exact names:
+    `chess_trainer` is not `chess`, nor `numpyro` `numpy`)."""
+    return name == module or name.startswith(f"{module}.")
+
+
 def _is_python_chess(name: str) -> bool:
     """Whether the module name `name` is python-chess or one of its submodules (exact names:
     `chess_trainer` and `chesscore` are not)."""
-    return name == PYTHON_CHESS or name.startswith(f"{PYTHON_CHESS}.")
+    return _is_module(name, PYTHON_CHESS)
 
 
 def _literal(node: ast.expr | None) -> str | None:
@@ -215,10 +228,15 @@ def _imports_python_chess(node: ast.AST) -> bool:
     """Whether `node` imports python-chess: `import chess…`, `from chess… import …` (absolute: a
     relative import names a module of the importing package), or `import_module` / `__import__`
     called with a literal `chess…` name (or a relative name in the package `chess…`)."""
+    return _imports_module(node, PYTHON_CHESS)
+
+
+def _imports_module(node: ast.AST, module: str) -> bool:
+    """Whether `node` imports `module` or a submodule, by the rules of `_imports_python_chess`."""
     if isinstance(node, ast.Import):
-        return any(_is_python_chess(alias.name) for alias in node.names)
+        return any(_is_module(alias.name, module) for alias in node.names)
     if isinstance(node, ast.ImportFrom):
-        return node.level == 0 and node.module is not None and _is_python_chess(node.module)
+        return node.level == 0 and node.module is not None and _is_module(node.module, module)
     if not isinstance(node, ast.Call):
         return False
     func = node.func
@@ -231,12 +249,17 @@ def _imports_python_chess(node: ast.AST) -> bool:
         return False
     if name.startswith("."):
         package = _literal(node.args[1] if len(node.args) > 1 else keywords.get("package"))
-        return package is not None and _is_python_chess(package)
-    return _is_python_chess(name)
+        return package is not None and _is_module(package, module)
+    return _is_module(name, module)
 
 
 def _python_chess_importers() -> set[str]:
     """The files of src, tests and scripts (and the build files) that import python-chess."""
+    return _importers(PYTHON_CHESS)
+
+
+def _importers(module: str) -> set[str]:
+    """The files of src, tests and scripts (and the build files) that import `module`."""
     root = Path(chess_trainer.__file__).parent.parent.parent
     paths = [
         *(root / "src").rglob("*.py"),
@@ -248,7 +271,10 @@ def _python_chess_importers() -> set[str]:
     return {
         path.relative_to(root).as_posix()
         for path in paths
-        if any(map(_imports_python_chess, ast.walk(ast.parse(path.read_text(encoding="utf-8")))))
+        if any(
+            _imports_module(node, module)
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        )
     }
 
 
@@ -292,6 +318,30 @@ def test_the_python_chess_import_check() -> None:
     assert not imports("text = 'import chess'")
 
 
+@pytest.mark.parametrize("module", sorted(REMOVED_LIBRARIES))
+def test_nothing_imports_the_libraries_that_left_with_matplotlib(module: str) -> None:
+    assert sorted(_importers(module)) == [], f"imports {REMOVED_LIBRARIES[module]}"
+
+
+def test_the_removed_library_import_check() -> None:
+    def imports(code: str, module: str) -> bool:
+        return any(_imports_module(node, module) for node in ast.walk(ast.parse(code)))
+
+    assert imports("import matplotlib", "matplotlib")
+    assert imports("import matplotlib.pyplot as plt", "matplotlib")
+    assert imports("from matplotlib.figure import Figure", "matplotlib")
+    assert imports("def f() -> None:\n    import matplotlib", "matplotlib")
+    assert imports("importlib.import_module('matplotlib.backends.backend_agg')", "matplotlib")
+    assert imports("import numpy as np", "numpy")
+    assert imports("from numpy import ndarray", "numpy")
+    assert imports("__import__('numpy.linalg')", "numpy")
+    assert not imports("import matplotlib_inline", "matplotlib")
+    assert not imports("import numpyro", "numpy")
+    assert not imports("from . import numpy", "numpy")
+    assert not imports("text = 'import numpy'", "numpy")
+    assert not imports("import numpy", "matplotlib")
+
+
 BUILD_TIME_MODULES = (
     "scripts",
     "endgames.generator",
@@ -327,8 +377,9 @@ def test_the_app_never_imports_the_endgame_pipeline() -> None:
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
 
-STARTUP_FREE = ("matplotlib", "fpdf", "fontTools", "miniaudio", "numpy")
-"""Loaded only where they are used (charts, PDFs, the sound player's thread), not at startup."""
+STARTUP_FREE = ("fpdf", "fontTools", "miniaudio")
+"""Loaded only where they are used (chart text, PDFs, the sound player's thread), not at
+startup."""
 STARTUP_FREE_MODULES = ("chess_trainer.player_eval.svg_charts",)
 """The app's own modules loaded only where they are used: the SVG charts (and with them the
 fonts) in the report view's drawing thread."""
