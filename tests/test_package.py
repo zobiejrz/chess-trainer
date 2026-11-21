@@ -41,6 +41,7 @@ CORE_PACKAGES = [
     "chess_trainer.player_eval.missed_tactics",
     "chess_trainer.player_eval.jobs.report_job",
     "chess_trainer.player_eval.charts",
+    "chess_trainer.player_eval.svg_charts",
     "chess_trainer.stats",
     "chess_trainer.tablebase",
     "chess_trainer.setbuild",
@@ -328,14 +329,18 @@ def test_the_app_never_imports_the_endgame_pipeline() -> None:
 
 STARTUP_FREE = ("matplotlib", "fpdf", "fontTools", "miniaudio", "numpy")
 """Loaded only where they are used (charts, PDFs, the sound player's thread), not at startup."""
+STARTUP_FREE_MODULES = ("chess_trainer.player_eval.svg_charts",)
+"""The app's own modules loaded only where they are used: the SVG charts (and with them the
+fonts) in the report view's drawing thread."""
 
 
 def test_startup_imports_no_charting_pdf_or_audio_library() -> None:
     code = (
         "import sys, chess_trainer.app; "
-        f"print(sorted({{m.split('.')[0] for m in sys.modules}} & set({STARTUP_FREE!r})))"
+        f"print(sorted({{m.split('.')[0] for m in sys.modules}} & set({STARTUP_FREE!r})), "
+        f"sorted(m for m in sys.modules if m.startswith({STARTUP_FREE_MODULES!r})))"
     )
     result = subprocess.run(
         [sys.executable, "-c", code], check=True, capture_output=True, text=True
     )
-    assert result.stdout.strip() == "[]"
+    assert result.stdout.strip() == "[] []"

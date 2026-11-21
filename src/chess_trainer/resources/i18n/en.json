@@ -1068,6 +1068,8 @@
       "goal_sound_detail": "Sound for reaching the daily goal, synthesised for this app",
       "eco": "Opening names",
       "eco_detail": "ECO codes and names on the analysis board",
+      "font": "Font: {name}",
+      "font_detail": "Regular and bold, for the text of the report charts",
       "endgame_pool": "Rated endgame positions",
       "endgame_pool_detail": {
         "one": "{count:,} position from Lichess games",

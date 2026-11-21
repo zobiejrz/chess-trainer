@@ -2,11 +2,11 @@
 
 Lays out `report_text.report_document(report)`: the header, banners ("N of M requested
 games", warnings, another statistics version) and one block per statistic — its title,
-notes (small sample, the method note), tables, and its chart, drawn by
-`player_eval.charts` in a worker thread, centred and on the app's own background colours
-(drawn again when the palette changes). Each chart is shown as soon as it is drawn; the
-charts of the last few reports are kept per colours and language, so a report opened again
-shows them at once. A section without enough games says what it would
+notes (small sample, the method note), tables, and its chart, drawn as SVG by
+`player_eval.svg_charts` and rendered with QtSvg in a worker thread, centred and on the app's
+own background colours (drawn again when the palette changes). Each chart is shown as soon as
+it is drawn; the charts of the last few reports are kept (as SVG) per colours and language, so
+a report opened again shows them at once. A section without enough games says what it would
 need. Nothing is recomputed from games: the view is a pure function of the report and the
 language. **Save as PDF…** asks where (default "<date> <username> report.pdf") and writes
 the same document with `player_eval.pdf` (charts on white paper), in a worker thread.
@@ -27,18 +27,21 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QByteArray,
     QEvent,
     QModelIndex,
     QObject,
     QPersistentModelIndex,
     QRect,
+    QRectF,
     QSize,
     QStandardPaths,
     Qt,
     Signal,
     Slot,
 )
-from PySide6.QtGui import QPalette, QPixmap, QResizeEvent
+from PySide6.QtGui import QImage, QPainter, QPalette, QPixmap, QResizeEvent
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -90,7 +93,7 @@ from chess_trainer.ui.player_eval.puzzles_dialog import GeneratePuzzlesDialog
 _log = logging.getLogger(__name__)
 
 CHART_WIDTH = 860
-"""Charts are scaled down to at most this many pixels wide (narrower in a narrow view)."""
+"""Charts are drawn this many pixels wide, and scaled down in a narrower view."""
 MIN_CHART_WIDTH = 160
 ZERO_WIDTH_SPACE = "\u200b"
 SAVE_BUTTON_MARGIN = 12
@@ -400,7 +403,7 @@ class SectionBlock(QFrame):
         self.notes: list[QLabel] = []
         self.chart: ChartLabel | None = None
         self.chart_name: str | None = None
-        self._png: bytes | None = None
+        self._svg: bytes | None = None
         """The chart shown (`set_chart`)."""
         self.tables: list[QTableWidget | QTreeWidget] = []
         self.layout_ = QVBoxLayout(self)
@@ -431,17 +434,35 @@ class SectionBlock(QFrame):
         self.layout_.addWidget(label)
         return label
 
-    def set_chart(self, png: bytes | None) -> None:
-        if self.chart is None or (png is not None and png is self._png):
+    def set_chart(self, svg: bytes | None, image: QImage | None = None) -> None:
+        """Show the chart `svg` (`None`: it could not be drawn), from `image` when it was
+        rendered already (in the drawing thread), else rendered now."""
+        if self.chart is None or (svg is not None and svg is self._svg):
             return
-        self._png = png
-        pixmap = QPixmap()
-        if png is None or not pixmap.loadFromData(png):
+        self._svg = svg
+        if svg is not None and image is None:
+            image = render_svg(svg, CHART_WIDTH)
+        if svg is None or image is None:
             self.chart.setText(tr("player_eval.view.chart_failed"))
             return
-        if pixmap.width() > CHART_WIDTH:
-            pixmap = pixmap.scaledToWidth(CHART_WIDTH, Qt.TransformationMode.SmoothTransformation)
-        self.chart.set_chart(pixmap)
+        self.chart.set_chart(QPixmap.fromImage(image))
+
+
+def render_svg(svg: bytes, width: int) -> QImage | None:
+    """`svg` rendered `width` pixels wide, its height following; `None` if it does not render.
+    A `QImage`, unlike a `QPixmap`, may be painted outside the GUI thread."""
+    renderer = QSvgRenderer(QByteArray(svg))
+    box = renderer.viewBoxF()
+    if not renderer.isValid() or box.width() <= 0 or box.height() <= 0:
+        return None
+    height = max(1, round(width * box.height() / box.width()))
+    image = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    renderer.render(painter, QRectF(0, 0, width, height))
+    painter.end()
+    return image
 
 
 def breakable_path(path: object) -> str:
@@ -481,8 +502,9 @@ def chart_key(sections: Mapping[str, object], style: ChartStyle) -> ChartKey:
 class _ChartSignals(QObject):
     """Carries each chart from the drawing thread to the view's thread."""
 
-    drawn = Signal(object, object, str, object)
-    """(the task, its `ChartStyle`, the chart's name, its PNG bytes)."""
+    drawn = Signal(object, object, str, object, object)
+    """(the task, its `ChartStyle`, the chart's name, its SVG bytes, the `QImage` they render
+    to, or `None`)."""
 
 
 class ReportView(QWidget):
@@ -516,6 +538,7 @@ class ReportView(QWidget):
         self.report: ReportJson | None = None
         self.blocks: dict[str, SectionBlock] = {}
         self.charts: dict[str, bytes] = {}
+        """The SVG of each chart shown."""
         self.charts_style: ChartStyle | None = None
         """The style `charts` were drawn in."""
         self._task: FetchTask | None = None
@@ -659,13 +682,14 @@ class ReportView(QWidget):
         holder: list[FetchTask] = []
 
         def job(ctx: FetchContext) -> object:
-            from chess_trainer.player_eval.charts import iter_charts  # matplotlib: not at startup
+            from chess_trainer.player_eval.svg_charts import iter_charts  # not at startup
 
             charts = {}
-            for name, png in iter_charts(sections, style):
-                charts[name] = png
+            for name, svg in iter_charts(sections, style):
+                charts[name] = svg
+                image = render_svg(svg, CHART_WIDTH)
                 with contextlib.suppress(RuntimeError):  # the view is gone
-                    signals.drawn.emit(holder[0], style, name, png)
+                    signals.drawn.emit(holder[0], style, name, svg, image)
                 ctx.check_cancel()  # another report or the list: stop before the next chart
             return style, charts, key
 
@@ -678,15 +702,17 @@ class ReportView(QWidget):
         self._pending = len(wanted)
         task.start()
 
-    @Slot(object, object, str, object)
-    def _on_chart_drawn(self, task: object, style: object, name: str, png: object) -> None:
+    @Slot(object, object, str, object, object)
+    def _on_chart_drawn(
+        self, task: object, style: object, name: str, svg: object, image: object
+    ) -> None:
         """One chart is drawn: show it now, before the others."""
         if task is not self._task or style != chart_style(self.palette()):
             return
-        assert isinstance(png, bytes)
+        assert isinstance(svg, bytes) and (image is None or isinstance(image, QImage))
         for block in self.blocks.values():
             if block.chart_name == name:
-                block.set_chart(png)
+                block.set_chart(svg if image is not None else None, image)
         self._fit()
 
     @Slot(object)

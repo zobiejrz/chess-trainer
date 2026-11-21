@@ -12,6 +12,7 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "PySide6-Essentials>=6.7",
+    "fonttools>=4.50",
     "fpdf2>=2.8",
     "matplotlib>=3.9",
     "miniaudio>=1.71",
@@ -80,7 +81,7 @@ files = ["src", "tests", "scripts", "hatch_build.py"]
 mypy_path = "src:scripts"
 
 [[tool.mypy.overrides]]
-module = ["zstandard.*", "miniaudio"]
+module = ["zstandard.*", "miniaudio", "fontTools.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

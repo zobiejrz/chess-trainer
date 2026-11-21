@@ -3271,19 +3271,24 @@ where it has one, and its content; a section without enough games
 says "Not enough data: n games here, at least m needed." instead. A report without engine
 sections shows one "Engine analysis" block saying it has none.
 
-**Charts** (`player_eval/charts.py`): bar, line and stacked charts, colours (wins green,
-losses red with hatching, draws grey dotted), whiskers and log scale, drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG,
-in a worker thread while the view shows "Drawing the chart…", each chart shown as soon as it
-is drawn (leaving the report stops the drawing before the next chart). The charts of the last
-8 reports are kept in memory per content, colours and language, so a report opened again
-shows them at once. Charts are scaled to at most 860 px wide
-(narrower to fit a narrow view, the height following) and centred. The view never scrolls
+**Charts** (`player_eval/svg_charts/`): bar, line, stacked and donut charts, colours (wins
+green, losses red with hatching, draws grey dotted), whiskers, a log scale and a date axis,
+drawn from the sections by the app's own chart code as SVG (no Qt: a worker thread draws
+them) and rendered in the view with QtSvg, while the view shows "Drawing the chart…"; each
+chart is shown as soon as it is drawn (leaving the report stops the drawing before the next
+chart). Their text is set in DejaVu Sans, bundled in `resources/fonts` (licence in its
+`LICENSE.md`): it is measured with fontTools for the layout and drawn as the font's glyph
+outlines, so it looks the same on every platform with no font installed. The charts of the
+last 8 reports are kept in memory (as SVG) per content, colours and language, so a report
+opened again shows them at once. Charts are drawn 860 px wide (scaled down to fit a narrow
+view, the height following) and centred. The view never scrolls
 sideways: tables shrink their columns and wrap their text and headers, and the PDF save
 status wraps on its own line. In the view a chart is drawn on the app's window colour, with its text colours
 for titles, labels, axes and whiskers (labels on coloured marks stay black), and drawn again
-when the palette changes (light/dark); the PDF's charts are drawn on white.
-Every label goes through `tr()`. Matplotlib (with NumPy, Pillow and its other dependencies)
-is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec).
+when the palette changes (light/dark). Every label goes through `tr()`. The PDF's charts are
+still drawn with Matplotlib, on white (§13.15); Matplotlib (with NumPy, Pillow and its other
+dependencies) and fontTools are runtime dependencies (`about.LIBRARIES`,
+`THIRD_PARTY_NOTICES.md`, the PyInstaller spec).
 
 A golden test renders the fixture report (`tests/player_eval/fixtures/report_fixture.json`,
 made by the real pipeline on generated games) and a variant without engine analysis offscreen

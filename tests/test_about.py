@@ -29,7 +29,7 @@ from chess_trainer.storage.library import read_bundled_sets
 def test_asset_credits_come_from_the_assets_metadata() -> None:
     default, endgames = (loads(data) for data in read_bundled_sets())
     credits = asset_credits([default, endgames], [bundled_piece_set()])
-    puzzles, hard, pieces, sounds, chime, icon, eco = credits
+    puzzles, hard, pieces, sounds, chime, icon, eco, font = credits
     assert puzzles.name == f"Puzzles: {default.name}"
     assert puzzles.detail == f"{len(default.puzzles):,} puzzles"
     assert hard.name == "Puzzles: Hard Endgames Set" and hard.detail == "1,000 puzzles"
@@ -42,6 +42,27 @@ def test_asset_credits_come_from_the_assets_metadata() -> None:
     assert chime.name == "Daily-goal chime" and chime.license == "CC0-1.0"
     assert icon.license == "CC0-1.0"
     assert eco.name == "Opening names" and eco.license == "CC0-1.0" and len(eco.sources) == 1
+    assert font.name == "Font: DejaVu Sans" and font.license.startswith("Bitstream-Vera")
+    assert font.author is not None and font.sources == ("https://dejavu-fonts.github.io/",)
+
+
+FONTS = Path(__file__).resolve().parent.parent / "src" / "chess_trainer" / "resources" / "fonts"
+
+
+def test_the_bundled_font_is_recorded_and_noticed() -> None:
+    """The font files are the ones `LICENSE.md` lists (by SHA-256), it quotes the licence, and
+    the notices name them."""
+    licence = (FONTS / "LICENSE.md").read_text(encoding="utf-8")
+    files = sorted(path.name for path in FONTS.glob("*.ttf"))
+    assert files == ["DejaVuSans-Bold.ttf", "DejaVuSans.ttf"]
+    for name in files:
+        digest = hashlib.sha256((FONTS / name).read_bytes()).hexdigest()
+        assert f"| `{name}` | `{digest}` |" in licence
+    assert "Bitstream Vera Fonts Copyright" in licence and "Arev Fonts Copyright" in licence
+    notices = (Path(__file__).resolve().parent.parent / "THIRD_PARTY_NOTICES.md").read_text(
+        encoding="utf-8"
+    )
+    assert all(f"resources/fonts/{name}" in notices for name in files)
 
 
 def test_bundled_openings_are_credited_from_their_metadata() -> None:
@@ -106,7 +127,7 @@ def test_set_without_licence_metadata() -> None:
         (chesscore.Move.from_uci("e7e5"),),
     )
     pset = PuzzleSet(uuid.uuid4(), "Bare", ("All",), (Section("All", 0, 1),), (puzzle,))
-    [puzzles, _sounds, _chime, _icon, _eco] = asset_credits([pset], [])
+    [puzzles, _sounds, _chime, _icon, _eco, _font] = asset_credits([pset], [])
     assert puzzles.license == UNKNOWN_LICENSE
     assert puzzles.author is None and puzzles.sources == ()
 

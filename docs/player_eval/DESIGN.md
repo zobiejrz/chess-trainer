@@ -127,8 +127,10 @@ features are disabled with a message when none is found.
 
 ## 12. Charts and PDF
 
-`charts.py`: matplotlib charts that take report-JSON section dicts,
-using the `Agg` backend only, returning PNG bytes (shown in a `QLabel`/`QPixmap` in-app).
+`svg_charts/`: the charts drawn as SVG from report-JSON section dicts by our own code (no
+Qt), their text measured and outlined from the bundled DejaVu Sans with fontTools; the report
+view renders them with QtSvg in its drawing thread (native DESIGN §15). `charts.py`: the same
+charts drawn with matplotlib's `Agg` backend as PNG bytes, which the PDF still embeds.
 `pdf.py`: an fpdf2 document driven by the JSON. All labels via `tr()`;
 dates via `i18n.format_day_month*`. New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy
 come with matplotlib). scipy is **not** added: `stats/tdist.py` implements the Student-t

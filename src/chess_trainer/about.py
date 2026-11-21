@@ -39,6 +39,12 @@ UNKNOWN_LICENSE = "unknown"
 ICON_LICENSE = "CC0-1.0"
 ICON_AUTHOR = "chess-trainer contributors"
 
+FONT_NAME = "DejaVu Sans"
+FONT_LICENSE = "Bitstream-Vera AND LicenseRef-Arev-Fonts"
+FONT_AUTHOR = "DejaVu fonts project (Bitstream Vera by Bitstream, Inc.; Arev by Tavmjong Bah)"
+FONT_SOURCE = "https://dejavu-fonts.github.io/"
+"""Credit for the bundled DejaVu Sans of the report charts, as in `resources/fonts/LICENSE.md`."""
+
 _URL = re.compile(r"https?://[^\s,;()]+")
 
 
@@ -259,7 +265,7 @@ def asset_credits(
     pool: Pool | None = None,
 ) -> list[Credit]:
     """The bundled puzzle sets, the bundled openings, the endgame pool (when it reads), the
-    given piece sets, the sounds, the icon and the opening names (§9.3)."""
+    given piece sets, the sounds, the icon, the opening names and the charts' font (§9.3)."""
     credits = [
         _set_credit(
             tr("about.credit_puzzles", name=puzzle_set.name),
@@ -310,6 +316,15 @@ def asset_credits(
     credits.append(Credit(tr("about.icon"), tr("about.icon_detail"), ICON_LICENSE, ICON_AUTHOR))
     credits.append(
         Credit(tr("about.eco"), tr("about.eco_detail"), ECO_LICENSE, ECO_AUTHOR, (ECO_SOURCE,))
+    )
+    credits.append(
+        Credit(
+            tr("about.font", name=FONT_NAME),
+            tr("about.font_detail"),
+            FONT_LICENSE,
+            FONT_AUTHOR,
+            (FONT_SOURCE,),
+        )
     )
     return credits
 

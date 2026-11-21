@@ -104,6 +104,21 @@ licence text and SHA-1 checksums of each set are in
 - **Licence**: CC0-1.0 (public domain dedication)
 - **Notes**: see `resources/eco/LICENSE.md`.
 
+## DejaVu Sans
+
+- **Files**: `src/chess_trainer/resources/fonts/DejaVuSans.ttf`,
+  `src/chess_trainer/resources/fonts/DejaVuSans-Bold.ttf`
+- **Author**: the DejaVu fonts project, based on Bitstream Vera (Bitstream, Inc.), with glyphs
+  from the Arev fonts (Tavmjong Bah)
+- **Source**: https://dejavu-fonts.github.io/ (version 2.35, copied from Matplotlib 3.11.2's
+  `mpl-data/fonts/ttf/`)
+- **Licence**: Bitstream Vera licence (`Bitstream-Vera`) and the Arev fonts licence, both
+  permissive (copies may be redistributed, also as part of a larger package; modified fonts
+  must be renamed); DejaVu's own changes are in the public domain
+- **Notes**: unmodified copies; the report charts measure and draw their text with them
+  (SPEC §13.14). The full licence text and SHA-256 checksums are in
+  `resources/fonts/LICENSE.md`.
+
 ## Libraries in packaged builds
 
 The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries; the
@@ -117,12 +132,12 @@ About dialog lists them with their versions.
 | cffi | MIT-0 | https://github.com/python-cffi/cffi |
 | platformdirs | MIT | https://github.com/tox-dev/platformdirs |
 | python-zstandard | BSD-3-Clause | https://github.com/indygreg/python-zstandard |
-| Matplotlib (report charts) | Matplotlib License (PSF-based); bundles the DejaVu fonts (Bitstream Vera licence) and others listed in its `LICENSE` folder | https://matplotlib.org |
+| Matplotlib (the PDF's report charts) | Matplotlib License (PSF-based); bundles the DejaVu fonts (Bitstream Vera licence) and others listed in its `LICENSE` folder | https://matplotlib.org |
 | NumPy (with Matplotlib) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | https://numpy.org |
 | Pillow (with Matplotlib) | MIT-CMU | https://python-pillow.org |
 | contourpy (with Matplotlib) | BSD-3-Clause | https://github.com/contourpy/contourpy |
 | Cycler (with Matplotlib) | BSD-3-Clause | https://matplotlib.org/cycler/ |
-| fontTools (with Matplotlib) | MIT | https://github.com/fonttools/fonttools |
+| fontTools (chart text; also with fpdf2 and Matplotlib) | MIT | https://github.com/fonttools/fonttools |
 | kiwisolver (with Matplotlib) | BSD-3-Clause | https://github.com/nucleic/kiwi |
 | packaging (with Matplotlib) | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging |
 | pyparsing (with Matplotlib) | MIT | https://github.com/pyparsing/pyparsing |
@@ -130,7 +145,8 @@ About dialog lists them with their versions.
 | fpdf2 (report PDFs) | LGPL-3.0-only | https://github.com/py-pdf/fpdf2 |
 
 Report PDFs embed the DejaVu Sans fonts that ship with Matplotlib (Bitstream Vera / DejaVu
-licence, free to embed and redistribute); no other font is bundled.
+licence, free to embed and redistribute); the app bundles DejaVu Sans itself for the report
+view's charts (see "DejaVu Sans" above) and no other font.
 
 ## Rust code in the native module
 

@@ -3,7 +3,7 @@
 The view's structure — title, meta lines, banners, and per block its state, title, notes,
 whether its chart was drawn, its tables' shapes and headers — is compared with
 `golden/report_view_<name>.json`. Pixels are not compared (they depend on the platform's
-fonts and the matplotlib version); every chart must have been drawn and the whole view
+fonts and the Qt version); every chart must have been drawn and the whole view
 painted. Set `UPDATE_GOLDEN=1` to rewrite the golden files after an intended change.
 """
 
@@ -16,14 +16,14 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPalette
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QScrollArea, QTableWidget, QTableWidgetItem, QTreeWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.i18n import Language
 from chess_trainer.player_eval.chart_data import PAPER
-from chess_trainer.player_eval.charts import CHARTS
 from chess_trainer.player_eval.report_schema import ALGORITHM_VERSION, validate_report
+from chess_trainer.player_eval.svg_charts import CHARTS
 from chess_trainer.ui.appearance import DARK, make_palette
 from chess_trainer.ui.player_eval import report_view
 from chess_trainer.ui.player_eval.report_view import (
@@ -150,8 +150,9 @@ def test_limited_report_states(qtbot: QtBot) -> None:
     assert any("earlier version" in b for b in banners)
 
 
-def _corner(png: bytes) -> str:
-    image = QImage.fromData(png)
+def _corner(svg: bytes) -> str:
+    image = report_view.render_svg(svg, 100)
+    assert image is not None
     return image.pixelColor(0, 0).name()
 
 
@@ -165,7 +166,7 @@ def test_charts_are_centred_and_on_the_window_colour(qtbot: QtBot) -> None:
     for block in view.blocks.values():
         if block.chart is not None:
             assert block.chart.alignment() & Qt.AlignmentFlag.AlignHCenter
-    assert all(_corner(png) == window for png in view.charts.values())
+    assert all(_corner(svg) == window for svg in view.charts.values())
 
 
 def test_charts_follow_a_palette_change(qtbot: QtBot) -> None:
@@ -177,7 +178,7 @@ def test_charts_follow_a_palette_change(qtbot: QtBot) -> None:
     with qtbot.waitSignal(view.charts_ready, timeout=30_000):
         view.setPalette(dark)
     assert view.charts_style == chart_style(dark)
-    assert all(_corner(png) == DARK.window for png in view.charts.values())
+    assert all(_corner(svg) == DARK.window for svg in view.charts.values())
 
 
 def test_charts_are_shown_one_by_one_as_they_are_drawn(qtbot: QtBot) -> None:
@@ -185,7 +186,7 @@ def test_charts_are_shown_one_by_one_as_they_are_drawn(qtbot: QtBot) -> None:
     qtbot.addWidget(view)
     shown: list[int] = []  # charts on screen each time one arrives
     view._chart_signals.drawn.connect(
-        lambda *_args: shown.append(sum(b._png is not None for b in view.blocks.values()))
+        lambda *_args: shown.append(sum(b._svg is not None for b in view.blocks.values()))
     )
     with qtbot.waitSignal(view.charts_ready, timeout=30_000):
         view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
@@ -203,7 +204,7 @@ def test_a_report_opened_again_shows_its_charts_at_once(qtbot: QtBot) -> None:
         view.show_report(REPORT_ID, full_report())  # type: ignore[arg-type]
     assert not view.charts_pending and view._task is None
     assert view.charts == first
-    assert all(b.chart is None or b._png is not None for b in view.blocks.values())
+    assert all(b.chart is None or b._svg is not None for b in view.blocks.values())
 
 
 def test_charts_are_kept_per_content_colours_and_language(monkeypatch: Any) -> None:

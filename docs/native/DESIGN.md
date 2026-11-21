@@ -5,7 +5,7 @@ The app is turning into largely closed-source software through a sequence of num
 change (§5–§7), the layout of the Rust module (§8), the migration order with every temporary
 adapter (§9), the baselines later cards compare against (§10), the chess core as built (§11), the
 PGN layer as built (§12), the UCI client as built (§13), the save-file profile and card 13b's
-native boundary (§14), and the **Status** of every card (§4.2). It records *why* and *in which order*; the behaviour stays fixed in SPEC.md, which wins
+native boundary (§14), the SVG charts as built (§15), and the **Status** of every card (§4.2). It records *why* and *in which order*; the behaviour stays fixed in SPEC.md, which wins
 when the two differ. Cite as "native DESIGN §n". Below, a bare number (§5) is a section of this
 file and "SPEC §3.5" a section of SPEC.md.
 
@@ -226,8 +226,8 @@ user's decision of 2026-11-20 (§2); where §14 says "card 13" for the native co
 | 11 | done | 75c61a7 | **python-chess is gone from the repo** except the one exemption the user decided (`scripts/endgame_pool/maia_worker.py`, §2); §5.1's AST count is src 0, tests 0, scripts 1. **Deleted:** `src/chess_trainer/_chess_bridge.py` with `tests/chesscore/test_bridge.py` (267 cases that only exercised the bridge's interop with python-chess; `chess_trainer._chess_bridge` left `CORE_PACKAGES`), `scripts/generate_chess_golden.py`, `scripts/generate_engine_transcripts.py`, `scripts/spikes/` (17 files, 13 of them importing python-chess; results stay in `docs/endgames/spike.md`, which now says so) and the ruff/mypy excludes for it. **Kept, rewritten:** `tests/chesscore/test_engine_differential.py` compares `chesscore.engine` with a recording of `chess.engine`'s values (`tests/engines/data/python_chess_engine_1_11_2.json`, made once on `7c9d6ce` by a throw-away script; same comparisons, plus a check that the recording matches the test's inputs; the off-by-one-node parser still fails three tests; §13.7); `tests/engines/fake_uci.py` answers from `chesscore.Board` (the 11 transcript tests pass unchanged, and they hold the fake's own output; §13.6); `tests/chesscore/conftest.py` lost the python-chess `Implementation` (792 default and 12 slow parametrized cases gone; every library-level golden test runs for `chesscore`; **no fixture byte changed**, they are frozen, §5.6); `tests/test_about.py` and `tests/test_app.py` check platformdirs' credit where they checked python-chess's (version from the package itself, licence, the dialog's text). No leftover python-chess constants were found (§4.1). **Dependencies:** `chess>=1.11` out of `pyproject.toml`, the row out of `about.LIBRARIES` and `THIRD_PARTY_NOTICES.md`; `requirements-build.txt` re-pinned: only `chess==1.11.2` left it. mypy: a `chess`/`chess.*` override (`ignore_missing_imports`) for the exempt worker, since no project environment has python-chess. **Guard** (`tests/test_package.py`): `test_nothing_imports_python_chess` (AST, exact module name, `import_module`/`__import__` with a literal name too; src, tests, scripts, root `*.py`, `packaging/*.spec`; fails on any other importer and when the exempt file stops importing it; proven both ways) and `test_the_python_chess_import_check` (§5.1). **Docs**, wording only: SPEC §1, §3.5 (squares, piece types, clean castling, when the en passant square is stored, the 17 validity flags with their values as `status()` implements them), §3.6, §12.6, §15.1 (the §3.9 vectors and every format unchanged); CLAUDE.md (intro, the code-style rule, a Testing rule on the frozen recordings, the generator command and the bridge's layout line gone); README; `docs/endgames/DESIGN.md` §4.3; here §2 (the exemption), §5.1, §5.6, §6.3, §7 (every card-11 row done), §8.1, §9.3 (the table closed), §13.6, §13.7. **Proof** in a fresh venv without python-chess (`import chess` fails; `pip install -e ".[dev]"` 15 s): pytest 4,454 passed, 315 deselected (5,511 − 792 − 267 − 1 bridge Qt check + 3 new); `-m slow` 313 passed (325 − 12); cargo fmt, clippy, test, deny clean; stubtest, ruff, ruff format, mypy (419 files) clean; `wpset --help`; `wpset from-pgn` on `scripts/openings/*.pgn` (each file and all three) byte-identical, stderr too, to `7c9d6ce`'s; `build_default_openings.py`, `build_endgame_pool.py` (both profiles) and `build_tablebase_manifest.py` `--check` up to date; smoke launch clean; by hand, `pytest -m real_engines` 2 passed and `rated_endgame_demo.py --auto --count 6 --seed 7` (Stockfish 17.1, the user's Maia-3, `data/syzygy`) gave 10b's six positions and rating path (1000 → 1594?). In `.venv`: `pip uninstall -y chess` (reversible: `pip install chess==1.11.2`, which nothing needs now), then pytest 4,454 passed, 315 deselected there too. **Licence sweep:** the fresh venv's packages hold no GPL-family code but fpdf2 (LGPL-3.0, stays), PySide6/shiboken6 (LGPL option) and pathspec (MPL-2.0, mypy's, never shipped); `cargo deny` licences ok; bundled assets unchanged (§6.3); the Stockfish sample is engine output with its provenance; Stockfish and Maia-3 are never bundled. **Found, not fixed** (fails on `7c9d6ce` too: 12 of 60 runs with the old fake, 6 of 60 with the new one): `tests/engines/test_status.py::test_a_valid_maia` is flaky, because `MaiaProcessLauncher.start` reads `started.stderr` as soon as `ping` returns, racing the stderr reader thread for the `loading Maia3 checkpoint` line (real Maia-3 writes it seconds before `readyok`); a follow-up. **For 12–16:** nothing imports python-chess, and the guard keeps it so; the golden fixtures, the engine transcripts and the `chess.engine` recording are frozen, changed only by hand with a reason (§5.6); the PyInstaller spec named no python-chess module (its `copy_metadata` loop over `about.LIBRARIES` no longer copies it), build not run (16). |
 | 12 | done | 5d98a22 | **Docs only** (§14; nothing in `src/`, `tests/` or `scripts/` changed; scripts kept outside the repo with card 12's notes, commands in §14.1, the in-app quit timer in §B.4). **Baseline re-measured** on `75c61a7`, idle machine (§10.5, §14.2): within 1 % of card 01's (export 7.96 s, restore 6.57, merge lap 13.92); in the app the export on quit fills the 5 s wait and finishes 8.0 s after quitting began. **Where the time goes** (§14.3): reading a file is 2.8 s in every operation that reads one (JSON per line 0.86, field checks 1.02, `EventRecord`s 0.38, cross-checks and tallies 0.35; zstd, SHA-256 and ZIP 0.08); an export is build 2.87 + encode 2.17 + read-back 2.83, and encodes every line **twice** (1.28 s each); a backup is a whole export (7.93 s in the lap merge); SQLite (C) is 0.44 s of an export and 2.1–3.8 s of a restore or an all-new merge. About 60–65 % of each operation is Python bytecode or per-line calls into C (§14.4). Peak Python heap 219–491 MB. **Canonical JSON** (§14.5): every number in a field SPEC §16.5 defines is an integer; floats occur only inside `d`, settings and the openings document; serde_json/zmij differ from Python's `repr` on negative exponents and in [1e-5, 1e-4), turn big integers into floats, accept repeated keys. **Recommendation** (§14.7): the native events codec above plus §14.6's Python fixes: export ≈ 2.8 s (under the quit wait), restore ≈ 4.2, merge lap ≈ 6.8; §14.6 alone takes ≈ 27 % off an export (≈ 5.8 s, still over the wait) and 2–17 % off the rest. **For the user** (§14.8): the fast-path design leaves two acceptors of an event line (deliberately, against "leave one"); at the user's real scale (25k events) everything is already under 1 s, so card 13 matters for a year of heavy use. Native estimate measured with a throw-away Cargo project (typed parse of the year's 58 MB 0.18 s, encode 0.05 s, byte-identical). Also: §10.9's bare openings references now say "SPEC §14.x" (this file has a §14 now). Checks on the unchanged code: pytest 4,454 passed, 315 deselected; ruff, ruff format, mypy, the four cargo checks, the launch smoke check clean. |
 | 13a | done | 8d23f7b | (`0ee95c2`, the user's README update, landed between 12 and 13a.) **§14.6's five Python fixes; no format, behaviour or SPEC change** (§14.9 has the shapes, the proof and every number). (1) `SaveFile.build` keeps the contents, tallies and digests it made in `SaveFile._encoded` (outside `__init__`, equality, `repr`); `encode` reuses them while the save holds the same objects (`_Encoded.made_from`); `export_to` releases the save before the read-back (else the export's heap peak grew 23 MB). (2) `canonical_json` uses one prebuilt `json.JSONEncoder` (not `c_make_encoder`). (3) `format.verify(path) -> Manifest` (new, exported from `savefile`) is the export's read-back: every check, the events kept only as `_EventView`s; `EventRecord`'s checks are now `_check_event(…)`, the event getters `_event_fields(…)`, shared by both read paths. (4) The cross-checks, tallies, *copied data*, the restore preview's `_sets` and `tombstones.Coverage` key ids by `UUID.int` (a slot: orders like `.bytes`, hashed in C), not `UUID` objects; deviation from §14.6's "bytes or hex keys", which are Python properties per access. `_check_records`, `_tallies` and `_compare_manifest` take event views; `tombstones.covered` still returns `(UUID, int)` identities. (5) `_copied_data` builds content tuples only for identities held here; `Coverage.empty` lets `covered` and `_merge` skip coverage; `restore._history` and `_sets` skip what cannot apply. **Tests**: two tests that faked a failed read-back by patching `fmt.read` patch `fmt.verify` (mechanical); nothing else changed. **Proof** against `5d98a22` (throw-away scripts with card 13a's notes): all 23,894 encodes of the default and slow suites byte-identical, so are the year's export and 22 backups; 43 restore, merge, undo and preview steps in both §10.5 directions plus tombstone and *copied data* scenarios: every table in log order, preview, result and tombstone identical; 1,569 corrupted and fuzzed files: the same outcome (class, rule, member, line, text) from `read`, `decode`, `read_manifest` and `verify`; no SQL changed. **Measured** (§10.5, §14.9; idle but for desktop apps, load 1.0–2.0): export 8.04 → 5.55 s (§14.6 ≈ 5.8), preview restore 4.05 → 3.29 (≈ 3.5), restore 6.60 → 5.77 (≈ 6.0), merge new 10.06 → 8.69 (≈ 9.1), merge lap 13.97 → 11.10 (≈ 11.6), each fix alone in §14.9; the export on quit ends at 5.64 s (8.36), **still after the 5 s wait**: that is 13b's. Heap peak: export 321 → 308 MB, lap preview 414 → 370, merge lap 491 → 478; the export's peak is now in `build_save` (the snapshot's rows live while the contents are encoded). **For 13b**: the plug points are in §14.9 (`_contents`' events entry; `_records(archive, EVENTS, …)` in `_read_save`; `_check_records`/`_compare_manifest` over any `_EventView` iterable; `_check_event` as the reference checks). **Checks**: pytest 4,454 passed, 315 deselected; `pytest -m slow` 313 passed; ruff, ruff format, mypy, stubtest, the four cargo checks (Rust unchanged) and the launch smoke check clean. `tests/engines/test_status.py::test_a_valid_maia` failed once while another pytest ran beside it (a fake engine's checkpoint line missed under load; passes alone 10 of 10 and in every other run): not save-file code, left as is. |
-| 13b | done | (this change) | **The native events codec of §14.7; no format, behaviour or SPEC change** (§14.10 has the design as built, the proof and every number). `rust/core/src/wpsave.rs` (std only, no new crate): rule 3's framing over the member, a hand-written fast path for plain event lines (no white space, no `\`, `i64` integers without `-0`, the event keys once with `_event_fields`' and `_check_event`'s checks, at most 16 scalar unknown keys; a line with `d` or anything else is *pending*), `_check_records`' cross-checks and messages, the tallies, and canonical lines from typed fields (`d` spliced in as Python's `canonical_json({"d": d})[5:-2]`). Bindings `rust/py/src/wpsave.rs` (`decode_events`, `EventsTable` with `next_pending`/`add`/`check`/`ids`/`rows`, `encode_events`, `EventsError`, `EVENT_TYPES`), facade `chesscore/_wpsave.py`, wiring in `savefile/format.py`: `_read_events` (the pending lines read by `_parse` + `_event_from_json`, which word every per-line error), `_check_table`, `_event_records` (records built by `_prechecked_event`, without re-running `_check_event`), `_events_content` (parts of 8,192 events: memory at parity, the GIL never held long), and `encode` reading its own events member back instead of `_check_records`. **Removed**: `_check_records`, `_identity`, `_event_json`, the events' `_records` loop. **Kept by the user's decision**: the Python line reader for pending lines and messages, `EventRecord`'s checks for writers, `_tallies` for `SaveFile.build` (checked against the native tallies on every encode). **Deviations**: (1) §14.7 item 1's one call per member became framing in one call plus one resumption per pending line (101 for the year), so a member of broken lines costs nothing per line before the first fails; (2) `rows` takes the id and type objects to place, and parts (`start`, `stop`); (3) a panic in `encode_events` reads "cannot be written (NativePanicError: …)" ("cannot be read" everywhere else); (4) two unreachable edges differ: a hand-built `EventRecord` whose `correct` is not a bool or `None` is refused by `encode` (it used to write a line the read-back rejected), and `json`'s stack-overflow message names a stack size that depends on the call path. **Proof** against `8d23f7b`: every encode/decode/read/verify/read_manifest of the default suite (5,557 calls) and of `pytest -m slow` (57,776) identical but the 11 calls of the forced-panic test; 117.8 M corpus lines (every year line truncated at each byte and mutated about 45 ways, 1 M random events, 200 k random JSON), of which the fast path took 5.40 M, each the record Python reads; 20,000 cross-check cases and 20,000 encoder cases identical; 1,724 corrupted files identical; the year's and the laptop's exports and the vector saves byte-identical. The year: 299,980 of 300,080 lines on the fast path. **Measured** (paired with `8d23f7b`, same conditions, §10.5): export 5.79 → 2.95 s, preview restore 3.58 → 1.38, restore 6.13 → 4.07, merge new 9.31 → 7.53, merge lap 11.82 → 6.63; **export on quit done in 2.97 s, within the 5 s wait** (6.06 s and "left to finish" in 5 of 5 runs before); `format.read` of the year 2.57 → 0.61 s, `verify` 2.12 → 0.26 s. Memory: RSS growth and Python heap at parity or lower (export 320 → 321 MB / 308 → 303; preview restore 223 → 169 / 219 → 169; merge lap 504 → 493 / 478 → 470). UI (offscreen probe): the status bar repaints throughout the export on quit (widest gap 51 ms, 70–77 before); the Data tab during a merge 59 times a second, widest gap 103 ms (98–100 before), a Python GC pass in both trees. **Tests**: `rust/core/tests/wpsave.rs` (17: vectors, rules, messages, truncations, bit flips, 200 k random lines, 5 k random members, round trips), `tests/chesscore/test_wpsave.py` (10), `tests/savefile/test_native_events.py` (8: fast path against the Python reader on a 4,455-line corpus, encoder against `canonical_json`, parts, error order, the forced panic). **Checks**: pytest 4,472 passed, 315 deselected; `pytest -m slow` 313 passed; ruff, ruff format, mypy, stubtest, the four cargo checks and the launch smoke check clean. |
-| 14 | not started | — | |
+| 13b | done | 5239a2a | **The native events codec of §14.7; no format, behaviour or SPEC change** (§14.10 has the design as built, the proof and every number). `rust/core/src/wpsave.rs` (std only, no new crate): rule 3's framing over the member, a hand-written fast path for plain event lines (no white space, no `\`, `i64` integers without `-0`, the event keys once with `_event_fields`' and `_check_event`'s checks, at most 16 scalar unknown keys; a line with `d` or anything else is *pending*), `_check_records`' cross-checks and messages, the tallies, and canonical lines from typed fields (`d` spliced in as Python's `canonical_json({"d": d})[5:-2]`). Bindings `rust/py/src/wpsave.rs` (`decode_events`, `EventsTable` with `next_pending`/`add`/`check`/`ids`/`rows`, `encode_events`, `EventsError`, `EVENT_TYPES`), facade `chesscore/_wpsave.py`, wiring in `savefile/format.py`: `_read_events` (the pending lines read by `_parse` + `_event_from_json`, which word every per-line error), `_check_table`, `_event_records` (records built by `_prechecked_event`, without re-running `_check_event`), `_events_content` (parts of 8,192 events: memory at parity, the GIL never held long), and `encode` reading its own events member back instead of `_check_records`. **Removed**: `_check_records`, `_identity`, `_event_json`, the events' `_records` loop. **Kept by the user's decision**: the Python line reader for pending lines and messages, `EventRecord`'s checks for writers, `_tallies` for `SaveFile.build` (checked against the native tallies on every encode). **Deviations**: (1) §14.7 item 1's one call per member became framing in one call plus one resumption per pending line (101 for the year), so a member of broken lines costs nothing per line before the first fails; (2) `rows` takes the id and type objects to place, and parts (`start`, `stop`); (3) a panic in `encode_events` reads "cannot be written (NativePanicError: …)" ("cannot be read" everywhere else); (4) two unreachable edges differ: a hand-built `EventRecord` whose `correct` is not a bool or `None` is refused by `encode` (it used to write a line the read-back rejected), and `json`'s stack-overflow message names a stack size that depends on the call path. **Proof** against `8d23f7b`: every encode/decode/read/verify/read_manifest of the default suite (5,557 calls) and of `pytest -m slow` (57,776) identical but the 11 calls of the forced-panic test; 117.8 M corpus lines (every year line truncated at each byte and mutated about 45 ways, 1 M random events, 200 k random JSON), of which the fast path took 5.40 M, each the record Python reads; 20,000 cross-check cases and 20,000 encoder cases identical; 1,724 corrupted files identical; the year's and the laptop's exports and the vector saves byte-identical. The year: 299,980 of 300,080 lines on the fast path. **Measured** (paired with `8d23f7b`, same conditions, §10.5): export 5.79 → 2.95 s, preview restore 3.58 → 1.38, restore 6.13 → 4.07, merge new 9.31 → 7.53, merge lap 11.82 → 6.63; **export on quit done in 2.97 s, within the 5 s wait** (6.06 s and "left to finish" in 5 of 5 runs before); `format.read` of the year 2.57 → 0.61 s, `verify` 2.12 → 0.26 s. Memory: RSS growth and Python heap at parity or lower (export 320 → 321 MB / 308 → 303; preview restore 223 → 169 / 219 → 169; merge lap 504 → 493 / 478 → 470). UI (offscreen probe): the status bar repaints throughout the export on quit (widest gap 51 ms, 70–77 before); the Data tab during a merge 59 times a second, widest gap 103 ms (98–100 before), a Python GC pass in both trees. **Tests**: `rust/core/tests/wpsave.rs` (17: vectors, rules, messages, truncations, bit flips, 200 k random lines, 5 k random members, round trips), `tests/chesscore/test_wpsave.py` (10), `tests/savefile/test_native_events.py` (8: fast path against the Python reader on a 4,455-line corpus, encoder against `canonical_json`, parts, error order, the forced panic). **Checks**: pytest 4,472 passed, 315 deselected; `pytest -m slow` 313 passed; ruff, ruff format, mypy, stubtest, the four cargo checks and the launch smoke check clean. |
+| 14 | done | (this change) | **The report view's 8 charts are SVG from our own Qt-free code, rendered with QtSvg; the PDF is unchanged** (§15 has the design as built, §10.14 the numbers). New package `player_eval/svg_charts/` (`fonts`, `canvas`, `plot`, `charts`; `CHARTS`/`iter_charts`/`render_charts` with the matplotlib module's signatures, returning SVG bytes), reproducing Matplotlib 3.11.2's defaults, tick locators and formatters (identical ticks and labels on 5,000 random linear and date ranges), `loc="best"`, tight layout and the 0.1 in crop. **Text** is the bundled DejaVu Sans 2.35 (Book, Bold; `resources/fonts/` with `LICENSE.md`, copied unmodified from Matplotlib 3.11.2's `mpl-data`, SHA-256 recorded), measured with fontTools and drawn as glyph outlines (`<use>` of one `<path>` per glyph), so measured and drawn text agree by construction and nothing registers a font (§15.2: the deviation from the brief's `QFontDatabase` suggestion, justified there). **View** (`report_view.py`): the worker draws each SVG and renders it to a `QImage` (`render_svg`, 860 px wide) off the GUI thread; the cache keeps SVG bytes; no matplotlib import. **Unchanged**: `charts.py` and `pdf.py` (the PDF still embeds matplotlib's PNGs; `charts.py`'s `_recolor`/`ChartStyle` path is now used only by its tests), the golden structure (`tests/ui/golden/` passes untouched). **Tests**: `test_player_eval_charts.py` ported to SVG assertions (hatch patterns and colour, whisker caps, background, dotted draws, log ticks, date labels, peak line dashes, labels, empty states) plus determinism (bytes equal across processes with another hash seed), light/dark styles, PAPER's two greys, font measurement and glyph placement, and Matplotlib's ticks recorded as fixed expectations; the old matplotlib tests kept unchanged as `test_player_eval_charts_matplotlib.py` until card 15 deletes `charts.py`; `test_player_eval_report_view_golden.py`: `_png` → `_svg`, the corner check through `render_svg`, `CHARTS` from `svg_charts`; `test_about.py`: the font credit and a check of the font files against `LICENSE.md`; `test_package.py`: `svg_charts` in `CORE_PACKAGES`, new `STARTUP_FREE_MODULES = ("chess_trainer.player_eval.svg_charts",)` (the list of top-level names cannot name an app module; fontTools stays in `STARTUP_FREE`). **Licences**: About credit "Font: DejaVu Sans" (`about.FONT_*`, `Bitstream-Vera AND LicenseRef-Arev-Fonts`), notices section "DejaVu Sans", fontTools row "(chart text; also with fpdf2 and Matplotlib)", Matplotlib row "(the PDF's report charts)"; `fonttools>=4.50` in `pyproject.toml` (imported directly; mypy override `fontTools.*`); `requirements-build.txt` not re-pinned (fontTools 4.68.0 already pinned, the resolved set unchanged; only uv's "via" comment would change). **Measured** (§10.14): all 8 charts 1.30 s → 0.047 s warm (1.68 → 0.28 s cold); the view's first chart 0.21 → 0.13 s, all charts 1.55 → 0.13 s (warm; cold 0.56 → 0.20 and 2.0 → 0.21); cache 466 → 252 KB per report; RSS after four reports 408 → 246 MB. **Checks**: see §15.7. **The user approved the before/after sheet** (§15.5). |
 | 15 | not started | — | |
 | 16 | not started | — | |
 
@@ -759,6 +759,15 @@ and can hold `go infinite` until `stop`; a launcher script covers the path-only 
   startup; the SVG chart module must stay out of startup too, or the list changes on purpose).
   `tests/ui/test_charts.py` tests the stats view's own Qt charts (`ui/charts.py`), not
   matplotlib.
+- **Card 14 (done, §15)**: the report view draws `player_eval/svg_charts/` (SVG, rendered with
+  QtSvg) and imports no matplotlib; its cache holds SVG bytes. `charts.py` and `pdf.py` are
+  unchanged: the PDF still embeds `render_charts`' PNGs on `PAPER` with matplotlib's DejaVu
+  files, and `charts.py`'s `_recolor`/`ChartStyle` path is now exercised only by its tests,
+  kept unchanged as `tests/player_eval/test_player_eval_charts_matplotlib.py`;
+  `tests/player_eval/test_player_eval_charts.py` tests the SVG charts. `STARTUP_FREE` is
+  unchanged; `STARTUP_FREE_MODULES` keeps `chess_trainer.player_eval.svg_charts` out of
+  startup. DejaVu Sans (Book, Bold) is bundled in `resources/fonts/`; the PDF's italics need
+  the two oblique files too (card 15, §15.6).
 - **What leaves with matplotlib** (card 15): `matplotlib`, `numpy`, `kiwisolver`, `contourpy`,
   `cycler`, `pyparsing`, `python-dateutil`, `tzdata` (pulled by python-dateutil, pinned in
   `requirements-build.txt`, listed as left out in `tests/test_about.py`), and `packaging` unless
@@ -884,7 +893,7 @@ the same cards edit it.
 | SPEC.md | §12.3, l. 2050 | "Thread safety: python-chess probes are thread-safe on distinct board objects but `probe_dtz` pushes and pops moves" | 08 (done: Fathom's process-wide lock and index; the table check before probing added) |
 | SPEC.md | §12.6, l. 2162 | "colour swap (python-chess `Board.mirror()`: …)" | 11 (done: the colour swap in words) |
 | SPEC.md | §12.13, l. 2358 | "standard Syzygy tables named as in python-chess (`KRPvKR.rtbw`, `.rtbz`)" | 08 (done; "tables found otherwise are not hashed" replaced by the check on first use) |
-| SPEC.md | §13.14, l. 3215 | "drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG" | 14 |
+| SPEC.md | §13.14, l. 3215 | "drawn from the sections with matplotlib's Agg canvas (no `pyplot`, no Qt) as PNG" | 14 (done: "drawn from the sections by the app's own chart code as SVG … rendered in the view with QtSvg"; the PDF's "still drawn with Matplotlib") |
 | SPEC.md | §13.14, l. 3225–3226 | "Matplotlib (with NumPy, Pillow and its other dependencies) is a runtime dependency (`about.LIBRARIES`, `THIRD_PARTY_NOTICES.md`, the PyInstaller spec)." | 15 (16: "PyInstaller spec") |
 | SPEC.md | §13.15, l. 3243–3244 | "in DejaVu Sans (from Matplotlib; fpdf2's built-in fonts are Latin-1 only)" | 15 |
 | SPEC.md | §15.1, l. 3919 | "(python-chess `Board.is_valid()`: e.g. a king missing, …)" | 11 (done: "the validity rules of §3.5") |
@@ -894,7 +903,7 @@ the same cards edit it.
 | CLAUDE.md | Commands, l. 37–38 | "`.venv/bin/pyinstaller --noconfirm --clean packaging/chess-trainer.spec`", "… `wpset.spec`" | 16 |
 | CLAUDE.md | Layout, l. 79 | "packaging/     PyInstaller specs: app and wpset CLI (SPEC §11)" | 16 |
 | CLAUDE.md | Player evaluation, l. 121 | "stats/  report statistics (no numpy/scipy)" | 15 (still true; may be dropped) |
-| CLAUDE.md | Player evaluation, l. 127 | "charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF" | 14 |
+| CLAUDE.md | Player evaluation, l. 127 | "charts.py, pdf.py     matplotlib (Agg) charts, fpdf2 PDF" | 14 (done: a `svg_charts/` line; "the PDF's matplotlib (Agg) charts"), 15 |
 | CLAUDE.md | Assets and licensing, l. 222 | "(the build copies its metadata from there)" (PyInstaller's `copy_metadata`) | 16 (keep true for Nuitka) |
 | CLAUDE.md | Code style, l. 235–236 | "python-chess conventions everywhere: square numbering a1 = 0 … h8 = 63, `chess.Move` / `chess.Board` as the in-memory types." | 11 (done: `chess_trainer.chesscore` conventions, the facade only, the guard; also the generator command and the bridge's layout line removed, a Testing rule on the frozen recordings added) |
 | README.md | intro, l. 10 | "(Python 3.14, PySide6, python-chess)" | 11 (done: "PySide6 and its own chess core in Rust") |
@@ -911,13 +920,13 @@ the same cards edit it.
 | docs/endgames/spike.md | l. 325 | "**8,467 games/s** on 10 processes (python-chess)" | none (historical measurement); 11 noted the deleted scripts (l. 8 and the appendix: done) |
 | docs/player_eval/DESIGN.md | l. 21 | "`moves: tuple[chess.Move, ...]`" | 07c (done: `chesscore.Move`) |
 | docs/player_eval/DESIGN.md | l. 123 | "`chess.engine.SimpleEngine` processes" | 10b (done: "`chesscore.engine.UciEngine` processes") |
-| docs/player_eval/DESIGN.md | l. 130–131 | "`charts.py`: matplotlib charts … using the `Agg` backend only, returning PNG bytes" | 14 |
+| docs/player_eval/DESIGN.md | l. 130–131 | "`charts.py`: matplotlib charts … using the `Agg` backend only, returning PNG bytes" | 14 (done: `svg_charts/` for the view, `charts.py` for the PDF), 15 |
 | docs/player_eval/DESIGN.md | l. 133–134 | "New runtime deps: `matplotlib`, `fpdf2` (Pillow and numpy come with matplotlib)" | 15 |
 | docs/sync/DESIGN.md | — | no mention | — |
 | THIRD_PARTY_NOTICES.md | l. 62 | the `mpchess/*.svg` row | 03 (done, with "Six further piece sets" → "Five") |
 | THIRD_PARTY_NOTICES.md | l. 109 | "The PyInstaller builds (`packaging/`, SPEC §11) bundle these libraries" | 16 |
 | THIRD_PARTY_NOTICES.md | l. 116 | the python-chess row | 11 (done: removed) |
-| THIRD_PARTY_NOTICES.md | l. 121–130, 133 | the Matplotlib rows and "embed the DejaVu Sans fonts that ship with Matplotlib" | 14 (fonts), 15 (rows) |
+| THIRD_PARTY_NOTICES.md | l. 121–130, 133 | the Matplotlib rows and "embed the DejaVu Sans fonts that ship with Matplotlib" | 14 (done: section "DejaVu Sans", the note names it), 15 (rows, the PDF's fonts) |
 
 ## 8. Layout (c)
 
@@ -2228,6 +2237,27 @@ most of what is left).
   code −9), none left.
 - `pytest -m real_engines`: 2 passed (`test_real_stockfish_smoke`,
   `test_a_real_engines_test_sees_the_real_lookup`).
+
+### 10.14 Report charts (card 14)
+
+Same machine, offscreen, load 0.6–1.0, three rounds of fresh processes each (the rounds agree
+within 5 %; medians shown), before = `5239a2a`'s view loaded from `git show HEAD:` beside the
+working tree's, both on the fixture report in the app's light colours. Script `measure.py` with
+card 14's notes (outside the repo).
+
+| What | Before (matplotlib PNG) | After (SVG + QtSvg) |
+|---|---|---|
+| draw all 8 charts, warm (median of 10) | 1,313 ms | 46.7 ms (SVG ≈ 20 ms, rendering to `QImage`s ≈ 26 ms) |
+| draw all 8 charts, first in the process (imports, fonts) | 1,692 ms | 284 ms |
+| report view: first chart shown, warm / cold | 208 / 561 ms | 128 / 205 ms |
+| report view: all charts shown, warm / cold | 1,547 / 1,996 ms | 133 / 213 ms |
+| bytes kept per report in the cache (PNG / SVG) | 465,603 | 252,434 |
+| RSS growth drawing the 8 charts 11 times | 182 MB | 66 MB |
+| RSS after four reports in fresh views (base 79–80 MB) | 408 MB | 246 MB |
+
+The view's time to its first chart is now mostly building the report's widgets before the
+drawing thread starts; each chart takes 2–6 ms to draw and 2–7 ms to render. A cache hit
+renders the 8 SVGs on the GUI thread (≈ 26 ms in all; it decoded and scaled 8 PNGs before).
 
 ## 11. The chess core (card 05a)
 
@@ -4380,6 +4410,142 @@ but no crate or Python dependency, so Nuitka (card 16) packages it as before. Wh
 these operations is SQLite, zstd and Python objects (`build_save`'s rows and `EventRecord`s,
 `EventRecord` → `Event`, the merge's snapshot). Building the database's rows straight from the
 native table, and checking the export's rows natively, remain possible later changes (§14.7).
+
+## 15. The SVG charts (card 14)
+
+Card 14 draws the report view's 8 charts as SVG with our own Qt-free code and renders them with
+QtSvg; the PDF still embeds matplotlib's PNGs until card 15 (§15.6). The behaviour is SPEC
+§13.14; the numbers are §10.14.
+
+### 15.1 Modules (`player_eval/svg_charts/`)
+
+- `fonts.py`: the bundled DejaVu Sans 2.35, Book and Bold (`resources/fonts/`, read with
+  `importlib.resources`), through fontTools (`TTFont(lazy=True)`): character map, advances,
+  the pairs of the `kern` table (format 0: the table FreeType, and so Matplotlib, kerns with),
+  glyph ink bounds, outlines as SVG path data (`SVGPathPen`, font units, y flipped).
+  `layout(runs, size, bold)` places the glyphs (advance + kerning) and gives the advance width
+  and the line's ascent and descent by Matplotlib's rule (the larger of the text's and "lp"'s
+  ink height, the larger of their descents). A `Run` sets mathtext-style superscripts as
+  Matplotlib's mathtext does: 0.7 × the size, raised 0.413 em, 0.0096 em after the base,
+  0.1949 em either side of "×". One lock guards fontTools' lazy glyph loading.
+- `canvas.py`: `Canvas`, the SVG writer, in points with y down: paths (fill, then hatch, then
+  stroke), rectangles, polylines, circles and texts; `extent` collects what the crop must show;
+  `svg(background, pad)` writes the document.
+- `plot.py`: Matplotlib 3.11's defaults and algorithms. Marks (`Bar`, `Line`, `HLine`, `Band`,
+  `ErrorBars`, `Label`, a `Pie` of `Wedge`s); `Axes` (autoscale with 5 % margins and sticky
+  bar bottoms, ticks, spines, tick labels, axis labels, title, legend); `Legend` packed as
+  Matplotlib's offset boxes (borderpad 0.4, labelspacing 0.5, handles 2.0 × 0.7, handletextpad
+  0.8, columnspacing 2.0, borderaxespad 0.5, in font sizes), with `loc="best"` scored as
+  Matplotlib scores it (line vertices inside, overlapping bars and texts, crossing segments;
+  the first best in code order); `max_n_ticks` (MaxNLocator, steps 1, 2, 2.5, 5, 10, bins from
+  the axis length), `scalar_labels` (ScalarFormatter's shared decimals, U+2212 minus),
+  `log_ticks` (decades and 2…9, LogFormatterSciNotation with its 3.11 rule for labelling
+  minor ticks), `date_ticks` (AutoDateLocator: at least 5 ticks, its most ticks per frequency,
+  DAILY intervals 1, 2, 4, 7, 14; AutoDateFormatter; UTC); `Figure`, laid out in two passes as
+  `tight_layout` does (decorations measured around the default subplot boxes, then margins and
+  the gap with a pad of 1.08 × 10 pt, `rect` for the schedule's figure legend) and cropped to
+  its extent plus 0.1 in (`bbox_inches="tight"`).
+- `charts.py`: the 8 charts, each a twin of the matplotlib function (same figure sizes,
+  colours, keys and texts), and `CHARTS`, `iter_charts`, `render_charts` with the matplotlib
+  module's signatures, returning SVG bytes.
+
+### 15.2 Text: what is measured is what is drawn
+
+There is no `<text>`: each glyph's outline is defined once (`<path id="gN">`, font units) and
+placed with `<use xlink:href="#gN" transform="matrix(s 0 0 s x y)">` at the position
+`fonts.layout` measured; a text is a `<g aria-label="…" fill="…" transform="translate(…)
+rotate(…)">`. The brief suggested registering the bundled TTF with `QFontDatabase` and drawing
+`<text>`; outlines were chosen instead because:
+
+- measured and drawn widths agree by construction, on every platform: no hinting of advances,
+  no kerning difference between fontTools and Qt's shaper, no fallback font;
+- nothing registers a font: an application font named "DejaVu Sans" would compete with a system
+  DejaVu Sans of another version (2.37 on most Linux distributions) under the same family name;
+- QtSvg then paints only paths, which needs no font database in the drawing thread;
+- the PDF (card 15) can embed the same SVG with no font mapping.
+
+The price: no hinting (the text looks a touch lighter than Matplotlib's hinted, then
+downscaled text) and larger files (15–45 KB per chart). `aria-label` keeps the text readable
+for the tests. A character DejaVu Sans lacks draws its `.notdef` box, where Matplotlib fell back
+to a system font; a language in another script would need another bundled font.
+
+### 15.3 SVG conventions
+
+- User units are points; the root's `width` and `height` are in `pt`, its `viewBox` is the
+  crop (its origin need not be 0); a `<rect class="background">` covers the `viewBox`.
+- Numbers have at most two decimals (`canvas.num`), glyph scales six significant digits;
+  definitions are numbered in the order of first use: the same sections and style give the
+  same bytes (tested in another process with another hash seed).
+- Elements: `path` (M, L, H, V, A, Q, Z), `circle`, `g`, `use`, `pattern` (user-space tiles:
+  `//` white 1 pt lines 12 pt apart, `..` white dots of radius 1.1 pt on a staggered 6 pt grid,
+  Matplotlib's density 6), `stroke-dasharray` (Matplotlib's `--` 3.7/1.6 and `:` 1/1.65 per
+  point of width), `fill-opacity` (the trend band). No `clipPath` (QtSvg 6.12 ignores it,
+  probed), no `<text>`, CSS or filters: bars and whiskers are cut to the axes before drawing
+  (a cap outside the axes is left out).
+- Colours by role: marks name `text`, `muted`, `subtle` or `background`, or give a colour;
+  `plot.Inks.of(style)` resolves them (on `PAPER` `subtle` is #555555 and `muted` #888888, as
+  matplotlib's charts had them; on any other style both are the style's muted). Labels on
+  marks are black (class `on-mark`), the schedule's counts white, hatching white.
+
+### 15.4 The view
+
+`report_view.py`'s worker imports `svg_charts` lazily, draws each chart and renders it with
+`render_svg` (QSvgRenderer onto a 860 px wide `QImage`, ARGB32 premultiplied, antialiased: a
+`QImage` because a `QPixmap` is for the GUI thread only), and emits (task, style, name, SVG,
+image) to the slot `_on_chart_drawn`. `SectionBlock.set_chart(svg, image=None)` shows the image,
+or renders the SVG itself on a cache hit. The cache and `view.charts` hold SVG bytes.
+`ChartLabel` is unchanged: it scales the 860 px image down in a narrow view, as it scaled the
+PNG. Not done, to keep the view as it was: rendering at the device pixel ratio (HiDPI), or at
+the shown width instead of scaling.
+
+### 15.5 Differences from the matplotlib charts, and the comparison
+
+Invariant 2 allows small rendering differences. Measured against Matplotlib 3.11.2, the tick
+positions and labels are identical on 3,000 random linear ranges, 2,000 random date ranges
+(seconds to decades) and every log range of the chart (it spans at least a decade); legend
+places, figure sizes and crops agree (chart heights at 860 px within 1 px). What differs:
+
+- unhinted text (above), and kerning not grid-fitted (FreeType rounds it at 110 dpi);
+- the slash hatch's phase; the draws' dots look slightly heavier;
+- the zero-mistakes chart keeps the x axis of its bars, where Matplotlib squeezed it to the
+  tick range and its "0.00" labels ran past the spines and over "10⁻²";
+- not implemented because never reached: ScalarFormatter's offset and scientific notation
+  (ratings, percentages, counts and seconds stay far from them), LogLocator's switch to linear
+  ticks below about 0.4 decades.
+
+The before/after sheet (every chart, its empty and edge states, light and dark, at 860 px) is
+`card-14-charts/comparison.html` in the session notes, outside the repo, with the scripts
+(`cases.py`, `before.py`, `after.py`, `sheet.py`, `ticks_check.py`, `measure.py`).
+The user approved it before staging.
+
+### 15.6 For card 15 (the PDF)
+
+- fpdf2 2.9.0's `svg.py` supports `<pattern>`, `<clipPath>`, `<use>` (`xlink:href`),
+  `<text>`/`<tspan>`, `stroke-dasharray`, `fill-opacity` and arcs. The charts use only paths,
+  `use`, patterns, dashes and opacity, so `pdf.image(io.BytesIO(svg), w=…)` should embed them
+  as vectors. Verify: pattern tiles in user space (the hatching), `use` with `matrix`
+  transforms (55–250 per chart, one per glyph: the PDF's size), a `viewBox` whose origin is not 0, the
+  `pt` units of `width`/`height`, and the scale (a chart is its figure size in points, e.g.
+  640.8 × 309.6 pt for forks; the PNG was scaled to the content width).
+- If fpdf2's patterns fall short, `Canvas` can emit the hatching as lines cut to each bar (the
+  bars are rectangles; the donut's wedges would need a clip, which fpdf2 has), or the PDF can
+  draw from the same `plot` model with fpdf2 calls.
+- The PDF's font: point `pdf.py`'s `_font_files` at `resources/fonts/` and bundle
+  `DejaVuSans-Oblique.ttf` and `DejaVuSans-BoldOblique.ttf` (its italic notes and footer;
+  card 14 bundled what the charts need), with `LICENSE.md`, notices and test updated.
+- Then remove matplotlib, `charts.py`, `tests/player_eval/test_player_eval_charts_matplotlib.py`
+  and `chess_trainer.player_eval.charts` in `CORE_PACKAGES`, and re-pin (fontTools stays, now
+  also a direct dependency).
+
+### 15.7 Checks (card 14)
+
+`pytest` 4,509 passed, 315 deselected (313 slow, 2 real_engines; 4,472 before, the 37 new
+tests are card 14's); ruff check, ruff format --check and mypy (strict) clean; stubtest clean;
+cargo fmt --check, clippy -D warnings, cargo test (119 passed) and cargo deny clean; the launch
+smoke check (offscreen, fresh `CHESS_TRAINER_DATA_ROOT`, 10 s) without a traceback in its
+output or `trainer.log`. `pytest -m slow` not run: nothing of save files, merging, the event
+log or set caching changed. `STARTUP_FREE` holds; a report shown in the view loads neither
+matplotlib nor NumPy.
 
 ## A. Inventory tables
 
