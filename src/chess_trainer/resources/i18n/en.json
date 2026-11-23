@@ -1365,8 +1365,8 @@
       "cache": {
         "title": "Downloaded games",
         "games": {
-          "one": "{count} game cached ({matching} {time_class})",
-          "other": "{count:,} games cached ({matching:,} {time_class})"
+          "one": "{count} game cached ({rapid:,} rapid, {blitz:,} blitz, {bullet:,} bullet)",
+          "other": "{count:,} games cached ({rapid:,} rapid, {blitz:,} blitz, {bullet:,} bullet)"
         },
         "newest": "Newest game: {when}",
         "updated": "Last updated: {when} ({age})",

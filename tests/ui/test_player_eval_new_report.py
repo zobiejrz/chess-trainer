@@ -275,7 +275,7 @@ def test_cache_panel(qtbot: QtBot, tmp_path: Path) -> None:
     env.seed(hourly(30, NOW_MS - 3 * HOUR_MS), until_ms=NOW_MS - 2 * HOUR_MS, probe=30)
     view.refresh()
     assert view.cache_games.text() == tr(
-        "player_eval.cache.games", count=30, matching=30, time_class="Blitz"
+        "player_eval.cache.games", count=30, rapid=0, blitz=30, bullet=0
     )
     newest = format_moment(NOW_MS - 3 * HOUR_MS, 0)
     assert view.cache_newest.text() == tr("player_eval.cache.newest", when=newest)
@@ -406,7 +406,7 @@ def test_update_cache(qtbot: QtBot, tmp_path: Path) -> None:
     assert not view.message.isVisible()
     assert env.games.coverage(ME).probe_count == 45
     assert view.cache_games.text() == tr(
-        "player_eval.cache.games", count=40, matching=40, time_class="Blitz"
+        "player_eval.cache.games", count=40, rapid=0, blitz=40, bullet=0
     )
     assert report_ids(env) == []
 

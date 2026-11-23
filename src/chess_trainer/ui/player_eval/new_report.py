@@ -529,13 +529,14 @@ class NewReportView(QWidget):
             return
         coverage = preview.coverage
         total = sum(coverage.cached_counts.values())
-        time_class = self.selected_time_class()
+        counts = coverage.cached_counts
         self.cache_games.setText(
             tr(
                 "player_eval.cache.games",
                 count=total,
-                matching=coverage.cached_counts.get(time_class, 0),
-                time_class=tr(TIME_CLASS_KEYS[time_class]),
+                rapid=counts.get(TimeClass.RAPID, 0),
+                blitz=counts.get(TimeClass.BLITZ, 0),
+                bullet=counts.get(TimeClass.BULLET, 0),
             )
         )
         now = self._services.clock.now()

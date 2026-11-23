@@ -3084,8 +3084,8 @@ The sidebar's "Evaluation" page (§8 Navigation).
   daily) the rating, best rating, games, wins, draws and losses, then a total of games,
   wins, draws and losses over the known values. "—" stands for anything the platform does
   not give. Counts use thousands separators; ratings never do (1523, also in reports).
-  Below the table, a *Downloaded games* card: the games cached (all, and of the time control
-  chosen in New report, §13.13), the newest game's date and time, when the cache was last
+  Below the table, a *Downloaded games* card: the games cached (all, then the rapid, blitz
+  and bullet counts, comma separated), the newest game's date and time, when the cache was last
   updated and how long ago ("Never updated" without a cache). **Update cache** runs the
   job's Update cache (§13.11) for New report's criteria in a worker thread, with its count
   of games and requests and a Cancel button, and reports the new games in the card.
