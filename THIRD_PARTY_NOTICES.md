@@ -7,7 +7,8 @@ Assets bundled with chess-trainer, with their sources and licences
 
 - **Files**: `src/chess_trainer/resources/sets/default.wpset`,
   `src/chess_trainer/resources/sets/hard_endgames.wpset`,
-  `src/chess_trainer/resources/puzzles/rated_pool.wpset`
+  `src/chess_trainer/resources/puzzles/rated_pool.wpset`,
+  `src/chess_trainer/resources/pure_endgames/positions.json` (with the game database below)
 - **Author**: lichess.org
 - **Source**: https://database.lichess.org/#puzzles
 - **Licence**: CC0-1.0 (public domain dedication)
@@ -16,12 +17,17 @@ Assets bundled with chess-trainer, with their sources and licences
   (Hard Endgames Set, 1,000 puzzles, SPEC §10.5) and `scripts/build_rated_puzzle_pool.py`
   (rated-puzzle pool, 77,397 puzzles with Lichess's ratings, SPEC §17.2). The SHA-256 of the input
   `lichess_db_puzzle.csv.zst` is recorded in each set's `source_sha256` metadata.
+  `scripts/build_pure_endgames.py` (SPEC §12.17) takes the Pure Endgames positions (12 cards of
+  40 positions) from the positions the puzzles' solution lines reach; the file records each
+  position's puzzle URL and the input's SHA-256 in its `source`.
 
 ## Lichess game database
 
 - **Files**: `src/chess_trainer/resources/endgames/pool.wpend` (the rated-endgames
-  position pool), `scripts/endgame_pool/candidates.jsonl.zst` (its build intermediate) and the
+  position pool), `scripts/endgame_pool/candidates.jsonl.zst` (its build intermediate), the
   test pool in `tests/data/endgame_pool/` (`small.wpend`, `candidates.jsonl.zst`, `games.pgn`)
+  and `src/chess_trainer/resources/pure_endgames/positions.json` (with the puzzle database
+  above)
 - **Author**: lichess.org (games played on Lichess)
 - **Source**: https://database.lichess.org/ (`lichess_db_standard_rated_YYYY-MM.pgn.zst`)
 - **Licence**: CC0-1.0 (public domain dedication)
@@ -31,6 +37,9 @@ Assets bundled with chess-trainer, with their sources and licences
   `scripts/endgame_pool/inputs.json` and recorded in the pool's `inputs` metadata, next to
   `license` and `source`. The positions' ratings come from the Maia-3 model and their labels
   from Stockfish, run at build time (see "Not included" below); neither ships with the app.
+  `scripts/build_pure_endgames.py` (SPEC §12.17) tops up the Pure Endgames cards the puzzles
+  leave short from the same pinned month, recording each position's game URL and ply; the
+  Syzygy tables (see "Not included" below) verify every position at build time.
 
 ## Cburnett chess pieces
 

@@ -268,7 +268,6 @@
       }
     },
     "endgames": {
-      "title": "Endgame training",
       "rating": "{rating}",
       "rating_provisional": "{rating}?",
       "mode": {
@@ -297,19 +296,21 @@
         "drawn": "drawn"
       },
       "page": {
-        "card_title": "Rated endgames",
-        "intro": "Real endgames from Lichess games against a human-like opponent. Your rating chooses what comes next.",
-        "rating_caption": "Your endgame rating",
+        "title": "Rated endgames",
+        "card_title": "Endgame rating",
+        "rating_caption": "Real endgames against a human-like opponent",
         "rating_tip": "Rating deviation: ±{rd}",
         "rating_tip_provisional": "Provisional (rating deviation ±{rd}): it settles after some rated attempts",
         "normal_tip": "Positions at your rating (+{offset}): about half are solved",
         "hard_tip": "Positions {offset} above your rating: about a third are solved",
         "harder_tip": "Positions {offset} above your rating: about one in seven is solved",
-        "play": "Play",
+        "play": "Play rated endgames",
         "practice_title": "Practice at a fixed rating",
         "practice_hint": "Not rated: the positions and the opponent are set to the rating you choose.",
+        "practice_rating_tip": "The rating of the positions and the opponent",
         "practice": "Practice",
         "statistics": "Statistics",
+        "statistics_tip": "Your endgame rating over time and your attempts",
         "checking": "Checking the engines…",
         "engines_needed": "Rated endgames need Stockfish and Maia-3 on this computer.",
         "set_up_engines": "Set up engines…",
@@ -1114,6 +1115,11 @@
       "endgame_pool_detail": {
         "one": "{count:,} position from Lichess games",
         "other": "{count:,} positions from Lichess games"
+      },
+      "pure_endgames": "Pure endgame positions",
+      "pure_endgames_detail": {
+        "one": "{count:,} position from Lichess puzzles and games",
+        "other": "{count:,} positions from Lichess puzzles and games"
       },
       "external": "Not included: engines and data you install",
       "stockfish_detail": "Judges rated endgames and evaluates games; you install it and choose it in Settings > Engines",

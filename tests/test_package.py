@@ -16,6 +16,7 @@ CORE_PACKAGES = [
     "chess_trainer.clock",
     "chess_trainer.endgames",
     "chess_trainer.rated_puzzles",
+    "chess_trainer.pure_endgames",
     "chess_trainer.engines",
     "chess_trainer.engines.maia",
     "chess_trainer.engines.status",

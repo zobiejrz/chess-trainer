@@ -2545,21 +2545,28 @@ back to Stockfish.
 
 ### 12.14 The endgame page
 
-The page (`ui/endgame_view.py`) holds one **Rated endgames** card:
+The page (`ui/endgame_view.py`) is a scrolling, centred column of sections (as wide as the home
+screen's), one below the other; the first is **Rated endgames**. Its title has **Statistics**
+(§12.16) beside it, and below it is one card with two rows, laid out and styled as the home
+screen's Rated puzzles card (§17.6; the shared `ui/rated_card.py`), except that the first row
+is twice as tall as its content needs:
 
-- the user's rating (§12.11; provisional marked) with its RD as a tooltip;
-- a Normal / Hard / Harder choice (Normal first; kept for the run of the app) and **Play**, which
-  opens the session (§12.15) in that mode;
-- *Practice at a fixed rating*: a spin box (600–2600, steps of 25; it follows the user rating,
-  rounded to the steps, until the user changes it in that run) and **Practice**;
-- **Statistics** (§12.16).
+- **Endgame rating** ("Real endgames against a human-like opponent"): the user's rating (§12.11; provisional marked) with its RD as a tooltip, a compact
+  Normal / Hard / Harder segmented selector (Normal first; kept for the run of the app; each
+  mode's tooltip names its offset) and a round play button, which opens the session (§12.15) in
+  that mode;
+- **Practice at a fixed rating**: a spin box (600–2600, steps of 25; it follows the user rating,
+  rounded to the steps, until the user changes it in that run) and a round play button, which
+  opens a practice session at that rating.
 
 When the page is shown it checks, in a worker thread and once per run (again after the engine
 settings change), that the pool reads and that Maia-3 and Stockfish are valid (§12.5). Meanwhile
-Play and Practice are disabled with "Checking the engines…". A missing or invalid engine shows
-what is wrong (the `EngineProblem`, in words) and **Set up engines…**, which opens the settings
-dialog's Engines tab; Statistics stays available. A pool that does not read shows "Rated
-endgames are unavailable", the reason and a request to reinstall the app, and is logged.
+both play buttons are disabled and a notice between the title and the card says "Checking the
+engines…". A missing or invalid engine shows, in that notice, what is wrong (the
+`EngineProblem`, in words) and **Set up engines…**, which opens the settings dialog's Engines
+tab; the play buttons stay disabled. A pool that does not read shows "Rated endgames are
+unavailable", the reason and a request to reinstall the app, disables the mode selector too, and
+is logged. Statistics is always available. The notice is hidden once the checks pass.
 
 ### 12.15 The session view
 
@@ -2622,6 +2629,105 @@ Qt-free):
 
 Percentages are whole numbers, but 100% only ever means exactly 1.0. Before any attempt it says
 "No endgames played yet."
+
+### 12.17 Pure endgame positions
+
+The Pure Endgames cards are unrated beginner endings played against a perfect defender; nothing
+about them is recorded. Their positions are bundled in `resources/pure_endgames/positions.json`,
+built by `scripts/build_pure_endgames.py` and read by `chess_trainer.pure_endgames` (Qt-free).
+
+**File.** UTF-8 JSON, canonical: keys sorted, indent 1, ASCII only, a trailing newline, so the
+same inputs give the same bytes:
+
+```
+{"schema_version": 1,
+ "source": {"license": "CC0-1.0",
+            "puzzles": {"name", "sha256", "url"},
+            "games": [{"name", "sha256", "prefix_bytes", "prefix_sha256", "games_read", "url"}]},
+ "cards": [{"id", "material", "task": "win" | "draw",
+            "positions": [{"fen", "source", "ply", "reply"?}]}]}
+```
+
+`material` is the Syzygy material key, the stronger side first (`KRPvKR`). The trainee plays
+the stronger side on a win card and the weaker side on a draw card, and is to move in every
+position. `fen` has its clocks reset (halfmove 0, fullmove 1). `source` is the Lichess puzzle
+(`https://lichess.org/training/<id>`) or game (`https://lichess.org/<id>`). `ply` counts the
+plies from the source's start to the position: from the puzzle's FEN (1 is the position after
+the setup move) or from the game's first move. `reply`, when present, is the UCI move of
+Syzygy's defence played from that source position; the file's position is the one after it.
+`games` is present when the games were scanned and names each pinned month read.
+
+The cards, in file order:
+
+| id | Material | Task |
+|---|---|---|
+| `kqk` | KQvK | win |
+| `krk` | KRvK | win |
+| `kpk_win` | KPvK | win |
+| `kpk_draw` | KPvK | draw (the lone king) |
+| `kqkp` | KQvKP | win |
+| `krkp` | KRvKP | win |
+| `kbbk` | KBBvK | win |
+| `kbnk` | KBNvK | win |
+| `krrk` | KRRvK | win |
+| `kqrk` | KQRvK | win |
+| `lucena` | KRPvKR | win (the side with the pawn) |
+| `philidor` | KRPvKR | draw (the side without the pawn) |
+
+**Reading.** The reader checks `schema_version` (1), that `source` is an object, that every card
+has exactly its four keys, a material key, a known task and a non-empty list of positions, that
+card ids are unique, and that every position has `fen`, `source` (non-empty), `ply` (an integer
+≥ 0) and optionally `reply` (a string) and nothing else, is a legal position that is not over,
+has the card's material, has the trainee to move and appears once in its card (by EPD). Any
+failure, and a file that does not read, is a `PureEndgamesError`; the cards are frozen
+dataclasses (`Card`, `Position`, with the trainee's colour).
+
+**Sources.** Both CC0-1.0, dev-only inputs under `data/`:
+
+1. The Lichess puzzle database (`lichess_db_puzzle.csv.zst`, its SHA-256 recorded). Puzzle start
+   positions are almost never pure endings, so the build replays every puzzle's line (setup
+   move and solution) and considers every position reached.
+2. Only for cards still short after the puzzles: the Lichess games of the month pinned in
+   `scripts/endgame_pool/inputs.json` (§12.7, the same byte prefix and SHA-256), every position
+   after every move (no castling rights left) of every game whose movetext has at least 27 `x`
+   capture marks. The scan stops after a chunk of 2,000 games once every short card has three
+   times its missing positions from distinct games (not mate-in-1), or at the end of the prefix;
+   the rest of the prefix is then read and its SHA-256 verified.
+
+The full 3-4-5 Syzygy tables (`data/syzygy`, §12.2) are used at build time only.
+
+**Fitting a card.** A position with a card's material fits it when the trainee is to move, the
+game is not over, the card's pattern (below) holds and the Syzygy WDL for the side to move is the
+card's task: 2 (a win inside the 50-move rule; a cursed win does not count) for a win card, 0
+for a draw card. On a win card a position with the defender to move is first answered with
+Syzygy's best defence: of the legal moves, the one with the best root DTZ for the defender (a
+win soonest, else a draw, else the loss furthest away), ties to the smallest UCI; the position
+after it is then checked, and dropped if the reply changed the material.
+
+- **Lucena**: the side with the pawn (the attacker) to move; the pawn on its 7th rank and not a
+  rook pawn; the attacking king on the promotion square; the defending king at least two files
+  from the pawn, with the attacking rook on a file between them (the king is cut off); Syzygy
+  win. Positions with the defender to move reach the pattern through Syzygy's defence (one ply
+  before it).
+- **Philidor**: the defender (the side without the pawn) to move; the defending king on the
+  pawn's file, in front of the pawn; the pawn not yet on its 6th rank; Syzygy draw.
+
+**Selection.** Candidates are deduplicated per card by EPD, the first in input order kept. Each
+card takes up to 40, the puzzle candidates first and game candidates only for what they leave
+short (none repeating a chosen EPD). Within each source the candidates are ranked by the SHA-256
+of `pure-endgames-1`, the card id and the EPD (NUL-separated), and taken round-robin over
+buckets: on cards with a pawn the pawn's rank as its owner counts, otherwise the trainee's DTZ in
+bands ≤ 4, 5–10, 11–20, 21–34 and over 34 plies. A first pass takes one position per source
+(puzzle or game), a second allows repeats; mate-in-1 positions (a mating move exists) are taken
+only after every other candidate. A card's positions are written by bucket, then DTZ, then rank.
+The build warns about a card with fewer than 30 positions.
+
+The current file holds 40 positions on every card (69,666 bytes): `kqk`, `krk`, `kpk_win`,
+`kpk_draw`, `kqkp` and `krkp` all from puzzles; `kbbk` 7 from puzzles and 33 from games, `kbnk`
+26 and 14, `lucena` 12 and 28, `philidor` 4 and 36, `krrk` and `kqrk` all from games; no mate-in-1
+positions. The games scan read 2,786,000 games. `--check` (no inputs needed) verifies the bundled
+file reads, is canonical, has the cards above in this order with at most 40 positions each, and
+that the Lucena and Philidor positions fit their patterns.
 
 ## 13. Player evaluation
 

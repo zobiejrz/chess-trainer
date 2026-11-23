@@ -35,6 +35,7 @@ cargo run --manifest-path rust/Cargo.toml -p chesscore --release --example bench
 .venv/bin/python scripts/build_hard_endgames_set.py             # rebuild bundled Hard Endgames Set (SPEC §10.5)
 .venv/bin/python scripts/build_default_openings.py [--check]     # rebuild bundled openings (SPEC §14.2)
 .venv/bin/python scripts/build_rated_puzzle_pool.py [--check]   # rebuild rated-puzzle pool (SPEC §17.2)
+.venv/bin/python scripts/build_pure_endgames.py [--check]       # rebuild Pure Endgames positions (SPEC §12.17)
 .venv/bin/python scripts/fetch_tablebases.py                   # dev-only: Syzygy 3-4-5 into data/syzygy (SPEC §12.2)
 .venv/bin/python scripts/build_endgame_pool.py [--profile small] [--check]  # rated-endgames pool (SPEC §12.7)
 .venv/bin/python scripts/fit_endgame_offsets.py                 # pool rating offsets by simulation (SPEC §12.7)
@@ -103,6 +104,7 @@ src/chess_trainer/
   player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
   rated_puzzles/ rated puzzles: bundled pool, picker, RatedPlay (free play that records one
                puzzle_attempts row per decision); the rating reuses endgames/rating.py (SPEC §17)
+  pure_endgames/ reader of the bundled Pure Endgames positions (SPEC §12.17)
   analysis/    analysis board: game tree + undo, PGN files + autosave, engine, opening names (SPEC §15)
   chesscore/   facade over the native module, the only importer of `_chesscore`; every native call
                goes through `_native`, which turns a Rust panic into `NativePanicError`
@@ -131,7 +133,8 @@ packaging/     build.py: the Nuitka builds of the app (one folder) and the wpset
 scripts/       default-set and default-openings builders (openings/*.pgn), icon and
                goal-chime writers, board demo,
                endgame_pool/ + build_endgame_pool.py (build-time pool pipeline),
-               build_tablebase_manifest.py (the Syzygy download manifest)
+               build_tablebase_manifest.py (the Syzygy download manifest),
+               pure_endgames/ + build_pure_endgames.py (Pure Endgames positions)
 tests/         pytest; mirrors the package layout
 ```
 

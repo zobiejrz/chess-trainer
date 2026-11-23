@@ -32,6 +32,7 @@ from chess_trainer.audio.sounds import (
 from chess_trainer.endgames.pool import Pool
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.pieceset import PieceSet
+from chess_trainer.pure_endgames import PureEndgames
 from chess_trainer.setfile import PuzzleSet
 
 UNKNOWN_LICENSE = "unknown"
@@ -241,15 +242,37 @@ def _pool_credit(pool: Pool) -> Credit:
     )
 
 
+def _pure_endgames_credit(positions: PureEndgames) -> Credit:
+    """The Pure Endgames positions, from the file's `source` (§12.17): its licence and the
+    `url` of each input (the puzzle database, the game months)."""
+    source = positions.source
+    games = source.get("games")
+    inputs = [source.get("puzzles"), *(games if isinstance(games, list) else ())]
+    urls: list[str] = []
+    for item in inputs:
+        url = item.get("url") if isinstance(item, dict) else None
+        if isinstance(url, str) and url not in urls:
+            urls.append(url)
+    license_ = source.get("license")
+    return Credit(
+        tr("about.pure_endgames"),
+        tr("about.pure_endgames_detail", count=sum(len(c.positions) for c in positions.cards)),
+        license_ if isinstance(license_, str) else UNKNOWN_LICENSE,
+        "lichess.org",
+        tuple(urls),
+    )
+
+
 def asset_credits(
     puzzle_sets: Iterable[PuzzleSet],
     piece_sets: Iterable[PieceSet],
     openings: Iterable[PuzzleSet] = (),
     pool: Pool | None = None,
     puzzle_pool: PuzzleSet | None = None,
+    pure_endgames: PureEndgames | None = None,
 ) -> list[Credit]:
-    """The bundled puzzle sets, the bundled openings, the rated-puzzle pool and the endgame
-    pool (each when it reads), the
+    """The bundled puzzle sets, the bundled openings, the rated-puzzle pool, the endgame
+    pool and the Pure Endgames positions (each when it reads), the
     given piece sets, the sounds, the icon, the opening names and the charts' font (§9.3)."""
     credits = [
         _set_credit(
@@ -277,6 +300,8 @@ def asset_credits(
         )
     if pool is not None:
         credits.append(_pool_credit(pool))
+    if pure_endgames is not None:
+        credits.append(_pure_endgames_credit(pure_endgames))
     credits += [
         Credit(
             tr("about.credit_pieces", name=piece_set.name),

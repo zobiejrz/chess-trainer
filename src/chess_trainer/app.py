@@ -770,6 +770,13 @@ class MainWindow(QMainWindow):
         except PoolError:
             _log.exception("the rated-puzzle pool does not read: no credit")
             puzzle_pool = None
+        from chess_trainer.pure_endgames import PureEndgames, PureEndgamesError, load_positions
+
+        try:
+            pure_endgames: PureEndgames | None = load_positions()
+        except PureEndgamesError:
+            _log.exception("the Pure Endgames positions do not read: no credit")
+            pure_endgames = None
         dialog = self._about_dialog = AboutDialog(
             asset_credits(
                 [entry.puzzle_set for entry in library.bundled_entries()],
@@ -777,6 +784,7 @@ class MainWindow(QMainWindow):
                 [loads(data) for data in read_bundled_openings()],
                 pool if isinstance(pool, Pool) else None,
                 puzzle_pool,
+                pure_endgames,
             ),
             library_credits(),
             folders,

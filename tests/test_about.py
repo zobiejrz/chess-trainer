@@ -101,6 +101,22 @@ def test_the_rated_puzzle_pool_is_credited_from_its_metadata() -> None:
     assert credit.sources == ("https://database.lichess.org/#puzzles",)
 
 
+def test_the_pure_endgames_positions_are_credited_from_their_source() -> None:
+    from chess_trainer.pure_endgames import load_positions
+
+    positions = load_positions()
+    default = loads(read_bundled_sets()[0])
+    credit = asset_credits([default], [], pure_endgames=positions)[1]
+    assert credit.name == "Pure endgame positions"
+    count = sum(len(card.positions) for card in positions.cards)
+    assert credit.detail == f"{count:,} positions from Lichess puzzles and games"
+    assert credit.license == "CC0-1.0" and credit.author == "lichess.org"
+    assert credit.sources == (
+        "https://database.lichess.org/#puzzles",
+        "https://database.lichess.org/",
+    )
+
+
 def test_the_endgame_pool_is_credited_from_its_metadata() -> None:
     pool = endgame_pool.read_pool(SMALL_POOL)
     default = loads(read_bundled_sets()[0])

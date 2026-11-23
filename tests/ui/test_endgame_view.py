@@ -1,5 +1,5 @@
-"""The endgame page: the Rated endgames card, with its pool and engine checks in a worker
-(src/chess_trainer/ui/endgame_view.py, SPEC §12.14)."""
+"""The endgame page: the Rated endgames section (two rows), with its pool and engine checks in a
+worker (src/chess_trainer/ui/endgame_view.py, SPEC §12.14)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QLabel, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.clock import ManualClock
@@ -90,6 +90,41 @@ def visible(widget: QWidget) -> bool:
     return widget.isVisibleTo(widget.window())
 
 
+def test_the_section_shows_a_rated_row_and_a_practice_row(harness: Harness) -> None:
+    view = harness.view()
+    harness.checked(view)
+    assert view.title_label.text() == "Rated endgames"
+    assert view.stats_button.text() == "Statistics"
+    card = view.card
+    assert card.objectName() == "setTable"
+    assert [row.objectName() for row in (card.rated_row, card.practice_row)] == ["setRow"] * 2
+    assert card.rated_name.text() == "Endgame rating"
+    assert card.practice_name.text() == "Practice at a fixed rating"
+    assert card.rated_row.isAncestorOf(view.play_button)
+    assert card.rated_row.isAncestorOf(view.mode_buttons[Mode.HARD])
+    assert card.practice_row.isAncestorOf(view.practice_spin)
+    assert card.practice_row.isAncestorOf(view.practice_button)
+    assert [b.objectName() for b in view.mode_buttons.values()] == ["segment"] * 3
+    assert view.play_button.accessibleName() == "Play rated endgames"
+    assert view.rated_section.isAncestorOf(view.stats_button)
+    assert view.sections.indexOf(view.rated_section) == 0
+    later = QLabel("later")
+    view.add_section(later)
+    assert view.sections.indexOf(later) == 1
+
+
+def test_the_rated_row_is_twice_its_natural_height(harness: Harness) -> None:
+    view = harness.view()
+    harness.checked(view)
+    row = view.card.rated_row
+    layout = row.layout()
+    assert layout is not None
+    harness.qtbot.waitUntil(
+        lambda: row.height() == 2 * layout.totalHeightForWidth(row.width()), timeout=2000
+    )
+    assert view.card.practice_row.height() < row.height()
+
+
 def test_with_both_engines_the_card_offers_play_and_practice(harness: Harness) -> None:
     view = harness.view()
     harness.checked(view)
@@ -97,7 +132,7 @@ def test_with_both_engines_the_card_offers_play_and_practice(harness: Harness) -
     assert view.rating_label.text() == "1000?"
     assert "350" in view.rating_label.toolTip()
     assert view.play_button.isEnabled() and view.practice_button.isEnabled()
-    assert not visible(view.status_label) and not visible(view.engines_button)
+    assert not visible(view.notice) and not visible(view.engines_button)
     assert view.practice_spin.value() == 1000
     assert view.mode is Mode.NORMAL
     assert view.mode_buttons[Mode.HARD].toolTip().startswith("Positions 150 above")
@@ -121,12 +156,13 @@ def test_while_checking_play_waits(harness: Harness) -> None:
     view = harness.view()
     harness.qtbot.waitUntil(lambda: isinstance(view.pool_result, Pool), timeout=5000)
     assert view.checking
+    assert visible(view.notice)
     assert view.status_label.text() == "Checking the engines…"
     assert not view.play_button.isEnabled() and not view.practice_button.isEnabled()
     assert view.stats_button.isEnabled()
     harness.checks.release.set()
     harness.checked(view)
-    assert view.play_button.isEnabled()
+    assert view.play_button.isEnabled() and not visible(view.notice)
 
 
 def test_a_missing_engine_is_named_with_set_up_engines(harness: Harness) -> None:
@@ -136,6 +172,7 @@ def test_a_missing_engine_is_named_with_set_up_engines(harness: Harness) -> None
     text = view.status_label.text()
     assert "need Stockfish and Maia-3" in text and "Maia-3 was not found" in text
     assert visible(view.engines_button) and not view.play_button.isEnabled()
+    assert not view.practice_button.isEnabled()
     assert view.stats_button.isEnabled()
     with harness.qtbot.waitSignal(view.engines_requested):
         view.engines_button.click()
@@ -164,6 +201,7 @@ def test_a_pool_that_does_not_read_asks_to_reinstall(harness: Harness, tmp_path:
     text = view.status_label.text()
     assert text.startswith("Rated endgames are unavailable") and "reinstall" in text
     assert not view.play_button.isEnabled() and not visible(view.engines_button)
+    assert not any(button.isEnabled() for button in view.mode_buttons.values())
     assert view.stats_button.isEnabled()
 
 
@@ -200,3 +238,14 @@ def test_statistics_is_always_offered(harness: Harness) -> None:
     with harness.qtbot.waitSignal(view.stats_requested):
         view.stats_button.click()
     harness.checked(view)
+
+
+def test_disabled_play_buttons_ask_for_nothing(harness: Harness) -> None:
+    harness.checks.stockfish = EngineProblem(ProblemKind.NOT_FOUND, "stockfish is not on PATH")
+    view = harness.view()
+    harness.checked(view)
+    asked: list[tuple[object, object]] = []
+    view.play_requested.connect(lambda mode, rating: asked.append((mode, rating)))
+    view.play()
+    view.practice()
+    assert asked == []

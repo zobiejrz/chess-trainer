@@ -1,13 +1,15 @@
-"""The endgame training page: one Rated endgames card. See SPEC.md §12.14, §8; DESIGN §16 of
-docs/endgames/DESIGN.md.
+"""The endgame training page: a column of sections, first Rated endgames. See SPEC.md §12.14,
+§8; DESIGN §16 of docs/endgames/DESIGN.md.
 
-The card shows the user's endgame rating (provisional marked, the RD as a tooltip), a Normal /
-Hard / Harder choice (kept for the run) and Play, *Practice at a fixed rating* (a spin box and
-Practice) and Statistics. Rated endgames need the bundled position pool and both engines: when
-the page is shown it reads the pool and checks Stockfish and Maia-3 in a worker thread, once per
-run and again after the engine settings change. Meanwhile Play and Practice wait ("Checking the
-engines…"); a missing or invalid engine is named with *Set up engines…*, a pool that does not
-read with a request to reinstall. Statistics is always available.
+The Rated endgames section is a title with Statistics beside it and the two-row card of the
+home screen's Rated puzzles (`ui/rated_card.py`): the user's endgame rating (provisional marked,
+the RD as a tooltip) with a Normal / Hard / Harder choice (kept for the run) and a play button,
+and *Practice at a fixed rating* with a spin box and a play button. Rated endgames need the
+bundled position pool and both engines: when the page is shown it reads the pool and checks
+Stockfish and Maia-3 in a worker thread, once per run and again after the engine settings
+change. Meanwhile the play buttons wait ("Checking the engines…", in a notice above the card); a
+missing or invalid engine is named with *Set up engines…*, a pool that does not read with a
+request to reinstall. Statistics is always available.
 """
 
 from __future__ import annotations
@@ -17,66 +19,63 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
+from PySide6.QtCore import QEvent, QObject, Qt, QThread, Signal, Slot
 from PySide6.QtGui import QShowEvent
-from PySide6.QtWidgets import (
-    QButtonGroup,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QSpinBox,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
 from chess_trainer.clock import Clock
 from chess_trainer.endgames import rating as glicko
-from chess_trainer.endgames.picker import (
-    MODE_OFFSETS,
-    PRACTICE_MAX,
-    PRACTICE_MIN,
-    PRACTICE_STEP,
-    practice_rating,
-)
+from chess_trainer.endgames.picker import MODE_OFFSETS
 from chess_trainer.endgames.pool import Pool, PoolProblem, load_pool
 from chess_trainer.engines import EngineProblem, ProblemKind
 from chess_trainer.engines.status import MaiaStatus, StockfishStatus
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.settings import Settings, SettingsStore
 from chess_trainer.storage import EventStore, Mode
+from chess_trainer.ui import rated_card
 from chess_trainer.ui.board_card import card_page
 from chess_trainer.ui.i18n import Texts, on_language_changed
+from chess_trainer.ui.rated_card import CardKeys, RatedCard, label
+from chess_trainer.ui.rated_card import rating_text as rating_text
 from chess_trainer.ui.settings_engines import MaiaCheck, StockfishCheck, problem_text
 from chess_trainer.ui.threads import stop_thread
 
 _log = logging.getLogger(__name__)
 
-_STYLE = """
-#title { font-size: 22px; font-weight: 600; }
-#ratedCard { border: 1px solid palette(mid); border-radius: 8px; background: palette(base); }
-#cardTitle { font-size: 18px; font-weight: 600; }
-#rating { font-size: 34px; font-weight: 600; }
-#modeButton { padding: 5px 12px; }
-#modeButton:checked { font-weight: 600; }
+_STYLE = (
+    rated_card.STYLE
+    + """
 #problem { color: palette(text); }
+#statsButton { padding: 6px 12px; }
 """
+)
 
-CARD_WIDTH = 440
+CONTENT_WIDTH = 720
+"""The column of sections (as wide as the home screen's)."""
+SECTION_SPACING = 24
+RATED_ROW_SCALE = 2
+"""The rated row is this many times as tall as its content needs (it leads the page)."""
 CHECK_WAIT_MS = 100
 """How long closing the window waits for a running check (it ends on its own, ≤ 30 s)."""
 
-MODES = (Mode.NORMAL, Mode.HARD, Mode.HARDER)
-MODE_NAMES = {
-    Mode.NORMAL: tr_key("endgames.mode.normal"),
-    Mode.HARD: tr_key("endgames.mode.hard"),
-    Mode.HARDER: tr_key("endgames.mode.harder"),
-}
-MODE_TIPS = {
-    Mode.NORMAL: tr_key("endgames.page.normal_tip"),
-    Mode.HARD: tr_key("endgames.page.hard_tip"),
-    Mode.HARDER: tr_key("endgames.page.harder_tip"),
-}
+MODES = rated_card.MODES
+KEYS = CardKeys(
+    name=tr_key("endgames.page.card_title"),
+    caption=tr_key("endgames.page.rating_caption"),
+    rating_tip=tr_key("endgames.page.rating_tip"),
+    rating_tip_provisional=tr_key("endgames.page.rating_tip_provisional"),
+    mode_tips={
+        Mode.NORMAL: tr_key("endgames.page.normal_tip"),
+        Mode.HARD: tr_key("endgames.page.hard_tip"),
+        Mode.HARDER: tr_key("endgames.page.harder_tip"),
+    },
+    mode_tip_params={mode: {"offset": MODE_OFFSETS[mode]} for mode in MODES},
+    play=tr_key("endgames.page.play"),
+    practice_title=tr_key("endgames.page.practice_title"),
+    practice_hint=tr_key("endgames.page.practice_hint"),
+    practice_rating_tip=tr_key("endgames.page.practice_rating_tip"),
+    practice=tr_key("endgames.page.practice"),
+)
 
 
 class PoolSource:
@@ -109,12 +108,6 @@ def current_rating(store: EventStore, clock: Clock) -> glicko.Rating:
     """The user's endgame rating now, from the attempt rows (§12.11)."""
     points = glicko.history(store.endgame_attempts())
     return glicko.current(points, clock.now().ts_ms)
-
-
-def rating_text(rating: glicko.Rating) -> str:
-    """`1032`, or `1000?` while provisional (§12.11)."""
-    key = tr_key("endgames.rating_provisional") if rating.provisional else tr_key("endgames.rating")
-    return tr(key, rating=rating.shown)
 
 
 def pool_problem_text(problem: PoolProblem) -> str:
@@ -183,7 +176,7 @@ def _check_maia(path: str | None, judge_threads: int) -> MaiaStatus | EngineProb
 
 
 class EndgameView(QWidget):
-    """The Rated endgames card (§12.14)."""
+    """The endgame page: its sections, first Rated endgames (§12.14)."""
 
     play_requested = Signal(object, object)
     """(`Mode`, the practice rating or `None`): open the session (§12.15)."""
@@ -216,7 +209,6 @@ class EndgameView(QWidget):
         self._checker: _Checker | None = None
         self._checked_for: tuple[str | None, str | None, int] | None = None
         self._closing = False
-        self._practice_touched = False
         self.pool_result: Pool | PoolProblem | None = None
         self.stockfish_result: StockfishStatus | EngineProblem | None = None
         self.maia_result: MaiaStatus | EngineProblem | None = None
@@ -230,109 +222,93 @@ class EndgameView(QWidget):
 
     # --- construction -------------------------------------------------------------------------
 
-    def _label(self, name: str | None = None, key: str | None = None) -> QLabel:
-        label = QLabel()
-        if name is not None:
-            label.setObjectName(name)
-        label.setWordWrap(True)
-        if key is not None:
-            self._texts.bind(label.setText, key)
-        return label
-
-    def _button(self, key: str, *, primary: bool = False) -> QPushButton:
-        button = QPushButton()
-        self._texts.bind(button.setText, key)
-        if primary:
-            button.setObjectName("primaryButton")
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        return button
-
     def _build(self) -> None:
-        self.title_label = self._label("title", tr_key("endgames.title"))
-        self.card = QFrame()
-        self.card.setObjectName("ratedCard")
-        self.card.setMaximumWidth(CARD_WIDTH)
-        card = QVBoxLayout(self.card)
-        card.setContentsMargins(20, 16, 20, 20)
-        card.setSpacing(10)
-        self.card_title = self._label("cardTitle", tr_key("endgames.page.card_title"))
-        self.intro_label = self._label("muted", tr_key("endgames.page.intro"))
-        self.rating_caption = self._label("muted", tr_key("endgames.page.rating_caption"))
-        self.rating_label = self._label("rating")
-        for widget in (self.card_title, self.intro_label, self.rating_caption, self.rating_label):
-            card.addWidget(widget)
-
-        self.status_label = self._label("problem")
-        self.engines_button = self._button(tr_key("endgames.page.set_up_engines"))
-        self.engines_button.clicked.connect(self.engines_requested.emit)
-        card.addWidget(self.status_label)
-        card.addWidget(self.engines_button, 0, Qt.AlignmentFlag.AlignLeft)
-
-        self.mode_group = QButtonGroup(self)
-        self.mode_group.setExclusive(True)
-        self.mode_buttons: dict[Mode, QPushButton] = {}
-        modes = QHBoxLayout()
-        modes.setSpacing(4)
-        for mode in MODES:
-            button = QPushButton()
-            button.setObjectName("modeButton")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            self._texts.bind(button.setText, MODE_NAMES[mode])
-            self._texts.bind(button.setToolTip, MODE_TIPS[mode], offset=MODE_OFFSETS[mode])
-            self.mode_group.addButton(button)
-            self.mode_buttons[mode] = button
-            modes.addWidget(button)
-        modes.addStretch(1)
-        self.mode_buttons[Mode.NORMAL].setChecked(True)
-        self.play_button = self._button(tr_key("endgames.page.play"), primary=True)
-        self.play_button.clicked.connect(self.play)
-        card.addSpacing(4)
-        card.addLayout(modes)
-        card.addWidget(self.play_button)
-
-        rule = QFrame()
-        rule.setFrameShape(QFrame.Shape.HLine)
-        rule.setStyleSheet("color: palette(mid);")
-        card.addSpacing(6)
-        card.addWidget(rule)
-        self.practice_title = self._label(key=tr_key("endgames.page.practice_title"))
-        self.practice_hint = self._label("muted", tr_key("endgames.page.practice_hint"))
-        self.practice_spin = QSpinBox()
-        self.practice_spin.setRange(PRACTICE_MIN, PRACTICE_MAX)
-        self.practice_spin.setSingleStep(PRACTICE_STEP)
-        self.practice_spin.setValue(glicko.Rating().serving)
-        self.practice_spin.valueChanged.connect(self._on_practice_edited)
-        self.practice_button = self._button(tr_key("endgames.page.practice"))
-        self.practice_button.clicked.connect(self.practice)
-        practice = QHBoxLayout()
-        practice.addWidget(self.practice_spin)
-        practice.addWidget(self.practice_button)
-        practice.addStretch(1)
-        card.addWidget(self.practice_title)
-        card.addWidget(self.practice_hint)
-        card.addLayout(practice)
-
-        card.addSpacing(6)
-        self.stats_button = self._button(tr_key("endgames.page.statistics"))
+        # The Rated endgames section: title + Statistics, the notice, the card.
+        self.title_label = label("title")
+        self.title_label.setWordWrap(False)  # one line, so Statistics stays beside it
+        self._texts.bind(self.title_label.setText, "endgames.page.title")
+        self.stats_button = QPushButton()
+        self.stats_button.setObjectName("statsButton")
+        self.stats_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.stats_button.setAutoDefault(False)
+        self._texts.bind(self.stats_button.setText, "endgames.page.statistics")
+        self._texts.bind(self.stats_button.setToolTip, "endgames.page.statistics_tip")
         self.stats_button.clicked.connect(self.stats_requested.emit)
-        card.addWidget(self.stats_button, 0, Qt.AlignmentFlag.AlignLeft)
+        header = QHBoxLayout()
+        header.addWidget(self.title_label, 1)
+        header.addWidget(self.stats_button)
 
+        self.notice = QFrame()
+        self.notice.setObjectName("notice")
+        self.status_label = label("problem")
+        self.engines_button = QPushButton()
+        self.engines_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.engines_button.setAutoDefault(False)
+        self._texts.bind(self.engines_button.setText, "endgames.page.set_up_engines")
+        self.engines_button.clicked.connect(self.engines_requested.emit)
+        notice = QVBoxLayout(self.notice)
+        notice.setContentsMargins(18, 14, 18, 14)
+        notice.setSpacing(10)
+        notice.addWidget(self.status_label)
+        notice.addWidget(self.engines_button, 0, Qt.AlignmentFlag.AlignLeft)
+
+        self.card = RatedCard(KEYS)
+        self.card.rated_row.installEventFilter(self)
+        self.rating_label = self.card.rating_label
+        self.mode_buttons = self.card.mode_buttons
+        self.play_button = self.card.play_button
+        self.practice_spin = self.card.practice_spin
+        self.practice_button = self.card.practice_button
+        self.play_button.clicked.connect(self.play)
+        self.practice_button.clicked.connect(self.practice)
+
+        self.rated_section = QWidget()
+        rated = QVBoxLayout(self.rated_section)
+        rated.setContentsMargins(0, 0, 0, 0)
+        rated.setSpacing(12)
+        rated.addLayout(header)
+        rated.addSpacing(4)
+        rated.addWidget(self.notice)
+        rated.addWidget(self.card)
+
+        # The page: a centred column of sections (more follow Rated endgames), scrolling.
         self.scroll_area, column = card_page()
-        column.addWidget(self.title_label)
-        column.addSpacing(8)
-        column.addWidget(self.card)
+        column_widget = column.parentWidget()
+        assert column_widget is not None
+        column_widget.setMaximumWidth(CONTENT_WIDTH)
+        column.setSpacing(0)
+        self.sections = QVBoxLayout()
+        """The page's sections, top to bottom; add one with `add_section`."""
+        self.sections.setSpacing(SECTION_SPACING)
+        self.sections.addWidget(self.rated_section)
+        column.addLayout(self.sections)
         column.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.scroll_area)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """Keep the rated row `RATED_ROW_SCALE` times its natural height for its width."""
+        row = self.card.rated_row
+        if watched is row and event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            layout = row.layout()
+            if layout is not None:
+                natural = layout.totalHeightForWidth(row.width())
+                if natural <= 0:
+                    natural = layout.sizeHint().height()
+                row.setMinimumHeight(RATED_ROW_SCALE * natural)
+        return super().eventFilter(watched, event)
+
+    def add_section(self, section: QWidget) -> None:
+        """Add a section below the others (the page's style applies to it)."""
+        self.sections.addWidget(section)
 
     # --- state ----------------------------------------------------------------------------------
 
     @property
     def mode(self) -> Mode:
         """The chosen rated mode (kept for the run)."""
-        return next(m for m, b in self.mode_buttons.items() if b.isChecked())
+        return self.card.mode
 
     @property
     def checking(self) -> bool:
@@ -358,14 +334,7 @@ class EndgameView(QWidget):
         except Exception:  # a damaged log must not break the page; the log says why
             _log.exception("reading the endgame rating failed")
             self.rating = glicko.Rating()
-        if not self._practice_touched:
-            self.practice_spin.blockSignals(True)
-            self.practice_spin.setValue(practice_rating(self.rating.serving))
-            self.practice_spin.blockSignals(False)
-        self._show_rating()
-
-    def _on_practice_edited(self, _value: int) -> None:
-        self._practice_touched = True
+        self.card.show_rating(self.rating)
 
     def _on_settings(self, _settings: Settings) -> None:
         if self._checked_for is not None and self._checked_for != self._wanted():
@@ -437,14 +406,6 @@ class EndgameView(QWidget):
 
     # --- display --------------------------------------------------------------------------------
 
-    def _show_rating(self) -> None:
-        rating = self.rating
-        self.rating_label.setText(rating_text(rating))
-        tip = tr_key("endgames.page.rating_tip_provisional") if rating.provisional else None
-        self.rating_label.setToolTip(
-            tr(tip or tr_key("endgames.page.rating_tip"), rd=round(rating.rd))
-        )
-
     def _show_status(self) -> None:
         lines: list[str] = []
         pool, stockfish, maia = self.pool_result, self.stockfish_result, self.maia_result
@@ -465,7 +426,7 @@ class EndgameView(QWidget):
         if engines_missing:
             lines.insert(0, tr("endgames.page.engines_needed"))
         self.status_label.setText("\n\n".join(lines))
-        self.status_label.setVisible(bool(lines))
+        self.notice.setVisible(bool(lines))
         self.engines_button.setVisible(engines_missing)
         ready = self.ready
         self.play_button.setEnabled(ready)
@@ -475,7 +436,6 @@ class EndgameView(QWidget):
 
     def retranslate(self) -> None:
         self._texts.apply()
-        self._show_rating()
         self._show_status()
 
     def showEvent(self, event: QShowEvent) -> None:
@@ -495,7 +455,7 @@ class EndgameView(QWidget):
     def practice(self) -> None:
         """Open a practice session at the spin box's rating (nothing is rated)."""
         if self.ready:
-            self.play_requested.emit(Mode.PRACTICE, practice_rating(self.practice_spin.value()))
+            self.play_requested.emit(Mode.PRACTICE, self.card.practice_value)
 
     def set_piece_sets(self, _piece_sets: object) -> None:
         """The page has no boards (the window tells every page about new piece sets)."""
