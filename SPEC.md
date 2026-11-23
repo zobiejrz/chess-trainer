@@ -449,6 +449,8 @@ to change the icon.
     it is the set used when no other is active (§9.1);
   - the **Hard Endgames Set** (`hard_endgames.wpset`), 1,000 endgame puzzles
     rated 2400–2799, pure and imbalanced endgames by material (§10.5).
+- The **rated-puzzle pool** (`resources/puzzles/rated_pool.wpset`, §17.2) is a `.wpset` but not
+  a set of the library: it is never listed or trained.
 - **User sets**: any `*.wpset` file in `sets/` (extension matched
   case-insensitively; names starting with `.` are ignored). The app scans the
   folder on startup and watches it while running, so files can also be dropped
@@ -496,8 +498,9 @@ to change the icon.
 
 ### 5.1 Principles
 
-- The log is two **append-only** tables: `events` (puzzle and opening training, §5.4) and
-  `endgame_attempts` (rated endgames, §12.10), in one log order (§5.2). Rows are never
+- The log is three **append-only** tables: `events` (puzzle and opening training, §5.4),
+  `endgame_attempts` (rated endgames, §12.10) and `puzzle_attempts` (rated puzzles, §17.3), in one
+  log order (§5.2). Rows are never
   updated; triggers enforce this. Rows are deleted only by these explicit user actions, each one
   transaction that lifts and restores the delete trigger, after which the file
   is vacuumed so no deleted row lingers. Foreign keys are not enforced in such a
@@ -505,7 +508,7 @@ to change the icon.
   violation rolling it back: enforced, every deleted event would look up the
   moves naming it one by one (`shown_id` has no index), which grows with the
   square of the log (20 s for 25,000 events):
-  - **Erase data** (§8): every event and every endgame attempt is deleted at once;
+  - **Erase data** (§8): every event and every endgame and puzzle attempt is deleted at once;
     `known_sets` is kept. From M2 an `erase_all` tombstone (§16.3) is written in the same
     transaction.
   - **Deleting a run from the History** (§8): every event of one ended run of
@@ -517,17 +520,18 @@ to change the icon.
     is written in the same transaction, before that `run_archived`.
   - **Applying a received tombstone** (merge, §16.3, §16.12): one of the two
     actions above, as the user did it on another device, replayed here: the
-    events (and, for an erase, endgame attempts) it covers are deleted.
+    events (and, for an erase, endgame and puzzle attempts) it covers are deleted.
   - **Restore** and **Undo** (§16.11, §16.13): the whole log is replaced by a
     save file's, after an automatic backup of it (§16.8).
 
-  Single events and single endgame attempts are never removed on their own.
+  Single events and single attempts are never removed on their own.
 - **All metrics are derived from events** (§5.5). Any other table is either
   metadata (`known_sets`; `sync_meta`, this device's identity, §16.1; and
   `sync_tombstones`, the deletions to replay, §16.3) or a disposable cache that
   can be rebuilt from events at any time. (Until schema 7 the themed endgame trainer kept
   aggregates in `endgame_stats`, which no events backed; migration 7 dropped it, §5.3.) The
-  endgame rating is derived from the attempts (§12.11).
+  endgame rating is derived from the endgame attempts (§12.11), the puzzle rating from the puzzle
+  attempts (§17.5).
 - Every attempt is recorded, including every retry of a wrong move.
 - Events that belong together (e.g. the final correct move and
   `puzzle_solved`) are written in one transaction.
@@ -562,7 +566,7 @@ to change the icon.
   `ts_ms`, and never `id` (a local row id, which after a merge no longer follows the log
   order).
 
-### 5.3 Schema (version 7)
+### 5.3 Schema (version 8)
 
 Version 1 had the same tables with only the first five event types; migration
 2 added `goal_reached`, migration 3 `run_archived`, migration 4 the
@@ -662,6 +666,33 @@ CREATE TRIGGER endgame_attempts_no_update BEFORE UPDATE ON endgame_attempts
     BEGIN SELECT RAISE(ABORT, 'endgame attempts are append-only'); END;
 CREATE TRIGGER endgame_attempts_no_delete BEFORE DELETE ON endgame_attempts
     BEGIN SELECT RAISE(ABORT, 'endgame attempts are append-only'); END;
+
+CREATE TABLE puzzle_attempts (                     -- migration 8, §17.3
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,  -- local row id
+    origin          BLOB    NOT NULL CHECK (length(origin) = 16),
+    origin_seq      INTEGER NOT NULL CHECK (origin_seq >= 1),
+    ord             INTEGER NOT NULL,
+    ts_ms           INTEGER NOT NULL,              -- when the outcome was decided
+    utc_offset_s    INTEGER NOT NULL,
+    pool_id         BLOB    NOT NULL CHECK (length(pool_id) = 16),  -- the pool's set id, §17.2
+    puzzle_index    INTEGER NOT NULL CHECK (puzzle_index BETWEEN 0 AND 999999),
+    mode            TEXT    NOT NULL CHECK (mode IN ('normal', 'hard', 'harder', 'practice')),
+    rated           INTEGER NOT NULL CHECK (rated IN (0, 1)),
+    outcome         TEXT    NOT NULL CHECK (outcome IN ('success', 'failure')),
+    reason          TEXT    NOT NULL,
+    puzzle_rating   INTEGER NOT NULL CHECK (puzzle_rating BETWEEN 0 AND 5000),
+    user_rating     INTEGER NOT NULL CHECK (user_rating BETWEEN 0 AND 5000),
+    duration_ms     INTEGER NOT NULL CHECK (duration_ms >= 0),
+    UNIQUE (origin, origin_seq),
+    CHECK (rated = 0 OR mode IN ('normal', 'hard', 'harder')),
+    CHECK ((outcome = 'success' AND reason = 'solved')
+        OR (outcome = 'failure' AND reason IN ('mistake', 'hint')))
+);
+CREATE INDEX puzzle_attempts_by_ord ON puzzle_attempts (ord, origin, origin_seq);
+CREATE TRIGGER puzzle_attempts_no_update BEFORE UPDATE ON puzzle_attempts
+    BEGIN SELECT RAISE(ABORT, 'puzzle attempts are append-only'); END;
+CREATE TRIGGER puzzle_attempts_no_delete BEFORE DELETE ON puzzle_attempts
+    BEGIN SELECT RAISE(ABORT, 'puzzle attempts are append-only'); END;
 
 CREATE TABLE sync_meta (                           -- migration 6, §16.1
     key           TEXT PRIMARY KEY,                -- device_id, device_name, next_seq, merged:<id>
@@ -784,6 +815,20 @@ same counter, and `ts_ms` is the clock's time then. Columns (§5.3):
 
 Every attempt in the table counts: there is no effective-log filtering for attempts (they have
 no runs or presentations), and a merged log is their union by `(origin, origin_seq)`.
+
+**Puzzle attempts** (§17.3) are rows of `puzzle_attempts`, kept exactly as endgame attempts: one
+row per decided attempt, appended in its own transaction with `origin`, `origin_seq` and `ord`
+from the same counter and clock, every row counting, a merged log their union. Columns (§5.3):
+
+| Column | Meaning |
+|---|---|
+| `pool_id`, `puzzle_index` | the puzzle: the pool's set id and its index in the pool (§17.2) |
+| `mode` | `normal`, `hard`, `harder` (rated modes) or `practice` (§17.4) |
+| `rated` | 1 iff the attempt counts for the rating (§17.5); 1 exactly in a rated mode |
+| `outcome`, `reason` | `success` (`solved`) or `failure` (`mistake`, `hint`) (§17.3) |
+| `puzzle_rating` | the puzzle's rating in the pool |
+| `user_rating` | the rating it was served at: the user's serving rating, or practice's rating |
+| `duration_ms` | the time from the setup move to the decision, pauses left out (§7.4) |
 
 ### 5.5 Derived metrics (non-exhaustive)
 
@@ -1118,15 +1163,15 @@ included; it is disabled otherwise. Rated endgames have no pause.
   screen's controls, ↑ / ↓ move between them (wrapping), Space, Return or
   Enter activate one; a focus ring is shown only for keyboard focus. Every
   item has its label as its accessible name.
-- **Home screen** (also the set manager, §4.2): two sections, each listing
+- **Home screen** (also the set manager, §4.2): three sections. The two set sections list
   sets in the same order (the bundled sets first, in §4.2 order, then user sets in
   file-name order).
 
-  **Training cycles** (top), with a **History** button beside its title (the
-  History page, below): one card per loadable set with an active run (§5.4).
+  **Training cycles** (top): one card per loadable set with an active run (§5.4).
   A run that has ended (completed, deleted, or its set removed) has no card;
-  it is in the History. Without any card, a hint says how to begin: "Plan
-  training cycle…" in a set's menu under Puzzle sets. Each card shows the set
+  it is in the History. Without any card (no set is in use, whether between cycles of
+  an ended run or never trained) the whole section, title included, is hidden, and
+  Rated puzzles comes first. Each card shows the set
   name, puzzle count and source (built-in or file name); the current cycle
   ("Cycle *n* of *planned*", numbered within the run, §6.2) and puzzles solved
   in it; the cycle day ("Day *d* of *length*", day 1 being the cycle's start
@@ -1148,7 +1193,10 @@ included; it is disabled otherwise. Rated endgames have no pause.
   The card goes; a new run can be planned from the set's row. The active
   set's card is highlighted and has keyboard focus.
 
-  **Puzzle sets** (below, with "Import set…" beside its title): a table with
+  **Rated puzzles** (always shown, below Training cycles): the card of §17.6.
+
+  **Puzzle sets** (below, with **History** and "Import set…" beside its title; History opens the
+  History page, below): a table with
   one row per loadable set, trained or not: the set name (its puzzle count
   and source as the tooltip), a round green play button that starts free play
   (§7.3; tooltip "Play the puzzles in random order. Nothing is recorded.",
@@ -4237,6 +4285,13 @@ It lands in milestones; each part names the card that implements it:
 | **M3** transfer folder | transfer folder | §9.1 `transfer`; §16.14; §8 *Transfer folder*, quitting, startup |
 | **M4** automatic sync | later | direction only (§16.16, DESIGN §13) |
 | **Rated endgames** | events, migration, Glicko, `.wpsave` (endgames DESIGN §19 WP 2c) | §5.3 schema 7; endgame attempts in §16.1, §16.3, §16.9–§16.12, §16.14; format 2 (§16.5–§16.7, §16.16) |
+| **Rated puzzles** | puzzle attempts, migration, `.wpsave` (§17) | §5.3 schema 8; puzzle attempts wherever endgame attempts are (§16.1, §16.3, §16.9–§16.12, §16.14); format 3 (§16.5–§16.7, §16.16) |
+
+**Puzzle attempts** (rated puzzles, §17.3) are handled exactly as endgame attempts throughout this
+section: wherever it names endgame attempts (their append, log order and counter, §16.1; an
+`erase_all` covering them, and a `delete_run` never, §16.3; export, previews, restore, merge and
+the transfer folder's `max_seq`, §16.9–§16.14), puzzle attempts are meant too, with their own
+member (§16.5) and their own counts in the previews (§16.10).
 
 Device ids, origins and set ids written as text (save files, `sync_meta` keys) are 32 lowercase
 hexadecimal digits (`uuid.UUID.hex` byte order for sets, §3.2); digests are 64.
@@ -4376,14 +4431,18 @@ that merges replay it on every device instead of bringing the deleted events bac
 | 3 | `known_sets.jsonl.zst` | JSONL | every `known_sets` row, by `set` |
 | 4 | `tombstones.jsonl.zst` | JSONL | every tombstone, in log order |
 | 5 | `endgame_attempts.jsonl.zst` | JSONL | every endgame attempt, in log order (format 2) |
-| 6 | `settings.json` | JSON | the synced settings |
-| 7 | `openings.json` | JSON | the opening folders and pins; optional |
-| 8… | `files/…` | bytes | the user's files, byte for byte; optional |
+| 6 | `puzzle_attempts.jsonl.zst` | JSONL | every rated-puzzle attempt, in log order (format 3) |
+| 7 | `settings.json` | JSON | the synced settings |
+| 8 | `openings.json` | JSON | the opening folders and pins; optional |
+| 9… | `files/…` | bytes | the user's files, byte for byte; optional |
 
-Members 1–6 are required. This is **format 2**, which writers write. A **format-1** file (written
-before rated endgames, schema 6) has `endgames.jsonl.zst` as member 5 instead — one line per row
-of the themed trainer's `endgame_stats`, which migration 7 dropped — and its manifest counts it as
-`endgame_rows`; readers read such files (§16.6) and ignore that member. The `files/` members:
+Members 1–7 are required. This is **format 3**, which writers write. A **format-2** file (written
+before rated puzzles, schema 7) has no member 6 (its `settings.json` and `openings.json` follow
+member 5) and no `counts.puzzle_attempts`; readers read it as a file without puzzle attempts. A
+**format-1** file (written before rated endgames, schema 6) has `endgames.jsonl.zst` as member 5
+instead — one line per row of the themed trainer's `endgame_stats`, which migration 7 dropped —
+and no member 6, and its manifest counts member 5 as `endgame_rows`; readers read such files
+(§16.6) and ignore that member. The `files/` members:
 
 | Member | Source (§4.1) | Which files |
 |---|---|---|
@@ -4402,13 +4461,13 @@ tablebases and everything under `user_cache_dir` never are.
 
 ```json
 {
-  "format": 2,
-  "app_version": "0.13.0",
+  "format": 3,
+  "app_version": "0.14.0",
   "created_ms": 1793836860000,
   "utc_offset_s": 3600,
   "device": {"id": "00112233445566778899aabbccddeeff", "name": "Desk"},
-  "schema_version": 7,
-  "counts": {"events": 25695, "endgame_attempts": 412, "tombstones": 1, "known_sets": 9, "files": 14},
+  "schema_version": 8,
+  "counts": {"events": 25695, "endgame_attempts": 412, "puzzle_attempts": 960, "tombstones": 1, "known_sets": 9, "files": 14},
   "max_seq": {"00112233445566778899aabbccddeeff": 25012, "9c4e0b6f2a1d47e8b35f6a7c8d9e0f12": 731},
   "sets": {"0f0e0d0c0b0a09080706050403020100": {"events": 20211, "solved": 4380}},
   "members": {
@@ -4420,13 +4479,13 @@ tablebases and everything under `user_cache_dir` never are.
 
 | Key | Value |
 |---|---|
-| `format` | `2` (`1` in files written before rated endgames). |
+| `format` | `3` (`2` in files written before rated puzzles, `1` before rated endgames). |
 | `app_version` | The writer's `chess_trainer.__version__`; at most 100 characters. |
 | `created_ms`, `utc_offset_s` | The writer's clock when the export began. |
 | `device` | The writer's `device_id` and `device_name` (§16.1). |
-| `schema_version` | The writer's database schema version (§5.2): ≥ 7 in format 2; 6 in format 1. |
-| `counts` | Records in `events`, `endgame_attempts`, `tombstones` and `known_sets`, and the number of `files/` members (format 1: `endgame_rows`, the records of `endgames`, instead of `endgame_attempts`). |
-| `max_seq` | For every origin with an event, endgame attempt or tombstone in the file, the largest `origin_seq` among them. |
+| `schema_version` | The writer's database schema version (§5.2): ≥ 8 in format 3; 7 in format 2; 6 in format 1. |
+| `counts` | Records in `events`, `endgame_attempts`, `puzzle_attempts`, `tombstones` and `known_sets`, and the number of `files/` members (format 2: no `puzzle_attempts`; format 1: neither, and `endgame_rows`, the records of `endgames`, instead of `endgame_attempts`). |
+| `max_seq` | For every origin with an event, endgame or puzzle attempt, or tombstone in the file, the largest `origin_seq` among them. |
 | `sets` | For every set with an event in the file: its `events` and its `puzzle_solved` events (`solved`), for previews. |
 | `members` | Every member but the manifest, with its content's `size` in bytes and `sha256` (hex). |
 
@@ -4454,7 +4513,7 @@ A key the event's type does not use is absent. `d` holds what §5.4 allows: `cyc
 `mode` (`learn` or `practice`); `move_attempted`: `hint` (1 or 2, with `ok` 0); `run_archived`:
 optionally `reason` (`deleted` or `set_removed`); `goal_reached`: `quota` and `solved_today`
 (integers ≥ 0). Other keys inside `d` are kept as they are. Across lines: keys strictly ascending
-in log order; `(o, s)` unique over events, endgame attempts and tombstones; every `sh` names an earlier line of the
+in log order; `(o, s)` unique over events, endgame and puzzle attempts, and tombstones; every `sh` names an earlier line of the
 same origin that is a `puzzle_shown` of the same set, cycle and puzzle index.
 
 **`known_sets.jsonl.zst`**, one line per row, sorted by `set`, sets unique: `set`, `digest`,
@@ -4471,6 +4530,12 @@ columns of §5.3 under their names — `position` (`position_id`, 32 lowercase h
 `target`, `orientation`, `seed`, `mode`, `rated`, `outcome`, `reason`, `position_rating`,
 `user_rating`, `user_moves`, `duration_ms`, `threshold` — every one present, with the table's
 checks.
+
+**`puzzle_attempts.jsonl.zst`** (format 3), one line per attempt, in log order (keys strictly
+ascending, `(o, s)` unique as above): `o`, `s`, `ord` (≥ `ts`), `ts`, `off` as in events, and the
+columns of §5.3 — `pool` (`pool_id`, 32 lowercase hexadecimal digits), `i` (`puzzle_index`),
+`mode`, `rated`, `outcome`, `reason`, `puzzle_rating`, `user_rating`, `duration_ms` — every one
+present, with the table's checks.
 
 **`endgames.jsonl.zst`** (format 1 only) is read as a member (§16.6 rules 1–3 and its manifest
 size and digest); its records are not parsed and nothing uses them, but its lines are counted:
@@ -4501,9 +4566,9 @@ rejected for:
    256 MiB; a `.zst` member that is not one frame with its content size and a checksum that
    holds; a line above 1 MiB (before its `\n`); a non-empty JSONL member not ending in `\n`, or
    with an empty line.
-4. **Manifest**: a `format` that is not an integer, or above 2 (*newer format*), or below 1; a
-   `schema_version` above this app's (*newer schema*), other than 6 in format 1, or below 7 in
-   format 2; a field of the wrong type or range; `members` not listing exactly the other members
+4. **Manifest**: a `format` that is not an integer, or above 3 (*newer format*), or below 1; a
+   `schema_version` above this app's (*newer schema*), other than 6 in format 1 or 7 in format 2,
+   or below 8 in format 3; a field of the wrong type or range; `members` not listing exactly the other members
    (of its format); a size or SHA-256 that does not match.
 5. **Records**: not UTF-8 or not JSON, an object with a repeated key, `NaN` or `Infinity`, a
    field of the wrong type or out of range, a required field missing or one the record does not
@@ -4516,8 +4581,8 @@ format); device-local keys found in `settings.json` are dropped. A manifest's
 `format` and `schema_version` are checked before anything else but the archive and that member,
 so a file of a newer version is reported as one (§16.11) whatever else it holds. The transfer
 folder's offers (§16.14) first read a manifest alone, with checks 1–4 for that member; the full
-read comes before anything is merged. Readers accept format 1 with schema 6 and format 2 with
-every `schema_version` from 7 to their own (§16.16).
+read comes before anything is merged. Readers accept format 1 with schema 6, format 2 with schema
+7 and format 3 with every `schema_version` from 8 to their own (§16.16).
 
 ### 16.7 Test vectors
 
@@ -4579,9 +4644,29 @@ content, has this `manifest.json`, 930 bytes, SHA-256
 {"app_version":"0.13.0","counts":{"endgame_attempts":1,"events":1,"files":0,"known_sets":1,"tombstones":0},"created_ms":1793836960000,"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":2,"max_seq":{"00112233445566778899aabbccddeeff":5},"members":{"endgame_attempts.jsonl.zst":{"sha256":"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},"events.jsonl.zst":{"sha256":"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},"known_sets.jsonl.zst":{"sha256":"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},"settings.json":{"sha256":"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},"tombstones.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},"schema_version":7,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},"utc_offset_s":3600}
 ```
 
+Those are format 2, which readers still read (without its member 6: no puzzle attempts). In
+**format 3**, a rated-puzzle attempt (`origin_seq` 6, `ord` = `ts_ms` = 1793836950000, offset
+3600, pool `5c1f0f7e9d0a4b8ea6f42f3c8f1d7a91`, puzzle 4242, mode hard, rated, failure by mistake,
+puzzle rating 1180, user rating 1030, 21 s) is this line, 271 bytes with its `\n`, SHA-256
+`bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7`:
+
+```
+{"duration_ms":21000,"i":4242,"mode":"hard","o":"00112233445566778899aabbccddeeff","off":3600,"ord":1793836950000,"outcome":"failure","pool":"5c1f0f7e9d0a4b8ea6f42f3c8f1d7a91","puzzle_rating":1180,"rated":1,"reason":"mistake","s":6,"ts":1793836950000,"user_rating":1030}
+```
+
+The tiny save in format 3 (app 0.14.0, schema 8, exported at 1793836960000, offset 3600), with the
+format-2 tiny save's records plus that attempt as its `puzzle_attempts.jsonl.zst` content, has this
+`manifest.json`, 1,067 bytes, SHA-256
+`032d9b519cc2ceea6c30196c145e1ea83dbb42780d8f610b7d978328865f9f06`:
+
+```
+{"app_version":"0.14.0","counts":{"endgame_attempts":1,"events":1,"files":0,"known_sets":1,"puzzle_attempts":1,"tombstones":0},"created_ms":1793836960000,"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":3,"max_seq":{"00112233445566778899aabbccddeeff":6},"members":{"endgame_attempts.jsonl.zst":{"sha256":"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},"events.jsonl.zst":{"sha256":"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},"known_sets.jsonl.zst":{"sha256":"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},"puzzle_attempts.jsonl.zst":{"sha256":"bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7","size":271},"settings.json":{"sha256":"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},"tombstones.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},"schema_version":8,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},"utc_offset_s":3600}
+```
+
 These vectors MUST be covered by unit tests, together with round trips (export, read, the same
 records; the same data, the same bytes), reading the format-1 tiny save (its endgame member
-ignored) and a rejection test for each rule of §16.6.
+ignored) and the format-2 tiny save (no puzzle attempts), and a rejection test for each rule of
+§16.6.
 
 ### 16.8 Backups
 
@@ -4842,14 +4927,106 @@ exception reaching it; each is logged:
   `endgame_attempts.jsonl.zst`, and `counts.endgame_rows` by `counts.endgame_attempts`. Readers
   read format 1 as written then, ignoring its member 5 (§16.5): restoring or merging such a file
   brings no endgame data, as migration 7 keeps none locally. Apps before format 2 refuse format-2
-  files as *newer format*.
+  files as *newer format*. **Format 3** (rated puzzles) added member 6,
+  `puzzle_attempts.jsonl.zst`, and `counts.puzzle_attempts`; readers read format 2 as a file
+  without puzzle attempts, and apps before format 3 refuse format-3 files as *newer format*.
 - `schema_version` versions what the event log may hold. A migration after which the log may hold
   something a schema-6 reader rejects (an event type, a strategy kind, a meaning of `data`) makes
   writers record its version, so older apps refuse those files (*newer schema*). Migration 7
-  (schema 7) let the log hold endgame attempts; its files are format 2. Readers accept schema 6
-  (format 1) and every version from 7 up to their own (format 2); how a file of an older version
+  (schema 7) let the log hold endgame attempts; its files are format 2. Migration 8 (schema 8)
+  let it hold rated-puzzle attempts; its files are format 3. Readers accept schema 6 (format 1),
+  7 (format 2) and every version from 8 up to their own (format 3); how a file of an older version
   is read is specified with each later migration.
 - **M4** (direction only, DESIGN §13): automatic background sync over the same files — each device
   keeps its own save file in the shared folder and merges the others' without asking, which the
   union merge (idempotent, any order) and tombstones already allow. Until then nothing merges
   without the user's yes, and settings are not merged key by key.
+
+## 17. Rated puzzles
+
+Rated puzzles serve single puzzles from a bundled pool at the user's own puzzle rating, outside
+any Woodpecker training cycle; a fixed-rating practice serves them at a chosen rating without
+touching the rating. The pool, selection and rating mirror rated endgames (§12) where they can.
+
+### 17.1 Decisions
+
+1. **A bundled pool, Lichess's ratings trusted.** No rating of our own is computed for a puzzle.
+2. **One puzzle rating**, Glicko-2 from 1000, separate from the endgame rating, derived from the
+   attempts and never stored (§17.5).
+3. **Modes as rated endgames**: Normal, Hard and Harder aim at the rating plus 0, 150 and 300.
+4. **Strict solving** (§7): only the encoded line counts. The first wrong move decides.
+5. **No timer, no daily goal, no statistics page** (a statistics page may come later).
+6. **No perceived repetition**: the pool is large enough that a puzzle is practically never
+   served twice; it is technically possible once everything near the rating has been served.
+
+### 17.2 The pool
+
+`resources/puzzles/rated_pool.wpset`, a `.wpset` (§3) with a fixed set id, built by
+`scripts/build_rated_puzzle_pool.py` from `lichess_db_puzzle.csv.zst` (CC0-1.0; its SHA-256 in
+the `source_sha256` metadata). The build keeps puzzles with rating 400–2999, rating deviation
+≤ 80, popularity ≥ 80 and at least 500 plays; drops a puzzle where a move other than the solution
+also mates (as the default set, §10.4); buckets the rest into bands of 50 rating points and takes
+up to 2,000 per band, in the order of a seeded SHA-256 of the puzzle id, so one CSV always gives
+the same pool. The pool is sorted by rating, then Lichess id, one section per band (labelled
+`1500-1549`), every puzzle with its Lichess rating and no themes. The published pool's lines are
+immutable under its set id (§3.7); `--check` verifies the bundled file reads, has the set id and
+is sorted. The current pool holds 77,397 puzzles (1.6 MB); bands 700–2549 are full, the bands
+at the ends thinner.
+
+The pool is not a library set (§4.2): it is never listed, trained in cycles, registered in
+`known_sets` or offered for free play. It is read on the first run of rated puzzles (and for the
+About dialog's credit, §9.3); a pool that does not read is reported ("Rated puzzles are
+unavailable", with the reason) and logged. A puzzle is identified as `(pool set id, index)`.
+
+### 17.3 An attempt
+
+A run of rated puzzles or practice plays on the solving page as free play does (§7.3), one
+puzzle after another (Next, or auto-advance), with the puzzle's rating shown (§8):
+
+- The **decision** is the first of: a wrong move (failure, `mistake`), a hint (failure, `hint`),
+  **Show solution** (failure, `hint`), or solving the line without any of these (success,
+  `solved`). The attempt's row (§5.4) is written then. After a failure play goes on until the line
+  is solved or shown; nothing more is recorded. Leaving before the decision records nothing.
+- Recorded: the pool and puzzle index, the mode, the rated flag, outcome and reason, the puzzle's
+  rating, the rating it was served at, and the time from the setup move to the decision (pauses
+  left out, §7.4).
+
+### 17.4 Selection
+
+`rated_puzzles/picker.py` chooses the next puzzle (pure: the pool's ratings, the attempt rows, a
+random source):
+
+- **Modes**: *Normal*, *Hard* and *Harder* are rated and aim at the user's serving rating (the
+  shown rating within 600–2600, §12.11) plus 0, 150 and 300; *Practice* aims at a rating the user
+  chooses (600–2600, steps of 25) and is not rated. The target is clamped to the pool's ratings.
+- **Window**: puzzles within 50 of the target, widened by 50 at a time while it holds no puzzle
+  that has never been served (has no attempt row of the pool), up to ±300; one of those is chosen
+  uniformly. Only when none is that near, the least recently served puzzle of the narrowest
+  non-empty window is served again. The puzzle just played is never served straight again while
+  another is in reach.
+
+### 17.5 The rating
+
+Glicko-2 over the attempts with `rated = 1`, in log order, with exactly the parameters and rules
+of the endgame rating (§12.11: start 1000, RD 350, volatility 0.06, τ = 0.5; one rating period per
+attempt against the puzzle's rating with RD 100; idle growth; RD 45–350; provisional, `1000?`,
+while RD > 110), computed by the same code over the puzzle attempts.
+
+### 17.6 The page
+
+The home screen's **Rated puzzles** section (§8; `ui/rated_puzzles_section.py`), title "Rated
+puzzles", holds one card with two rows (styled as the Puzzle sets table):
+
+- **Puzzle rating**: the user's rating (provisional marked; the RD as a tooltip), a compact
+  Normal / Hard / Harder segmented selector (Normal first; kept for the run of the app) and a round play button that
+  opens a run in that mode.
+- **Practice at a fixed rating** ("Not rated: puzzles at or near the rating you choose."): a spin
+  box (600–2600, steps of 25; it follows the rating, rounded to the steps, until the user changes
+  it in that run) and a play button that opens a practice run at that rating.
+
+On the solving page a run is labelled "Rated puzzles · *mode*" or "Practice · *rating*"; the panel
+counts the puzzles played and, after each decision, says "Solved" or "Failed" with, in a rated
+mode, the new rating and its change (e.g. "Failed · rating 987 (−13)"). The puzzle's rating is
+shown ("Rated 983"); its place in the pool, the About button, the analysis button and free play's
+"nothing is recorded" note are not. Back returns to the home screen, which
+reads the rating afresh.

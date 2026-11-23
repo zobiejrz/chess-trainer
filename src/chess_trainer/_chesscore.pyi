@@ -170,11 +170,12 @@ class EventsTable:
         known_sets: Sequence[tuple[int, int]],
         tombstones: Sequence[tuple[int, int, int]],
         attempts: Sequence[tuple[int, int, int]],
+        puzzle_attempts: Sequence[tuple[int, int, int]],
     ) -> tuple[list[tuple[int, int]], list[tuple[int, int, int]]]:
         """The cross-checks of SPEC §16.5 and the manifest's tallies, the GIL released, once
         every line is read: `known_sets` as `(set, puzzle_count)` in the file's order,
-        `tombstones` and `attempts` as `(ord, origin, s)`. Returns `max_seq` as `(origin, s)`
-        and the sets as `(set, events, solved)`, each in order of first appearance;
+        `tombstones`, `attempts` and `puzzle_attempts` as `(ord, origin, s)`. Returns `max_seq`
+        as `(origin, s)` and the sets as `(set, events, solved)`, each in order of first appearance;
         `EventsError` (kind 2) at the first failed check."""
 
     def ids(self) -> list[int]:

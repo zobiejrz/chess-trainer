@@ -556,6 +556,8 @@ class PreviewDialog(QDialog):
         self.warning: QLabel | None = None
         self.attempts_warning: QLabel | None = None
         """A restore or undo: this computer's endgame attempts it removes."""
+        self.puzzle_attempts_warning: QLabel | None = None
+        """A restore or undo: this computer's rated puzzle attempts it removes."""
         self.sets_table: QTableWidget | None = None
         self.refusal: QLabel | None = None
         self.accept_button: QPushButton | None = None
@@ -722,11 +724,25 @@ class PreviewDialog(QDialog):
             self.attempts_warning.setObjectName("previewWarning")
             self.attempts_warning.setWordWrap(True)
             content.addWidget(self.attempts_warning)
+        puzzles = preview.puzzle_attempts
+        if puzzles.missing > 0:
+            self.puzzle_attempts_warning = QLabel(
+                tr("data.preview.undo_puzzle_attempts_warning", count=puzzles.missing)
+                if undoing
+                else tr("data.preview.puzzle_attempts_warning", count=puzzles.missing)
+            )
+            self.puzzle_attempts_warning.setObjectName("previewWarning")
+            self.puzzle_attempts_warning.setWordWrap(True)
+            content.addWidget(self.puzzle_attempts_warning)
 
         lines = file_lines(preview)
         if attempts.in_file or attempts.here:
             lines.append(
                 tr("data.preview.endgame_attempts", in_file=attempts.in_file, here=attempts.here)
+            )
+        if puzzles.in_file or puzzles.here:
+            lines.append(
+                tr("data.preview.puzzle_attempts", in_file=puzzles.in_file, here=puzzles.here)
             )
         if preview.openings is OpeningsAction.WRITE:
             lines.append(tr("data.preview.openings_replaced"))
@@ -797,6 +813,16 @@ class PreviewDialog(QDialog):
                         adds=preview.stats.attempts_added,
                     )
                 )
+            puzzles = preview.puzzle_attempts
+            if puzzles.in_file or puzzles.here:
+                lines.append(
+                    tr(
+                        "data.preview.puzzle_attempts_merge",
+                        in_file=puzzles.in_file,
+                        here=puzzles.here,
+                        adds=preview.stats.puzzle_attempts_added,
+                    )
+                )
             if preview.openings is MergeOpeningsAction.REPLACE:
                 lines.append(tr("data.preview.openings_newer"))
             elif preview.openings is MergeOpeningsAction.KEEP_NEWER:
@@ -806,6 +832,9 @@ class PreviewDialog(QDialog):
         if preview.stats.attempts_covered:
             count = preview.stats.attempts_covered
             lines.append(tr("data.preview.attempts_covered", count=count))
+        if preview.stats.puzzle_attempts_covered:
+            count = preview.stats.puzzle_attempts_covered
+            lines.append(tr("data.preview.puzzle_attempts_covered", count=count))
         if preview.left_out:
             lines.append(tr("data.preview.merge_left_out", count=preview.left_out))
         lines += [

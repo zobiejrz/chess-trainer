@@ -24,14 +24,15 @@ presentation left out. In a log written by one device it is the whole log.
 
 Endgame attempts (§5.4, §12.10) are rows of their own table (`storage.endgame_attempts`), in
 the same log order and numbered from the same counter: `record_endgame_attempt` appends one,
-`endgame_attempts` reads them all.
+`endgame_attempts` reads them all. Rated-puzzle attempts (§17.3) are the same, in
+`storage.puzzle_attempts`: `record_puzzle_attempt`, `puzzle_attempts`.
 
 Save files (§16.9, §16.11, §16.12) read the whole database with `snapshot`, replace it with
 `replace_history` and add another device's history with `merge_history`. Those two (the latter
 applying received tombstones, §16.3), `erase_history` and `delete_run` are the only ways rows
 of `events` are ever deleted (§5.1); the last two write the tombstone that replays them
-elsewhere. Endgame attempts are deleted only by the first three (`delete_run` never touches
-them).
+elsewhere. Endgame and puzzle attempts are deleted only by the first three (`delete_run`
+never touches them).
 """
 
 from __future__ import annotations
@@ -52,7 +53,7 @@ from typing import Any, Self
 from chess_trainer import chesscore
 from chess_trainer.clock import Clock, Instant
 from chess_trainer.setfile import Puzzle, lines_digest
-from chess_trainer.storage import endgame_attempts, sync_meta, tombstones
+from chess_trainer.storage import endgame_attempts, puzzle_attempts, sync_meta, tombstones
 from chess_trainer.storage.db import (
     EVENTS_NO_DELETE,
     connect,
@@ -60,6 +61,7 @@ from chess_trainer.storage.db import (
     transaction,
 )
 from chess_trainer.storage.endgame_attempts import AttemptResult, EndgameAttempt
+from chess_trainer.storage.puzzle_attempts import PuzzleAttempt, PuzzleAttemptResult
 from chess_trainer.storage.tombstones import TombstoneKind as TombstoneKind
 
 
@@ -179,6 +181,8 @@ class History:
     """In log order."""
     endgame_attempts: tuple[EndgameAttempt, ...] = ()
     """In log order."""
+    puzzle_attempts: tuple[PuzzleAttempt, ...] = ()
+    """In log order."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,6 +207,8 @@ class AppliedTombstone:
     """This database's events it deleted."""
     endgame_attempts: int
     """This database's endgame attempts it deleted (an `erase_all` only)."""
+    puzzle_attempts: int = 0
+    """This database's puzzle attempts it deleted (an `erase_all` only)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,6 +228,10 @@ class MergeStats:
     """The endgame attempts inserted."""
     attempts_covered: int = 0
     """The file's endgame attempts skipped as covered by a stored `erase_all` (§16.3)."""
+    puzzle_attempts_added: int = 0
+    """The puzzle attempts inserted."""
+    puzzle_attempts_covered: int = 0
+    """The file's puzzle attempts skipped as covered by a stored `erase_all` (§16.3)."""
     known_sets_added: tuple[uuid.UUID, ...] = ()
     known_sets_updated: tuple[uuid.UUID, ...] = ()
     """Rows given the file's version (`take_sets`) or a missing lines digest."""
@@ -241,6 +251,7 @@ class MergeStats:
             self.added
             or self.tombstones
             or self.attempts_added
+            or self.puzzle_attempts_added
             or self.known_sets_added
             or self.known_sets_updated
         )
@@ -481,17 +492,20 @@ def _uci(move: chesscore.Move | str) -> str:
 
 
 def _check_attempts(
-    attempts: Sequence[EndgameAttempt], others: Collection[tuple[uuid.UUID, int]] = ()
+    attempts: Sequence[EndgameAttempt | PuzzleAttempt],
+    others: Collection[tuple[uuid.UUID, int]] = (),
+    kind: str = "endgame",
 ) -> None:
-    """Endgame attempts in strictly ascending log order, none sharing an identity with another
-    or with `others` (the events beside them); raises `EventRejectedError`."""
+    """Attempts (endgame or puzzle, `kind`) in strictly ascending log order, none sharing an
+    identity with another or with `others` (the records beside them); raises
+    `EventRejectedError`."""
     seen: set[tuple[uuid.UUID, int]] = set()
     for number, attempt in enumerate(attempts, 1):
         if number > 1 and attempt.log_key <= attempts[number - 2].log_key:
-            raise EventRejectedError(f"endgame attempt {number} is not after the one before it")
+            raise EventRejectedError(f"{kind} attempt {number} is not after the one before it")
         if attempt.identity in seen or attempt.identity in others:
             raise EventRejectedError(
-                f"endgame attempt {number} repeats an identity: {attempt.identity}"
+                f"{kind} attempt {number} repeats an identity: {attempt.identity}"
             )
         seen.add(attempt.identity)
 
@@ -551,8 +565,8 @@ class EventStore:
         self.close()
 
     def erase_history(self) -> None:
-        """Permanently delete every event and every endgame attempt: the user's explicit "Erase
-        data" (§5.1, §8).
+        """Permanently delete every event and every endgame and puzzle attempt: the user's
+        explicit "Erase data" (§5.1, §8).
 
         Events are only ever removed in whole groups (this, `delete_run`, a received tombstone
         in `merge_history`, `replace_history`), never as single rows. One transaction writes
@@ -570,6 +584,8 @@ class EventStore:
             conn.execute(EVENTS_NO_DELETE)
             endgame_attempts.delete_before(conn)
             conn.execute("DELETE FROM sqlite_sequence WHERE name = 'endgame_attempts'")
+            puzzle_attempts.delete_before(conn)
+            conn.execute("DELETE FROM sqlite_sequence WHERE name = 'puzzle_attempts'")
         self._conn.execute("VACUUM")
 
     def delete_run(
@@ -675,13 +691,14 @@ class EventStore:
                 )
             )
             attempts = tuple(endgame_attempts.read_all(conn))
+            puzzles = tuple(puzzle_attempts.read_all(conn))
         finally:
             conn.execute("COMMIT")  # a read transaction: nothing to roll back
         return Snapshot(
             self._device_id,
             device_name,
             next_seq,
-            History(events, known, tombstones, attempts),
+            History(events, known, tombstones, attempts, puzzles),
             tuple(found) if rows else (),
         )
 
@@ -722,9 +739,12 @@ class EventStore:
                     )
             rows.append(_event_row(number, event, shown_id))
         _check_attempts(history.endgame_attempts, ids.keys())
+        endgame_ids = {a.identity for a in history.endgame_attempts}
+        _check_attempts(history.puzzle_attempts, ids.keys() | endgame_ids, "puzzle")
         own = [e.event.origin_seq for e in history.events if e.event.origin == self._device_id]
         own += [t.origin_seq for t in history.tombstones if t.origin == self._device_id]
         own += [a.origin_seq for a in history.endgame_attempts if a.origin == self._device_id]
+        own += [a.origin_seq for a in history.puzzle_attempts if a.origin == self._device_id]
         with deleting_transaction(self._conn) as conn:
             conn.execute("DROP TRIGGER events_no_delete")
             conn.execute("DELETE FROM events")
@@ -747,6 +767,7 @@ class EventStore:
                 [_tombstone_row(t) for t in history.tombstones],
             )
             endgame_attempts.replace_all(conn, history.endgame_attempts)
+            puzzle_attempts.replace_all(conn, history.puzzle_attempts)
             sync_meta.raise_next_seq(conn, max(own, default=0) + 1)
         self._conn.execute("VACUUM")
 
@@ -787,6 +808,7 @@ class EventStore:
             if entries[number].event.log_key <= entries[number - 1].event.log_key:
                 raise EventRejectedError(f"event {number + 1} is not after the one before it")
         _check_attempts(history.endgame_attempts)
+        _check_attempts(history.puzzle_attempts, kind="puzzle")
         try:
             with deleting_transaction(self._conn):  # its tombstones may delete many
                 self._log_changed()
@@ -817,7 +839,7 @@ class EventStore:
         `origin_seq` among them: what the transfer folder compares a manifest's `max_seq` with
         (§16.14)."""
         found: dict[uuid.UUID, int] = {}
-        for table in ("events", "endgame_attempts", "sync_tombstones"):
+        for table in ("events", "endgame_attempts", "puzzle_attempts", "sync_tombstones"):
             rows = self._conn.execute(
                 f"SELECT origin, MAX(origin_seq) FROM {table} GROUP BY origin"
             ).fetchall()
@@ -878,10 +900,10 @@ class EventStore:
         if new:
             conn.execute("DROP TRIGGER events_no_delete")
             for t in new:
-                deleted, attempts, sets = tombstones.apply(
+                deleted, attempts, puzzles, sets = tombstones.apply(
                     conn, t.kind, t.log_key, t.set_id, t.cycles
                 )
-                applied.append(AppliedTombstone(t, deleted, attempts))
+                applied.append(AppliedTombstone(t, deleted, attempts, puzzles))
                 changed |= sets
             conn.execute(EVENTS_NO_DELETE)
         coverage = tombstones.Coverage(self.tombstones())
@@ -948,6 +970,19 @@ class EventStore:
             new_attempts.append(attempt)
         endgame_attempts.insert(conn, new_attempts)
 
+        # Puzzle attempts, likewise.
+        held = puzzle_attempts.identities(conn)
+        new_puzzles: list[PuzzleAttempt] = []
+        puzzles_covered = 0
+        for puzzle in history.puzzle_attempts:
+            if (puzzle.origin.bytes, puzzle.origin_seq) in held:
+                continue
+            if check_coverage and coverage.covers_attempt(puzzle.log_key):
+                puzzles_covered += 1
+                continue
+            new_puzzles.append(puzzle)
+        puzzle_attempts.insert(conn, new_puzzles)
+
         if merged_from is not None:
             sync_meta.record_merged(conn, *merged_from)
         return MergeStats(
@@ -957,6 +992,8 @@ class EventStore:
             tombstones=tuple(applied),
             attempts_added=len(new_attempts),
             attempts_covered=attempts_covered,
+            puzzle_attempts_added=len(new_puzzles),
+            puzzle_attempts_covered=puzzles_covered,
             known_sets_added=tuple(added_sets),
             known_sets_updated=tuple(updated_sets),
             other_versions=tuple(other_versions),
@@ -985,6 +1022,28 @@ class EventStore:
         """Every endgame attempt, of every origin, in log order (§5.2): the rating and the
         endgame statistics are derived from them (§12.11, §12.16)."""
         return endgame_attempts.read_all(self._conn)
+
+    # --- puzzle attempts (§5.4, §17.3) -------------------------------------------------
+
+    def record_puzzle_attempt(self, result: PuzzleAttemptResult) -> PuzzleAttempt:
+        """Append one decided rated-puzzle attempt in its own transaction, at the clock's
+        time, numbered and placed like an event (§5.4, §16.1)."""
+        now = self.clock.now()
+        with transaction(self._conn) as conn:
+            self._log_changed()
+            return puzzle_attempts.append(
+                conn,
+                self._device_id,
+                self._next_ord(now.ts_ms),
+                now.ts_ms,
+                now.utc_offset_s,
+                result,
+            )
+
+    def puzzle_attempts(self) -> list[PuzzleAttempt]:
+        """Every puzzle attempt, of every origin, in log order (§5.2): the puzzle rating is
+        derived from them (§17.5)."""
+        return puzzle_attempts.read_all(self._conn)
 
     # --- known sets (§3.7) ---------------------------------------------------------------
 
@@ -1294,11 +1353,12 @@ class EventStore:
         return event
 
     def _next_ord(self, ts_ms: int) -> int:
-        """`max(ts_ms, H + 1)`, H the largest `ord` of the events, endgame attempts and
+        """`max(ts_ms, H + 1)`, H the largest `ord` of the events, endgame and puzzle attempts and
         tombstones; `ts_ms` with none (§16.1)."""
         (highest,) = self._conn.execute(
             "SELECT MAX(o) FROM (SELECT MAX(ord) AS o FROM events "
             "UNION ALL SELECT MAX(ord) FROM endgame_attempts "
+            "UNION ALL SELECT MAX(ord) FROM puzzle_attempts "
             "UNION ALL SELECT MAX(ord) FROM sync_tombstones)"
         ).fetchone()
         return ts_ms if highest is None else max(ts_ms, highest + 1)

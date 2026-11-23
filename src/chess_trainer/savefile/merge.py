@@ -144,7 +144,7 @@ class TombstoneMerge:
     events: int
     """This computer's events it deletes."""
     attempts: int = 0
-    """This computer's endgame attempts it deletes (an `erase_all` only)."""
+    """This computer's endgame and puzzle attempts it deletes (an `erase_all` only)."""
 
     @property
     def deletes(self) -> int:
@@ -180,6 +180,8 @@ class MergePreview:
     `openings.json` left as it is."""
     stats: MergeStats = field(default_factory=MergeStats)
     """The database part, from the dry run."""
+    puzzle_attempts: AttemptsPreview = field(default_factory=AttemptsPreview)
+    """The puzzle attempts in the file and here; `missing` is unused."""
 
     @property
     def ok(self) -> bool:
@@ -589,7 +591,7 @@ def _plan(path: Path, store: EventStore, paths: AppPaths) -> _Plan:
                 a.tombstone.set_id,
                 None if a.tombstone.set_id is None else names.get(a.tombstone.set_id),
                 a.events,
-                a.endgame_attempts,
+                a.endgame_attempts + a.puzzle_attempts,
             )
             for a in stats.tombstones
         ),
@@ -599,6 +601,7 @@ def _plan(path: Path, store: EventStore, paths: AppPaths) -> _Plan:
         stats.covered,
         tuple(notes),
         stats,
+        AttemptsPreview(len(save.puzzle_attempts), len(snapshot.history.puzzle_attempts)),
     )
     return _Plan(
         preview,

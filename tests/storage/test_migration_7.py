@@ -81,7 +81,7 @@ def test_migration_7_drops_the_endgame_rows_and_keeps_everything_else(tmp_path: 
     clock = ManualClock(datetime(2026, 11, 6, 12, tzinfo=UTC))
     with EventStore.open(path, clock, backups_dir=tmp_path / "backups") as store:
         conn = store._conn
-        assert schema_version(conn) == SCHEMA_VERSION == 7
+        assert schema_version(conn) == SCHEMA_VERSION == 8
         names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master")}
         assert "endgame_stats" not in names
         assert {

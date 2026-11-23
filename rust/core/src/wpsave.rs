@@ -223,6 +223,7 @@ pub enum Member {
     KnownSets,
     Tombstones,
     EndgameAttempts,
+    PuzzleAttempts,
 }
 
 /// A rule of §16.6 that the member breaks: its class, member and line (from 1), and the message
@@ -603,7 +604,7 @@ pub struct Pending {
 }
 
 /// The manifest's tallies of a file's records (`_tallies`): per origin the largest `s` of its
-/// events, tombstones and endgame attempts, and per set its events and `puzzle_solved` events,
+/// events, tombstones and endgame and puzzle attempts, and per set its events and `puzzle_solved` events,
 /// each in order of first appearance.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Tallies {
@@ -739,18 +740,19 @@ impl EventsTable {
     /// tallies: the known sets (`(set, puzzle_count)`, in the file's order) sorted and unique;
     /// the events in strictly ascending log order, `(o, s)` unique, each set known, each `i`
     /// below its set's count, each `sh` naming an earlier `puzzle_shown` of the same origin,
-    /// set, cycle and puzzle; the tombstones and the endgame attempts (`(ord, o, s)`) each in
+    /// set, cycle and puzzle; the tombstones, the endgame and the puzzle attempts (`(ord, o, s)`) each in
     /// strictly ascending log order, their `(o, s)` unique with the events'.
     pub fn check(
         &self,
         known_sets: &[(u128, i64)],
         tombstones: &[(i64, u128, i64)],
         attempts: &[(i64, u128, i64)],
+        puzzle_attempts: &[(i64, u128, i64)],
     ) -> Result<Result<Tallies, EventsError>, UsageError> {
         if !self.is_complete() {
             return Err(UsageError("not every line is read"));
         }
-        Ok(self.checked(known_sets, tombstones, attempts))
+        Ok(self.checked(known_sets, tombstones, attempts, puzzle_attempts))
     }
 
     fn checked(
@@ -758,6 +760,7 @@ impl EventsTable {
         known_sets: &[(u128, i64)],
         tombstones: &[(i64, u128, i64)],
         attempts: &[(i64, u128, i64)],
+        puzzle_attempts: &[(i64, u128, i64)],
     ) -> Result<Tallies, EventsError> {
         let mut previous_set = None;
         for (n, &(set, _)) in known_sets.iter().enumerate() {
@@ -843,6 +846,11 @@ impl EventsTable {
                 Member::EndgameAttempts,
                 "endgame attempts must be in strictly ascending log order",
             ),
+            (
+                puzzle_attempts,
+                Member::PuzzleAttempts,
+                "puzzle attempts must be in strictly ascending log order",
+            ),
         ];
         for (records, member, order_message) in others {
             let mut previous: Option<(i64, u128, i64)> = None;
@@ -858,10 +866,15 @@ impl EventsTable {
             }
         }
         drop(identities);
-        Ok(self.tallies(tombstones, attempts))
+        Ok(self.tallies(tombstones, attempts, puzzle_attempts))
     }
 
-    fn tallies(&self, tombstones: &[(i64, u128, i64)], attempts: &[(i64, u128, i64)]) -> Tallies {
+    fn tallies(
+        &self,
+        tombstones: &[(i64, u128, i64)],
+        attempts: &[(i64, u128, i64)],
+        puzzle_attempts: &[(i64, u128, i64)],
+    ) -> Tallies {
         let mut tallies = Tallies::default();
         let mut max_seq_at: HashMap<u128, usize> = HashMap::new();
         let mut max_seq =
@@ -891,7 +904,7 @@ impl EventsTable {
                 entry.2 += i64::from(row.kind == EventKind::PuzzleSolved);
             }
         }
-        for &(_, origin, seq) in tombstones.iter().chain(attempts) {
+        for &(_, origin, seq) in tombstones.iter().chain(attempts).chain(puzzle_attempts) {
             max_seq(origin, seq, &mut tallies);
         }
         tallies

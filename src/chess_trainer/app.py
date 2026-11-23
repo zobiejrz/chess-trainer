@@ -95,6 +95,7 @@ from chess_trainer.ui.threads import lingering, wait_for_lingering
 
 if TYPE_CHECKING:  # the pages built on first use, and what only they need (see the module)
     from chess_trainer.analysis import Opened
+    from chess_trainer.endgames import rating as glicko
     from chess_trainer.endgames.turn import SessionEngines
     from chess_trainer.engines import EngineProblem
     from chess_trainer.openings import OpeningFolder, OpeningProgress
@@ -307,6 +308,7 @@ class MainWindow(QMainWindow):
         self.sidebar.about_requested.connect(self.open_about)
         home.open_requested.connect(self.open_set)
         home.play_requested.connect(self.open_free_play)
+        home.rated_requested.connect(self.open_rated_play)
         home.stats_requested.connect(self.open_stats)
         home.history_requested.connect(self.show_history)
         solving.home_requested.connect(self._solving_back)
@@ -761,12 +763,20 @@ class MainWindow(QMainWindow):
             folders.append((tr("about.pieces_folder"), self._pieces_dir))
         pieces = scan_renderable(self._pieces_dir).sets.values()
         pool = self._endgame_pool().get() if self._endgame_pool is not None else None
+        from chess_trainer.rated_puzzles import PoolError, load_pool
+
+        try:
+            puzzle_pool: PuzzleSet | None = load_pool().puzzle_set
+        except PoolError:
+            _log.exception("the rated-puzzle pool does not read: no credit")
+            puzzle_pool = None
         dialog = self._about_dialog = AboutDialog(
             asset_credits(
                 [entry.puzzle_set for entry in library.bundled_entries()],
                 pieces,
                 [loads(data) for data in read_bundled_openings()],
                 pool if isinstance(pool, Pool) else None,
+                puzzle_pool,
             ),
             library_credits(),
             folders,
@@ -1085,6 +1095,22 @@ class MainWindow(QMainWindow):
         self._set_title(tr_key("app.title_set"), entry.name)
         self.solving.load_next()
 
+    def open_rated_play(self, mode: Mode, practice_at: int | None) -> None:
+        """Rated puzzles in `mode`, or practice at `practice_at` (§17.3); the active set stays
+        as it is. The pool is read on the first run."""
+        from chess_trainer.rated_puzzles import PoolError, RatedPlay, load_pool
+
+        try:
+            pool = load_pool()
+        except PoolError as exc:
+            _log.exception("the rated-puzzle pool does not read")
+            self._dialogs.error(tr("rated_puzzles.unavailable_title"), str(exc))
+            return
+        self.solving.set_free_play(RatedPlay(pool, self._store, mode, practice_at=practice_at))
+        self._show_view(self.solving)
+        self._set_title(None)
+        self.solving.load_next()
+
     def open_stats(self, entry: SetEntry) -> None:
         """Show the cycle and puzzle statistics of `entry`'s active run (§8)."""
         from chess_trainer.ui.stats_view import BACK_HOME
@@ -1267,7 +1293,20 @@ def create_main_window(
             piece_sets,
             goal_popup=goal_popup,
         )
-        home = HomeView(library, trainer_for, settings, dialogs=dialogs, plan=plan)
+
+        def current_puzzle_rating() -> glicko.Rating:
+            from chess_trainer.rated_puzzles import puzzle_rating
+
+            return puzzle_rating(store.puzzle_attempts(), store.clock.now().ts_ms)
+
+        home = HomeView(
+            library,
+            trainer_for,
+            settings,
+            dialogs=dialogs,
+            plan=plan,
+            puzzle_rating=current_puzzle_rating,
+        )
         players = PlayerRegistry(settings)
         opening_library = OpeningLibrary(paths.openings_dir, store)
         folder_store = FolderStore(paths.openings_dir)

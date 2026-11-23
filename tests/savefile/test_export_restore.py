@@ -604,7 +604,7 @@ def assert_unchanged(root: DeviceRoot, before: object, files: dict[str, bytes]) 
 
 @pytest.mark.parametrize(
     ("changes", "app_version"),
-    [({"format": 3}, "2.0.0"), ({"schema_version": 99}, "0.11.0")],
+    [({"format": 4}, "2.0.0"), ({"schema_version": 99}, "0.11.0")],
 )
 def test_a_newer_file_is_refused(
     laptop: DeviceRoot,

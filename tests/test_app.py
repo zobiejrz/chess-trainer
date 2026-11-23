@@ -904,6 +904,29 @@ def test_free_play_records_nothing(qtbot: QtBot, tmp_path: Path, clock: ManualCl
     window.close()
 
 
+def test_rated_puzzles_from_the_home_screen(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    window.settings.update(animation_ms=0, setup_move_delay_ms=0, opponent_reply_delay_ms=0)
+    home = window.home
+    assert home.cycles_section.isHidden() and home.rated.rating_label.text() == "1000?"
+    home.rated.play_button.click()
+    solving = window.solving
+    assert window.current_view() is solving
+    assert solving.review_label.text() == "Rated puzzles · Normal"
+    solver = solving.solver
+    assert solver is not None and 900 <= (solver.puzzle.rating or 0) <= 1100
+    solving.show_solution_button.click()  # a failure, as a hint
+    qtbot.waitUntil(lambda: bool(window._store.puzzle_attempts()))
+    [attempt] = window._store.puzzle_attempts()
+    assert attempt.rated and not attempt.success
+    solving.back_button.click()
+    assert window.current_view() is home
+    assert home.rated.rating.shown < 1000  # the home screen reads the new rating
+    window.close()
+
+
 class YesDialogs:
     """Confirms everything and records what was asked."""
 

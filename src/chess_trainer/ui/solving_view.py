@@ -91,6 +91,7 @@ from chess_trainer.openings import (
     line_groups,
 )
 from chess_trainer.pieceset import PieceSetScan
+from chess_trainer.rated_puzzles import Decision, RatedPlay
 from chess_trainer.scheduling import CycleInProgressError
 from chess_trainer.settings import Settings, SettingsStore
 from chess_trainer.solving import (
@@ -114,6 +115,8 @@ from chess_trainer.ui.formatting import cycle_name, format_elapsed, format_score
 from chess_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import AnalysisButton, InfoButton, NavButton, NavIcon, PauseButton
+from chess_trainer.ui.rated_puzzles_section import MODE_NAMES as RATED_MODE_NAMES
+from chess_trainer.ui.rated_puzzles_section import rating_text
 from chess_trainer.ui.sound import Sound, SoundService, move_sound
 from chess_trainer.ui.theme import board_theme
 from chess_trainer.ui.widgets import GroupedComboBox
@@ -149,6 +152,23 @@ class Tone(StrEnum):
     NEUTRAL = "neutral"
     GOOD = "good"
     BAD = "bad"
+
+
+def rated_progress(play: RatedPlay) -> str:
+    """Rated puzzles' panel line: the puzzles played, then the latest decision with the rating
+    and its change (§17.6)."""
+    lines = [tr("rated_puzzles.progress", count=play.played)]
+    decision = play.decision
+    if decision is not None:
+        success = decision.attempt.success
+        if play.rated:
+            key = tr_key("rated_puzzles.solved") if success else tr_key("rated_puzzles.failed")
+            change = f"{decision.change:+d}"
+            lines.append(tr(key, rating=rating_text(decision.after), change=change))
+        else:
+            solved = tr_key("rated_puzzles.practice_solved")
+            lines.append(tr(solved if success else tr_key("rated_puzzles.practice_failed")))
+    return "\n".join(lines)
 
 
 def _label(text: str = "", name: str | None = None) -> QLabel:
@@ -579,6 +599,8 @@ class SolvingView(QWidget):
         self._opening = None
         self._practice = None
         self._free_play = free_play
+        if isinstance(free_play, RatedPlay):
+            free_play.on_decided = self._rated_decided
         self._solver = None
         self._set_history(None)
         self._leave_review()
@@ -712,6 +734,8 @@ class SolvingView(QWidget):
             return
         if solver.phase is SolvePhase.SOLVED:
             return
+        if isinstance(self._free_play, RatedPlay):
+            self._free_play.forfeit()  # showing the solution fails a rated puzzle (§17.3)
         self._revealing = True
         self._set_interactive(False)
         self._update_premoves()
@@ -1100,8 +1124,16 @@ class SolvingView(QWidget):
         self.section_label.setVisible(not opening)
         self.opening_box.setVisible(opening and not practice)
         self.practice_label.setVisible(practice or free)
+        rated = isinstance(self._free_play, RatedPlay) and not reviewing
         for widget in (self.review_label, self.review_note, self.analysis_button):
             widget.setVisible(reviewing or free)
+        self.review_note.setVisible(reviewing or (free and not rated))
+        self.analysis_button.setVisible(reviewing or (free and not rated))
+        # a pool puzzle's place in the pool means nothing to the user; the pool has no About
+        self.puzzle_caption.setVisible(not opening and not rated)
+        self.puzzle_label.setVisible(not practice and not rated)
+        self.section_label.setVisible(not opening and not rated)
+        self.info_button.setVisible(not rated)
         self.reset_button.setVisible(reviewing)
         if not training:
             self.start_cycle_button.hide()
@@ -1138,7 +1170,14 @@ class SolvingView(QWidget):
             self.next_button.setText(
                 tr(tr_key("openings.next") if opening else tr_key("solving.next"))
             )
-            if self._free_play is not None:
+            rated = self._free_play
+            if isinstance(rated, RatedPlay):
+                if rated.practice_at is not None:
+                    text = tr("rated_puzzles.label_practice", rating=rated.practice_at)
+                else:
+                    text = tr("rated_puzzles.label_rated", mode=tr(RATED_MODE_NAMES[rated.mode]))
+                self.review_label.setText(text)
+            elif self._free_play is not None:
                 self.review_label.setText(tr("free_play.label"))
             return
         self._set_back_text(tr("review.back"), tr("review.back_tip"))
@@ -1548,9 +1587,17 @@ class SolvingView(QWidget):
     def _refresh_free_play(self) -> None:
         free_play = self._free_play
         assert free_play is not None
+        if isinstance(free_play, RatedPlay):
+            self.practice_label.setText(rated_progress(free_play))
+            return
         self.practice_label.setText(
             tr("free_play.progress", played=free_play.played, count=free_play.count)
         )
+
+    def _rated_decided(self, _decision: Decision) -> None:
+        """A rated puzzle was decided: show the new rating (§17.6)."""
+        if self._free_play is not None:
+            self._refresh_free_play()
 
     def _show_opening_mode(self) -> None:
         if self._opening is not None:

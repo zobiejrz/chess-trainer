@@ -246,8 +246,10 @@ def asset_credits(
     piece_sets: Iterable[PieceSet],
     openings: Iterable[PuzzleSet] = (),
     pool: Pool | None = None,
+    puzzle_pool: PuzzleSet | None = None,
 ) -> list[Credit]:
-    """The bundled puzzle sets, the bundled openings, the endgame pool (when it reads), the
+    """The bundled puzzle sets, the bundled openings, the rated-puzzle pool and the endgame
+    pool (each when it reads), the
     given piece sets, the sounds, the icon, the opening names and the charts' font (§9.3)."""
     credits = [
         _set_credit(
@@ -265,6 +267,14 @@ def asset_credits(
         )
         for opening in openings
     ]
+    if puzzle_pool is not None:
+        credits.append(
+            _set_credit(
+                tr("about.puzzle_pool"),
+                tr("about.credit_puzzle_count", count=len(puzzle_pool.puzzles)),
+                puzzle_pool,
+            )
+        )
     if pool is not None:
         credits.append(_pool_credit(pool))
     credits += [

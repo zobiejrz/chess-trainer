@@ -1,15 +1,14 @@
-"""The home screen: training cycles, then every puzzle set, plus set management.
+"""The home screen: training cycles, rated puzzles, then every puzzle set, plus set management.
 
-See SPEC.md §4.2 and §8. "Training cycles" has a card for each set with an active run (Woodpecker
-training): its current cycle, the day of the cycle, today's quota and progress, a start/continue
-button, and a menu to edit the plan or delete the run; "History" beside its title opens the ended
-runs. "Puzzle sets" lists every loadable set as a row with a play button (free play, §7.3) and a
-menu to plan a training cycle or remove the set (which ends its run). Both menus end with
-"About", the set's About dialog. Sets are imported and
-removed here; the sets folder is watched so files dropped in or deleted by hand
-show up at once. Cycle and quota figures come from the Qt-free `Trainer`; files go through
-`SetLibrary`.
-"""
+See SPEC.md §4.2, §8 and §17.6. "Training cycles" has a card for each set with an active run
+(Woodpecker training): its current cycle, the day of the cycle, today's quota and progress, a
+start/continue button, and a menu to edit the plan or delete the run; the section is hidden while
+no set has an active run. "Rated puzzles" (`RatedPuzzlesSection`) always follows it. "Puzzle
+sets" lists every loadable set as a row with a play button (free play, §7.3) and a menu to plan
+a training cycle or remove the set (which ends its run); "History" beside its title opens the
+ended runs. Both menus end with "About", the set's About dialog. Sets are imported and removed
+here; the sets folder is watched so files dropped in or deleted by hand show up at once. Cycle
+and quota figures come from the Qt-free `Trainer`; files go through `SetLibrary`."""
 
 from __future__ import annotations
 
@@ -35,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer.endgames import rating as glicko
 from chess_trainer.i18n import format_day_month, tr, tr_key
 from chess_trainer.scheduling import CycleInProgressError, PlanError, RunInProgressError
 from chess_trainer.setfile import PuzzleSet, SetFileError
@@ -55,6 +55,7 @@ from chess_trainer.ui.formatting import cycle_name
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import PlayButton
 from chess_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
+from chess_trainer.ui.rated_puzzles_section import RatedPuzzlesSection, RatingSource
 from chess_trainer.ui.set_info_dialog import InfoViewer, qt_info_viewer
 
 CONTENT_WIDTH = 720
@@ -67,6 +68,15 @@ _STYLE = """
                                 background: palette(base); }
 #setCard[active="true"] { border: 2px solid palette(highlight); }
 #setName { font-size: 16px; font-weight: 600; }
+#ratingValue { font-size: 22px; font-weight: 600; }
+#segment { padding: 3px 10px; font-size: 12px; border: 1px solid palette(mid);
+           border-left: none; border-radius: 0; background: palette(base);
+           color: palette(placeholder-text); }
+#segment:hover { color: palette(text); }
+#segment:checked { background: palette(midlight); color: palette(text); font-weight: 600; }
+#segment[position="first"] { border-left: 1px solid palette(mid);
+                             border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+#segment[position="last"] { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
 #setRow { background: transparent; }
 #setRow[first="false"] { border-top: 1px solid palette(mid); }
 #rowName { font-size: 15px; }
@@ -298,6 +308,8 @@ class HomeView(QWidget):
     play_requested = Signal(object)
     stats_requested = Signal(object)
     history_requested = Signal()
+    rated_requested = Signal(object, object)
+    """`(Mode, practice rating or None)`: a run of rated puzzles (§17.6)."""
 
     def __init__(
         self,
@@ -309,10 +321,12 @@ class HomeView(QWidget):
         trash: Callable[[Path], bool] = move_to_trash,
         plan: PlanChooser | None = None,
         show_info: InfoViewer | None = None,
+        puzzle_rating: RatingSource | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`plan` shows the plan dialog (default: the modal `PlanDialog`), `show_info` a set's
-        About (default: the modal `SetInfoDialog`)."""
+        About (default: the modal `SetInfoDialog`), `puzzle_rating` the user's puzzle rating
+        (default: the start rating)."""
         super().__init__(parent)
         self._plan = plan or qt_plan_chooser(self)
         self._show_info = show_info or qt_info_viewer(self)
@@ -334,8 +348,8 @@ class HomeView(QWidget):
         self._texts.bind(self.history_button.setText, "home.history")
         self._texts.bind(self.history_button.setToolTip, "home.history_tip")
         self.history_button.clicked.connect(lambda: self.history_requested.emit())
-        self.cycles_hint = _label(name="muted")
-        self._texts.bind(self.cycles_hint.setText, "home.no_cycles")
+        self.rated = RatedPuzzlesSection(puzzle_rating or glicko.Rating)
+        self.rated.play_requested.connect(self.rated_requested)
         self.sets_title = _label(name="title")
         self._texts.bind(self.sets_title.setText, "home.title")
         self.import_button = QPushButton()
@@ -345,6 +359,7 @@ class HomeView(QWidget):
         self.import_button.clicked.connect(self.import_set)
         header = QHBoxLayout()
         header.addWidget(self.sets_title, 1)
+        header.addWidget(self.history_button)
         header.addWidget(self.import_button)
 
         self._list = QVBoxLayout()
@@ -365,13 +380,15 @@ class HomeView(QWidget):
         column_layout = QVBoxLayout(column)
         column_layout.setContentsMargins(24, 24, 24, 24)
         column_layout.setSpacing(12)
-        cycles_header = QHBoxLayout()
-        cycles_header.addWidget(self.cycles_title, 1)
-        cycles_header.addWidget(self.history_button)
-        column_layout.addLayout(cycles_header)
-        column_layout.addSpacing(4)
-        column_layout.addWidget(self.cycles_hint)
-        column_layout.addLayout(self._list)
+        self.cycles_section = QWidget()
+        cycles = QVBoxLayout(self.cycles_section)
+        cycles.setContentsMargins(0, 0, 0, 24)
+        cycles.setSpacing(12)
+        cycles.addWidget(self.cycles_title)
+        cycles.addSpacing(4)
+        cycles.addLayout(self._list)
+        column_layout.addWidget(self.cycles_section)
+        column_layout.addWidget(self.rated)
         column_layout.addSpacing(24)
         column_layout.addLayout(header)
         column_layout.addSpacing(4)
@@ -450,7 +467,8 @@ class HomeView(QWidget):
         ]
         for card in self._cards:
             self._list.addWidget(card)
-        self.cycles_hint.setVisible(not self._cards)
+        self.cycles_section.setVisible(bool(self._cards))
+        self.rated.refresh()
         self._set_rows = [
             self._make_row(entry, status, first=number == 0)
             for number, (entry, status) in enumerate(zip(scan.sets, statuses, strict=True))

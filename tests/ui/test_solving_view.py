@@ -1,3 +1,4 @@
+import dataclasses
 import random
 import shutil
 import sqlite3
@@ -14,8 +15,9 @@ from chess_trainer.analysis import Opened
 from chess_trainer.clock import ManualClock
 from chess_trainer.pieceset import scan_piece_sets
 from chess_trainer.pieceset.folder import bundled_pieces_root
+from chess_trainer.rated_puzzles import Pool, RatedPlay
 from chess_trainer.scheduling import CustomStrategy, CycleManager, Plan
-from chess_trainer.setfile import PuzzleSet
+from chess_trainer.setfile import PuzzleSet, Section
 from chess_trainer.settings import BoardColours, Settings, SettingsStore
 from chess_trainer.solving import (
     DailyGoal,
@@ -25,7 +27,14 @@ from chess_trainer.solving import (
     Trainer,
     TrainingStatus,
 )
-from chess_trainer.storage import ArchiveReason, EventStore, EventType, queries
+from chess_trainer.storage import (
+    ArchiveReason,
+    EventStore,
+    EventType,
+    Mode,
+    PuzzleReason,
+    queries,
+)
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.board import SquareMark
 from chess_trainer.ui.formatting import format_elapsed
@@ -1326,3 +1335,65 @@ def test_leaving_the_application_pauses(view: SolvingView) -> None:
     assert view.paused  # only the button resumes
     view.load_next()
     assert not view.paused and not view.board.is_paused()
+
+
+# --- rated puzzles (§17) ------------------------------------------------------------------
+
+
+def rated_play(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore, mode: Mode = Mode.NORMAL
+) -> RatedPlay:
+    """Rated puzzles over a pool of the set's first puzzle at three ratings."""
+    first = dataclasses.replace(puzzle_set.puzzles[0], rating=None)
+    puzzles = tuple(dataclasses.replace(first, rating=r) for r in (950, 1000, 1050))
+    pool = Pool.of(
+        dataclasses.replace(puzzle_set, sections=(Section("All", 0, 3),), puzzles=puzzles)
+    )
+    practice_at = 1000 if mode is Mode.PRACTICE else None
+    session = RatedPlay(pool, store, mode, practice_at=practice_at, rng=random.Random(1))
+    view.set_free_play(session)
+    view.load_next()
+    return session
+
+
+def test_rated_puzzles_record_the_first_mistake_and_show_the_rating(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore
+) -> None:
+    session = rated_play(view, puzzle_set, store, Mode.HARD)
+    assert view.review_label.text() == "Rated puzzles · Hard"
+    assert view.practice_label.text() == "1 puzzle played"
+    assert not view.review_note.isVisible() and not view.analysis_button.isVisible()
+    assert not view.puzzle_label.isVisible() and not view.section_label.isVisible()
+    assert not view.info_button.isVisible() and view.rating_label.isVisible()
+    play(view, "a7a6")  # wrong: decided
+    [attempt] = store.puzzle_attempts()
+    assert attempt.reason is PuzzleReason.MISTAKE and attempt.mode is Mode.HARD
+    assert session.decision is not None
+    assert view.practice_label.text().splitlines()[1].startswith("Failed · rating ")
+    for uci in SOLUTIONS[0]:  # play goes on, unrated
+        play(view, uci)
+    assert len(store.puzzle_attempts()) == 1
+
+
+def test_rated_show_solution_is_a_failure(
+    qtbot: QtBot, view: SolvingView, puzzle_set: PuzzleSet, store: EventStore
+) -> None:
+    rated_play(view, puzzle_set, store)
+    solver = view.solver
+    assert solver is not None
+    view.show_solution_button.click()
+    qtbot.waitUntil(lambda: solver.phase is SolvePhase.SOLVED)
+    [attempt] = store.puzzle_attempts()
+    assert attempt.reason is PuzzleReason.HINT
+
+
+def test_practice_is_labelled_and_unrated(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore
+) -> None:
+    rated_play(view, puzzle_set, store, Mode.PRACTICE)
+    assert view.review_label.text() == "Practice · 1000"
+    for uci in SOLUTIONS[0]:
+        play(view, uci)
+    [attempt] = store.puzzle_attempts()
+    assert not attempt.rated
+    assert view.practice_label.text().splitlines()[1] == "Solved"

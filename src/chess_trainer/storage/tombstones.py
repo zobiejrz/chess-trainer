@@ -24,7 +24,7 @@ from collections.abc import Iterable
 from enum import StrEnum
 from typing import Protocol
 
-from chess_trainer.storage import endgame_attempts
+from chess_trainer.storage import endgame_attempts, puzzle_attempts
 
 
 class TombstoneKind(StrEnum):
@@ -112,8 +112,8 @@ class Coverage:
         return hit
 
     def covers_attempt(self, key: LogKey) -> bool:
-        """Whether an endgame attempt (of any origin) at `key` is covered: only an `erase_all`
-        after it covers one (§16.3)."""
+        """Whether an endgame or puzzle attempt (of any origin) at `key` is covered: only an
+        `erase_all` after it covers one (§16.3)."""
         return self._erase is not None and key < self._erase
 
 
@@ -185,8 +185,8 @@ def count_covered(
     set_id: uuid.UUID | None = None,
     cycles: Iterable[int] | None = None,
 ) -> int:
-    """How many events and endgame attempts of the database the tombstone would delete (a merge
-    preview, §16.10)."""
+    """How many events and endgame and puzzle attempts of the database the tombstone would
+    delete (a merge preview, §16.10)."""
     where, params = _covered_where(kind, key, set_id, cycles)
     (count,) = conn.execute(
         f"SELECT COUNT(*) FROM events WHERE {where} OR shown_id IN "
@@ -196,6 +196,7 @@ def count_covered(
     assert isinstance(count, int)
     if kind is TombstoneKind.ERASE_ALL:
         count += endgame_attempts.count_before(conn, key)
+        count += puzzle_attempts.count_before(conn, key)
     return count
 
 
@@ -205,10 +206,11 @@ def apply(
     key: LogKey,
     set_id: uuid.UUID | None = None,
     cycles: Iterable[int] | None = None,
-) -> tuple[int, int, frozenset[uuid.UUID]]:
+) -> tuple[int, int, int, frozenset[uuid.UUID]]:
     """Delete what a tombstone covers (§16.3): its events with the moves and solves of covered
-    presentations and, for an `erase_all`, the endgame attempts (of any origin) before it.
-    Returns the events and endgame attempts deleted and the sets of those events. Call inside a
+    presentations and, for an `erase_all`, the endgame and puzzle attempts (of any origin) before
+    it. Returns the events, endgame attempts and puzzle attempts deleted and the sets of those
+    events. Call inside a
     transaction with the events' delete trigger lifted (§5.1); the attempts' is lifted here."""
     cycles = None if cycles is None else tuple(cycles)
     where, params = _covered_where(kind, key, set_id, cycles)
@@ -220,7 +222,8 @@ def apply(
         f"DELETE FROM events WHERE {where} OR shown_id IN (SELECT id FROM events WHERE {where})",
         params * 2,
     ).rowcount
-    attempts = 0
+    attempts = puzzles = 0
     if kind is TombstoneKind.ERASE_ALL:
         attempts = endgame_attempts.delete_before(conn, key)
-    return events, attempts, sets
+        puzzles = puzzle_attempts.delete_before(conn, key)
+    return events, attempts, puzzles, sets

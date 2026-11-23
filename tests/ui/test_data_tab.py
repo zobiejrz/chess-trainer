@@ -1036,7 +1036,7 @@ def test_an_erase_counts_the_endgame_attempts_it_removes(clock: ManualClock) -> 
     erase = TombstoneMerge(TombstoneKind.ERASE_ALL, clock.now().ts_ms, None, None, 3, 2)
     assert erase.deletes == 5
     assert tombstone_text(erase, clock) == (
-        "Erase data on 3 Oct 2026: removes 5 events and endgame attempts from this computer"
+        "Erase data on 3 Oct 2026: removes 5 events and attempts from this computer"
     )
 
 
@@ -1085,7 +1085,7 @@ def test_a_file_of_a_newer_version_is_refused(
     desktop = devices("Desktop")
     train(desktop)
     exported = export_file(qtbot, desktop, tmp_path / "desktop.wpsave")
-    newer = rewrite_manifest(exported, tmp_path / "newer.wpsave", format=3, app_version="9.0")
+    newer = rewrite_manifest(exported, tmp_path / "newer.wpsave", format=4, app_version="9.0")
     laptop = devices("Laptop")
 
     laptop.save_dialogs.save_file = newer

@@ -171,7 +171,7 @@ fn the_tiny_saves_member_reads_with_its_line_given_back() {
             end: CYCLE.len()
         }]
     );
-    let tallies = table.check(&[(SET, 10)], &[], &[]).unwrap().unwrap();
+    let tallies = table.check(&[(SET, 10)], &[], &[], &[]).unwrap().unwrap();
     assert_eq!(
         tallies,
         Tallies {
@@ -351,7 +351,7 @@ fn the_table_protocol_refuses_calls_out_of_order() {
     let content = member(&[CYCLE, MOVE]);
     let mut table = EventsTable::new(&content).unwrap();
     assert!(table.add(&cycle_view()).is_err());
-    assert!(table.check(&[], &[], &[]).is_err());
+    assert!(table.check(&[], &[], &[], &[]).is_err());
     let pending = table.next_pending(&content).unwrap().unwrap();
     assert_eq!(pending.line, 1);
     assert!(table.next_pending(&content).is_err());
@@ -365,14 +365,14 @@ fn the_table_protocol_refuses_calls_out_of_order() {
 
 // --- the cross-checks ------------------------------------------------------------------------------
 
-fn check(lines: &[&str], known: &[(u128, i64)], others: [&[(i64, u128, i64)]; 2]) -> EventsError {
+fn check(lines: &[&str], known: &[(u128, i64)], others: [&[(i64, u128, i64)]; 3]) -> EventsError {
     let content = member(lines);
     let (table, _) = read(&content, |line| match lines[line - 1] {
         l if l == HINT => hint_view(),
         _ => cycle_view(),
     });
     table
-        .check(known, others[0], others[1])
+        .check(known, others[0], others[1], others[2])
         .unwrap()
         .unwrap_err()
 }
@@ -388,14 +388,14 @@ fn says(error: &EventsError, member: Member, line: usize, message: &str) {
 fn the_cross_check_messages_are_pythons() {
     let known = [(SET, 10)];
     let none: &[(i64, u128, i64)] = &[];
-    let error = check(&[SHOWN], &[(SET, 10), (SET, 10)], [none, none]);
+    let error = check(&[SHOWN], &[(SET, 10), (SET, 10)], [none, none, none]);
     says(
         &error,
         Member::KnownSets,
         2,
         "sets must be unique and sorted by set",
     );
-    let error = check(&[SHOWN], &[(SET, 10), (1, 10)], [none, none]);
+    let error = check(&[SHOWN], &[(SET, 10), (1, 10)], [none, none, none]);
     says(
         &error,
         Member::KnownSets,
@@ -405,14 +405,14 @@ fn the_cross_check_messages_are_pythons() {
     let earlier = SHOWN
         .replace(r#""ord":1793836801000"#, r#""ord":1793836800999"#)
         .replace(r#""s":2"#, r#""s":9"#);
-    let error = check(&[SHOWN, &earlier], &known, [none, none]);
+    let error = check(&[SHOWN, &earlier], &known, [none, none, none]);
     says(
         &error,
         Member::Events,
         2,
         "events must be in strictly ascending log order",
     );
-    let error = check(&[SHOWN, SHOWN], &known, [none, none]);
+    let error = check(&[SHOWN, SHOWN], &known, [none, none, none]);
     says(
         &error,
         Member::Events,
@@ -420,28 +420,28 @@ fn the_cross_check_messages_are_pythons() {
         "events must be in strictly ascending log order",
     );
     let again = SHOWN.replace(r#""ord":1793836801000"#, r#""ord":1793836801001"#);
-    let error = check(&[SHOWN, &again], &known, [none, none]);
+    let error = check(&[SHOWN, &again], &known, [none, none, none]);
     says(
         &error,
         Member::Events,
         2,
         r#"repeats "o", "s" 00112233445566778899aabbccddeeff 2"#,
     );
-    let error = check(&[SHOWN], &[(SET + 1, 10)], [none, none]);
+    let error = check(&[SHOWN], &[(SET + 1, 10)], [none, none, none]);
     says(
         &error,
         Member::Events,
         1,
         r#""set" 0f0e0d0c0b0a09080706050403020100 is not in known_sets.jsonl.zst"#,
     );
-    let error = check(&[SHOWN], &[(SET, 0)], [none, none]);
+    let error = check(&[SHOWN], &[(SET, 0)], [none, none, none]);
     says(
         &error,
         Member::Events,
         1,
         r#""i" 0 is not below the set's puzzle count 0"#,
     );
-    let error = check(&[MOVE], &known, [none, none]);
+    let error = check(&[MOVE], &known, [none, none, none]);
     says(
         &error,
         Member::Events,
@@ -449,38 +449,52 @@ fn the_cross_check_messages_are_pythons() {
         r#""sh" 2 does not name an earlier puzzle_shown of the same origin, set, cycle and puzzle"#,
     );
     let other_cycle = SHOWN.replace(r#""c":1"#, r#""c":2"#);
-    let error = check(&[&other_cycle, MOVE], &known, [none, none]);
+    let error = check(&[&other_cycle, MOVE], &known, [none, none, none]);
     says(
         &error,
         Member::Events,
         2,
         r#""sh" 2 does not name an earlier puzzle_shown of the same origin, set, cycle and puzzle"#,
     );
-    let error = check(&[SHOWN], &known, [&[(5, O2, 1), (5, O2, 1)], none]);
+    let error = check(&[SHOWN], &known, [&[(5, O2, 1), (5, O2, 1)], none, none]);
     says(
         &error,
         Member::Tombstones,
         2,
         "tombstones must be in strictly ascending log order",
     );
-    let error = check(&[SHOWN], &known, [&[(5, O1, 2)], none]);
+    let error = check(&[SHOWN], &known, [&[(5, O1, 2)], none, none]);
     says(
         &error,
         Member::Tombstones,
         1,
         r#"repeats "o", "s" 00112233445566778899aabbccddeeff 2"#,
     );
-    let error = check(&[SHOWN], &known, [none, &[(6, O2, 2), (5, O2, 3)]]);
+    let error = check(&[SHOWN], &known, [none, &[(6, O2, 2), (5, O2, 3)], none]);
     says(
         &error,
         Member::EndgameAttempts,
         2,
         "endgame attempts must be in strictly ascending log order",
     );
-    let error = check(&[SHOWN], &known, [&[(1, O2, 7)], &[(9, O2, 7)]]);
+    let error = check(&[SHOWN], &known, [&[(1, O2, 7)], &[(9, O2, 7)], none]);
     says(
         &error,
         Member::EndgameAttempts,
+        1,
+        r#"repeats "o", "s" 9c4e0b6f2a1d47e8b35f6a7c8d9e0f12 7"#,
+    );
+    let error = check(&[SHOWN], &known, [none, none, &[(6, O2, 2), (5, O2, 3)]]);
+    says(
+        &error,
+        Member::PuzzleAttempts,
+        2,
+        "puzzle attempts must be in strictly ascending log order",
+    );
+    let error = check(&[SHOWN], &known, [none, &[(1, O2, 7)], &[(9, O2, 7)]]);
+    says(
+        &error,
+        Member::PuzzleAttempts,
         1,
         r#"repeats "o", "s" 9c4e0b6f2a1d47e8b35f6a7c8d9e0f12 7"#,
     );
@@ -497,10 +511,15 @@ fn the_tallies_count_in_order_of_first_appearance() {
     );
     assert_eq!(pending.iter().map(|p| p.line).collect::<Vec<_>>(), [1, 4]);
     let tallies = table
-        .check(&[(SET, 10)], &[(0, O2, 3)], &[(1, O2, 9), (2, O1, 1_000)])
+        .check(
+            &[(SET, 10)],
+            &[(0, O2, 3)],
+            &[(1, O2, 9), (2, O1, 1_000)],
+            &[(3, O2, 12)],
+        )
         .unwrap()
         .unwrap();
-    assert_eq!(tallies.max_seq, [(O1, 1_000), (O2, 9)]);
+    assert_eq!(tallies.max_seq, [(O1, 1_000), (O2, 12)]);
     assert_eq!(tallies.sets, [(SET, 5, 1)]);
     let fast: Vec<i64> = table.fast_events().map(|e| e.seq).collect();
     assert_eq!(fast, [2, 3, 5]);
@@ -738,7 +757,7 @@ fn random_members_never_panic() {
                 )
             })
             .collect();
-        let _ = table.check(&known, &others, &others).unwrap();
+        let _ = table.check(&known, &others, &others, &others).unwrap();
         for event in table.fast_events() {
             assert!((event.origin as usize) < ids.len() && (event.set as usize) < ids.len());
         }

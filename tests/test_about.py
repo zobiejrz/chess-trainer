@@ -89,6 +89,18 @@ def test_bundled_openings_are_credited_from_their_metadata() -> None:
 SMALL_POOL = Path(__file__).resolve().parent / "data" / "endgame_pool" / "small.wpend"
 
 
+def test_the_rated_puzzle_pool_is_credited_from_its_metadata() -> None:
+    from chess_trainer.rated_puzzles import load_pool
+
+    pool = load_pool().puzzle_set
+    default = loads(read_bundled_sets()[0])
+    credit = asset_credits([default], [], puzzle_pool=pool)[1]
+    assert credit.name == "Rated puzzle pool"
+    assert credit.detail == f"{len(pool.puzzles):,} puzzles"
+    assert credit.license == "CC0-1.0" and credit.author == "lichess.org puzzle database"
+    assert credit.sources == ("https://database.lichess.org/#puzzles",)
+
+
 def test_the_endgame_pool_is_credited_from_its_metadata() -> None:
     pool = endgame_pool.read_pool(SMALL_POOL)
     default = loads(read_bundled_sets()[0])

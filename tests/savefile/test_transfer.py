@@ -377,7 +377,8 @@ def test_a_newer_version_is_a_problem_of_the_scan(
     roots: Callable[[str], Root], folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     here, desk = roots("here"), roots("desk")
-    monkeypatch.setattr(fmt, "FORMAT", fmt.FORMAT + 1)  # writes format 3, reads up to 3
+    monkeypatch.setattr(fmt, "FORMAT", fmt.FORMAT + 1)  # writes format 4, reads up to 4
+    monkeypatch.setattr(fmt, "FORMATS", (*fmt.FORMATS, fmt.FORMAT))
     desk.export(folder)
     monkeypatch.undo()
     (problem,) = plan_offers(folder, here.store, here.paths).problems

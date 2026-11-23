@@ -37,6 +37,7 @@ from chess_trainer.savefile import (
     NewerFormatError,
     NewerSchemaError,
     OpeningsDoc,
+    PuzzleAttemptRecord,
     RecordError,
     SaveFile,
     SaveFileError,
@@ -59,6 +60,8 @@ from chess_trainer.storage import (
     EventType,
     Mode,
     Outcome,
+    PuzzleAttempt,
+    PuzzleReason,
     Reason,
     Target,
 )
@@ -133,17 +136,48 @@ def attempt(
     )
 
 
+POOL = uuid.UUID("5c1f0f7e-9d0a-4b8e-a6f4-2f3c8f1d7a91")
+
+
+def puzzle(
+    origin: uuid.UUID, seq: int, ord_: int, *, ts: int | None = None, **fields: Any
+) -> PuzzleAttemptRecord:
+    """A rated-puzzle attempt line; by default the one of SPEC §16.7's vector."""
+    values: dict[str, Any] = {
+        "utc_offset_s": 3600,
+        "pool_id": POOL,
+        "puzzle_index": 4242,
+        "mode": Mode.HARD,
+        "rated": True,
+        "outcome": Outcome.FAILURE,
+        "reason": PuzzleReason.MISTAKE,
+        "puzzle_rating": 1180,
+        "user_rating": 1030,
+        "duration_ms": 21000,
+    }
+    return PuzzleAttemptRecord(
+        PuzzleAttempt(
+            origin=origin,
+            origin_seq=seq,
+            ord=ord_,
+            ts_ms=ord_ if ts is None else ts,
+            **(values | fields),
+        )
+    )
+
+
 def tiny_save() -> SaveFile:
-    """The tiny save of SPEC §16.7 in format 2."""
+    """The tiny save of SPEC §16.7 in format 3."""
     return SaveFile.build(
-        app_version="0.13.0",
+        app_version="0.14.0",
         created_ms=1793836960000,
         utc_offset_s=3600,
         device=Device(O1, "Test"),
-        schema_version=7,
+        schema_version=8,
         events=[ev(EventType.CYCLE_STARTED, 1, T0, data=HALVING)],
         known_sets=[known_set()],
         endgame_attempts=[attempt(O1, 5, 1793836900000)],
+        puzzle_attempts=[puzzle(O1, 6, 1793836950000)],
     )
 
 
@@ -177,7 +211,6 @@ ENDGAME_ROW = (
 def format_1_contents(endgames: bytes = b"") -> dict[str, bytes]:
     """The tiny save's member contents in format 1, with these endgame rows."""
     contents = unpack(encode(tiny_save()))[1]
-    del contents[fmt.ENDGAME_ATTEMPTS]
     return {
         fmt.EVENTS: contents[fmt.EVENTS],
         fmt.KNOWN_SETS: contents[fmt.KNOWN_SETS],
@@ -370,6 +403,9 @@ def refreshed(manifest: dict[str, Any], contents: Mapping[str, bytes]) -> dict[s
             "known_sets": len(lines(contents[fmt.KNOWN_SETS])),
             "files": sum(name.startswith("files/") for name in contents),
         }
+        if fmt.PUZZLE_ATTEMPTS in contents:
+            count = len(contents[fmt.PUZZLE_ATTEMPTS].splitlines())
+            manifest["counts"]["puzzle_attempts"] = count
         attempts = []
         if fmt.FORMAT_1_ENDGAMES in contents:
             manifest["counts"]["endgame_rows"] = len(contents[fmt.FORMAT_1_ENDGAMES].splitlines())
@@ -377,6 +413,8 @@ def refreshed(manifest: dict[str, Any], contents: Mapping[str, bytes]) -> dict[s
             raw = contents[fmt.ENDGAME_ATTEMPTS]
             manifest["counts"]["endgame_attempts"] = len(raw.splitlines())
             attempts = lines(raw)
+        if fmt.PUZZLE_ATTEMPTS in contents:
+            attempts += lines(contents[fmt.PUZZLE_ATTEMPTS])
         max_seq: dict[str, int] = {}
         for record in events + tombstones + attempts:
             if is_id(record.get("o")) and type(record.get("s")) is int and record["s"] >= 1:
@@ -467,6 +505,7 @@ def basic_save() -> SaveFile:
         tombstones=[TombstoneRecord(O2, 1, T0 + 3000, TombstoneKind.DELETE_RUN, SET, (1,))],
         endgame_attempts=[attempt(O1, 5, T0 + 4000)],
         settings=SettingsDoc({"language": "en"}),
+        puzzle_attempts=[puzzle(O1, 6, T0 + 5000)],
     )
 
 
@@ -537,7 +576,7 @@ def test_the_tiny_save_vector() -> None:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         manifest = archive.read(fmt.MANIFEST)
     _, contents = unpack(data)
-    assert list(contents) == list(fmt.MEMBERS[1:6])
+    assert list(contents) == list(fmt.MEMBERS[1:7])
     events = contents[fmt.EVENTS]
     assert events == (
         b'{"c":1,"d":{"program_cycle":1,"strategy":{"kind":"halving"}},'
@@ -574,28 +613,80 @@ def test_the_tiny_save_vector() -> None:
     assert contents[fmt.TOMBSTONES] == b""
     assert hashlib.sha256(b"").hexdigest() == EMPTY_SHA
     assert contents[fmt.SETTINGS] == b"{}\n"
+    puzzles = contents[fmt.PUZZLE_ATTEMPTS]
+    assert puzzles == (
+        b'{"duration_ms":21000,"i":4242,"mode":"hard","o":"00112233445566778899aabbccddeeff",'
+        b'"off":3600,"ord":1793836950000,"outcome":"failure",'
+        b'"pool":"5c1f0f7e9d0a4b8ea6f42f3c8f1d7a91","puzzle_rating":1180,"rated":1,'
+        b'"reason":"mistake","s":6,"ts":1793836950000,"user_rating":1030}\n'
+    )
+    assert (len(puzzles), hashlib.sha256(puzzles).hexdigest()) == (
+        271,
+        "bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7",
+    )
     assert manifest == (
-        b'{"app_version":"0.13.0","counts":{"endgame_attempts":1,"events":1,"files":0,'
-        b'"known_sets":1,"tombstones":0},"created_ms":1793836960000,'
-        b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":2,'
-        b'"max_seq":{"00112233445566778899aabbccddeeff":5},"members":{'
+        b'{"app_version":"0.14.0","counts":{"endgame_attempts":1,"events":1,"files":0,'
+        b'"known_sets":1,"puzzle_attempts":1,"tombstones":0},"created_ms":1793836960000,'
+        b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":3,'
+        b'"max_seq":{"00112233445566778899aabbccddeeff":6},"members":{'
         b'"endgame_attempts.jsonl.zst":{"sha256":'
         b'"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},'
         b'"events.jsonl.zst":{"sha256":'
         b'"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},'
         b'"known_sets.jsonl.zst":{"sha256":'
         b'"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},'
+        b'"puzzle_attempts.jsonl.zst":{"sha256":'
+        b'"bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7","size":271},'
         b'"settings.json":{"sha256":'
         b'"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},'
         b'"tombstones.jsonl.zst":{"sha256":'
         b'"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},'
-        b'"schema_version":7,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
+        b'"schema_version":8,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
         b'"utc_offset_s":3600}\n'
     )
+    assert (len(manifest), hashlib.sha256(manifest).hexdigest()) == (
+        1067,
+        "032d9b519cc2ceea6c30196c145e1ea83dbb42780d8f610b7d978328865f9f06",
+    )
+
+
+TINY_FORMAT_2_MANIFEST = (
+    b'{"app_version":"0.13.0","counts":{"endgame_attempts":1,"events":1,"files":0,'
+    b'"known_sets":1,"tombstones":0},"created_ms":1793836960000,'
+    b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":2,'
+    b'"max_seq":{"00112233445566778899aabbccddeeff":5},"members":{'
+    b'"endgame_attempts.jsonl.zst":{"sha256":'
+    b'"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},'
+    b'"events.jsonl.zst":{"sha256":'
+    b'"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},'
+    b'"known_sets.jsonl.zst":{"sha256":'
+    b'"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},'
+    b'"settings.json":{"sha256":'
+    b'"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},'
+    b'"tombstones.jsonl.zst":{"sha256":'
+    b'"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},'
+    b'"schema_version":7,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
+    b'"utc_offset_s":3600}\n'
+)
+"""The tiny save's manifest in format 2 (SPEC §16.7), as an app before rated puzzles wrote it."""
+
+
+def test_the_format_2_tiny_save_is_read_without_puzzle_attempts() -> None:
+    manifest = TINY_FORMAT_2_MANIFEST
     assert (len(manifest), hashlib.sha256(manifest).hexdigest()) == (
         930,
         "833ec48455a4013d5c31ffea36f0f3e926237ff41ad75a5022e71dfa76193572",
     )
+    contents = unpack(encode(tiny_save()))[1]
+    del contents[fmt.PUZZLE_ATTEMPTS]
+    save = decode(pack(json.loads(manifest), contents, fix=False, manifest_bytes=manifest))
+    assert save.manifest.format == 2 and save.manifest.schema_version == 7
+    assert save.endgame_attempts == tiny_save().endgame_attempts
+    assert save.puzzle_attempts == () and save.manifest.counts.puzzle_attempts == 0
+    with pytest.raises(ManifestError):
+        encode(save)  # never written again: writers write format 3
+    with pytest.raises(MissingMemberError):  # a format-3 file needs member 6
+        decode(pack(json.loads(manifest) | {"format": 3, "schema_version": 8}, contents))
 
 
 def test_the_format_1_tiny_save_is_read_without_its_endgame_member() -> None:
@@ -735,8 +826,8 @@ def test_the_zip_metadata_is_fixed() -> None:
         infos = archive.infolist()
         assert archive.comment == b""
     names = [info.filename for info in infos]
-    assert names[:7] == list(fmt.MEMBERS)
-    assert names[7:] == sorted(names[7:]) and all(n.startswith("files/") for n in names[7:])
+    assert names[:8] == list(fmt.MEMBERS)
+    assert names[8:] == sorted(names[8:]) and all(n.startswith("files/") for n in names[8:])
     for info in infos:
         assert info.compress_type == zipfile.ZIP_STORED
         assert info.date_time == (1980, 1, 1, 0, 0, 0)
@@ -784,6 +875,49 @@ def test_settings_doc_keeps_device_local_keys_out() -> None:
         SettingsDoc({"language_picker_shown": True})
     with pytest.raises(RecordError, match="device-local"):
         SettingsDoc({"player_eval": {"engine_count": 2}})
+
+
+def test_puzzle_attempt_records_hold_the_stored_attempt() -> None:
+    record = puzzle(O2, 3, T0, ts=T0 - 5)
+    assert record.origin == O2 and record.origin_seq == 3
+    assert record.log_key == (T0, O2.bytes, 3) == record.attempt.log_key
+    with pytest.raises(RecordError, match='"ord"'):
+        puzzle(O1, 5, T0, ts=T0 + 1)
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"mode": "retry"}, "no mode retry"),
+        ({"reason": "solved"}, "failure has no reason solved"),
+        ({"rated": 2}, '"rated" must be 0 or 1'),
+        ({"i": -1}, "puzzle_index"),
+        ({"pool": "xyz"}, '"pool"'),
+        ({"mode": "practice"}, "only an attempt of a rated mode is rated"),
+    ],
+)
+def test_bad_puzzle_attempts_are_rejected(changes: dict[str, Any], message: str) -> None:
+    with pytest.raises(RecordError, match=message) as caught:
+        decode(changed(fmt.PUZZLE_ATTEMPTS, 0, **changes))
+    assert (caught.value.member, caught.value.line) == (fmt.PUZZLE_ATTEMPTS, 1)
+
+
+def test_puzzle_attempts_are_checked_against_the_other_records() -> None:
+    with pytest.raises(RecordError, match="repeats") as caught:
+        decode(changed(fmt.PUZZLE_ATTEMPTS, 0, s=5))  # the endgame attempt's identity
+    assert caught.value.member == fmt.PUZZLE_ATTEMPTS
+    save = basic_save()
+    twice = SaveFile.build(
+        app_version="0.14.0",
+        created_ms=T0 + 60_000,
+        utc_offset_s=3600,
+        device=Device(O1, "Test"),
+        known_sets=save.known_sets,
+        puzzle_attempts=[puzzle(O1, 7, T0 + 6000), puzzle(O1, 6, T0 + 5000)],
+    )
+    with pytest.raises(RecordError, match="strictly ascending") as caught:
+        encode(twice)
+    assert (caught.value.member, caught.value.line) == (fmt.PUZZLE_ATTEMPTS, 2)
 
 
 def test_attempt_records_hold_the_stored_attempt() -> None:
@@ -976,10 +1110,10 @@ def test_a_directory_entry_is_rejected() -> None:
 
 def test_too_many_members(monkeypatch: pytest.MonkeyPatch) -> None:
     data = encode(basic_save())
-    monkeypatch.setattr(fmt, "MAX_MEMBERS", 6)
+    monkeypatch.setattr(fmt, "MAX_MEMBERS", 7)
     decode(data)
-    monkeypatch.setattr(fmt, "MAX_MEMBERS", 5)
-    with pytest.raises(ArchiveError, match="more than 5"):
+    monkeypatch.setattr(fmt, "MAX_MEMBERS", 6)
+    with pytest.raises(ArchiveError, match="more than 6"):
         decode(data)
 
 
@@ -1170,7 +1304,7 @@ def test_a_bad_frame_checksum_is_rejected() -> None:
 
 def test_a_newer_format_is_rejected_first() -> None:
     manifest, contents = unpack(encode(basic_save()))
-    newer = refreshed(manifest, contents) | {"format": 3, "app_version": "1.0.0"}
+    newer = refreshed(manifest, contents) | {"format": 4, "app_version": "1.0.0"}
     del newer["counts"]
     data = pack(newer, {**contents, "events.v2.bin": b"?"}, fix=False)
     with pytest.raises(NewerFormatError) as caught:
@@ -1194,7 +1328,7 @@ def test_a_newer_schema_is_rejected(tmp_path: Path) -> None:
     ("change", "message"),
     [
         ({"format": "1"}, '"format" must be an integer'),
-        ({"format": 0}, '"format" must be 1'),
+        ({"format": 0}, '"format" must be one of'),
         ({"format": True}, '"format" must be an integer'),
         ({"schema_version": 5}, '"schema_version"'),
         ({"app_version": "1" * 101}, '"app_version"'),
@@ -1481,7 +1615,7 @@ def test_order_and_uniqueness_are_checked(
         ({"counts": {"files": 1}}, '"counts.files"'),
         ({"max_seq": {O1.hex: 4}}, '"max_seq"'),
         ({"max_seq": {O1.hex: 4, O2.hex: 1}}, '"max_seq"'),  # without the attempt
-        ({"max_seq": {O1.hex: 6, O2.hex: 1}}, '"max_seq"'),
+        ({"max_seq": {O1.hex: 7, O2.hex: 1}}, '"max_seq"'),
         ({"counts": {"endgame_attempts": 0}}, '"counts.endgame_attempts" is 0'),
         ({"sets": {SET.hex: {"events": 4, "solved": 0}}}, '"sets"'),
         ({"sets": {}}, '"sets"'),

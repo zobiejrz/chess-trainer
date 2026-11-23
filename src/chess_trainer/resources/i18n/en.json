@@ -420,6 +420,32 @@
       "start": "Start cycle {cycle}",
       "number_of": "Cycle {cycle} of {planned}"
     },
+    "rated_puzzles": {
+      "title": "Rated puzzles",
+      "card_title": "Puzzle rating",
+      "rating_caption": "Lichess puzzles chosen for your rating",
+      "rating_tip": "Rating deviation: ±{rd}",
+      "rating_tip_provisional": "Provisional (rating deviation ±{rd}): it settles after some rated puzzles",
+      "normal_tip": "Puzzles at your rating",
+      "hard_tip": "Puzzles 150 above your rating",
+      "harder_tip": "Puzzles 300 above your rating",
+      "play": "Play rated puzzles",
+      "practice_title": "Practice at a fixed rating",
+      "practice_hint": "Not rated: puzzles at or near the rating you choose.",
+      "practice_rating_tip": "The rating of the puzzles",
+      "practice": "Practice",
+      "label_rated": "Rated puzzles · {mode}",
+      "label_practice": "Practice · {rating}",
+      "progress": {
+        "one": "{count} puzzle played",
+        "other": "{count:,} puzzles played"
+      },
+      "solved": "Solved · rating {rating} ({change})",
+      "failed": "Failed · rating {rating} ({change})",
+      "practice_solved": "Solved",
+      "practice_failed": "Failed: finish the line, then Next",
+      "unavailable_title": "Rated puzzles are unavailable"
+    },
     "home": {
       "title": "Puzzle sets",
       "import": "Import set…",
@@ -467,7 +493,6 @@
       "edit_plan_action": "Edit plan…",
       "plan_failed_title": "Plan not saved",
       "cycles_title": "Training cycles",
-      "no_cycles": "No training cycles yet. To train a set by the Woodpecker method, choose “Plan training cycle…” from its ⋯ menu below.",
       "play_tip": "Play the puzzles in random order. Nothing is recorded.",
       "play_name": "Play {set}",
       "train_action": "Plan training cycle…",
@@ -793,8 +818,8 @@
           "other": "{what}: removes {count:,} events from this computer"
         },
         "tombstone_removes_attempts": {
-          "one": "{what}: removes {count} event or endgame attempt from this computer",
-          "other": "{what}: removes {count:,} events and endgame attempts from this computer"
+          "one": "{what}: removes {count} event or attempt from this computer",
+          "other": "{what}: removes {count:,} events and attempts from this computer"
         },
         "tombstone_nothing": "{what}: removes nothing from this computer",
         "endgame_attempts": "Endgame attempts: {in_file:,} in the file, {here:,} on this computer",
@@ -806,6 +831,20 @@
         "undo_attempts_warning": {
           "one": "This computer has {count} endgame attempt that is not in the backup: merged, or recorded since. Undoing removes it; it is kept in the automatic backup.",
           "other": "This computer has {count:,} endgame attempts that are not in the backup: merged, or recorded since. Undoing removes them; they are kept in the automatic backup."
+        },
+        "puzzle_attempts": "Rated puzzle attempts: {in_file:,} in the file, {here:,} on this computer",
+        "puzzle_attempts_merge": "Rated puzzle attempts: {in_file:,} in the file, {here:,} on this computer; adds {adds:,}",
+        "puzzle_attempts_warning": {
+          "one": "This computer has {count} rated puzzle attempt that is not in the file. Restoring removes it; it is kept in the automatic backup.",
+          "other": "This computer has {count:,} rated puzzle attempts that are not in the file. Restoring removes them; they are kept in the automatic backup."
+        },
+        "undo_puzzle_attempts_warning": {
+          "one": "This computer has {count} rated puzzle attempt that is not in the backup: merged, or recorded since. Undoing removes it; it is kept in the automatic backup.",
+          "other": "This computer has {count:,} rated puzzle attempts that are not in the backup: merged, or recorded since. Undoing removes them; they are kept in the automatic backup."
+        },
+        "puzzle_attempts_covered": {
+          "one": "{count} of the file’s rated puzzle attempts was deleted (Erase data) and is not brought back.",
+          "other": "{count:,} of the file’s rated puzzle attempts were deleted (Erase data) and are not brought back."
         },
         "attempts_covered": {
           "one": "{count} of the file’s endgame attempts was deleted (Erase data) and is not brought back.",
@@ -1070,6 +1109,7 @@
       "eco_detail": "ECO codes and names on the analysis board",
       "font": "Font: {name}",
       "font_detail": "Regular, bold and italic, for the report charts and PDFs",
+      "puzzle_pool": "Rated puzzle pool",
       "endgame_pool": "Rated endgame positions",
       "endgame_pool_detail": {
         "one": "{count:,} position from Lichess games",

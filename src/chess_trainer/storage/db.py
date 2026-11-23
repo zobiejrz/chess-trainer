@@ -262,6 +262,40 @@ CREATE TRIGGER endgame_attempts_no_update BEFORE UPDATE ON endgame_attempts
 cannot become attempts; the backup before migrating keeps them) and creates the append-only
 `endgame_attempts`, which shares the log order and the device counter with `events` (§16.1)."""
 
+PUZZLE_ATTEMPTS_NO_DELETE = """CREATE TRIGGER puzzle_attempts_no_delete BEFORE DELETE ON
+    puzzle_attempts BEGIN SELECT RAISE(ABORT, 'puzzle attempts are append-only'); END;"""
+
+SCHEMA_V8 = f"""
+CREATE TABLE puzzle_attempts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    origin          BLOB    NOT NULL CHECK (length(origin) = 16),
+    origin_seq      INTEGER NOT NULL CHECK (origin_seq >= 1),
+    ord             INTEGER NOT NULL,
+    ts_ms           INTEGER NOT NULL,
+    utc_offset_s    INTEGER NOT NULL,
+    pool_id         BLOB    NOT NULL CHECK (length(pool_id) = 16),
+    puzzle_index    INTEGER NOT NULL CHECK (puzzle_index BETWEEN 0 AND 999999),
+    mode            TEXT    NOT NULL CHECK (mode IN ('normal', 'hard', 'harder', 'practice')),
+    rated           INTEGER NOT NULL CHECK (rated IN (0, 1)),
+    outcome         TEXT    NOT NULL CHECK (outcome IN ('success', 'failure')),
+    reason          TEXT    NOT NULL,
+    puzzle_rating   INTEGER NOT NULL CHECK (puzzle_rating BETWEEN 0 AND 5000),
+    user_rating     INTEGER NOT NULL CHECK (user_rating BETWEEN 0 AND 5000),
+    duration_ms     INTEGER NOT NULL CHECK (duration_ms >= 0),
+    UNIQUE (origin, origin_seq),
+    CHECK (rated = 0 OR mode IN ('normal', 'hard', 'harder')),
+    CHECK ((outcome = 'success' AND reason = 'solved')
+        OR (outcome = 'failure' AND reason IN ('mistake', 'hint')))
+);
+CREATE INDEX puzzle_attempts_by_ord ON puzzle_attempts (ord, origin, origin_seq);
+
+CREATE TRIGGER puzzle_attempts_no_update BEFORE UPDATE ON puzzle_attempts
+    BEGIN SELECT RAISE(ABORT, 'puzzle attempts are append-only'); END;
+{PUZZLE_ATTEMPTS_NO_DELETE}
+"""
+"""Rated puzzles (§5.3, §17.3): the append-only `puzzle_attempts`, which shares the log order
+and the device counter with `events` (§16.1)."""
+
 MIGRATIONS: tuple[str, ...] = (
     SCHEMA_V1,
     SCHEMA_V2,
@@ -270,6 +304,7 @@ MIGRATIONS: tuple[str, ...] = (
     SCHEMA_V5,
     SCHEMA_V6,
     SCHEMA_V7,
+    SCHEMA_V8,
 )
 """Migration *n* (1-based) brings the schema from version n - 1 to n. Append only."""
 

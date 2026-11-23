@@ -51,6 +51,7 @@ from chess_trainer.storage import (
     History,
     KnownSet,
     LogEntry,
+    PuzzleAttempt,
     Snapshot,
     Tombstone,
     TombstoneKind,
@@ -115,7 +116,7 @@ class OpeningsAction(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class AttemptsPreview:
-    """The endgame attempts in the file and on this computer (§16.10)."""
+    """The endgame (or puzzle) attempts in the file and on this computer (§16.10)."""
 
     in_file: int = 0
     here: int = 0
@@ -150,6 +151,8 @@ class RestorePreview:
     """For an undo: the automatic backup it restores."""
     attempts: AttemptsPreview = field(default_factory=AttemptsPreview)
     """The endgame attempts in the file, here and removed (none in a format-1 file)."""
+    puzzle_attempts: AttemptsPreview = field(default_factory=AttemptsPreview)
+    """The puzzle attempts in the file, here and removed (none before format 3)."""
 
     @property
     def ok(self) -> bool:
@@ -295,15 +298,39 @@ def _attempt_content(a: EndgameAttempt) -> tuple[object, ...]:
     )
 
 
+def _file_puzzle(r: fmt.PuzzleAttemptRecord) -> tuple[object, ...]:
+    return _puzzle_content(r.attempt)
+
+
+def _puzzle_content(a: PuzzleAttempt) -> tuple[object, ...]:
+    """Every column of a puzzle attempt but its identity (§16.11 *copied data*)."""
+    return (
+        "puzzle",
+        a.ord,
+        a.ts_ms,
+        a.utc_offset_s,
+        a.pool_id,
+        a.puzzle_index,
+        a.mode,
+        a.rated,
+        a.outcome,
+        a.reason,
+        a.puzzle_rating,
+        a.user_rating,
+        a.duration_ms,
+    )
+
+
 def _copied_data(save: SaveFile, snapshot: Snapshot) -> str | None:
     """Why the file comes from a copy of this device's database (§16.11 *copied data*): an
-    own-origin record (event, endgame attempt or tombstone) at or beyond `next_seq`, or a local
-    identity with other content. Content is compared only for the identities held here.
+    own-origin record (event, endgame or puzzle attempt, or tombstone) at or beyond `next_seq`,
+    or a local identity with other content. Content is compared only for the identities held here.
     Identities are keyed by `UUID.int`, hashed in C."""
     own = snapshot.device_id.int
     identities = [(e.origin.int, e.origin_seq) for e in save.events]
     identities += [(t.origin.int, t.origin_seq) for t in save.tombstones]
     identities += [(a.origin.int, a.origin_seq) for a in save.endgame_attempts]
+    identities += [(a.origin.int, a.origin_seq) for a in save.puzzle_attempts]
     for origin, seq in identities:
         if origin == own and seq >= snapshot.next_seq:
             return (
@@ -318,12 +345,15 @@ def _copied_data(save: SaveFile, snapshot: Snapshot) -> str | None:
         local[t.origin.int, t.origin_seq] = functools.partial(_local_tombstone, t)
     for a in snapshot.history.endgame_attempts:
         local[a.origin.int, a.origin_seq] = functools.partial(_attempt_content, a)
+    for p in snapshot.history.puzzle_attempts:
+        local[p.origin.int, p.origin_seq] = functools.partial(_puzzle_content, p)
     if not local:
         return None
     return (
         _differing(save.events, _file_event, local)
         or _differing(save.tombstones, _file_tombstone, local)
         or _differing(save.endgame_attempts, _file_attempt, local)
+        or _differing(save.puzzle_attempts, _file_puzzle, local)
     )
 
 
@@ -387,6 +417,7 @@ def _history(save: SaveFile, covered: set[tuple[uuid.UUID, int]]) -> History:
             for t in save.tombstones
         ),
         endgame_attempts=tuple(r.attempt for r in save.endgame_attempts),
+        puzzle_attempts=tuple(r.attempt for r in save.puzzle_attempts),
     )
 
 
@@ -428,6 +459,13 @@ def _attempts(save: SaveFile, snapshot: Snapshot) -> AttemptsPreview:
     """The endgame attempts in the file and here, and those here the restore removes."""
     in_file = {r.attempt.identity for r in save.endgame_attempts}
     here = snapshot.history.endgame_attempts
+    return AttemptsPreview(len(in_file), len(here), sum(a.identity not in in_file for a in here))
+
+
+def _puzzle_attempts(save: SaveFile, snapshot: Snapshot) -> AttemptsPreview:
+    """The puzzle attempts in the file and here, and those here the restore removes."""
+    in_file = {r.attempt.identity for r in save.puzzle_attempts}
+    here = snapshot.history.puzzle_attempts
     return AttemptsPreview(len(in_file), len(here), sum(a.identity not in in_file for a in here))
 
 
@@ -547,6 +585,7 @@ def _plan(path: Path, store: EventStore, paths: AppPaths, undo_of: Backup | None
         () if note is None else (note,),
         undo_of,
         _attempts(save, snapshot),
+        _puzzle_attempts(save, snapshot),
     )
     return _Plan(
         preview,

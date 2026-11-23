@@ -242,7 +242,7 @@ def test_migrating_a_version_5_history_keeps_every_row_order_and_figure(
 
     with EventStore.open(path, clock, backups_dir=tmp_path / "backups") as store:
         conn = store._conn
-        assert schema_version(conn) == SCHEMA_VERSION == 7
+        assert schema_version(conn) == SCHEMA_VERSION == 8
         assert conn.execute(f"SELECT {V5_EVENTS} FROM events ORDER BY id").fetchall() == (
             events_before
         )

@@ -34,7 +34,8 @@ type EventRow = tuple[
 class EventsError(ValueError):
     """A rule of SPEC §16.6 that the records break: `kind` is the rule's (`FRAMING`, `LIMIT`,
     `RECORD`), `member` the member's (`EVENTS`, `KNOWN_SETS`, `TOMBSTONES`,
-    `ENDGAME_ATTEMPTS`), `line` from 1; the message is the one `savefile.format` reports."""
+    `ENDGAME_ATTEMPTS`, `PUZZLE_ATTEMPTS`), `line` from 1; the message is the one
+    `savefile.format` reports."""
 
     FRAMING = 0
     LIMIT = 1
@@ -43,6 +44,7 @@ class EventsError(ValueError):
     KNOWN_SETS = 1
     TOMBSTONES = 2
     ENDGAME_ATTEMPTS = 3
+    PUZZLE_ATTEMPTS = 4
 
     def __init__(self, kind: int, member: int, line: int, message: str) -> None:
         super().__init__(message)
@@ -87,14 +89,16 @@ class EventsTable:
         known_sets: Sequence[tuple[int, int]],
         tombstones: Sequence[tuple[int, int, int]],
         attempts: Sequence[tuple[int, int, int]],
+        puzzle_attempts: Sequence[tuple[int, int, int]] = (),
     ) -> tuple[list[tuple[int, int]], list[tuple[int, int, int]]]:
         """The cross-checks of SPEC §16.5 once every line is read, the GIL released, in the
         order `savefile.format` made them in Python: `known_sets` as `(set, puzzle_count)` in
-        the file's order, `tombstones` and `attempts` as `(ord, origin, s)`. Returns the
-        manifest's tallies: `max_seq` as `(origin, s)` and the sets as `(set, events, solved)`,
-        each in order of first appearance. Raises `EventsError` at the first failed check."""
+        the file's order, `tombstones`, `attempts` and `puzzle_attempts` as `(ord, origin, s)`.
+        Returns the manifest's tallies: `max_seq` as `(origin, s)` and the sets as
+        `(set, events, solved)`, each in order of first appearance. Raises `EventsError` at the
+        first failed check."""
         try:
-            return _native(self._table.check, known_sets, tombstones, attempts)
+            return _native(self._table.check, known_sets, tombstones, attempts, puzzle_attempts)
         except _chesscore.EventsError as error:
             raise _error(error) from None
 

@@ -34,6 +34,7 @@ cargo run --manifest-path rust/Cargo.toml -p chesscore --release --example bench
 .venv/bin/python scripts/build_default_set.py                    # rebuild bundled default set (SPEC §10.4)
 .venv/bin/python scripts/build_hard_endgames_set.py             # rebuild bundled Hard Endgames Set (SPEC §10.5)
 .venv/bin/python scripts/build_default_openings.py [--check]     # rebuild bundled openings (SPEC §14.2)
+.venv/bin/python scripts/build_rated_puzzle_pool.py [--check]   # rebuild rated-puzzle pool (SPEC §17.2)
 .venv/bin/python scripts/fetch_tablebases.py                   # dev-only: Syzygy 3-4-5 into data/syzygy (SPEC §12.2)
 .venv/bin/python scripts/build_endgame_pool.py [--profile small] [--check]  # rated-endgames pool (SPEC §12.7)
 .venv/bin/python scripts/fit_endgame_offsets.py                 # pool rating offsets by simulation (SPEC §12.7)
@@ -100,6 +101,8 @@ src/chess_trainer/
                (SPEC §12; see "Rated endgames" below)
   openings/    opening files (.wpset + opening.* metadata), progress, stats, folders (SPEC §14)
   player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
+  rated_puzzles/ rated puzzles: bundled pool, picker, RatedPlay (free play that records one
+               puzzle_attempts row per decision); the rating reuses endgames/rating.py (SPEC §17)
   analysis/    analysis board: game tree + undo, PGN files + autosave, engine, opening names (SPEC §15)
   chesscore/   facade over the native module, the only importer of `_chesscore`; every native call
                goes through `_native`, which turns a Rust panic into `NativePanicError`
@@ -110,7 +113,7 @@ src/chess_trainer/
   pieceset/    piece-set folders + manifests   (SPEC §9.2)
   ui/          PySide6 widgets — the only Qt code (SPEC §8); the settings dialog's Data tab
                (settings_data.py) and the save-file preview/offer dialogs + workers (save_dialogs.py)
-  resources/   bundled puzzle sets and openings, the endgame pool, the tablebase manifest,
+  resources/   bundled puzzle sets and openings, the rated-puzzle pool, the endgame pool, the tablebase manifest,
                piece sets, sounds, app icon,
                i18n/<code>.json language files (read via importlib.resources)
   app.py       QApplication bootstrap, logging, startup error dialog
