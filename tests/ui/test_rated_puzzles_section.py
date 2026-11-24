@@ -44,3 +44,37 @@ def test_a_failing_rating_source_shows_the_start_rating(qtbot: QtBot) -> None:
     widget = RatedPuzzlesSection(broken)
     qtbot.addWidget(widget)
     assert widget.rating_label.text() == "1000?"
+
+
+def test_play_waits_for_the_pool_check(qtbot: QtBot) -> None:
+    import threading
+
+    release = threading.Event()
+    widget = RatedPuzzlesSection(glicko.Rating, lambda: release.wait(5))
+    qtbot.addWidget(widget)
+    widget.show()
+    assert widget.pool_ready is None
+    assert not widget.play_button.isEnabled() and not widget.practice_button.isEnabled()
+    assert widget.status_label.text() == "Loading the puzzles…"
+    with qtbot.assertNotEmitted(widget.play_requested):
+        widget.play()
+    release.set()
+    qtbot.waitUntil(lambda: widget.pool_ready is True)
+    assert widget.play_button.isEnabled() and widget.status_label.isHidden()
+    qtbot.waitUntil(lambda: widget._check_thread is None)
+
+
+def test_a_pool_that_does_not_read_is_shown(qtbot: QtBot) -> None:
+    from chess_trainer.rated_puzzles import PoolError
+
+    def broken() -> None:
+        raise PoolError("rated_pool.wpset does not read: truncated")
+
+    widget = RatedPuzzlesSection(glicko.Rating, broken)
+    qtbot.addWidget(widget)
+    widget.show()
+    qtbot.waitUntil(lambda: widget.pool_ready is False)
+    assert not widget.play_button.isEnabled() and not widget.practice_button.isEnabled()
+    assert "unavailable" in widget.status_label.text()
+    assert "truncated" in widget.status_label.text() and "reinstall" in widget.status_label.text()
+    qtbot.waitUntil(lambda: widget._check_thread is None)

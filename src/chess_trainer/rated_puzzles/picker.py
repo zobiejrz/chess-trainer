@@ -37,7 +37,7 @@ MAX_WIDTH = 300
 
 
 def target_rating(mode: Mode, rating: int) -> int:
-    """The rating a rated mode aims at: the user's serving rating plus the mode's offset."""
+    """The rating a rated mode aims at: the user's rating plus the mode's offset (§17.4)."""
     if mode not in MODE_OFFSETS:
         raise ValueError(f"{mode.value} is not a rated mode")
     return rating + MODE_OFFSETS[mode]

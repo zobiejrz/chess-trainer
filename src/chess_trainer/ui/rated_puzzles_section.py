@@ -6,6 +6,11 @@ the run of the app) and a play button; and "Practice at a fixed rating", a spin 
 the rating, rounded to its steps, until the user changes it in that run) with a play button. The
 rating comes from the caller's source (derived from the attempt rows, §17.5); the buttons only
 ask for a run (`play_requested`).
+
+With a `pool_check` (the app's: reading the bundled pool, §17.2), the section runs it in a worker
+thread when first shown, as the endgame page checks its pool (§12.14): meanwhile the play buttons
+are disabled with "Loading the puzzles…"; a pool that does not read keeps them disabled and says
+so, with a request to reinstall the app. Results reach the widget only through its slots.
 """
 
 from __future__ import annotations
@@ -13,17 +18,20 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from chess_trainer.endgames import rating as glicko
-from chess_trainer.i18n import tr_key
+from chess_trainer.i18n import tr, tr_key
+from chess_trainer.rated_puzzles import PoolError
 from chess_trainer.storage import Mode
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.rated_card import MODE_NAMES as MODE_NAMES
 from chess_trainer.ui.rated_card import MODES as MODES
 from chess_trainer.ui.rated_card import CardKeys, RatedCard, label
 from chess_trainer.ui.rated_card import rating_text as rating_text
+from chess_trainer.ui.threads import stop_thread
 
 _log = logging.getLogger(__name__)
 
@@ -45,6 +53,35 @@ KEYS = CardKeys(
 )
 
 type RatingSource = Callable[[], glicko.Rating]
+type PoolCheck = Callable[[], object]
+"""Reads the pool; raises `PoolError` when it does not read."""
+
+CHECK_WAIT_MS = 2000
+"""How long closing waits for a running pool check (it only reads a bundled file)."""
+
+
+class _PoolChecker(QObject):
+    """Runs the pool check off the UI thread: `done` carries `None` or the problem's text."""
+
+    done = Signal(object)
+    finished = Signal()
+
+    def __init__(self, check: PoolCheck) -> None:
+        super().__init__()
+        self._check = check
+
+    @Slot()
+    def run(self) -> None:
+        try:
+            self._check()
+            self.done.emit(None)
+        except PoolError as exc:
+            self.done.emit(str(exc))
+        except Exception as exc:  # a bug must not leave the buttons disabled silently
+            _log.exception("checking the rated-puzzle pool failed")
+            self.done.emit(f"{type(exc).__name__}: {exc}")
+        finally:
+            self.finished.emit()
 
 
 class RatedPuzzlesSection(QWidget):
@@ -53,10 +90,21 @@ class RatedPuzzlesSection(QWidget):
     play_requested = Signal(object, object)
     """`(Mode, practice rating or None)`."""
 
-    def __init__(self, rating_source: RatingSource, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        rating_source: RatingSource,
+        pool_check: PoolCheck | None = None,
+        parent: QWidget | None = None,
+    ) -> None:
         super().__init__(parent)
         self._rating_source = rating_source
+        self._pool_check = pool_check
         self.rating = glicko.Rating()
+        self.pool_ready: bool | None = True if pool_check is None else None
+        """Whether the pool reads: `None` until checked."""
+        self.pool_problem: str | None = None
+        self._check_thread: QThread | None = None
+        self._checker: _PoolChecker | None = None
         self._texts = Texts()
 
         self.title = label("title")
@@ -69,6 +117,8 @@ class RatedPuzzlesSection(QWidget):
         self.practice_button = self.card.practice_button
         self.play_button.clicked.connect(self.play)
         self.practice_button.clicked.connect(self.practice)
+        self.status_label = label("muted")
+        self.status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -76,8 +126,10 @@ class RatedPuzzlesSection(QWidget):
         layout.addWidget(self.title)
         layout.addSpacing(4)
         layout.addWidget(self.card)
-        on_language_changed(self, self._texts.apply)
+        layout.addWidget(self.status_label)
+        on_language_changed(self, self.retranslate)
         self.refresh()
+        self._show_status()
 
     @property
     def mode(self) -> Mode:
@@ -93,10 +145,69 @@ class RatedPuzzlesSection(QWidget):
             self.rating = glicko.Rating()
         self.card.show_rating(self.rating)
 
+    def retranslate(self) -> None:
+        self._texts.apply()
+        self._show_status()
+
     def play(self) -> None:
-        """Ask for a run of rated puzzles in the chosen mode."""
-        self.play_requested.emit(self.mode, None)
+        """Ask for a run of rated puzzles in the chosen mode (once the pool reads)."""
+        if self.pool_ready:
+            self.play_requested.emit(self.mode, None)
 
     def practice(self) -> None:
         """Ask for a run of practice at the spin box's rating (nothing is rated)."""
-        self.play_requested.emit(Mode.PRACTICE, self.card.practice_value)
+        if self.pool_ready:
+            self.play_requested.emit(Mode.PRACTICE, self.card.practice_value)
+
+    # --- the pool check -------------------------------------------------------------------------
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self.pool_ready is None and self._check_thread is None:
+            self._start_check()
+
+    def _start_check(self) -> None:
+        assert self._pool_check is not None
+        thread = QThread(self)
+        checker = _PoolChecker(self._pool_check)
+        checker.moveToThread(thread)
+        thread.started.connect(checker.run)
+        checker.done.connect(self._on_checked)
+        checker.finished.connect(thread.quit, Qt.ConnectionType.DirectConnection)
+        thread.finished.connect(self._on_check_thread_finished)
+        self._check_thread, self._checker = thread, checker
+        thread.start()
+
+    @Slot(object)
+    def _on_checked(self, problem: str | None) -> None:
+        self.pool_ready = problem is None
+        self.pool_problem = problem
+        if problem is not None:
+            _log.error("the rated-puzzle pool does not read: %s", problem)
+        self._show_status()
+
+    @Slot()
+    def _on_check_thread_finished(self) -> None:
+        thread, checker = self._check_thread, self._checker
+        self._check_thread = self._checker = None
+        if checker is not None:
+            checker.deleteLater()
+        if thread is not None:
+            thread.deleteLater()
+
+    def shutdown(self) -> None:
+        """Wait (briefly) for a running pool check before the window goes."""
+        if self._check_thread is not None:
+            stop_thread(self._check_thread, CHECK_WAIT_MS)
+
+    def _show_status(self) -> None:
+        ready = bool(self.pool_ready)
+        self.play_button.setEnabled(ready)
+        self.practice_button.setEnabled(ready)
+        if self.pool_ready is None:
+            self.status_label.setText(tr("rated_puzzles.loading"))
+        elif self.pool_problem is not None:
+            self.status_label.setText(tr("rated_puzzles.unavailable", detail=self.pool_problem))
+        else:
+            self.status_label.clear()
+        self.status_label.setVisible(not ready)

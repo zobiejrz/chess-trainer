@@ -1397,3 +1397,35 @@ def test_practice_is_labelled_and_unrated(
     [attempt] = store.puzzle_attempts()
     assert not attempt.rated
     assert view.practice_label.text().splitlines()[1] == "Solved"
+
+
+def test_rated_show_solution_before_the_setup_move_is_a_failure(
+    qtbot: QtBot,
+    view: SolvingView,
+    puzzle_set: PuzzleSet,
+    store: EventStore,
+    settings: SettingsStore,
+) -> None:
+    settings.update(setup_move_delay_ms=200)
+    rated_play(view, puzzle_set, store)
+    solver = view.solver
+    assert solver is not None and solver.phase is SolvePhase.AWAITING_SETUP
+    view.show_solution_button.click()
+    qtbot.waitUntil(lambda: solver.phase is SolvePhase.SOLVED)
+    [attempt] = store.puzzle_attempts()
+    assert attempt.reason is PuzzleReason.HINT and not attempt.success
+
+
+def test_rated_show_solution_that_cannot_be_recorded_stops_the_puzzle(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rated_play(view, puzzle_set, store)
+    assert view.solver is not None and view.solver.phase is SolvePhase.USER_TO_MOVE
+
+    def fail(*_args: object) -> None:
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(store, "record_puzzle_attempt", fail)
+    view.show_solution_button.click()
+    assert view.status_text() == "Could not record: disk I/O error"
+    assert not view.board.is_interactive()

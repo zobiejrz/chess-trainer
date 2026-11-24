@@ -55,7 +55,7 @@ from chess_trainer.ui.formatting import cycle_name
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import PlayButton
 from chess_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
-from chess_trainer.ui.rated_puzzles_section import RatedPuzzlesSection, RatingSource
+from chess_trainer.ui.rated_puzzles_section import PoolCheck, RatedPuzzlesSection, RatingSource
 from chess_trainer.ui.set_info_dialog import InfoViewer, qt_info_viewer
 
 CONTENT_WIDTH = 720
@@ -322,11 +322,13 @@ class HomeView(QWidget):
         plan: PlanChooser | None = None,
         show_info: InfoViewer | None = None,
         puzzle_rating: RatingSource | None = None,
+        puzzle_pool_check: PoolCheck | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`plan` shows the plan dialog (default: the modal `PlanDialog`), `show_info` a set's
         About (default: the modal `SetInfoDialog`), `puzzle_rating` the user's puzzle rating
-        (default: the start rating)."""
+        (default: the start rating), `puzzle_pool_check` reads the rated-puzzle pool in a worker
+        thread (default: none, Play offered at once)."""
         super().__init__(parent)
         self._plan = plan or qt_plan_chooser(self)
         self._show_info = show_info or qt_info_viewer(self)
@@ -348,7 +350,7 @@ class HomeView(QWidget):
         self._texts.bind(self.history_button.setText, "home.history")
         self._texts.bind(self.history_button.setToolTip, "home.history_tip")
         self.history_button.clicked.connect(lambda: self.history_requested.emit())
-        self.rated = RatedPuzzlesSection(puzzle_rating or glicko.Rating)
+        self.rated = RatedPuzzlesSection(puzzle_rating or glicko.Rating, puzzle_pool_check)
         self.rated.play_requested.connect(self.rated_requested)
         self.sets_title = _label(name="title")
         self._texts.bind(self.sets_title.setText, "home.title")

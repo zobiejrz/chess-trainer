@@ -7,8 +7,8 @@ listed, trained in cycles or registered. A puzzle is `(pool set_id, index)`.
 
 from __future__ import annotations
 
-import functools
 import itertools
+import threading
 from dataclasses import dataclass
 from importlib import resources
 
@@ -49,10 +49,24 @@ def read_pool_bytes() -> bytes:
     return resources.files("chess_trainer.resources").joinpath("puzzles", POOL_FILE).read_bytes()
 
 
-@functools.cache
+_lock = threading.Lock()
+_found: Pool | PoolError | None = None
+"""The pool, or why it does not read, once read (a failure is not read again)."""
+
+
 def load_pool() -> Pool:
-    """The bundled pool, read once per run; raises `PoolError` if it does not read."""
-    try:
-        return Pool.of(loads(read_pool_bytes()))
-    except (OSError, SetFileError) as exc:
-        raise PoolError(f"{POOL_FILE} does not read: {exc}") from exc
+    """The bundled pool, read once per run (from any thread: a second caller waits for the
+    first); raises `PoolError` if it does not read."""
+    global _found
+    with _lock:
+        if _found is None:
+            try:
+                _found = Pool.of(loads(read_pool_bytes()))
+            except PoolError as exc:
+                _found = exc
+            except (OSError, SetFileError) as exc:
+                _found = PoolError(f"{POOL_FILE} does not read: {exc}")
+        found = _found
+    if isinstance(found, PoolError):
+        raise PoolError(str(found))
+    return found

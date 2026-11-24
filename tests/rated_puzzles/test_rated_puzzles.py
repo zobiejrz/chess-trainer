@@ -153,3 +153,64 @@ def test_served_puzzles_are_not_served_again(store: EventStore) -> None:
         solver.try_move(M("e7e5"))
         seen.append(solver.puzzle_index)
     assert sorted(seen) == [0, 1, 2, 3, 4]
+
+
+def test_show_solution_before_the_setup_move_is_a_failure(store: EventStore) -> None:
+    play = RatedPlay(pool_of([1000]), store, Mode.NORMAL)
+    solver = play.next_solver()
+    play.forfeit(5000)  # the setup move is still to come
+    assert store.puzzle_attempts() == []
+    solver.mark_shown()  # decided as it is shown, timed 0
+    [attempt] = store.puzzle_attempts()
+    assert attempt.reason is PuzzleReason.HINT and attempt.duration_ms == 0
+    assert solver.try_move(M("e7e5")) is Verdict.SOLVED  # the reveal plays on: nothing more
+    assert len(store.puzzle_attempts()) == 1
+
+
+def test_show_solution_is_timed_by_the_solver(store: EventStore, clock: ManualClock) -> None:
+    play = RatedPlay(pool_of([1000]), store, Mode.NORMAL)
+    solver = play.next_solver()
+    solver.mark_shown()
+    clock.advance(seconds=4)
+    solver.pause(clock.now())
+    clock.advance(seconds=60)
+    solver.resume(clock.now())
+    clock.advance(seconds=2)
+    play.forfeit(solver.elapsed_ms(clock.now()))
+    [attempt] = store.puzzle_attempts()
+    assert attempt.duration_ms == 6000  # the pause left out
+    play.forfeit(99)  # decided already
+    assert len(store.puzzle_attempts()) == 1
+
+
+def test_a_rating_beyond_2600_is_served_as_it_is(
+    store: EventStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from chess_trainer.endgames import rating as glicko
+    from chess_trainer.rated_puzzles import session
+
+    monkeypatch.setattr(session, "puzzle_rating", lambda *_args: glicko.Rating(2750.0, 60.0))
+    play = RatedPlay(pool_of([2500, 2600, 2750, 2900]), store, Mode.NORMAL, rng=random.Random(1))
+    solver = play.next_solver()
+    assert solver.puzzle_index == 2  # aimed at 2750, not at 2600
+    solver.mark_shown()
+    solver.try_move(M("e7e5"))
+    [attempt] = store.puzzle_attempts()
+    assert attempt.user_rating == 2750
+
+
+def test_a_pool_that_does_not_read_is_read_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    from chess_trainer.rated_puzzles import pool as pool_module
+
+    reads: list[int] = []
+
+    def broken() -> bytes:
+        reads.append(1)
+        raise OSError("gone")
+
+    monkeypatch.setattr(pool_module, "_found", None)
+    monkeypatch.setattr(pool_module, "read_pool_bytes", broken)
+    for _ in range(2):
+        with pytest.raises(PoolError, match="gone"):
+            load_pool()
+    assert reads == [1]

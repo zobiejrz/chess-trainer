@@ -827,7 +827,7 @@ from the same counter and clock, every row counting, a merged log their union. C
 | `rated` | 1 iff the attempt counts for the rating (§17.5); 1 exactly in a rated mode |
 | `outcome`, `reason` | `success` (`solved`) or `failure` (`mistake`, `hint`) (§17.3) |
 | `puzzle_rating` | the puzzle's rating in the pool |
-| `user_rating` | the rating it was served at: the user's serving rating, or practice's rating |
+| `user_rating` | the rating it was served at: the user's shown rating (§17.4), or practice's rating |
 | `duration_ms` | the time from the setup move to the decision, pauses left out (§7.4) |
 
 ### 5.5 Derived metrics (non-exhaustive)
@@ -1557,9 +1557,9 @@ included; it is disabled otherwise. Rated endgames have no pause.
       why). The Data tab follows up only the operations it started itself: the transfer
       folder's previews and merges never open its own dialogs.
     - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
-      progress history, cycles and endgame ratings will be permanently
-      deleted while settings and puzzle sets are kept; Cancel is the default.
-      Confirming erases the whole event log, endgame attempts included, at once
+      progress history, cycles, rated puzzle attempts and endgame attempts will be
+      permanently deleted while settings and puzzle sets are kept; Cancel is the default.
+      Confirming erases the whole event log, endgame and puzzle attempts included, at once
       (§5.1) and every view rereads them; it is an action, not a pending edit.
       From M2 the confirmation also says that the erase reaches other devices
       when they merge this computer's save file (§16.3).
@@ -5218,9 +5218,10 @@ is sorted. The current pool holds 77,397 puzzles (1.6 MB); bands 700–2549 are 
 at the ends thinner.
 
 The pool is not a library set (§4.2): it is never listed, trained in cycles, registered in
-`known_sets` or offered for free play. It is read on the first run of rated puzzles (and for the
-About dialog's credit, §9.3); a pool that does not read is reported ("Rated puzzles are
-unavailable", with the reason) and logged. A puzzle is identified as `(pool set id, index)`.
+`known_sets` or offered for free play. It is read once per run, in a worker thread, when the home
+screen's Rated puzzles section is first shown (§17.6; the About dialog's credit, §9.3, takes it
+from there, waiting for that read if it is still going). A pool that does not read is logged, and
+the section says so (§17.6). A puzzle is identified as `(pool set id, index)`.
 
 ### 17.3 An attempt
 
@@ -5228,8 +5229,9 @@ A run of rated puzzles or practice plays on the solving page as free play does (
 puzzle after another (Next, or auto-advance), with the puzzle's rating shown (§8):
 
 - The **decision** is the first of: a wrong move (failure, `mistake`), a hint (failure, `hint`),
-  **Show solution** (failure, `hint`), or solving the line without any of these (success,
-  `solved`). The attempt's row (§5.4) is written then. After a failure play goes on until the line
+  **Show solution** (failure, `hint`; asked before the setup move has been played, the failure is
+  decided as the puzzle is shown, timed 0), or solving the line without any of these (success,
+  `solved`). A row that cannot be written stops the puzzle with the reason, as in training. The attempt's row (§5.4) is written then. After a failure play goes on until the line
   is solved or shown; nothing more is recorded. Leaving before the decision records nothing.
 - Recorded: the pool and puzzle index, the mode, the rated flag, outcome and reason, the puzzle's
   rating, the rating it was served at, and the time from the setup move to the decision (pauses
@@ -5240,8 +5242,8 @@ puzzle after another (Next, or auto-advance), with the puzzle's rating shown (§
 `rated_puzzles/picker.py` chooses the next puzzle (pure: the pool's ratings, the attempt rows, a
 random source):
 
-- **Modes**: *Normal*, *Hard* and *Harder* are rated and aim at the user's serving rating (the
-  shown rating within 600–2600, §12.11) plus 0, 150 and 300; *Practice* aims at a rating the user
+- **Modes**: *Normal*, *Hard* and *Harder* are rated and aim at the user's shown rating (not
+  limited to 600–2600 as an endgame rating is for Maia-3, §12.11) plus 0, 150 and 300; *Practice* aims at a rating the user
   chooses (600–2600, steps of 25) and is not rated. The target is clamped to the pool's ratings.
 - **Window**: puzzles within 50 of the target, widened by 50 at a time while it holds no puzzle
   that has never been served (has no attempt row of the pool), up to ±300; one of those is chosen
@@ -5274,3 +5276,9 @@ mode, the new rating and its change (e.g. "Failed · rating 987 (−13)"). The p
 shown ("Rated 983"); its place in the pool, the About button, the analysis button and free play's
 "nothing is recorded" note are not. Back returns to the home screen, which
 reads the rating afresh.
+
+The section reads the pool (§17.2) in a worker thread when first shown, as the endgame page checks
+its pool (§12.14). Until it has read, both play buttons are disabled and the section says "Loading
+the puzzles…"; a pool that does not read keeps them disabled and shows "Rated puzzles are
+unavailable", the reason and a request to reinstall the app. Closing the window waits briefly
+for a read still going.

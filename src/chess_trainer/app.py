@@ -1130,7 +1130,8 @@ class MainWindow(QMainWindow):
 
     def open_rated_play(self, mode: Mode, practice_at: int | None) -> None:
         """Rated puzzles in `mode`, or practice at `practice_at` (§17.3); the active set stays
-        as it is. The pool is read on the first run."""
+        as it is. The home screen has read the pool already (its Play waits for that), so this
+        only takes it; a pool that does not read is reported here too, as a last resort."""
         from chess_trainer.rated_puzzles import PoolError, RatedPlay, load_pool
 
         try:
@@ -1219,6 +1220,7 @@ class MainWindow(QMainWindow):
             if dialog is not None:
                 dialog.close()
         self.solving.shutdown()
+        self.home.rated.shutdown()  # a pool check still reading
         for name in ("endgames", "endgame_session", "pure_endgame", "player_eval", "analysis"):
             page = self.built(name)
             if page is not None:  # a page never built has nothing running
@@ -1327,6 +1329,11 @@ def create_main_window(
             goal_popup=goal_popup,
         )
 
+        def read_puzzle_pool() -> object:
+            from chess_trainer.rated_puzzles import load_pool
+
+            return load_pool()  # read once, in the home screen's worker thread (§17.2)
+
         def current_puzzle_rating() -> glicko.Rating:
             from chess_trainer.rated_puzzles import puzzle_rating
 
@@ -1339,6 +1346,7 @@ def create_main_window(
             dialogs=dialogs,
             plan=plan,
             puzzle_rating=current_puzzle_rating,
+            puzzle_pool_check=read_puzzle_pool,
         )
         players = PlayerRegistry(settings)
         opening_library = OpeningLibrary(paths.openings_dir, store)

@@ -961,6 +961,7 @@ def test_rated_puzzles_from_the_home_screen(
     window.settings.update(animation_ms=0, setup_move_delay_ms=0, opponent_reply_delay_ms=0)
     home = window.home
     assert home.cycles_section.isHidden() and home.rated.rating_label.text() == "1000?"
+    qtbot.waitUntil(lambda: home.rated.pool_ready is True)  # read in a worker thread
     home.rated.play_button.click()
     solving = window.solving
     assert window.current_view() is solving

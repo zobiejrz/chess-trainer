@@ -451,7 +451,9 @@
       "failed": "Failed · rating {rating} ({change})",
       "practice_solved": "Solved",
       "practice_failed": "Failed: finish the line, then Next",
-      "unavailable_title": "Rated puzzles are unavailable"
+      "unavailable_title": "Rated puzzles are unavailable",
+      "loading": "Loading the puzzles…",
+      "unavailable": "Rated puzzles are unavailable: the bundled puzzles cannot be read ({detail}). Please reinstall the app."
     },
     "home": {
       "title": "Puzzle sets",
@@ -634,9 +636,9 @@
       "ua_email_hint": "email",
       "ua_note": "Sent with every request to Chess.com and Lichess, which ask apps to say who is downloading and how to reach them. Player evaluation cannot download anything until both are filled in.",
       "danger_zone": "Danger zone",
-      "erase_note": "Permanently delete all progress history, cycles and endgame attempts. Your settings and puzzle sets are kept.",
+      "erase_note": "Permanently delete all progress history, cycles, rated puzzle attempts and endgame attempts. Your settings and puzzle sets are kept.",
       "erase": "Erase data",
-      "erase_text": "Are you sure?\n\nAll your progress history, cycles and endgame attempts will be permanently deleted. Your settings and puzzle sets are kept. This cannot be undone.\n\nThe erase also reaches your other computers: one that merges a save file exported from this computer afterwards erases its progress up to now too.",
+      "erase_text": "Are you sure?\n\nAll your progress history, cycles, rated puzzle attempts and endgame attempts will be permanently deleted. Your settings and puzzle sets are kept. This cannot be undone.\n\nThe erase also reaches your other computers: one that merges a save file exported from this computer afterwards erases its progress up to now too.",
       "erase_failed_title": "Data not erased",
       "erase_failed": "Your data could not be erased:\n\n{error}",
       "players": {

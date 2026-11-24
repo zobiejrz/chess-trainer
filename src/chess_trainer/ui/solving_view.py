@@ -735,7 +735,12 @@ class SolvingView(QWidget):
         if solver.phase is SolvePhase.SOLVED:
             return
         if isinstance(self._free_play, RatedPlay):
-            self._free_play.forfeit()  # showing the solution fails a rated puzzle (§17.3)
+            # showing the solution fails a rated puzzle, before its setup move too (§17.3)
+            try:
+                self._free_play.forfeit(solver.elapsed_ms(self._clock().now()))
+            except (sqlite3.Error, StorageError) as exc:
+                self._storage_failed(exc)
+                return
         self._revealing = True
         self._set_interactive(False)
         self._update_premoves()
