@@ -151,7 +151,7 @@ def fake_endgame_engines(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     from fakes import FakeJudge, FakeMaiaLauncher
 
     from chess_trainer.endgames.turn import SessionEngines
-    from chess_trainer.engines.status import MaiaStatus, StockfishStatus
+    from chess_trainer.engines.status import MaiaStatus, StockfishStatus, TablebaseStatus
     from chess_trainer.ui import endgame_session_view, endgame_view
 
     checks: dict[str, object] = {"ok": False}
@@ -167,6 +167,10 @@ def fake_endgame_engines(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     def start_engines(_settings: object, _tablebases: Path) -> SessionEngines:
         return SessionEngines(FakeJudge(), FakeMaiaLauncher())
 
+    def check_tables(_path: str | None, _download_dir: Path) -> TablebaseStatus:
+        return TablebaseStatus(Path("tables"), 290, 290)
+
+    monkeypatch.setattr(endgame_view, "check_tablebases", check_tables)
     monkeypatch.setattr(endgame_view, "_check_stockfish", check_stockfish)
     monkeypatch.setattr(endgame_view, "_check_maia", check_maia)
     monkeypatch.setattr(endgame_session_view, "start_engines", start_engines)
@@ -198,7 +202,9 @@ def test_the_endgame_page_names_a_missing_engine_and_opens_the_engines_tab(
     assert window.current_view() is window.endgames
     page = window.endgames
     endgame_checked(qtbot, window)
-    assert "Stockfish was not found" in page.status_label.text()
+    from chess_trainer.ui.endgame_view import Requirement
+
+    assert "Stockfish was not found" in page.requirement_rows[Requirement.STOCKFISH][2].text()
     assert not page.play_button.isEnabled()
     page.engines_button.click()
     dialog = window.open_settings()
@@ -281,6 +287,50 @@ def test_leaving_an_endgame_session_through_the_sidebar_drops_the_position(
     window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
     assert window.current_view() is window.home
     assert window.endgame_session.attempt is None
+    window.close()
+
+
+class AllWinTables:
+    """Tables where the side to move wins with every move (for opening a pure endgame)."""
+
+    def classify_moves(self, board: chesscore.Board) -> list[object]:
+        from chess_trainer.tablebase.service import MoveEval, Result
+
+        return [MoveEval(move, Result.WIN, 10) for move in board.legal_moves]
+
+
+def test_a_pure_endgame_opens_from_the_page_and_back_returns_there(
+    qtbot: QtBot,
+    tmp_path: Path,
+    clock: ManualClock,
+    monkeypatch: pytest.MonkeyPatch,
+    fake_endgame_engines: dict[str, object],
+) -> None:
+    from chess_trainer.pure_endgames.play import Phase as PurePhase
+    from chess_trainer.ui import pure_endgame_view
+
+    monkeypatch.setattr(pure_endgame_view, "open_tables", lambda *_args: AllWinTables())
+    fake_endgame_engines["ok"] = True
+    window = open_window(qtbot, AppPaths.under(tmp_path), clock)
+    window.show_endgames()
+    endgame_checked(qtbot, window)
+    card = next(c for c in window.endgames.pure_section.cards if c.card.id == "kqk")
+    card.play_button.click()
+    view = window.pure_endgame
+    assert window.current_view() is view
+    assert window.sidebar.collapsed and window.sidebar.current_page() is Page.ENDGAMES
+    qtbot.waitUntil(
+        lambda: view.attempt is not None and view.attempt.phase is PurePhase.YOUR_MOVE,
+        timeout=10000,
+    )
+    assert view.name_label.text() == "Queen vs King"
+    view.back_button.click()
+    assert window.current_view() is window.endgames and not window.sidebar.collapsed
+    assert view.attempt is None
+    window.open_pure_endgame("krk")
+    window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
+    assert window.current_view() is window.home
+    assert view.attempt is None
     window.close()
 
 

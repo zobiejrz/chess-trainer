@@ -63,19 +63,37 @@ def is_lucena(board: chesscore.Board, strong: chesscore.Color) -> bool:
 
 
 def is_philidor(board: chesscore.Board, strong: chesscore.Color) -> bool:
-    """KRPvKR, `strong` the side with the pawn, the defender to move: the defending king on the
-    pawn's file in front of it, the pawn not yet on its 6th rank."""
+    """KRPvKR, `strong` the side with the pawn, the defender to move: the classic setup, the
+    pawn on its 4th or 5th rank and the defending king on the pawn's file in front of it."""
     if board.turn == strong:
         return False
     pawn = _only(board, chesscore.PAWN, strong)
     pawn_rank = relative_rank(pawn, strong)
-    if pawn_rank > 4:
+    if pawn_rank not in (3, 4):
         return False
     defender = board.king(not strong)
     assert defender is not None
     return chesscore.square_file(defender) == chesscore.square_file(pawn) and (
         relative_rank(defender, strong) > pawn_rank
     )
+
+
+def is_vancura(board: chesscore.Board, strong: chesscore.Color) -> bool:
+    """KRPvKR, `strong` the side with the pawn, the defender to move: the attacker's rook pawn on
+    its 5th or 6th rank with the attacker's rook ahead of it on its file, and the defending rook
+    on the pawn's rank, attacking it from the side (the Vancura defence)."""
+    if board.turn == strong:
+        return False
+    pawn = _only(board, chesscore.PAWN, strong)
+    pawn_file = chesscore.square_file(pawn)
+    pawn_rank = relative_rank(pawn, strong)
+    if pawn_file not in (0, 7) or pawn_rank not in (4, 5):
+        return False
+    rook = _only(board, chesscore.ROOK, strong)
+    if chesscore.square_file(rook) != pawn_file or relative_rank(rook, strong) <= pawn_rank:
+        return False
+    defending_rook = _only(board, chesscore.ROOK, not strong)
+    return chesscore.square_rank(defending_rook) == chesscore.square_rank(pawn)
 
 
 Pattern = Callable[[chesscore.Board, chesscore.Color], bool]
@@ -103,8 +121,10 @@ CARDS: tuple[Card, ...] = (
     Card("kbnk", "KBNvK", "win", True),
     Card("krrk", "KRRvK", "win", True),
     Card("kqrk", "KQRvK", "win", True),
+    Card("kqkr", "KQvKR", "win", True),
     Card("lucena", "KRPvKR", "win", True, is_lucena),
     Card("philidor", "KRPvKR", "draw", False, is_philidor),
+    Card("vancura", "KRPvKR", "draw", False, is_vancura),
 )
 """In the order of the positions file (SPEC §12.17)."""
 

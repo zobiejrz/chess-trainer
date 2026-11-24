@@ -311,10 +311,16 @@
         "practice": "Practice",
         "statistics": "Statistics",
         "statistics_tip": "Your endgame rating over time and your attempts",
-        "checking": "Checking the engines…",
-        "engines_needed": "Rated endgames need Stockfish and Maia-3 on this computer.",
         "set_up_engines": "Set up engines…",
-        "pool_unavailable": "Rated endgames are unavailable: the bundled positions cannot be read ({detail}). Please reinstall the app."
+        "pool_unavailable": "Rated endgames are unavailable: the bundled positions cannot be read ({detail}). Please reinstall the app.",
+        "requirements_checking": "Checking the downloads endgame training needs…",
+        "requirements_title": "Endgame training needs three downloads ({ready} of {total} ready)",
+        "req_tables": "Syzygy tablebases",
+        "req_checking": "Checking…",
+        "req_found": "Found",
+        "req_stockfish_found": "{name} found",
+        "req_tables_complete": "All {total} files",
+        "req_tables_count": "{present} of {total} files"
       },
       "session": {
         "back": "← Endgame training",
@@ -1946,6 +1952,178 @@
       "folder_id": "Folder ID",
       "icon": "Icon",
       "openings_file": "openings.json"
+    },
+    "pure_endgames": {
+      "title": "Pure Endgames",
+      "intro": "The basic endgames every player needs, easiest first, against a perfect defender. Nothing is recorded.",
+      "play_tip": "Play {name}",
+      "play_name": "Play {name}",
+      "unavailable": "Pure Endgames are unavailable ({reason}). Please reinstall the app.",
+      "cards": {
+        "kqk": {
+          "name": "Queen vs King",
+          "goal": "Checkmate with king and queen"
+        },
+        "krk": {
+          "name": "Rook vs King",
+          "goal": "Checkmate with king and rook"
+        },
+        "kpk_win": {
+          "name": "Pawn vs King: win",
+          "goal": "Promote the pawn and mate"
+        },
+        "kpk_draw": {
+          "name": "Pawn vs King: defend",
+          "goal": "Stop the pawn or hold the draw"
+        },
+        "kqkp": {
+          "name": "Queen vs Pawn",
+          "goal": "Stop the pawn and mate"
+        },
+        "krkp": {
+          "name": "Rook vs Pawn",
+          "goal": "Win the pawn and mate"
+        },
+        "kbbk": {
+          "name": "Two Bishops vs King",
+          "goal": "Checkmate with two bishops"
+        },
+        "kbnk": {
+          "name": "Bishop and Knight vs King",
+          "goal": "The hardest basic mate"
+        },
+        "krrk": {
+          "name": "Two Rooks vs King",
+          "goal": "The ladder mate"
+        },
+        "kqrk": {
+          "name": "Queen and Rook vs King",
+          "goal": "Checkmate with queen and rook"
+        },
+        "lucena": {
+          "name": "Lucena position",
+          "goal": "Build a bridge and promote"
+        },
+        "philidor": {
+          "name": "Philidor position",
+          "goal": "Hold the draw against rook and pawn"
+        },
+        "kqkr": {
+          "name": "Queen vs Rook",
+          "goal": "Win the rook, then mate"
+        },
+        "vancura": {
+          "name": "Vancura defence",
+          "goal": "Hold the draw against a rook's pawn"
+        }
+      },
+      "session": {
+        "back": "← Endgame training",
+        "task_win_white": "White to play and win",
+        "task_win_black": "Black to play and win",
+        "task_draw_white": "White to play and hold the draw",
+        "task_draw_black": "Black to play and hold the draw",
+        "held": "Held {held} of {total} moves",
+        "preparing": "Preparing the endgame…",
+        "your_move": "Your move",
+        "end_checkmate": "Checkmate",
+        "end_promoted": "Promoted safely",
+        "end_held": "Draw held",
+        "end_drawn": "Draw held",
+        "retry": "Retry",
+        "next": "Next position",
+        "error": "This position cannot be played ({detail}).",
+        "hint": "Hint",
+        "hint_tip": "Show the piece to move; click again for the move",
+        "help_tip": "How to play this endgame",
+        "correct": "Correct",
+        "moves": {
+          "one": "{count} move",
+          "other": "{count} moves"
+        },
+        "mistake_lost_win": "That move gives up the win: try again",
+        "mistake_stalemate": "That move stalemates: try again",
+        "mistake_repetition": "That lets the position repeat a third time, a draw: try again",
+        "mistake_losing": "That move loses: try again",
+        "analysis_name": "Pure endgame: {name}",
+        "mistake_fifty_moves": "Too slow: the 50-move rule would make it a draw. Try again"
+      },
+      "help": {
+        "title": "How to play: {name}",
+        "close": "Close",
+        "white_to_move": "White to move",
+        "black_to_move": "Black to move",
+        "checkmate": "Checkmate",
+        "stalemate": "Stalemate",
+        "kqk": {
+          "1": "Box the king in with the queen. A knight's move away from the king, the queen takes squares away without giving check; follow the king as it steps back and the box shrinks.",
+          "2": "Once the king is on the edge, keep the queen on the next rank and bring your king up. Always leave the king a square to go to: no move and no check is stalemate.",
+          "3": "Mate: the queen right in front of the king, protected by your king (here Qe7#)."
+        },
+        "krk": {
+          "1": "Cut the king off with the rook along a rank or file (here the 4th rank), then bring your king up.",
+          "2": "When the kings stand face to face with one square between them, check with the rook: the king has to step back a rank (here Ra6+). If the king steps aside instead, make a waiting move with the rook.",
+          "3": "Repeat until the king is on the edge, then mate with the same check (Ra8#)."
+        },
+        "kpk_win": {
+          "1": "Lead with your king: it goes in front of the pawn and clears the way, and the pawn follows. A pawn pushed early is easily stopped.",
+          "2": "Take the opposition: kings face to face with one square between them, the defender to move. The defending king has to give way (Kd8 Kf7, or Kf8 Kd7) and the pawn walks through.",
+          "3": "Your king on the sixth rank in front of its pawn wins whoever is to move: the pawn can always spend a tempo. A rook's pawn is the exception: the defender draws in the corner."
+        },
+        "kpk_draw": {
+          "1": "Get your king in front of the pawn. If you cannot, stay on the pawn's file and step straight back.",
+          "2": "Keep the opposition: meet the attacking king face to face. Here White is to move and Black holds: Kd5 is met by Kd7 and Kf5 by Kf7, and the white king never gets past.",
+          "3": "Stepping straight back, you end like this: the pawn on the seventh rank, your king in front of it, and no move left. Stalemate, a draw.",
+          "4": "Against a rook's pawn it is easier still: reach the corner in front of the pawn and stay there."
+        },
+        "kqkp": {
+          "1": "Check and pin until the king has to stand in front of its own pawn, as here. The pawn cannot promote, so your king gets a free move to come closer. Repeat until your king is near enough to win the pawn or mate.",
+          "2": "A bishop's or rook's pawn is harder: the defender hides in the corner, where taking the pawn would be stalemate. Bring your king close first, then win the pawn or mate."
+        },
+        "krkp": {
+          "1": "Put the rook behind the pawn, where it attacks the pawn on every square, and race your king to the square in front of it. Rook and king together win the pawn.",
+          "2": "If the defending king protects the pawn and your king is far away, first drive it off with rook checks, or cut it off along a rank or file."
+        },
+        "kbbk": {
+          "1": "Bishops side by side make a wall the king cannot cross. Move them together and bring your king up to shrink its space.",
+          "2": "Drive the king to the edge, then into a corner. Keep your king close so the other king cannot slip out, and watch for stalemate.",
+          "3": "Mate in the corner: your king a knight's move from it, one bishop checking along the long diagonal, the other covering the last square."
+        },
+        "kbnk": {
+          "1": "The hardest basic mate: it is only possible in a corner of your bishop's colour. First drive the king to the edge, with your king in the middle and bishop and knight close by.",
+          "2": "If the king runs to the wrong corner, push it along the edge to the right one: the knight and bishop take squares in turn (the knight's path draws a W) while your king keeps it on the edge.",
+          "3": "Mate in the right corner: here the dark-squared bishop checks from e5, the knight covers g8 and your king covers g7 and h7."
+        },
+        "krrk": {
+          "1": "The ladder: one rook keeps the king off a rank (here Ra4), the other checks it back another rank (Rb5+). The rooks take turns until the king is on the edge.",
+          "2": "If the king comes close to a rook, move that rook far away along its rank, then go on.",
+          "3": "Mate on the edge: one rook holds the 7th rank, the other checks on the 8th."
+        },
+        "kqrk": {
+          "1": "The same ladder as with two rooks, only quicker: queen and rook take turns cutting the king off and checking it to the edge. Your king is not needed.",
+          "2": "Mate: the queen holds the 7th rank and the rook checks on the 8th. Watch for stalemate when the king has only one square left."
+        },
+        "lucena": {
+          "1": "Your king in front of your pawn on the seventh rank, the defending king cut off by your rook (here on the e-file). Your king wants to step out to let the pawn promote, but then the black rook checks it.",
+          "2": "Build a bridge: first bring your rook to the fourth rank (Re4). Then step out with the king and walk it down towards the rook; when the checks come, block one with the rook, and the pawn promotes."
+        },
+        "philidor": {
+          "1": "Keep your king in front of the pawn and your rook on your third rank (here the 6th). The white king cannot come forward without walking into checks.",
+          "2": "Once the pawn moves up to the sixth rank, the white king has lost its shelter: take your rook straight to the back (here Rb1) and check from behind. The checks never end and the pawn cannot advance."
+        },
+        "kqkr": {
+          "1": "Queen against rook is a win, but a slow one. Bring your king up and use the queen to push the defending king and rook towards the edge together, never letting the rook check your king from close by.",
+          "2": "Look for checks that also attack the rook, or that drive the king away from it. Once the rook falls, mate with king and queen."
+        },
+        "vancura": {
+          "1": "Against a rook's pawn with the enemy rook in front of it, put your rook on the pawn's rank and attack the pawn from the side. Keep your king near the far corner (here g7): the white rook is stuck guarding the pawn.",
+          "2": "When the white king walks over to protect the pawn, check it from behind; when the pawn reaches the seventh rank, put your rook behind it. Your king must never be cut off from the corner."
+        }
+      },
+      "needs_downloads": "Needs the downloads listed at the top of the page",
+      "difficulty": "Difficulty {level} of {total}",
+      "should_know": "Should know",
+      "next_to_learn": "Next to learn"
     }
   }
 }

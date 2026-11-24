@@ -135,8 +135,10 @@ def test_the_bundled_positions_read() -> None:
         "kbnk",
         "krrk",
         "kqrk",
+        "kqkr",
         "lucena",
         "philidor",
+        "vancura",
     ]
     assert all(card.positions for card in parsed.cards)
     assert parsed.source["license"] == "CC0-1.0"

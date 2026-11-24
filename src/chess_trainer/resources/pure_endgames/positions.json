@@ -5,24 +5,6 @@
    "material": "KQvK",
    "positions": [
     {
-     "fen": "8/8/8/3K4/5k2/8/8/7Q w - - 0 1",
-     "ply": 12,
-     "reply": "g3f4",
-     "source": "https://lichess.org/training/HWFWC"
-    },
-    {
-     "fen": "8/8/4K3/8/2k5/8/8/1Q6 w - - 0 1",
-     "ply": 16,
-     "reply": "c5c4",
-     "source": "https://lichess.org/training/xqTfy"
-    },
-    {
-     "fen": "1q6/8/8/2K5/8/4k3/8/8 b - - 0 1",
-     "ply": 16,
-     "reply": "c4c5",
-     "source": "https://lichess.org/training/VBsjF"
-    },
-    {
      "fen": "8/3K4/8/8/8/1Q6/4k3/8 w - - 0 1",
      "ply": 4,
      "reply": "d2e2",
@@ -45,54 +27,6 @@
      "ply": 16,
      "reply": "c4c5",
      "source": "https://lichess.org/training/agHZ9"
-    },
-    {
-     "fen": "8/8/1K6/8/5k2/8/8/4Q3 w - - 0 1",
-     "ply": 4,
-     "reply": "f5f4",
-     "source": "https://lichess.org/training/gNFs7"
-    },
-    {
-     "fen": "8/5q2/8/4K3/8/8/1k6/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e4e5",
-     "source": "https://lichess.org/training/Xx0s4"
-    },
-    {
-     "fen": "8/8/8/8/2K2k2/8/8/6Q1 w - - 0 1",
-     "ply": 14,
-     "reply": "f5f4",
-     "source": "https://lichess.org/training/is7P9"
-    },
-    {
-     "fen": "8/8/2K5/8/4k3/8/8/5Q2 w - - 0 1",
-     "ply": 16,
-     "reply": "e5e4",
-     "source": "https://lichess.org/training/0F6J3"
-    },
-    {
-     "fen": "8/8/8/5k2/8/8/4K3/7Q w - - 0 1",
-     "ply": 6,
-     "reply": "g4f5",
-     "source": "https://lichess.org/training/P4sCA"
-    },
-    {
-     "fen": "8/1K6/8/5k2/8/8/4Q3/8 w - - 0 1",
-     "ply": 4,
-     "reply": "f6f5",
-     "source": "https://lichess.org/training/iyjlF"
-    },
-    {
-     "fen": "1q6/8/8/8/2K3k1/8/8/8 b - - 0 1",
-     "ply": 16,
-     "reply": "c3c4",
-     "source": "https://lichess.org/training/9cKFL"
-    },
-    {
-     "fen": "8/5K2/8/8/7Q/8/1k6/8 w - - 0 1",
-     "ply": 4,
-     "reply": "c3b2",
-     "source": "https://lichess.org/training/n0U5k"
     },
     {
      "fen": "4q3/8/8/8/7k/2K5/8/8 b - - 0 1",
@@ -125,96 +59,6 @@
      "source": "https://lichess.org/training/fJPGw"
     },
     {
-     "fen": "7q/8/8/8/7k/8/8/1K6 b - - 0 1",
-     "ply": 6,
-     "reply": "a2b1",
-     "source": "https://lichess.org/training/HSOi3"
-    },
-    {
-     "fen": "5q2/8/8/8/2K3k1/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "d5c4",
-     "source": "https://lichess.org/training/XsPbs"
-    },
-    {
-     "fen": "8/8/8/1k6/8/8/5K2/Q7 w - - 0 1",
-     "ply": 10,
-     "reply": "b6b5",
-     "source": "https://lichess.org/training/ZEucK"
-    },
-    {
-     "fen": "8/8/8/2k5/8/6K1/8/1Q6 w - - 0 1",
-     "ply": 14,
-     "reply": "c6c5",
-     "source": "https://lichess.org/training/yJK5B"
-    },
-    {
-     "fen": "q7/8/8/8/8/2K4k/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "d3c3",
-     "source": "https://lichess.org/training/f9hxZ"
-    },
-    {
-     "fen": "1K6/8/8/8/4k3/7Q/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "d4e4",
-     "source": "https://lichess.org/training/nrcyr"
-    },
-    {
-     "fen": "q7/8/8/8/1K5k/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "c5b4",
-     "source": "https://lichess.org/training/l83La"
-    },
-    {
-     "fen": "8/8/K7/8/8/4k3/8/7Q w - - 0 1",
-     "ply": 4,
-     "reply": "e2e3",
-     "source": "https://lichess.org/training/0x2zl"
-    },
-    {
-     "fen": "2q5/8/3K4/8/8/8/6k1/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e5d6",
-     "source": "https://lichess.org/training/qgivs"
-    },
-    {
-     "fen": "5K2/8/8/8/2k5/8/8/1Q6 w - - 0 1",
-     "ply": 6,
-     "reply": "c5c4",
-     "source": "https://lichess.org/training/R8wRo"
-    },
-    {
-     "fen": "8/8/6q1/4K3/8/8/8/5k2 b - - 0 1",
-     "ply": 4,
-     "reply": "d5e5",
-     "source": "https://lichess.org/training/ujfYF"
-    },
-    {
-     "fen": "8/1K6/8/8/Q7/8/4k3/8 w - - 0 1",
-     "ply": 4,
-     "reply": "f3e2",
-     "source": "https://lichess.org/training/ZT0fG"
-    },
-    {
-     "fen": "8/8/8/6K1/2k5/8/8/1Q6 w - - 0 1",
-     "ply": 4,
-     "reply": "d4c4",
-     "source": "https://lichess.org/training/HS2Mo"
-    },
-    {
-     "fen": "6q1/8/8/5K2/1k6/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e5f5",
-     "source": "https://lichess.org/training/LMfHu"
-    },
-    {
-     "fen": "8/8/8/3k3K/8/8/8/6Q1 w - - 0 1",
-     "ply": 4,
-     "reply": "e4d5",
-     "source": "https://lichess.org/training/rUTJx"
-    },
-    {
      "fen": "8/8/8/8/2k5/8/7K/1Q6 w - - 0 1",
      "ply": 4,
      "reply": "d4c4",
@@ -231,18 +75,6 @@
      "ply": 6,
      "reply": "d6c5",
      "source": "https://lichess.org/training/sQIQ3"
-    },
-    {
-     "fen": "1Q6/7K/8/8/8/2k5/8/8 w - - 0 1",
-     "ply": 6,
-     "reply": "c4c3",
-     "source": "https://lichess.org/training/Iix1g"
-    },
-    {
-     "fen": "1K6/6Q1/8/8/8/3k4/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "e4d3",
-     "source": "https://lichess.org/training/eNzOe"
     }
    ],
    "task": "win"
@@ -264,28 +96,10 @@
      "source": "https://lichess.org/training/AU0Y6"
     },
     {
-     "fen": "8/8/7r/5k2/8/8/5K2/8 b - - 0 1",
-     "ply": 6,
-     "reply": "g3f2",
-     "source": "https://lichess.org/training/JgBC0"
-    },
-    {
      "fen": "8/8/8/5k2/8/1r6/8/3K4 b - - 0 1",
      "ply": 4,
      "reply": "e2d1",
      "source": "https://lichess.org/training/ohYLP"
-    },
-    {
-     "fen": "1r6/8/8/2k5/8/8/8/3K4 b - - 0 1",
-     "ply": 10,
-     "reply": "c2d1",
-     "source": "https://lichess.org/training/WQQpQ"
-    },
-    {
-     "fen": "8/2K5/4r3/8/5k2/8/8/8 b - - 0 1",
-     "ply": 8,
-     "reply": "d8c7",
-     "source": "https://lichess.org/training/MLpPX"
     },
     {
      "fen": "8/8/8/5k2/8/5K2/8/7R w - - 0 1",
@@ -306,130 +120,10 @@
      "source": "https://lichess.org/training/Nn4ml"
     },
     {
-     "fen": "8/4k3/1R6/6K1/8/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "f7e7",
-     "source": "https://lichess.org/training/7BLgC"
-    },
-    {
-     "fen": "8/8/8/8/8/5k2/3K4/2r5 b - - 0 1",
-     "ply": 8,
-     "reply": "e1d2",
-     "source": "https://lichess.org/training/oyZKP"
-    },
-    {
-     "fen": "8/7r/5k2/8/8/5K2/8/8 b - - 0 1",
-     "ply": 6,
-     "reply": "g4f3",
-     "source": "https://lichess.org/training/1o3qt"
-    },
-    {
-     "fen": "8/7r/5K2/8/4k3/8/8/8 b - - 0 1",
-     "ply": 6,
-     "reply": "g5f6",
-     "source": "https://lichess.org/training/3rgDj"
-    },
-    {
-     "fen": "8/8/8/8/8/6k1/4K3/5R2 w - - 0 1",
-     "ply": 16,
-     "reply": "g2g3",
-     "source": "https://lichess.org/training/eh16j"
-    },
-    {
-     "fen": "R7/8/1k6/4K3/8/8/8/8 w - - 0 1",
-     "ply": 6,
-     "reply": "c7b6",
-     "source": "https://lichess.org/training/I4l6a"
-    },
-    {
-     "fen": "8/8/8/8/8/2k1K3/8/1r6 b - - 0 1",
-     "ply": 6,
-     "reply": "e2e3",
-     "source": "https://lichess.org/training/Al8JO"
-    },
-    {
-     "fen": "r7/8/8/2K5/8/2k5/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "b5c5",
-     "source": "https://lichess.org/training/Zn2X3"
-    },
-    {
-     "fen": "8/8/4K3/8/8/5k2/4R3/8 w - - 0 1",
-     "ply": 6,
-     "reply": "g4f3",
-     "source": "https://lichess.org/training/wyIZf"
-    },
-    {
-     "fen": "2r5/3k4/1K6/8/8/8/8/8 b - - 0 1",
-     "ply": 6,
-     "reply": "b7b6",
-     "source": "https://lichess.org/training/VoZQp"
-    },
-    {
-     "fen": "8/8/8/3k4/6K1/5r2/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "g5g4",
-     "source": "https://lichess.org/training/IlttR"
-    },
-    {
      "fen": "8/8/8/4K3/5R2/3k4/8/8 w - - 0 1",
      "ply": 6,
      "reply": "e2d3",
      "source": "https://lichess.org/training/0wHsm"
-    },
-    {
-     "fen": "8/8/8/8/5k2/3K4/8/4R3 w - - 0 1",
-     "ply": 6,
-     "reply": "g3f4",
-     "source": "https://lichess.org/training/CHI4F"
-    },
-    {
-     "fen": "8/8/8/2k5/8/3K4/8/1R6 w - - 0 1",
-     "ply": 6,
-     "reply": "c6c5",
-     "source": "https://lichess.org/training/w3gJB"
-    },
-    {
-     "fen": "8/8/8/5k2/2K5/7r/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "d4c4",
-     "source": "https://lichess.org/training/vyVOV"
-    },
-    {
-     "fen": "7r/8/6k1/2K5/8/8/8/8 b - - 0 1",
-     "ply": 6,
-     "reply": "c6c5",
-     "source": "https://lichess.org/training/QdVIs"
-    },
-    {
-     "fen": "5R2/8/8/8/1K1k4/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "e5d4",
-     "source": "https://lichess.org/training/8JSC9"
-    },
-    {
-     "fen": "8/8/7R/1k6/8/5K2/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "c5b5",
-     "source": "https://lichess.org/training/6na4d"
-    },
-    {
-     "fen": "8/8/8/7k/6r1/4K3/8/8 b - - 0 1",
-     "ply": 6,
-     "reply": "f3e3",
-     "source": "https://lichess.org/training/b0Ukj"
-    },
-    {
-     "fen": "8/5K2/8/7R/2k5/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "d4c4",
-     "source": "https://lichess.org/training/2UIUw"
-    },
-    {
-     "fen": "2r5/8/3K4/8/1k6/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e7d6",
-     "source": "https://lichess.org/training/YoaJA"
     },
     {
      "fen": "8/2K5/7R/3k4/8/8/8/8 w - - 0 1",
@@ -442,36 +136,6 @@
      "ply": 4,
      "reply": "f5e4",
      "source": "https://lichess.org/training/gxpOR"
-    },
-    {
-     "fen": "4k3/8/r7/8/3K4/8/8/8 b - - 0 1",
-     "ply": 6,
-     "reply": "e5d4",
-     "source": "https://lichess.org/training/M9dcM"
-    },
-    {
-     "fen": "8/8/8/8/5k2/8/1K6/7R w - - 0 1",
-     "ply": 4,
-     "reply": "g5f4",
-     "source": "https://lichess.org/training/alXBt"
-    },
-    {
-     "fen": "8/8/8/8/3k4/4R3/5K2/8 w - - 0 1",
-     "ply": 4,
-     "reply": "c4d4",
-     "source": "https://lichess.org/training/4BLld"
-    },
-    {
-     "fen": "8/4R3/8/8/2k5/8/8/3K4 w - - 0 1",
-     "ply": 4,
-     "reply": "d4c4",
-     "source": "https://lichess.org/training/YM7iQ"
-    },
-    {
-     "fen": "8/8/R7/8/2k3K1/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "d5c4",
-     "source": "https://lichess.org/training/g0585"
     },
     {
      "fen": "2r5/3K4/8/8/8/8/1k6/8 b - - 0 1",
@@ -505,38 +169,10 @@
      "source": "https://lichess.org/training/4YCut"
     },
     {
-     "fen": "8/6p1/3K4/8/7k/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e7d6",
-     "source": "https://lichess.org/training/p7v8N"
-    },
-    {
-     "fen": "8/8/8/3K4/k7/8/1P6/8 w - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/K66wP"
-    },
-    {
      "fen": "8/7p/8/8/7k/3K4/8/8 b - - 0 1",
      "ply": 12,
      "reply": "d4d3",
      "source": "https://lichess.org/training/AYPs6"
-    },
-    {
-     "fen": "8/5p2/6k1/8/4K3/8/8/8 b - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/BlXS7"
-    },
-    {
-     "fen": "8/8/8/8/3k4/8/1PK5/8 w - - 0 1",
-     "ply": 4,
-     "reply": "e3d4",
-     "source": "https://lichess.org/training/Vijqs"
-    },
-    {
-     "fen": "8/8/8/8/6k1/8/3K1P2/8 w - - 0 1",
-     "ply": 2,
-     "reply": "h5g4",
-     "source": "https://lichess.org/training/nUBL8"
     },
     {
      "fen": "8/8/7p/8/8/5k2/2K5/8 b - - 0 1",
@@ -545,73 +181,16 @@
      "source": "https://lichess.org/training/m9y3d"
     },
     {
-     "fen": "8/8/8/8/5K2/5P2/8/4k3 w - - 0 1",
-     "ply": 4,
-     "reply": "f2e1",
-     "source": "https://lichess.org/training/Hl55d"
-    },
-    {
-     "fen": "8/8/4p3/8/8/6k1/8/5K2 b - - 0 1",
-     "ply": 6,
-     "reply": "g1f1",
-     "source": "https://lichess.org/training/1UXgj"
-    },
-    {
      "fen": "8/8/8/8/5k2/1P6/3K4/8 w - - 0 1",
      "ply": 4,
      "reply": "g4f4",
      "source": "https://lichess.org/training/t0oTH"
     },
     {
-     "fen": "8/2k5/4p3/1K6/8/8/8/8 b - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/qlmOp"
-    },
-    {
-     "fen": "8/8/4k3/8/8/5PK1/8/8 w - - 0 1",
-     "ply": 7,
-     "source": "https://lichess.org/training/63Liv"
-    },
-    {
-     "fen": "8/8/8/8/7k/5P2/2K5/8 w - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/ZxB7L"
-    },
-    {
      "fen": "5k2/8/K7/1p6/8/8/8/8 b - - 0 1",
      "ply": 4,
      "reply": "a7a6",
      "source": "https://lichess.org/training/fkSC5"
-    },
-    {
-     "fen": "8/8/8/8/P7/8/8/k6K w - - 0 1",
-     "ply": 6,
-     "reply": "b2a1",
-     "source": "https://lichess.org/training/0zlLu"
-    },
-    {
-     "fen": "8/8/K7/p7/3k4/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "b7a6",
-     "source": "https://lichess.org/training/PTTmj"
-    },
-    {
-     "fen": "8/8/8/5k2/P7/6K1/8/8 w - - 0 1",
-     "ply": 6,
-     "reply": "g6f5",
-     "source": "https://lichess.org/training/18n3P"
-    },
-    {
-     "fen": "8/8/7K/4k3/7P/8/8/8 w - - 0 1",
-     "ply": 8,
-     "reply": "d5e5",
-     "source": "https://lichess.org/training/2fImD"
-    },
-    {
-     "fen": "8/6k1/8/5K2/5P2/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "h6g7",
-     "source": "https://lichess.org/training/3IgxO"
     },
     {
      "fen": "8/3k4/8/8/1P6/1K6/8/8 w - - 0 1",
@@ -625,39 +204,10 @@
      "source": "https://lichess.org/training/anBUs"
     },
     {
-     "fen": "8/8/5k2/P7/8/8/8/3K4 w - - 0 1",
-     "ply": 8,
-     "reply": "g7f6",
-     "source": "https://lichess.org/training/CAf42"
-    },
-    {
-     "fen": "8/7k/8/5K2/7p/8/8/8 b - - 0 1",
-     "ply": 7,
-     "source": "https://lichess.org/training/ByFfX"
-    },
-    {
-     "fen": "8/8/K7/7P/1k6/8/8/8 w - - 0 1",
-     "ply": 6,
-     "reply": "c5b4",
-     "source": "https://lichess.org/training/CS4jB"
-    },
-    {
-     "fen": "8/8/6k1/1P6/8/8/8/K7 w - - 0 1",
-     "ply": 10,
-     "reply": "h7g6",
-     "source": "https://lichess.org/training/0cs5B"
-    },
-    {
      "fen": "8/8/K7/8/1p6/1k6/8/8 b - - 0 1",
      "ply": 4,
      "reply": "a5a6",
      "source": "https://lichess.org/training/2XGSX"
-    },
-    {
-     "fen": "8/8/K2k4/P7/8/8/8/8 w - - 0 1",
-     "ply": 2,
-     "reply": "e7d6",
-     "source": "https://lichess.org/training/NVfOR"
     },
     {
      "fen": "8/8/2P5/8/8/k7/8/7K w - - 0 1",
@@ -666,33 +216,9 @@
      "source": "https://lichess.org/training/0E0QO"
     },
     {
-     "fen": "2k5/8/8/8/2K5/1p6/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "d5c4",
-     "source": "https://lichess.org/training/Hqq8R"
-    },
-    {
-     "fen": "1k6/8/8/8/K7/5p2/8/8 b - - 0 1",
-     "ply": 8,
-     "reply": "a5a4",
-     "source": "https://lichess.org/training/SePKI"
-    },
-    {
-     "fen": "k7/8/8/8/8/K6p/8/8 b - - 0 1",
-     "ply": 8,
-     "reply": "a4a3",
-     "source": "https://lichess.org/training/ooxHL"
-    },
-    {
      "fen": "8/8/8/8/3k4/4p3/8/5K2 b - - 0 1",
      "ply": 3,
      "source": "https://lichess.org/training/cWlu4"
-    },
-    {
-     "fen": "3k4/8/5P2/6K1/8/8/8/8 w - - 0 1",
-     "ply": 2,
-     "reply": "d7d8",
-     "source": "https://lichess.org/training/I96bP"
     },
     {
      "fen": "8/6P1/8/8/k7/8/8/1K6 w - - 0 1",
@@ -705,30 +231,6 @@
      "ply": 12,
      "reply": "d4c3",
      "source": "https://lichess.org/training/h0Vmt"
-    },
-    {
-     "fen": "8/8/2k5/8/8/3K4/7p/8 b - - 0 1",
-     "ply": 8,
-     "reply": "e4d3",
-     "source": "https://lichess.org/training/Ngyfu"
-    },
-    {
-     "fen": "k7/8/8/8/8/8/1p6/3K4 b - - 0 1",
-     "ply": 18,
-     "reply": "e2d1",
-     "source": "https://lichess.org/training/au3A9"
-    },
-    {
-     "fen": "3k4/8/8/8/8/8/3K3p/8 b - - 0 1",
-     "ply": 12,
-     "reply": "e3d2",
-     "source": "https://lichess.org/training/ufuGe"
-    },
-    {
-     "fen": "8/5PK1/3k4/8/8/8/8/8 w - - 0 1",
-     "ply": 6,
-     "reply": "e7d6",
-     "source": "https://lichess.org/training/2pNRe"
     }
    ],
    "task": "win"
@@ -748,21 +250,6 @@
      "source": "https://lichess.org/training/RIvTE"
     },
     {
-     "fen": "8/8/8/4k3/8/5K2/6P1/8 b - - 0 1",
-     "ply": 1,
-     "source": "https://lichess.org/training/yIYEb"
-    },
-    {
-     "fen": "8/6p1/7k/8/6K1/8/8/8 w - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/mvkFu"
-    },
-    {
-     "fen": "8/6pK/8/6k1/8/8/8/8 w - - 0 1",
-     "ply": 6,
-     "source": "https://lichess.org/training/Sin42"
-    },
-    {
      "fen": "8/8/5k2/8/6K1/6P1/8/8 b - - 0 1",
      "ply": 1,
      "source": "https://lichess.org/training/MT1K3"
@@ -771,31 +258,6 @@
      "fen": "8/8/6p1/7k/8/6K1/8/8 w - - 0 1",
      "ply": 1,
      "source": "https://lichess.org/training/yJ6OV"
-    },
-    {
-     "fen": "8/8/1k6/8/2K5/1P6/8/8 b - - 0 1",
-     "ply": 1,
-     "source": "https://lichess.org/training/WVTTe"
-    },
-    {
-     "fen": "8/8/5p2/5k2/8/6K1/8/8 w - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/2X0GF"
-    },
-    {
-     "fen": "8/8/8/4k3/8/4KP2/8/8 b - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/4O2sA"
-    },
-    {
-     "fen": "8/8/4kp2/8/4K3/8/8/8 w - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/QqmrI"
-    },
-    {
-     "fen": "8/8/3k4/5K2/8/7P/8/8 b - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/h8swN"
     },
     {
      "fen": "8/4k3/8/5K2/5P2/8/8/8 b - - 0 1",
@@ -808,31 +270,6 @@
      "source": "https://lichess.org/training/M6xcE"
     },
     {
-     "fen": "8/8/8/8/3Pk3/2K5/8/8 b - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/psGgG"
-    },
-    {
-     "fen": "8/8/8/6p1/5k2/8/6K1/8 w - - 0 1",
-     "ply": 1,
-     "source": "https://lichess.org/training/ZdjQ0"
-    },
-    {
-     "fen": "8/8/8/6p1/6k1/8/7K/8 w - - 0 1",
-     "ply": 1,
-     "source": "https://lichess.org/training/hbzq9"
-    },
-    {
-     "fen": "8/8/8/5k1K/7P/8/8/8 b - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/M27Ea"
-    },
-    {
-     "fen": "8/8/8/3p4/3k4/8/4K3/8 w - - 0 1",
-     "ply": 1,
-     "source": "https://lichess.org/training/mCPlH"
-    },
-    {
      "fen": "8/3k4/8/3KP3/8/8/8/8 b - - 0 1",
      "ply": 5,
      "source": "https://lichess.org/training/WO8YQ"
@@ -841,31 +278,6 @@
      "fen": "6k1/8/4K3/6P1/8/8/8/8 b - - 0 1",
      "ply": 3,
      "source": "https://lichess.org/training/mLm3h"
-    },
-    {
-     "fen": "8/8/8/8/5K1p/7k/8/8 w - - 0 1",
-     "ply": 7,
-     "source": "https://lichess.org/training/MHdWr"
-    },
-    {
-     "fen": "8/2k5/8/1PK5/8/8/8/8 b - - 0 1",
-     "ply": 7,
-     "source": "https://lichess.org/training/oemIx"
-    },
-    {
-     "fen": "8/8/8/8/p1K5/8/k7/8 w - - 0 1",
-     "ply": 1,
-     "source": "https://lichess.org/training/7Lk8m"
-    },
-    {
-     "fen": "8/8/8/8/kp6/2K5/8/8 w - - 0 1",
-     "ply": 1,
-     "source": "https://lichess.org/training/G5z4L"
-    },
-    {
-     "fen": "8/8/8/8/4pk2/8/5K2/8 w - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/UBfnS"
     },
     {
      "fen": "8/8/8/8/8/2pk4/8/2K5 w - - 0 1",
@@ -878,31 +290,6 @@
      "source": "https://lichess.org/training/3iHng"
     },
     {
-     "fen": "8/6k1/6P1/5K2/8/8/8/8 b - - 0 1",
-     "ply": 7,
-     "source": "https://lichess.org/training/K6SxL"
-    },
-    {
-     "fen": "8/2k5/2P5/1K6/8/8/8/8 b - - 0 1",
-     "ply": 7,
-     "source": "https://lichess.org/training/GENuq"
-    },
-    {
-     "fen": "8/8/8/8/3k4/2p5/2K5/8 w - - 0 1",
-     "ply": 11,
-     "source": "https://lichess.org/training/NNmG9"
-    },
-    {
-     "fen": "8/8/8/8/5k2/6p1/6K1/8 w - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/E3Sxp"
-    },
-    {
-     "fen": "8/5k2/5P2/6K1/8/8/8/8 b - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/7OFgs"
-    },
-    {
      "fen": "4k3/5P2/4K3/8/8/8/8/8 b - - 0 1",
      "ply": 9,
      "source": "https://lichess.org/training/IHtN5"
@@ -911,31 +298,6 @@
      "fen": "8/2P1k3/8/2K5/8/8/8/8 b - - 0 1",
      "ply": 3,
      "source": "https://lichess.org/training/nTPFi"
-    },
-    {
-     "fen": "8/P1k5/8/K7/8/8/8/8 b - - 0 1",
-     "ply": 9,
-     "source": "https://lichess.org/training/R5cpQ"
-    },
-    {
-     "fen": "6k1/6P1/4K3/8/8/8/8/8 b - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/9NOda"
-    },
-    {
-     "fen": "8/8/8/8/8/6k1/7p/6K1 w - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/bK77H"
-    },
-    {
-     "fen": "8/8/8/8/8/3K3k/1p6/8 w - - 0 1",
-     "ply": 9,
-     "source": "https://lichess.org/training/kbLFl"
-    },
-    {
-     "fen": "8/8/8/8/8/7k/5p2/5K2 w - - 0 1",
-     "ply": 3,
-     "source": "https://lichess.org/training/RX88i"
     }
    ],
    "task": "draw"
@@ -951,76 +313,16 @@
      "source": "https://lichess.org/training/DKC9Q"
     },
     {
-     "fen": "8/8/2K5/8/8/3k4/Pq6/8 b - - 0 1",
-     "ply": 6,
-     "reply": "c5c6",
-     "source": "https://lichess.org/training/88aWa"
-    },
-    {
-     "fen": "1K6/p7/8/8/8/Q7/8/3k4 w - - 0 1",
-     "ply": 4,
-     "reply": "e2d1",
-     "source": "https://lichess.org/training/xqBM0"
-    },
-    {
      "fen": "8/6p1/8/5k2/3K4/8/8/7Q w - - 0 1",
      "ply": 10,
      "reply": "g6f5",
      "source": "https://lichess.org/training/i4adx"
     },
     {
-     "fen": "6q1/8/1k6/8/4K3/8/5P2/8 b - - 0 1",
-     "ply": 10,
-     "reply": "f4e4",
-     "source": "https://lichess.org/training/AFFxl"
-    },
-    {
-     "fen": "8/5kp1/8/2K5/8/8/8/7Q w - - 0 1",
-     "ply": 4,
-     "reply": "g6f7",
-     "source": "https://lichess.org/training/IEeUA"
-    },
-    {
-     "fen": "8/8/7q/8/8/2K3k1/1P6/8 b - - 0 1",
-     "ply": 4,
-     "reply": "d4c3",
-     "source": "https://lichess.org/training/5NoWY"
-    },
-    {
      "fen": "8/8/7p/5K2/8/2k5/8/7Q w - - 0 1",
      "ply": 8,
      "reply": "d4c3",
      "source": "https://lichess.org/training/nHejS"
-    },
-    {
-     "fen": "8/8/1Q5p/7K/8/8/8/2k5 w - - 0 1",
-     "ply": 4,
-     "reply": "d2c1",
-     "source": "https://lichess.org/training/jBTfw"
-    },
-    {
-     "fen": "8/8/8/7q/4K3/6P1/5k2/8 b - - 0 1",
-     "ply": 4,
-     "reply": "f4e4",
-     "source": "https://lichess.org/training/5LcCP"
-    },
-    {
-     "fen": "1q6/8/8/2K5/8/2P2k2/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "c4c5",
-     "source": "https://lichess.org/training/5XpHW"
-    },
-    {
-     "fen": "8/8/8/8/5K2/5P2/2q5/6k1 b - - 0 1",
-     "ply": 8,
-     "reply": "g5f4",
-     "source": "https://lichess.org/training/zfBeT"
-    },
-    {
-     "fen": "7q/8/2k5/8/8/5KP1/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "g4f3",
-     "source": "https://lichess.org/training/xbvba"
     },
     {
      "fen": "5q2/8/8/8/2K5/2P5/6k1/8 b - - 0 1",
@@ -1041,58 +343,10 @@
      "source": "https://lichess.org/training/C0AA6"
     },
     {
-     "fen": "8/8/8/7q/7P/3K3k/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e4d3",
-     "source": "https://lichess.org/training/D2P66"
-    },
-    {
-     "fen": "7q/8/4K3/8/1P1k4/8/8/8 b - - 0 1",
-     "ply": 6,
-     "reply": "f7e6",
-     "source": "https://lichess.org/training/l4cHP"
-    },
-    {
-     "fen": "8/8/8/7p/K5k1/8/8/5Q2 w - - 0 1",
-     "ply": 4,
-     "reply": "g5g4",
-     "source": "https://lichess.org/training/HGKgI"
-    },
-    {
-     "fen": "6q1/8/5K2/8/5P2/8/4k3/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e7f6",
-     "source": "https://lichess.org/training/mF5PU"
-    },
-    {
-     "fen": "q7/8/8/2K5/1P6/6k1/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "b6c5",
-     "source": "https://lichess.org/training/OhVuG"
-    },
-    {
      "fen": "Q7/8/8/8/7p/8/5k2/1K6 w - - 0 1",
      "ply": 10,
      "reply": "g1f2",
      "source": "https://lichess.org/training/Oe12x"
-    },
-    {
-     "fen": "8/5K2/8/8/4kp2/8/8/Q7 w - - 0 1",
-     "ply": 6,
-     "reply": "d5e4",
-     "source": "https://lichess.org/training/rufn2"
-    },
-    {
-     "fen": "8/8/3K4/4P3/8/4k3/8/2q5 b - - 0 1",
-     "ply": 6,
-     "reply": "d7d6",
-     "source": "https://lichess.org/training/KFvWy"
-    },
-    {
-     "fen": "4Q3/8/8/6K1/p7/1k6/8/8 w - - 0 1",
-     "ply": 6,
-     "reply": "b2b3",
-     "source": "https://lichess.org/training/clbYI"
     },
     {
      "fen": "q7/8/5k2/1PK5/8/8/8/8 b - - 0 1",
@@ -1101,64 +355,16 @@
      "source": "https://lichess.org/training/SScGI"
     },
     {
-     "fen": "2q5/8/8/1P6/3K4/8/8/4k3 b - - 0 1",
-     "ply": 4,
-     "reply": "e5d4",
-     "source": "https://lichess.org/training/pMLEl"
-    },
-    {
-     "fen": "6Q1/8/8/8/p6K/2k5/8/8 w - - 0 1",
-     "ply": 8,
-     "reply": "b2c3",
-     "source": "https://lichess.org/training/XZ1hJ"
-    },
-    {
      "fen": "8/8/4K1P1/8/8/8/8/q1k5 b - - 0 1",
      "ply": 12,
      "reply": "f7e6",
      "source": "https://lichess.org/training/RmCBj"
     },
     {
-     "fen": "6Q1/8/8/6K1/8/1pk5/8/8 w - - 0 1",
-     "ply": 8,
-     "reply": "d4c3",
-     "source": "https://lichess.org/training/78H4V"
-    },
-    {
-     "fen": "2Q5/8/8/8/1K6/6kp/8/8 w - - 0 1",
-     "ply": 6,
-     "reply": "f3g3",
-     "source": "https://lichess.org/training/0lfFF"
-    },
-    {
      "fen": "6Q1/8/7K/8/8/4pk2/8/8 w - - 0 1",
      "ply": 10,
      "reply": "f2f3",
      "source": "https://lichess.org/training/8nUSY"
-    },
-    {
-     "fen": "2Q5/8/8/1K6/8/5p2/3k4/8 w - - 0 1",
-     "ply": 4,
-     "reply": "e3d2",
-     "source": "https://lichess.org/training/jDfFo"
-    },
-    {
-     "fen": "6QK/8/8/8/8/3p4/2k5/8 w - - 0 1",
-     "ply": 6,
-     "reply": "c3c2",
-     "source": "https://lichess.org/training/8eoFc"
-    },
-    {
-     "fen": "2Q5/5k2/3K4/8/8/8/6p1/8 w - - 0 1",
-     "ply": 12,
-     "reply": "f6f7",
-     "source": "https://lichess.org/training/1yjYI"
-    },
-    {
-     "fen": "8/P7/6k1/8/8/2K5/8/7q b - - 0 1",
-     "ply": 8,
-     "reply": "d4c3",
-     "source": "https://lichess.org/training/DrVRU"
     },
     {
      "fen": "Q7/8/8/8/8/8/5kp1/3K4 w - - 0 1",
@@ -1170,18 +376,6 @@
      "fen": "8/2P5/3K4/8/6k1/8/8/5q2 b - - 0 1",
      "ply": 7,
      "source": "https://lichess.org/training/dUeB5"
-    },
-    {
-     "fen": "8/1PK5/8/8/4k3/8/8/7q b - - 0 1",
-     "ply": 6,
-     "reply": "d6c7",
-     "source": "https://lichess.org/training/G628p"
-    },
-    {
-     "fen": "7Q/8/5K2/8/8/k7/1p6/8 w - - 0 1",
-     "ply": 4,
-     "reply": "b4a3",
-     "source": "https://lichess.org/training/UJYGi"
     }
    ],
    "task": "win"
@@ -1203,36 +397,6 @@
      "source": "https://lichess.org/training/cwHxS"
     },
     {
-     "fen": "8/p7/R7/8/2K1k3/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "f5e4",
-     "source": "https://lichess.org/training/f3GZP"
-    },
-    {
-     "fen": "8/8/8/8/8/2K3k1/5rP1/8 b - - 0 1",
-     "ply": 6,
-     "reply": "d3c3",
-     "source": "https://lichess.org/training/Hkcrk"
-    },
-    {
-     "fen": "8/5p2/5k2/7R/6K1/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "g7f6",
-     "source": "https://lichess.org/training/wdwsg"
-    },
-    {
-     "fen": "8/p7/2k5/5R2/6K1/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "d6c6",
-     "source": "https://lichess.org/training/2yUyy"
-    },
-    {
-     "fen": "8/8/8/8/8/8/k5PK/2r5 b - - 0 1",
-     "ply": 6,
-     "reply": "h1h2",
-     "source": "https://lichess.org/training/LUz3Q"
-    },
-    {
      "fen": "8/8/3k3p/8/2R5/3K4/8/8 w - - 0 1",
      "ply": 4,
      "reply": "d5d6",
@@ -1243,48 +407,6 @@
      "ply": 4,
      "reply": "f4f3",
      "source": "https://lichess.org/training/ybW7W"
-    },
-    {
-     "fen": "8/8/8/6k1/8/1K1P4/6r1/8 b - - 0 1",
-     "ply": 6,
-     "reply": "c3b3",
-     "source": "https://lichess.org/training/CbEjk"
-    },
-    {
-     "fen": "8/8/6r1/8/5K2/5P2/2k5/8 b - - 0 1",
-     "ply": 10,
-     "reply": "g4f4",
-     "source": "https://lichess.org/training/jcasI"
-    },
-    {
-     "fen": "8/5R2/6p1/4k3/8/8/8/4K3 w - - 0 1",
-     "ply": 4,
-     "reply": "e4e5",
-     "source": "https://lichess.org/training/8jsGR"
-    },
-    {
-     "fen": "8/2k5/6r1/3K4/8/5P2/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "d4d5",
-     "source": "https://lichess.org/training/tUcnD"
-    },
-    {
-     "fen": "8/8/6p1/4k3/7R/8/8/2K5 w - - 0 1",
-     "ply": 4,
-     "reply": "d5e5",
-     "source": "https://lichess.org/training/9nqIn"
-    },
-    {
-     "fen": "r7/8/3K2k1/8/P7/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e7d6",
-     "source": "https://lichess.org/training/ClpGi"
-    },
-    {
-     "fen": "8/8/5k2/3p4/3R2K1/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "g7f6",
-     "source": "https://lichess.org/training/ru5FH"
     },
     {
      "fen": "8/2R5/8/7p/k7/8/3K4/8 w - - 0 1",
@@ -1299,51 +421,10 @@
      "source": "https://lichess.org/training/VU6Rh"
     },
     {
-     "fen": "8/5K2/8/6p1/4k3/8/5R2/8 w - - 0 1",
-     "ply": 10,
-     "reply": "f4e4",
-     "source": "https://lichess.org/training/OjX9u"
-    },
-    {
-     "fen": "8/8/2k5/8/6P1/4K3/1r6/8 b - - 0 1",
-     "ply": 6,
-     "reply": "f4e3",
-     "source": "https://lichess.org/training/TuIfQ"
-    },
-    {
-     "fen": "8/5R2/6K1/p1k5/8/8/8/8 w - - 0 1",
-     "ply": 6,
-     "reply": "d6c5",
-     "source": "https://lichess.org/training/CPWdF"
-    },
-    {
-     "fen": "8/8/3k4/R7/3pK3/8/8/8 w - - 0 1",
-     "ply": 4,
-     "reply": "e6d6",
-     "source": "https://lichess.org/training/Q3Z2F"
-    },
-    {
-     "fen": "8/8/4k3/2P2r2/3K4/8/8/8 b - - 0 1",
-     "ply": 6,
-     "reply": "e4d4",
-     "source": "https://lichess.org/training/zjjMm"
-    },
-    {
-     "fen": "7r/8/1K6/P7/8/3k4/8/8 b - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/WY7Yt"
-    },
-    {
      "fen": "8/8/8/5P2/7r/5K2/2k5/8 b - - 0 1",
      "ply": 6,
      "reply": "g2f3",
      "source": "https://lichess.org/training/KFsPi"
-    },
-    {
-     "fen": "8/8/8/8/3p4/2k5/6R1/1K6 w - - 0 1",
-     "ply": 4,
-     "reply": "d3c3",
-     "source": "https://lichess.org/training/GBLgS"
     },
     {
      "fen": "8/8/8/2PK4/6k1/8/7r/8 b - - 0 1",
@@ -1352,63 +433,15 @@
      "source": "https://lichess.org/training/7h5Lm"
     },
     {
-     "fen": "8/8/8/2k2K1P/8/8/r7/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e4f5",
-     "source": "https://lichess.org/training/rSX2A"
-    },
-    {
-     "fen": "3R4/8/k7/8/8/3p4/3K4/8 w - - 0 1",
-     "ply": 6,
-     "reply": "a7a6",
-     "source": "https://lichess.org/training/xDMZ1"
-    },
-    {
-     "fen": "8/8/6Pr/8/2K5/8/k7/8 b - - 0 1",
-     "ply": 4,
-     "reply": "d5c4",
-     "source": "https://lichess.org/training/F1etH"
-    },
-    {
-     "fen": "8/R7/8/4k3/8/6p1/6K1/8 w - - 0 1",
-     "ply": 8,
-     "reply": "f6e5",
-     "source": "https://lichess.org/training/RKta8"
-    },
-    {
      "fen": "8/8/8/8/3R4/Kpk5/8/8 w - - 0 1",
      "ply": 4,
      "reply": "c2c3",
      "source": "https://lichess.org/training/ryTSc"
     },
     {
-     "fen": "8/8/8/2K5/4k3/4p3/8/4R3 w - - 0 1",
-     "ply": 4,
-     "reply": "f4e4",
-     "source": "https://lichess.org/training/OKxs7"
-    },
-    {
      "fen": "8/8/8/3K4/4R3/3p4/3k4/8 w - - 0 1",
      "ply": 3,
      "source": "https://lichess.org/training/VouCS"
-    },
-    {
-     "fen": "8/7P/7r/5k2/1K6/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "c5b4",
-     "source": "https://lichess.org/training/E62Yy"
-    },
-    {
-     "fen": "6r1/6P1/8/8/8/4K3/8/1k6 b - - 0 1",
-     "ply": 6,
-     "reply": "f4e3",
-     "source": "https://lichess.org/training/CSzId"
-    },
-    {
-     "fen": "8/P7/8/4K3/r7/6k1/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "f5e5",
-     "source": "https://lichess.org/training/O9Bsa"
     },
     {
      "fen": "8/8/8/8/6k1/4K3/7p/1R6 w - - 0 1",
@@ -1421,11 +454,6 @@
      "ply": 6,
      "reply": "c7d6",
      "source": "https://lichess.org/training/NFHla"
-    },
-    {
-     "fen": "2R5/8/8/8/8/8/4K1pk/8 w - - 0 1",
-     "ply": 5,
-     "source": "https://lichess.org/training/9rbhF"
     }
    ],
    "task": "win"
@@ -1435,89 +463,16 @@
    "material": "KBBvK",
    "positions": [
     {
-     "fen": "8/8/8/8/6B1/1K2B3/8/1k6 w - - 0 1",
-     "ply": 165,
-     "reply": "a1b1",
-     "source": "https://lichess.org/zdMCSKBb"
-    },
-    {
-     "fen": "1k6/8/1K3B2/5B2/8/8/8/8 w - - 0 1",
-     "ply": 229,
-     "reply": "c8b8",
-     "source": "https://lichess.org/1KKiVYuT"
-    },
-    {
      "fen": "6k1/3BB3/7K/8/8/8/8/8 w - - 0 1",
      "ply": 145,
      "reply": "h8g8",
      "source": "https://lichess.org/a8m6AF6R"
     },
     {
-     "fen": "6k1/3B4/3B2K1/8/8/8/8/8 w - - 0 1",
-     "ply": 133,
-     "reply": "f8g8",
-     "source": "https://lichess.org/ofgMVdrY"
-    },
-    {
-     "fen": "8/8/8/5BB1/8/8/5K2/7k w - - 0 1",
-     "ply": 207,
-     "reply": "h2h1",
-     "source": "https://lichess.org/yvno0zYI"
-    },
-    {
-     "fen": "8/8/8/8/8/8/k7/2BK1B2 w - - 0 1",
-     "ply": 116,
-     "source": "https://lichess.org/aFReeAcI"
-    },
-    {
-     "fen": "8/8/8/bb6/8/6k1/8/7K b - - 0 1",
-     "ply": 154,
-     "reply": "g1h1",
-     "source": "https://lichess.org/KXAIpQ9A"
-    },
-    {
-     "fen": "8/4bk1K/8/8/6b1/8/8/8 b - - 0 1",
-     "ply": 190,
-     "reply": "h6h7",
-     "source": "https://lichess.org/vspXHqFM"
-    },
-    {
-     "fen": "k7/2K5/8/1B6/1B6/8/8/8 w - - 0 1",
-     "ply": 137,
-     "reply": "a7a8",
-     "source": "https://lichess.org/CzsY7bb5"
-    },
-    {
-     "fen": "8/8/8/8/5b2/3b1k2/8/6K1 b - - 0 1",
-     "ply": 145,
-     "source": "https://lichess.org/QGVk96tW"
-    },
-    {
-     "fen": "6K1/8/5k2/4bb2/8/8/8/8 b - - 0 1",
-     "ply": 187,
-     "source": "https://lichess.org/oYDyMb00"
-    },
-    {
-     "fen": "8/8/8/6b1/5kb1/8/8/4K3 b - - 0 1",
-     "ply": 225,
-     "source": "https://lichess.org/09DI1eBc"
-    },
-    {
-     "fen": "8/8/8/5b2/8/8/4kb2/7K b - - 0 1",
-     "ply": 159,
-     "source": "https://lichess.org/euNsZU88"
-    },
-    {
-     "fen": "2k5/8/2K5/8/2BB4/8/8/8 w - - 0 1",
-     "ply": 189,
-     "reply": "b8c8",
-     "source": "https://lichess.org/8Ilhplb7"
-    },
-    {
-     "fen": "2k5/8/1KBB4/8/8/8/8/8 w - - 0 1",
-     "ply": 117,
-     "reply": "d8c8",
-     "source": "https://lichess.org/4VJp5ENW"
+     "fen": "8/K1kb4/8/8/8/8/8/4b3 b - - 0 1",
+     "ply": 198,
+     "reply": "a6a7",
+     "source": "https://lichess.org/JnlZhjrU"
     },
     {
      "fen": "6k1/8/5B2/6K1/6B1/8/8/8 w - - 0 1",
@@ -1526,73 +481,15 @@
      "source": "https://lichess.org/fIV97FA0"
     },
     {
-     "fen": "8/3b4/1K1k4/8/8/8/8/4b3 b - - 0 1",
-     "ply": 192,
-     "reply": "b7b6",
-     "source": "https://lichess.org/JnlZhjrU"
-    },
-    {
-     "fen": "3k4/8/3B2K1/5B2/8/8/8/8 w - - 0 1",
-     "ply": 157,
-     "reply": "e8d8",
-     "source": "https://lichess.org/zTOKg5IM"
-    },
-    {
-     "fen": "8/5K2/8/4bk2/6b1/8/8/8 b - - 0 1",
-     "ply": 177,
-     "source": "https://lichess.org/s9WstFKG"
-    },
-    {
-     "fen": "8/3K4/8/1k1b4/1b6/8/8/8 b - - 0 1",
-     "ply": 162,
-     "reply": "c7d7",
-     "source": "https://lichess.org/ZdsjVbSQ"
-    },
-    {
-     "fen": "8/8/5K2/8/8/6k1/3B4/3B4 w - - 0 1",
-     "ply": 108,
-     "source": "https://lichess.org/R6QhwWDW"
-    },
-    {
-     "fen": "8/8/k7/2BB4/2K5/8/8/8 w - - 0 1",
-     "ply": 109,
-     "reply": "a5a6",
-     "source": "https://lichess.org/PFTzv7Iw"
-    },
-    {
      "fen": "8/8/8/4k3/8/3b2K1/3b4/8 b - - 0 1",
      "ply": 202,
      "reply": "f3g3",
      "source": "https://lichess.org/wEJ90DSS"
     },
     {
-     "fen": "8/8/8/8/3bb3/5k2/8/2K5 b - - 0 1",
-     "ply": 150,
-     "reply": "d2c1",
-     "source": "https://lichess.org/45t09bQK"
-    },
-    {
-     "fen": "8/8/8/4B3/4BK2/8/3k4/8 w - - 0 1",
-     "ply": 149,
-     "reply": "e2d2",
-     "source": "https://lichess.org/hbcsP6sf"
-    },
-    {
      "fen": "B7/8/7K/5k2/8/8/7B/8 w - - 0 1",
      "ply": 124,
      "source": "https://lichess.org/Z7fai3kJ"
-    },
-    {
-     "fen": "8/8/2b5/3kb3/8/4K3/8/8 b - - 0 1",
-     "ply": 138,
-     "reply": "d3e3",
-     "source": "https://lichess.org/mxLkP3wv"
-    },
-    {
-     "fen": "8/8/8/8/2KB4/5k2/2B5/8 w - - 0 1",
-     "ply": 99,
-     "reply": "f4f3",
-     "source": "https://lichess.org/SlXt73vz"
     },
     {
      "fen": "8/8/3k4/8/2BB4/5K2/8/8 w - - 0 1",
@@ -1601,32 +498,10 @@
      "source": "https://lichess.org/training/yvoOM"
     },
     {
-     "fen": "6b1/8/4k3/8/8/b3K3/8/8 b - - 0 1",
-     "ply": 159,
-     "source": "https://lichess.org/3XrE7ntt"
-    },
-    {
-     "fen": "8/8/3K2b1/5k2/8/8/8/b7 b - - 0 1",
-     "ply": 118,
-     "reply": "d5d6",
-     "source": "https://lichess.org/bhxs0rRI"
-    },
-    {
      "fen": "8/8/8/3k1K2/6BB/8/8/8 w - - 0 1",
      "ply": 4,
      "reply": "d6d5",
      "source": "https://lichess.org/training/fk7Iz"
-    },
-    {
-     "fen": "8/8/8/8/3K2kb/5b2/8/8 b - - 0 1",
-     "ply": 94,
-     "reply": "e5d4",
-     "source": "https://lichess.org/TVqgsziE"
-    },
-    {
-     "fen": "8/4k3/8/8/4B3/8/KB6/8 w - - 0 1",
-     "ply": 374,
-     "source": "https://lichess.org/pMsTvNWV"
     },
     {
      "fen": "8/5k2/4b3/8/8/3K4/8/b7 b - - 0 1",
@@ -1639,11 +514,6 @@
      "ply": 4,
      "reply": "c2d3",
      "source": "https://lichess.org/training/yNMZp"
-    },
-    {
-     "fen": "8/8/8/4k3/8/4B3/4B3/4K3 w - - 0 1",
-     "ply": 202,
-     "source": "https://lichess.org/eznVkIRp"
     },
     {
      "fen": "8/8/5bb1/3K4/8/8/8/2k5 b - - 0 1",
@@ -1671,80 +541,10 @@
    "material": "KBNvK",
    "positions": [
     {
-     "fen": "k7/8/BK6/4N3/8/8/8/8 w - - 0 1",
-     "ply": 231,
-     "reply": "b8a8",
-     "source": "https://lichess.org/6QvUTyYE"
-    },
-    {
-     "fen": "8/K1k1n3/8/8/2b5/8/8/8 b - - 0 1",
-     "ply": 146,
-     "reply": "a8a7",
-     "source": "https://lichess.org/fEobklHO"
-    },
-    {
-     "fen": "8/8/8/8/5N2/3B2K1/8/7k w - - 0 1",
-     "ply": 225,
-     "reply": "g1h1",
-     "source": "https://lichess.org/VzptU0iJ"
-    },
-    {
-     "fen": "5k2/8/3N1K2/8/8/4B3/8/8 w - - 0 1",
-     "ply": 140,
-     "source": "https://lichess.org/5wsZazRa"
-    },
-    {
-     "fen": "8/8/8/8/5N2/4K3/4B3/6k1 w - - 0 1",
-     "ply": 139,
-     "reply": "f1g1",
-     "source": "https://lichess.org/IO56TGeX"
-    },
-    {
-     "fen": "8/8/8/5n2/8/5k2/4b3/6K1 b - - 0 1",
-     "ply": 148,
-     "reply": "h2g1",
-     "source": "https://lichess.org/lgwYfkF7"
-    },
-    {
-     "fen": "8/8/K1b5/2k5/4n3/8/8/8 b - - 0 1",
-     "ply": 146,
-     "reply": "a5a6",
-     "source": "https://lichess.org/B7xdkgli"
-    },
-    {
-     "fen": "8/8/8/3K4/8/4N3/k7/4B3 w - - 0 1",
-     "ply": 131,
-     "reply": "b3a2",
-     "source": "https://lichess.org/vOGcxTX0"
-    },
-    {
-     "fen": "8/2K5/3nb3/2k5/8/8/8/8 b - - 0 1",
-     "ply": 124,
-     "reply": "b7c7",
-     "source": "https://lichess.org/EfNennuB"
-    },
-    {
      "fen": "8/6b1/4n3/8/8/1k6/8/2K5 b - - 0 1",
      "ply": 4,
      "reply": "b1c1",
      "source": "https://lichess.org/training/Nk28i"
-    },
-    {
-     "fen": "8/8/8/3NB3/k7/3K4/8/8 w - - 0 1",
-     "ply": 235,
-     "reply": "b3a4",
-     "source": "https://lichess.org/WUOiDnbB"
-    },
-    {
-     "fen": "8/8/k7/2BKN3/8/8/8/8 w - - 0 1",
-     "ply": 204,
-     "source": "https://lichess.org/1o9Yv0BF"
-    },
-    {
-     "fen": "8/8/4N3/3K4/8/2k1B3/8/8 w - - 0 1",
-     "ply": 145,
-     "reply": "b4c3",
-     "source": "https://lichess.org/pzIzW9YI"
     },
     {
      "fen": "3b4/8/3k4/8/1K6/8/4n3/8 b - - 0 1",
@@ -1753,27 +553,10 @@
      "source": "https://lichess.org/training/ux5Ts"
     },
     {
-     "fen": "6B1/6N1/8/8/1K6/8/3k4/8 w - - 0 1",
-     "ply": 90,
-     "source": "https://lichess.org/fs4qDEFu"
-    },
-    {
      "fen": "1k6/8/1K6/N7/8/8/5B2/8 w - - 0 1",
      "ply": 4,
      "reply": "a8b8",
      "source": "https://lichess.org/training/OzjUr"
-    },
-    {
-     "fen": "Kb6/8/2n5/2k5/8/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "b7a8",
-     "source": "https://lichess.org/training/hdP6W"
-    },
-    {
-     "fen": "8/8/8/4N3/8/4K3/1k6/1B6 w - - 0 1",
-     "ply": 115,
-     "reply": "c3b2",
-     "source": "https://lichess.org/xtTs8ZUj"
     },
     {
      "fen": "8/1N6/8/4B3/3K4/5k2/8/8 w - - 0 1",
@@ -1788,40 +571,16 @@
      "source": "https://lichess.org/training/KwoMi"
     },
     {
-     "fen": "8/3b4/8/8/3k1K2/8/1n6/8 b - - 0 1",
-     "ply": 4,
-     "reply": "g3f4",
-     "source": "https://lichess.org/training/NxJEe"
-    },
-    {
-     "fen": "8/8/8/8/8/4bn2/6K1/3k4 b - - 0 1",
-     "ply": 4,
-     "reply": "h1g2",
-     "source": "https://lichess.org/training/IBPgg"
-    },
-    {
      "fen": "8/5k2/5b2/5n2/8/8/3K4/8 b - - 0 1",
      "ply": 4,
      "reply": "e2d2",
      "source": "https://lichess.org/training/hAeqb"
     },
     {
-     "fen": "8/8/4kb2/8/6K1/5n2/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "h5g4",
-     "source": "https://lichess.org/training/280yp"
-    },
-    {
      "fen": "6b1/8/1n3k2/8/3K4/8/8/8 b - - 0 1",
      "ply": 6,
      "reply": "e4d4",
      "source": "https://lichess.org/training/fVjbk"
-    },
-    {
-     "fen": "8/1k6/N7/8/8/4K3/8/4B3 w - - 0 1",
-     "ply": 6,
-     "reply": "c6b7",
-     "source": "https://lichess.org/training/uyLvB"
     },
     {
      "fen": "8/8/6K1/8/1k4N1/8/8/7B w - - 0 1",
@@ -1836,30 +595,6 @@
      "source": "https://lichess.org/training/KrE2C"
     },
     {
-     "fen": "1N6/8/8/4k3/8/1K1B4/8/8 w - - 0 1",
-     "ply": 8,
-     "reply": "f6e5",
-     "source": "https://lichess.org/training/C78Uh"
-    },
-    {
-     "fen": "8/5bn1/4k3/8/3K4/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "d3d4",
-     "source": "https://lichess.org/training/2ekO2"
-    },
-    {
-     "fen": "5N2/8/8/3B4/8/7K/8/3k4 w - - 0 1",
-     "ply": 4,
-     "reply": "e1d1",
-     "source": "https://lichess.org/training/QtooO"
-    },
-    {
-     "fen": "8/2K5/8/8/8/N1k5/8/6B1 w - - 0 1",
-     "ply": 8,
-     "reply": "c2c3",
-     "source": "https://lichess.org/training/oyq0e"
-    },
-    {
      "fen": "8/2K5/8/8/8/8/2k5/1N4B1 w - - 0 1",
      "ply": 6,
      "reply": "d3c2",
@@ -1870,36 +605,6 @@
      "ply": 6,
      "reply": "f5e4",
      "source": "https://lichess.org/training/rRQXt"
-    },
-    {
-     "fen": "8/nbk5/8/4K3/8/8/8/8 b - - 0 1",
-     "ply": 4,
-     "reply": "e6e5",
-     "source": "https://lichess.org/training/Mdwnz"
-    },
-    {
-     "fen": "5b2/8/8/1K6/6k1/8/n7/8 b - - 0 1",
-     "ply": 4,
-     "reply": "b6b5",
-     "source": "https://lichess.org/training/tKx8n"
-    },
-    {
-     "fen": "8/8/8/8/8/2k4K/1N6/7B w - - 0 1",
-     "ply": 6,
-     "reply": "d4c3",
-     "source": "https://lichess.org/training/NR05n"
-    },
-    {
-     "fen": "8/8/8/8/8/3K4/4n3/1k2b3 b - - 0 1",
-     "ply": 4,
-     "reply": "c4d3",
-     "source": "https://lichess.org/training/VdPcJ"
-    },
-    {
-     "fen": "1k6/8/4b3/4K3/8/8/1n6/8 b - - 0 1",
-     "ply": 10,
-     "reply": "e4e5",
-     "source": "https://lichess.org/training/MV62m"
     },
     {
      "fen": "5NK1/8/8/4k1B1/8/8/8/8 w - - 0 1",
@@ -1925,37 +630,15 @@
      "source": "https://lichess.org/hKaXsgBj"
     },
     {
-     "fen": "8/8/8/8/r7/7K/8/5kr1 b - - 0 1",
-     "ply": 122,
-     "reply": "h2h3",
-     "source": "https://lichess.org/9R07X55X"
-    },
-    {
-     "fen": "8/8/8/8/1R1R4/k7/3K4/8 w - - 0 1",
-     "ply": 168,
-     "source": "https://lichess.org/uMPxSp7J"
-    },
-    {
      "fen": "2R5/8/6K1/8/k7/1R6/8/8 w - - 0 1",
      "ply": 149,
      "reply": "b5a4",
      "source": "https://lichess.org/FAgiXBwX"
     },
     {
-     "fen": "8/8/8/3R4/4k1K1/8/3R4/8 w - - 0 1",
-     "ply": 115,
-     "reply": "e3e4",
-     "source": "https://lichess.org/MPpoJiAc"
-    },
-    {
      "fen": "6k1/8/8/8/8/7r/4K3/6r1 b - - 0 1",
      "ply": 131,
      "source": "https://lichess.org/Weef5giR"
-    },
-    {
-     "fen": "8/8/1K6/8/3r1k2/8/8/2r5 b - - 0 1",
-     "ply": 161,
-     "source": "https://lichess.org/1SyFJniM"
     },
     {
      "fen": "6R1/4k2K/R7/8/8/8/8/8 w - - 0 1",
@@ -1964,70 +647,9 @@
      "source": "https://lichess.org/pf95Y4ir"
     },
     {
-     "fen": "8/3K4/r7/k7/1r6/8/8/8 b - - 0 1",
-     "ply": 171,
-     "source": "https://lichess.org/d6beGjKq"
-    },
-    {
-     "fen": "8/7k/8/8/r7/1r6/4K3/8 b - - 0 1",
-     "ply": 140,
-     "reply": "f3e2",
-     "source": "https://lichess.org/C9tSgdI8"
-    },
-    {
      "fen": "8/8/8/8/6R1/5R1K/4k3/8 w - - 0 1",
      "ply": 108,
      "source": "https://lichess.org/BPvijHaO"
-    },
-    {
-     "fen": "8/8/8/8/1r3k2/r7/8/4K3 b - - 0 1",
-     "ply": 136,
-     "reply": "f1e1",
-     "source": "https://lichess.org/kCv551NM"
-    },
-    {
-     "fen": "8/8/8/k7/7r/r7/3K4/8 b - - 0 1",
-     "ply": 142,
-     "reply": "e3d2",
-     "source": "https://lichess.org/2aHHX8Po"
-    },
-    {
-     "fen": "8/4R3/8/5R2/8/7k/4K3/8 w - - 0 1",
-     "ply": 98,
-     "source": "https://lichess.org/zKcwYMSc"
-    },
-    {
-     "fen": "8/8/8/8/8/3k2K1/3r4/4r3 b - - 0 1",
-     "ply": 131,
-     "source": "https://lichess.org/cvwlFUOp"
-    },
-    {
-     "fen": "8/5K2/8/8/7R/1R6/8/2k5 w - - 0 1",
-     "ply": 183,
-     "reply": "d2c1",
-     "source": "https://lichess.org/VDhZ1wAL"
-    },
-    {
-     "fen": "8/8/8/1K6/6R1/7R/8/k7 w - - 0 1",
-     "ply": 109,
-     "reply": "b1a1",
-     "source": "https://lichess.org/1NZl7Zzn"
-    },
-    {
-     "fen": "8/8/8/8/8/7K/8/4krr1 b - - 0 1",
-     "ply": 100,
-     "reply": "g3h3",
-     "source": "https://lichess.org/Ls07CtsW"
-    },
-    {
-     "fen": "8/8/1K6/8/R7/3R4/2k5/8 w - - 0 1",
-     "ply": 130,
-     "source": "https://lichess.org/jWsRH0v3"
-    },
-    {
-     "fen": "8/8/8/3k4/1R5R/8/8/2K5 w - - 0 1",
-     "ply": 114,
-     "source": "https://lichess.org/tAeCZvyM"
     },
     {
      "fen": "6r1/8/5K2/8/8/3k4/8/6r1 b - - 0 1",
@@ -2035,20 +657,10 @@
      "source": "https://lichess.org/26MWhYiM"
     },
     {
-     "fen": "8/2K5/1R6/R7/3k4/8/8/8 w - - 0 1",
-     "ply": 140,
-     "source": "https://lichess.org/bRVCkv4x"
-    },
-    {
      "fen": "8/2rk2K1/8/4r3/8/8/8/8 b - - 0 1",
      "ply": 120,
      "reply": "h7g7",
      "source": "https://lichess.org/pD4PZJtW"
-    },
-    {
-     "fen": "3R4/8/4R3/5k2/1K6/8/8/8 w - - 0 1",
-     "ply": 128,
-     "source": "https://lichess.org/hi4Eh2DC"
     },
     {
      "fen": "8/8/R7/3k4/8/1R6/7K/8 w - - 0 1",
@@ -2062,81 +674,15 @@
      "source": "https://lichess.org/08dTolyg"
     },
     {
-     "fen": "3r4/4r3/8/8/8/2k2K2/8/8 b - - 0 1",
-     "ply": 140,
-     "reply": "f2f3",
-     "source": "https://lichess.org/Ltm6BZyZ"
-    },
-    {
      "fen": "1R6/8/8/3k4/8/8/7K/2R5 w - - 0 1",
      "ply": 112,
      "source": "https://lichess.org/hWhRLlrL"
-    },
-    {
-     "fen": "8/3k4/4r3/4r3/2K5/8/8/8 b - - 0 1",
-     "ply": 112,
-     "reply": "d5c4",
-     "source": "https://lichess.org/1WPHJhpk"
-    },
-    {
-     "fen": "r7/5rk1/3K4/8/8/8/8/8 b - - 0 1",
-     "ply": 134,
-     "reply": "e7d6",
-     "source": "https://lichess.org/30agCKXG"
-    },
-    {
-     "fen": "8/4R3/8/8/8/5K2/2k5/4R3 w - - 0 1",
-     "ply": 215,
-     "reply": "d3c2",
-     "source": "https://lichess.org/nRA8pz9c"
-    },
-    {
-     "fen": "8/8/4k3/7R/4K3/8/8/6R1 w - - 0 1",
-     "ply": 121,
-     "reply": "f6e6",
-     "source": "https://lichess.org/xa9rHPaJ"
     },
     {
      "fen": "5R2/7R/8/8/8/8/3k3K/8 w - - 0 1",
      "ply": 111,
      "reply": "e1d2",
      "source": "https://lichess.org/kcC5ntqW"
-    },
-    {
-     "fen": "8/8/8/8/8/k2K4/1r6/r7 b - - 0 1",
-     "ply": 126,
-     "reply": "d2d3",
-     "source": "https://lichess.org/h7aYKbik"
-    },
-    {
-     "fen": "5r2/8/8/8/8/3K4/7k/6r1 b - - 0 1",
-     "ply": 116,
-     "reply": "e2d3",
-     "source": "https://lichess.org/xr1OXMPP"
-    },
-    {
-     "fen": "8/8/8/1k6/8/3K4/8/r1r5 b - - 0 1",
-     "ply": 118,
-     "reply": "d2d3",
-     "source": "https://lichess.org/gGd1FbOa"
-    },
-    {
-     "fen": "3K4/8/8/8/4k3/1R6/1R6/8 w - - 0 1",
-     "ply": 123,
-     "reply": "d4e4",
-     "source": "https://lichess.org/kh80bKmR"
-    },
-    {
-     "fen": "8/8/8/8/4k3/8/8/2RR3K w - - 0 1",
-     "ply": 119,
-     "reply": "d3e4",
-     "source": "https://lichess.org/qa5QE20u"
-    },
-    {
-     "fen": "8/8/8/5K2/8/8/3rk3/2r5 b - - 0 1",
-     "ply": 136,
-     "reply": "e5f5",
-     "source": "https://lichess.org/8XTzLae9"
     }
    ],
    "task": "win"
@@ -2151,71 +697,15 @@
      "source": "https://lichess.org/y5IwOlut"
     },
     {
-     "fen": "8/8/8/8/8/4K1k1/6r1/5q2 b - - 0 1",
-     "ply": 142,
-     "reply": "e2e3",
-     "source": "https://lichess.org/CVOU05sg"
-    },
-    {
-     "fen": "8/2k5/1r6/8/2K5/8/8/q7 b - - 0 1",
-     "ply": 131,
-     "source": "https://lichess.org/TjcrqbHe"
-    },
-    {
-     "fen": "8/8/3KQ3/6R1/5k2/8/8/8 w - - 0 1",
-     "ply": 120,
-     "source": "https://lichess.org/0Ia9jXxK"
-    },
-    {
-     "fen": "8/3Q3K/4R3/2k5/8/8/8/8 w - - 0 1",
-     "ply": 136,
-     "source": "https://lichess.org/9TKGekrV"
-    },
-    {
      "fen": "2k5/8/8/8/3K4/8/4r3/5q2 b - - 0 1",
      "ply": 111,
      "source": "https://lichess.org/RdG6mEQe"
-    },
-    {
-     "fen": "3k3r/8/8/8/8/8/5K2/7q b - - 0 1",
-     "ply": 98,
-     "reply": "g2f2",
-     "source": "https://lichess.org/Jo1P7j8E"
-    },
-    {
-     "fen": "5Q2/8/8/8/R7/2K5/4k3/8 w - - 0 1",
-     "ply": 125,
-     "reply": "f3e2",
-     "source": "https://lichess.org/TYEY4oAK"
-    },
-    {
-     "fen": "4r3/7k/8/3q4/8/8/8/1K6 b - - 0 1",
-     "ply": 116,
-     "reply": "c2b1",
-     "source": "https://lichess.org/or1KQTQs"
-    },
-    {
-     "fen": "8/8/8/8/8/3K4/7k/5rq1 b - - 0 1",
-     "ply": 143,
-     "source": "https://lichess.org/SCQNnmGJ"
     },
     {
      "fen": "3r4/8/5k2/8/8/8/2K5/4q3 b - - 0 1",
      "ply": 118,
      "reply": "d3c2",
      "source": "https://lichess.org/DpEEg8pr"
-    },
-    {
-     "fen": "8/8/8/6k1/5q2/7r/8/4K3 b - - 0 1",
-     "ply": 122,
-     "reply": "e2e1",
-     "source": "https://lichess.org/sYUJiWwq"
-    },
-    {
-     "fen": "8/8/6r1/q7/8/3K4/1k6/8 b - - 0 1",
-     "ply": 122,
-     "reply": "c4d3",
-     "source": "https://lichess.org/ASk7uRF5"
     },
     {
      "fen": "8/6k1/8/8/7K/8/1r6/5q2 b - - 0 1",
@@ -2231,83 +721,6 @@
      "fen": "8/5k2/4r3/7q/3K4/8/8/8 b - - 0 1",
      "ply": 115,
      "source": "https://lichess.org/7lCkKUPe"
-    },
-    {
-     "fen": "Q7/KR6/8/2k5/8/8/8/8 w - - 0 1",
-     "ply": 142,
-     "source": "https://lichess.org/UvwiHOFe"
-    },
-    {
-     "fen": "8/8/8/8/6k1/3K4/4r3/5q2 b - - 0 1",
-     "ply": 144,
-     "reply": "e4d3",
-     "source": "https://lichess.org/Wa91TkFK"
-    },
-    {
-     "fen": "8/8/1k6/8/1r6/q7/2K5/8 b - - 0 1",
-     "ply": 124,
-     "reply": "c3c2",
-     "source": "https://lichess.org/cnY5BHz2"
-    },
-    {
-     "fen": "7Q/R7/8/1k4K1/8/8/8/8 w - - 0 1",
-     "ply": 127,
-     "reply": "c6b5",
-     "source": "https://lichess.org/7o6Q4sjx"
-    },
-    {
-     "fen": "6KQ/6R1/8/8/8/4k3/8/8 w - - 0 1",
-     "ply": 121,
-     "reply": "f4e3",
-     "source": "https://lichess.org/3ijfNS5I"
-    },
-    {
-     "fen": "R3K3/Q7/8/8/8/8/2k5/8 w - - 0 1",
-     "ply": 125,
-     "reply": "d3c2",
-     "source": "https://lichess.org/nX07esX5"
-    },
-    {
-     "fen": "4R1Q1/8/8/2k5/4K3/8/8/8 w - - 0 1",
-     "ply": 151,
-     "reply": "d6c5",
-     "source": "https://lichess.org/3PlrGVpg"
-    },
-    {
-     "fen": "6Q1/8/7K/8/8/4k3/8/6R1 w - - 0 1",
-     "ply": 125,
-     "reply": "f2e3",
-     "source": "https://lichess.org/pp9mcuwf"
-    },
-    {
-     "fen": "6Q1/5R2/8/8/3k4/8/8/4K3 w - - 0 1",
-     "ply": 137,
-     "reply": "e5d4",
-     "source": "https://lichess.org/kadhyKdO"
-    },
-    {
-     "fen": "8/8/3K4/8/8/1r3k2/8/6q1 b - - 0 1",
-     "ply": 136,
-     "reply": "c6d6",
-     "source": "https://lichess.org/XUt1ASCQ"
-    },
-    {
-     "fen": "1QR5/1K6/8/8/8/4k3/8/8 w - - 0 1",
-     "ply": 125,
-     "reply": "e4e3",
-     "source": "https://lichess.org/IARq4tgD"
-    },
-    {
-     "fen": "4q3/8/8/5r1k/8/1K6/8/8 b - - 0 1",
-     "ply": 150,
-     "reply": "c4b3",
-     "source": "https://lichess.org/hu4NkXni"
-    },
-    {
-     "fen": "8/8/3K4/8/8/4kr2/8/5q2 b - - 0 1",
-     "ply": 122,
-     "reply": "e7d6",
-     "source": "https://lichess.org/nCJ6wFyO"
     },
     {
      "fen": "8/8/8/8/4K2k/6q1/8/7r b - - 0 1",
@@ -2340,40 +753,87 @@
      "source": "https://lichess.org/MtP6rvqA"
     },
     {
-     "fen": "q7/5r2/8/8/8/8/3K3k/8 b - - 0 1",
-     "ply": 158,
-     "reply": "e2d2",
-     "source": "https://lichess.org/u7eIKZWn"
-    },
-    {
      "fen": "8/8/2K5/8/r6k/8/8/6q1 b - - 0 1",
      "ply": 112,
      "reply": "d5c6",
      "source": "https://lichess.org/QTYcywIb"
+    }
+   ],
+   "task": "win"
+  },
+  {
+   "id": "kqkr",
+   "material": "KQvKR",
+   "positions": [
+    {
+     "fen": "R4k2/8/8/8/q7/3K4/8/8 b - - 0 1",
+     "ply": 5,
+     "source": "https://lichess.org/training/6Z33s"
     },
     {
-     "fen": "6Q1/8/1k2KR2/8/8/8/8/8 w - - 0 1",
-     "ply": 123,
-     "reply": "c7b6",
-     "source": "https://lichess.org/rS3E0GDR"
+     "fen": "7q/8/8/7k/7R/8/K7/8 b - - 0 1",
+     "ply": 5,
+     "source": "https://lichess.org/training/HSOi3"
     },
     {
-     "fen": "1r6/8/7k/8/8/4K3/8/q7 b - - 0 1",
-     "ply": 128,
-     "reply": "e4e3",
-     "source": "https://lichess.org/Nq3hY0qV"
+     "fen": "5Q2/3k2K1/8/7r/8/8/8/8 w - - 0 1",
+     "ply": 10,
+     "reply": "e7d7",
+     "source": "https://lichess.org/training/hzUyX"
     },
     {
-     "fen": "8/8/8/8/5K2/k2q4/8/3r4 b - - 0 1",
-     "ply": 136,
-     "reply": "e3f4",
-     "source": "https://lichess.org/SPOHhWPh"
+     "fen": "2Q5/1K2k3/8/8/8/8/8/7r w - - 0 1",
+     "ply": 4,
+     "reply": "d7e7",
+     "source": "https://lichess.org/training/g4H0E"
     },
     {
-     "fen": "6k1/8/3K4/8/6r1/8/8/5q2 b - - 0 1",
-     "ply": 94,
-     "reply": "e5d6",
-     "source": "https://lichess.org/bonG36zC"
+     "fen": "6R1/8/8/8/q7/7k/1K6/8 b - - 0 1",
+     "ply": 6,
+     "reply": "a2b2",
+     "source": "https://lichess.org/training/lGY50"
+    },
+    {
+     "fen": "4R3/8/8/8/8/2K5/k7/1q6 b - - 0 1",
+     "ply": 4,
+     "reply": "c2c3",
+     "source": "https://lichess.org/training/uGyxU"
+    },
+    {
+     "fen": "8/8/8/8/8/4k3/8/4qRK1 b - - 0 1",
+     "ply": 6,
+     "reply": "f4f1",
+     "source": "https://lichess.org/training/thqck"
+    },
+    {
+     "fen": "R7/6q1/8/8/4k2K/8/8/8 b - - 0 1",
+     "ply": 8,
+     "reply": "h8a8",
+     "source": "https://lichess.org/training/3gr3S"
+    },
+    {
+     "fen": "8/2R5/8/8/2k5/8/1K6/4q3 b - - 0 1",
+     "ply": 6,
+     "reply": "d7c7",
+     "source": "https://lichess.org/training/J5VVk"
+    },
+    {
+     "fen": "6Q1/8/8/7k/5K2/8/5r2/8 w - - 0 1",
+     "ply": 4,
+     "reply": "b2f2",
+     "source": "https://lichess.org/training/E8LlP"
+    },
+    {
+     "fen": "3R4/8/1K6/8/8/6k1/8/7q b - - 0 1",
+     "ply": 4,
+     "reply": "c6b6",
+     "source": "https://lichess.org/training/a52P9"
+    },
+    {
+     "fen": "8/2q5/6R1/3K4/8/7k/8/8 b - - 0 1",
+     "ply": 10,
+     "reply": "c5d5",
+     "source": "https://lichess.org/training/ZWtNV"
     }
    ],
    "task": "win"
@@ -2383,100 +843,10 @@
    "material": "KRPvKR",
    "positions": [
     {
-     "fen": "8/8/8/5R2/8/8/1K4p1/5rk1 b - - 0 1",
-     "ply": 129,
-     "source": "https://lichess.org/0k7buCf4"
-    },
-    {
-     "fen": "1K6/1PR5/3k4/8/8/8/8/1r6 w - - 0 1",
-     "ply": 196,
-     "source": "https://lichess.org/ozOi9JZS"
-    },
-    {
-     "fen": "6r1/8/8/8/8/4R2K/5p2/5k2 b - - 0 1",
-     "ply": 169,
-     "source": "https://lichess.org/j3GwEhE0"
-    },
-    {
-     "fen": "6R1/8/5r2/8/8/8/3K2p1/6k1 b - - 0 1",
-     "ply": 175,
-     "source": "https://lichess.org/ZU4L9mWF"
-    },
-    {
-     "fen": "5r2/7R/8/8/8/4K3/6p1/6k1 b - - 0 1",
-     "ply": 183,
-     "source": "https://lichess.org/XNMfJabg"
-    },
-    {
-     "fen": "6K1/6P1/4k3/8/8/6r1/5R2/8 w - - 0 1",
-     "ply": 130,
-     "source": "https://lichess.org/W8VcuHDl"
-    },
-    {
-     "fen": "8/8/8/8/8/6R1/5rp1/4K1k1 b - - 0 1",
-     "ply": 118,
-     "reply": "e2e1",
-     "source": "https://lichess.org/iv3NJbcG"
-    },
-    {
-     "fen": "8/8/2R5/4r3/8/5K2/2p5/2k5 b - - 0 1",
-     "ply": 137,
-     "source": "https://lichess.org/aeKIdZWp"
-    },
-    {
-     "fen": "8/6R1/4r3/8/8/8/3K2p1/6k1 b - - 0 1",
-     "ply": 157,
-     "source": "https://lichess.org/D2xXaDYE"
-    },
-    {
-     "fen": "1K6/1P6/4k3/8/3R4/1r6/8/8 w - - 0 1",
-     "ply": 122,
-     "source": "https://lichess.org/T62rTTQM"
-    },
-    {
-     "fen": "8/8/6R1/4r3/8/8/3K2p1/6k1 b - - 0 1",
-     "ply": 179,
-     "source": "https://lichess.org/Lefo9ir9"
-    },
-    {
-     "fen": "3r4/8/8/8/8/R7/1p2K3/1k6 b - - 0 1",
-     "ply": 114,
-     "reply": "c3a3",
-     "source": "https://lichess.org/D9lRExbz"
-    },
-    {
      "fen": "8/8/8/8/R5K1/3r4/1p6/1k6 b - - 0 1",
      "ply": 4,
      "reply": "b4a4",
      "source": "https://lichess.org/training/Ohjg6"
-    },
-    {
-     "fen": "4r3/7R/8/8/8/8/6p1/3K2k1 b - - 0 1",
-     "ply": 166,
-     "reply": "f7h7",
-     "source": "https://lichess.org/GH6TxOur"
-    },
-    {
-     "fen": "4RK2/3k1P2/8/8/5r2/8/8/8 w - - 0 1",
-     "ply": 150,
-     "source": "https://lichess.org/GXbj4xIu"
-    },
-    {
-     "fen": "5R2/8/8/8/8/K7/4r1p1/6k1 b - - 0 1",
-     "ply": 168,
-     "reply": "b3a3",
-     "source": "https://lichess.org/6N7k2o59"
-    },
-    {
-     "fen": "6K1/3k2P1/8/4R3/8/6r1/8/8 w - - 0 1",
-     "ply": 135,
-     "reply": "f3g3",
-     "source": "https://lichess.org/EeriZDeN"
-    },
-    {
-     "fen": "8/3R4/8/8/2K5/8/5rp1/6k1 b - - 0 1",
-     "ply": 133,
-     "source": "https://lichess.org/pQpProMP"
     },
     {
      "fen": "6K1/6P1/8/2k5/r7/8/3R4/8 w - - 0 1",
@@ -2515,30 +885,6 @@
      "source": "https://lichess.org/training/tGyyQ"
     },
     {
-     "fen": "8/8/8/R7/8/4K3/5rp1/6k1 b - - 0 1",
-     "ply": 128,
-     "reply": "g5a5",
-     "source": "https://lichess.org/ZqmzUVLe"
-    },
-    {
-     "fen": "4r3/8/6R1/8/8/8/3K1p2/5k2 b - - 0 1",
-     "ply": 126,
-     "reply": "c3d2",
-     "source": "https://lichess.org/CJdtOdrb"
-    },
-    {
-     "fen": "8/2R5/8/8/8/K7/1r4p1/6k1 b - - 0 1",
-     "ply": 110,
-     "reply": "a4a3",
-     "source": "https://lichess.org/SRHKhLuN"
-    },
-    {
-     "fen": "8/8/1R6/4r3/8/8/2p2K2/2k5 b - - 0 1",
-     "ply": 122,
-     "reply": "b7b6",
-     "source": "https://lichess.org/U3AB1OnJ"
-    },
-    {
      "fen": "5K2/5P1k/8/8/6R1/5r2/8/8 w - - 0 1",
      "ply": 6,
      "reply": "g6h7",
@@ -2549,36 +895,6 @@
      "ply": 6,
      "reply": "b6a7",
      "source": "https://lichess.org/training/cGkUX"
-    },
-    {
-     "fen": "3k1K2/4RP2/8/8/8/8/8/5r2 w - - 0 1",
-     "ply": 173,
-     "reply": "d7d8",
-     "source": "https://lichess.org/dLO1ehrj"
-    },
-    {
-     "fen": "8/8/R7/3r4/8/4K3/1p6/1k6 b - - 0 1",
-     "ply": 120,
-     "reply": "b6a6",
-     "source": "https://lichess.org/i8F1kT0f"
-    },
-    {
-     "fen": "6R1/8/8/8/8/8/4K1p1/5rk1 b - - 0 1",
-     "ply": 122,
-     "reply": "e1e2",
-     "source": "https://lichess.org/z4x3TyBV"
-    },
-    {
-     "fen": "3k1K2/4RP2/8/8/8/8/5r2/8 w - - 0 1",
-     "ply": 141,
-     "reply": "d7d8",
-     "source": "https://lichess.org/o53qplja"
-    },
-    {
-     "fen": "4K3/4P2k/8/8/8/3r4/6R1/8 w - - 0 1",
-     "ply": 117,
-     "reply": "e3d3",
-     "source": "https://lichess.org/cbOah3nz"
     },
     {
      "fen": "1K6/1P2k3/8/8/8/8/3R4/r7 w - - 0 1",
@@ -2593,18 +909,6 @@
      "source": "https://lichess.org/training/GP5nx"
     },
     {
-     "fen": "8/7R/8/8/8/5r2/4K1p1/6k1 b - - 0 1",
-     "ply": 146,
-     "reply": "e1e2",
-     "source": "https://lichess.org/0LTpF7jz"
-    },
-    {
-     "fen": "5r2/7R/8/8/8/8/6p1/4K1k1 b - - 0 1",
-     "ply": 122,
-     "reply": "e2e1",
-     "source": "https://lichess.org/G0KCl714"
-    },
-    {
      "fen": "6K1/4k1P1/8/8/8/8/7r/5R2 w - - 0 1",
      "ply": 4,
      "reply": "e6e7",
@@ -2617,111 +921,6 @@
    "id": "philidor",
    "material": "KRPvKR",
    "positions": [
-    {
-     "fen": "8/1p6/2k5/6R1/1K3r2/8/8/8 w - - 0 1",
-     "ply": 106,
-     "source": "https://lichess.org/6BjaX6wA"
-    },
-    {
-     "fen": "8/5k1p/8/8/6R1/r6K/8/8 w - - 0 1",
-     "ply": 126,
-     "source": "https://lichess.org/jwWdTyiR"
-    },
-    {
-     "fen": "8/5kp1/r7/3R4/8/8/6K1/8 w - - 0 1",
-     "ply": 100,
-     "source": "https://lichess.org/jolYWB6k"
-    },
-    {
-     "fen": "8/5r1p/7K/8/8/8/5k2/6R1 w - - 0 1",
-     "ply": 146,
-     "source": "https://lichess.org/w1fS8FAI"
-    },
-    {
-     "fen": "7r/8/8/8/8/5k2/5PR1/6K1 b - - 0 1",
-     "ply": 121,
-     "source": "https://lichess.org/YivlNNPg"
-    },
-    {
-     "fen": "8/R5p1/5r2/7k/8/6K1/8/8 w - - 0 1",
-     "ply": 148,
-     "source": "https://lichess.org/6Y4SksXU"
-    },
-    {
-     "fen": "1k6/p4R2/2r5/K7/8/8/8/8 w - - 0 1",
-     "ply": 100,
-     "source": "https://lichess.org/yYilsbIx"
-    },
-    {
-     "fen": "8/1R3pk1/8/2r5/5K2/8/8/8 w - - 0 1",
-     "ply": 98,
-     "source": "https://lichess.org/OBIHFcai"
-    },
-    {
-     "fen": "8/8/7r/8/6k1/7R/6PK/8 b - - 0 1",
-     "ply": 129,
-     "source": "https://lichess.org/lMb21LAu"
-    },
-    {
-     "fen": "8/8/1pk5/7R/6r1/1K6/8/8 w - - 0 1",
-     "ply": 106,
-     "source": "https://lichess.org/VJa73pMV"
-    },
-    {
-     "fen": "8/8/7k/8/8/7P/6RK/3r4 b - - 0 1",
-     "ply": 149,
-     "source": "https://lichess.org/5J2kcpl8"
-    },
-    {
-     "fen": "8/8/8/6k1/7R/r5P1/6K1/8 b - - 0 1",
-     "ply": 117,
-     "source": "https://lichess.org/2TiJJZU2"
-    },
-    {
-     "fen": "8/8/2k4R/8/2K5/2P5/6r1/8 b - - 0 1",
-     "ply": 117,
-     "source": "https://lichess.org/3VPCdbEo"
-    },
-    {
-     "fen": "1R6/8/5pk1/8/r4K2/8/8/8 w - - 0 1",
-     "ply": 122,
-     "source": "https://lichess.org/fVu6BPFm"
-    },
-    {
-     "fen": "R7/8/5p2/4rk2/8/5K2/8/8 w - - 0 1",
-     "ply": 108,
-     "source": "https://lichess.org/qbuAjEjU"
-    },
-    {
-     "fen": "8/8/6p1/6k1/2R2r2/8/6K1/8 w - - 0 1",
-     "ply": 176,
-     "source": "https://lichess.org/GCjGH08E"
-    },
-    {
-     "fen": "8/8/1R4pk/5r2/6K1/8/8/8 w - - 0 1",
-     "ply": 104,
-     "source": "https://lichess.org/xN6sG80S"
-    },
-    {
-     "fen": "8/5k2/4p2R/5r2/4K3/8/8/8 w - - 0 1",
-     "ply": 96,
-     "source": "https://lichess.org/35YQXB4R"
-    },
-    {
-     "fen": "5r2/8/3kp3/6R1/4K3/8/8/8 w - - 0 1",
-     "ply": 4,
-     "source": "https://lichess.org/training/GRu4L"
-    },
-    {
-     "fen": "8/8/8/5k1K/5P1R/7r/8/8 b - - 0 1",
-     "ply": 119,
-     "source": "https://lichess.org/jfqWurDr"
-    },
-    {
-     "fen": "8/8/2k5/8/1KP5/1R6/8/r7 b - - 0 1",
-     "ply": 87,
-     "source": "https://lichess.org/Ck4pKXyo"
-    },
     {
      "fen": "2r5/8/2k5/2p5/8/2K5/8/3R4 w - - 0 1",
      "ply": 128,
@@ -2738,11 +937,6 @@
      "source": "https://lichess.org/w4fZMGvV"
     },
     {
-     "fen": "8/3k4/8/2K5/r2P4/3R4/8/8 b - - 0 1",
-     "ply": 85,
-     "source": "https://lichess.org/ooJAxINq"
-    },
-    {
      "fen": "8/8/8/k7/P1R5/4r3/2K5/8 b - - 0 1",
      "ply": 115,
      "source": "https://lichess.org/VrPrY4o1"
@@ -2751,11 +945,6 @@
      "fen": "8/8/1k6/8/KP6/5r2/8/3R4 b - - 0 1",
      "ply": 129,
      "source": "https://lichess.org/QFDUUyLR"
-    },
-    {
-     "fen": "8/8/6k1/6rp/4R3/7K/8/8 w - - 0 1",
-     "ply": 128,
-     "source": "https://lichess.org/GkF0igR3"
     },
     {
      "fen": "5k2/8/5K2/8/5P2/6r1/2R5/8 b - - 0 1",
@@ -2768,19 +957,9 @@
      "source": "https://lichess.org/crnuALy4"
     },
     {
-     "fen": "R7/8/8/3r4/4kp2/8/5K2/8 w - - 0 1",
-     "ply": 120,
-     "source": "https://lichess.org/b1NlRD0g"
-    },
-    {
      "fen": "4R3/8/8/8/5pk1/8/5K1r/8 w - - 0 1",
      "ply": 140,
      "source": "https://lichess.org/34UymaJH"
-    },
-    {
-     "fen": "8/1R6/8/8/1p1r4/4k3/1K6/8 w - - 0 1",
-     "ply": 110,
-     "source": "https://lichess.org/iQhLl444"
     },
     {
      "fen": "8/5r2/1k6/6R1/5p2/5K2/8/8 w - - 0 1",
@@ -2788,24 +967,9 @@
      "source": "https://lichess.org/S15FjBKD"
     },
     {
-     "fen": "8/1k6/7R/1P6/2K5/8/8/1r6 b - - 0 1",
-     "ply": 121,
-     "source": "https://lichess.org/IbEHvoXD"
-    },
-    {
-     "fen": "6r1/5R1k/8/7P/7K/8/8/8 b - - 0 1",
-     "ply": 135,
-     "source": "https://lichess.org/cu2DjiL9"
-    },
-    {
-     "fen": "8/8/8/8/6p1/6k1/r7/5RK1 w - - 0 1",
-     "ply": 134,
-     "source": "https://lichess.org/7J3hEenU"
-    },
-    {
-     "fen": "8/8/8/6k1/2R3p1/8/1r6/6K1 w - - 0 1",
-     "ply": 122,
-     "source": "https://lichess.org/rOvVBVwE"
+     "fen": "5k2/3R4/4K3/r4P2/8/8/8/8 b - - 0 1",
+     "ply": 169,
+     "source": "https://lichess.org/42JWVjr4"
     },
     {
      "fen": "6k1/R7/7K/5rP1/8/8/8/8 b - - 0 1",
@@ -2819,13 +983,80 @@
     }
    ],
    "task": "draw"
+  },
+  {
+   "id": "vancura",
+   "material": "KRPvKR",
+   "positions": [
+    {
+     "fen": "8/8/K7/8/p6R/2k5/8/r7 w - - 0 1",
+     "ply": 132,
+     "source": "https://lichess.org/wtDAZMEV"
+    },
+    {
+     "fen": "8/K4k2/R7/P3r3/8/8/8/8 b - - 0 1",
+     "ply": 103,
+     "source": "https://lichess.org/qM1U9Xtj"
+    },
+    {
+     "fen": "8/8/2k5/K7/p2R4/8/8/r7 w - - 0 1",
+     "ply": 130,
+     "source": "https://lichess.org/3rc7brc8"
+    },
+    {
+     "fen": "8/R7/1K4k1/P4r2/8/8/8/8 b - - 0 1",
+     "ply": 105,
+     "source": "https://lichess.org/TXct3Ri9"
+    },
+    {
+     "fen": "7R/8/6K1/r6P/6k1/8/8/8 b - - 0 1",
+     "ply": 131,
+     "source": "https://lichess.org/XV7e4x0E"
+    },
+    {
+     "fen": "8/8/R7/Pr1k4/8/8/2K5/8 b - - 0 1",
+     "ply": 147,
+     "source": "https://lichess.org/3FfVpBUO"
+    },
+    {
+     "fen": "8/8/7K/8/8/R6p/5k2/7r w - - 0 1",
+     "ply": 112,
+     "source": "https://lichess.org/4N7wHD1A"
+    },
+    {
+     "fen": "8/R7/P4rk1/8/4K3/8/8/8 b - - 0 1",
+     "ply": 135,
+     "source": "https://lichess.org/srP2GBLV"
+    },
+    {
+     "fen": "8/R7/P4rk1/3K4/8/8/8/8 b - - 0 1",
+     "ply": 107,
+     "source": "https://lichess.org/7wN8xzK8"
+    },
+    {
+     "fen": "8/2K5/8/8/3k4/p6R/r7/8 w - - 0 1",
+     "ply": 120,
+     "source": "https://lichess.org/lhNFeI2i"
+    },
+    {
+     "fen": "7R/8/4r2P/6k1/8/8/5K2/8 b - - 0 1",
+     "ply": 115,
+     "source": "https://lichess.org/asWtI4aF"
+    },
+    {
+     "fen": "8/8/8/8/2k5/p5R1/r7/2K5 w - - 0 1",
+     "ply": 114,
+     "source": "https://lichess.org/gkTE6sUU"
+    }
+   ],
+   "task": "draw"
   }
  ],
  "schema_version": 1,
  "source": {
   "games": [
    {
-    "games_read": 2786000,
+    "games_read": 1264000,
     "name": "lichess_db_standard_rated_2026-10.pgn.zst",
     "prefix_bytes": 3221225472,
     "prefix_sha256": "a405a465c92183990e13c3745cb5c6398d07a566e07aa6959cd73fe0618e8bcf",

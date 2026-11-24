@@ -44,8 +44,8 @@ TECHNICAL_CALLS = {
 }
 """Calls whose string arguments are never shown to the user."""
 LOGGERS = {"_log", "log", "logger", "logging"}
-TECHNICAL_KEYWORDS = {"name", "encoding"}
-"""Keyword arguments that take an object name (`_label(name="muted")`) or an encoding."""
+TECHNICAL_KEYWORDS = {"name", "encoding", "fen"}
+"""Keyword arguments that take an object name (`_label(name="muted")`), an encoding or a FEN."""
 TECHNICAL_TARGET = re.compile(r"__all__|.*STYLE.*|.*_FORMAT")
 TOKEN = re.compile(r"[a-z][A-Za-z0-9_-]*|[a-z_]+(\.[a-z_]+)+|#[0-9a-fA-F]{3,8}")
 """Object names, property values, message keys, encodings and colours."""

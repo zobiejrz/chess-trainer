@@ -15,7 +15,7 @@ from pytestqt.qtbot import QtBot
 from chess_trainer.clock import ManualClock
 from chess_trainer.endgames.pool import Pool, PoolProblem, load_pool
 from chess_trainer.engines import EngineProblem, ProblemKind
-from chess_trainer.engines.status import MaiaStatus, StockfishStatus
+from chess_trainer.engines.status import MaiaStatus, StockfishStatus, TablebaseStatus
 from chess_trainer.settings import SettingsStore
 from chess_trainer.storage import (
     AttemptResult,
@@ -25,7 +25,7 @@ from chess_trainer.storage import (
     Reason,
     Target,
 )
-from chess_trainer.ui.endgame_view import EndgameView, PoolSource, rating_text
+from chess_trainer.ui.endgame_view import EndgameView, PoolSource, Requirement, rating_text
 
 SMALL_POOL = Path(__file__).resolve().parent.parent / "data" / "endgame_pool" / "small.wpend"
 NOW = datetime.datetime(2026, 11, 7, 12, tzinfo=datetime.UTC)
@@ -42,6 +42,10 @@ class Checks:
         self.calls: list[tuple[str | None, str | None]] = []
         self.release = threading.Event()
         self.release.set()
+        self.tables = TablebaseStatus(Path("/tb"), 290, 290)
+
+    def check_tables(self, path: str | None) -> TablebaseStatus:
+        return self.tables
 
     def check_stockfish(self, path: str | None) -> StockfishStatus | EngineProblem:
         self.release.wait(5)
@@ -67,6 +71,7 @@ class Harness:
             self.pool,
             check_stockfish=self.checks.check_stockfish,
             check_maia=self.checks.check_maia,
+            check_tables=self.checks.check_tables,
         )
         self.qtbot.addWidget(view)
         view.resize(900, 700)
@@ -107,10 +112,12 @@ def test_the_section_shows_a_rated_row_and_a_practice_row(harness: Harness) -> N
     assert [b.objectName() for b in view.mode_buttons.values()] == ["segment"] * 3
     assert view.play_button.accessibleName() == "Play rated endgames"
     assert view.rated_section.isAncestorOf(view.stats_button)
-    assert view.sections.indexOf(view.rated_section) == 0
+    assert view.sections.indexOf(view.notice) == 0  # the downloads notice leads the page
+    assert view.sections.indexOf(view.rated_section) == 1
+    assert view.sections.indexOf(view.pure_section) == 2
     later = QLabel("later")
     view.add_section(later)
-    assert view.sections.indexOf(later) == 1
+    assert view.sections.indexOf(later) == 3
 
 
 def test_the_rated_row_is_twice_its_natural_height(harness: Harness) -> None:
@@ -157,7 +164,8 @@ def test_while_checking_play_waits(harness: Harness) -> None:
     harness.qtbot.waitUntil(lambda: isinstance(view.pool_result, Pool), timeout=5000)
     assert view.checking
     assert visible(view.notice)
-    assert view.status_label.text() == "Checking the engines…"
+    assert view.requirements_label.text() == "Checking the downloads endgame training needs…"
+    assert view.requirement_rows[Requirement.STOCKFISH][2].text() == "Checking…"
     assert not view.play_button.isEnabled() and not view.practice_button.isEnabled()
     assert view.stats_button.isEnabled()
     harness.checks.release.set()
@@ -169,8 +177,14 @@ def test_a_missing_engine_is_named_with_set_up_engines(harness: Harness) -> None
     harness.checks.maia = EngineProblem(ProblemKind.NOT_FOUND, "maia3-uci is not on PATH")
     view = harness.view()
     harness.checked(view)
-    text = view.status_label.text()
-    assert "need Stockfish and Maia-3" in text and "Maia-3 was not found" in text
+    assert view.requirements_label.text() == (
+        "Endgame training needs three downloads (2 of 3 ready)"
+    )
+    mark, name, state = view.requirement_rows[Requirement.MAIA]
+    assert (mark.text(), name.text()) == ("✗", "Maia-3")
+    assert "Maia-3 was not found" in state.text()
+    assert view.requirement_rows[Requirement.STOCKFISH][0].text() == "✓"
+    assert view.requirement_rows[Requirement.STOCKFISH][2].text() == "Stockfish 17 found"
     assert visible(view.engines_button) and not view.play_button.isEnabled()
     assert not view.practice_button.isEnabled()
     assert view.stats_button.isEnabled()
@@ -249,3 +263,38 @@ def test_disabled_play_buttons_ask_for_nothing(harness: Harness) -> None:
     view.play()
     view.practice()
     assert asked == []
+
+
+def test_missing_tables_block_the_whole_page_and_show_progress(harness: Harness) -> None:
+    harness.checks.tables = TablebaseStatus(Path("/tb"), 212, 290)
+    view = harness.view()
+    harness.checked(view)
+    assert visible(view.notice)
+    assert view.requirements_label.text() == (
+        "Endgame training needs three downloads (2 of 3 ready)"
+    )
+    mark, _name, state = view.requirement_rows[Requirement.TABLES]
+    assert (mark.text(), state.text()) == ("✗", "212 of 290 files")
+    assert not view.play_button.isEnabled() and not view.practice_button.isEnabled()
+    cards = view.pure_section.cards
+    assert cards and not any(card.play_button.isEnabled() for card in cards)
+    assert cards[0].play_button.toolTip().startswith("Needs the downloads")
+    # the download finishes while the page is open (the Engines tab): seen on the next show
+    harness.checks.tables = TablebaseStatus(Path("/tb"), 290, 290)
+    view.hide()
+    view.show()
+    assert not visible(view.notice)
+    assert view.play_button.isEnabled()
+    assert all(card.play_button.isEnabled() for card in cards)
+    assert view.requirement_rows[Requirement.TABLES][2].text() == "All 290 files"
+
+
+def test_pure_endgames_need_the_downloads_but_not_the_pool(
+    harness: Harness, tmp_path: Path
+) -> None:
+    harness.pool = PoolSource(tmp_path / "pool.wpend")  # rated endgames cannot be played
+    view = harness.view()
+    harness.checked(view)
+    assert not view.play_button.isEnabled()
+    assert all(card.play_button.isEnabled() for card in view.pure_section.cards)
+    assert not visible(view.requirements)  # the downloads are fine: only the pool's problem

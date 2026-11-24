@@ -2510,7 +2510,8 @@ rating in practice (§12.12), and the original attempt's in a retry.
 
 ### 12.13 Tablebase download
 
-**Optional.** The Engines tab (§8) offers the download of the full 3-4-5 piece set into
+**Required by the endgame page** (§12.14). The Engines tab (§8) offers the download of the full
+3-4-5 piece set into
 `user_data_dir/tablebases/`, the folder used while `engines.syzygy_path` is `null`.
 `resources/tablebases/manifest.json` (`{"schema_version": 1, "tables": [{"file", "size",
 "sha256"}, ...]}`, sorted by file name) lists the 290 files of `scripts/tablebases.sha256` with
@@ -2546,7 +2547,31 @@ back to Stockfish.
 ### 12.14 The endgame page
 
 The page (`ui/endgame_view.py`) is a scrolling, centred column of sections (as wide as the home
-screen's), one below the other; the first is **Rated endgames**. Its title has **Statistics**
+screen's), one below the other: the downloads notice (below), **Rated endgames** and **Pure
+Endgames**.
+
+**Downloads.** Endgame training needs three downloads on this computer: **Stockfish** and
+**Maia-3** (valid as in §12.5) and the full 3-4-5 **Syzygy** set (all files of the tablebase
+manifest, §12.13, with the manifest's sizes, in the Syzygy folder of §12.5). Until all three are
+in place every play button on the page is disabled (rated and pure; a pure card's tooltip says
+"Needs the downloads listed at the top of the page") and a notice leads the page: "Endgame
+training needs three downloads (*n* of 3 ready)", then one row each, a mark (✓ in place, ✗
+missing, … being checked), the name and its state: "Stockfish 19 found" (its `id name`),
+"Found" (Maia-3), the engine's problem in words (the `EngineProblem`), or for the tables "*p* of
+290 files" / "All 290 files". While an engine is checked the headline reads "Checking the
+downloads endgame training needs…" and its row "Checking…". With a download missing the notice
+also offers **Set up engines…**, which opens the settings dialog's Engines tab. How the user
+gets the downloads is left to that tab.
+
+The engines are checked in a worker thread once per run and again after the engine settings
+change; the tables are counted on the UI thread (one `stat` per file) whenever the page is shown
+or the settings change, so a finished download counts at once. Rated endgames also need the
+position pool: a pool that does not read shows, in the same notice, "Rated endgames are
+unavailable", the reason and a request to reinstall the app, disables the rated play buttons and
+the mode selector, and is logged; Pure Endgames do not need it. The notice is hidden when
+nothing is missing.
+
+The first section is **Rated endgames**. Its title has **Statistics**
 (§12.16) beside it, and below it is one card with two rows, laid out and styled as the home
 screen's Rated puzzles card (§17.6; the shared `ui/rated_card.py`), except that the first row
 is twice as tall as its content needs:
@@ -2559,14 +2584,40 @@ is twice as tall as its content needs:
   rounded to the steps, until the user changes it in that run) and a round play button, which
   opens a practice session at that rating.
 
-When the page is shown it checks, in a worker thread and once per run (again after the engine
-settings change), that the pool reads and that Maia-3 and Stockfish are valid (§12.5). Meanwhile
-both play buttons are disabled and a notice between the title and the card says "Checking the
-engines…". A missing or invalid engine shows, in that notice, what is wrong (the
-`EngineProblem`, in words) and **Set up engines…**, which opens the settings dialog's Engines
-tab; the play buttons stay disabled. A pool that does not read shows "Rated endgames are
-unavailable", the reason and a request to reinstall the app, disables the mode selector too, and
-is logged. Statistics is always available. The notice is hidden once the checks pass.
+Statistics is always available.
+
+Below it is **Pure Endgames** (`ui/pure_endgames_section.py`): the title, "The basic endgames
+every player needs, easiest first, against a perfect defender. Nothing is recorded.", and one
+card per card of the bundled positions (§12.17), two to a row, **easiest first**, each styled as
+the set table: a 64-pixel thumbnail of the card's textbook position (the first diagram of its
+How to play window, §12.19, in the user's board colours and pieces, painted again when they
+change), its name (K+Q v K is "Queen vs King", K+Q v K+R "Queen vs Rook", K+R+P v K+R "Lucena
+position" / "Philidor position" / "Vancura defence"), what to do ("Checkmate with king and
+queen"), its **difficulty** as five pips, the first *d* filled (green for 1–2, amber for 3, red
+for 4–5; tooltip "Difficulty *d* of 5"), and a round play button, which opens the card
+(§12.19). The levels, after the usual coaching progression (the learn-by rating is not shown;
+it places the badges below):
+
+| Difficulty | Learn by | Cards |
+|---|---|---|
+| 1 | 800 | Two Rooks vs King, Queen and Rook vs King |
+| 1 | 900 | Queen vs King |
+| 2 | 1000 | Rook vs King |
+| 2 | 1100 | Pawn vs King: win, Pawn vs King: defend |
+| 3 | 1300 | Queen vs Pawn |
+| 3 | 1400 | Rook vs Pawn |
+| 3 | 1500 | Lucena position, Philidor position |
+| 4 | 1700 | Two Bishops vs King |
+| 5 | 2000 | Bishop and Knight vs King, Vancura defence |
+| 5 | 2200 | Queen vs Rook |
+
+Cards go by difficulty, then learn-by rating, then the file's order. From the user's endgame
+rating (§12.11, as shown, provisional included) a card is badged under its pips: **Should
+know** (outlined) when its learn-by rating is at most the user's, **Next to learn** (green)
+when it is at most 300 above; others have no badge. The badges follow the rating whenever the
+page reads it again. A positions file that does not read shows "Pure
+Endgames are unavailable (reason). Please reinstall the app." in place of the cards, and is
+logged.
 
 ### 12.15 The session view
 
@@ -2671,8 +2722,10 @@ The cards, in file order:
 | `kbnk` | KBNvK | win |
 | `krrk` | KRRvK | win |
 | `kqrk` | KQRvK | win |
+| `kqkr` | KQvKR | win |
 | `lucena` | KRPvKR | win (the side with the pawn) |
 | `philidor` | KRPvKR | draw (the side without the pawn) |
+| `vancura` | KRPvKR | draw (the side without the pawn) |
 
 **Reading.** The reader checks `schema_version` (1), that `source` is an object, that every card
 has exactly its four keys, a material key, a known task and a non-empty list of positions, that
@@ -2709,25 +2762,104 @@ after it is then checked, and dropped if the reply changed the material.
   from the pawn, with the attacking rook on a file between them (the king is cut off); Syzygy
   win. Positions with the defender to move reach the pattern through Syzygy's defence (one ply
   before it).
-- **Philidor**: the defender (the side without the pawn) to move; the defending king on the
-  pawn's file, in front of the pawn; the pawn not yet on its 6th rank; Syzygy draw.
+- **Philidor**: the defender (the side without the pawn) to move; the classic setup: the pawn
+  on its 4th or 5th rank and the defending king on the pawn's file, in front of the pawn;
+  Syzygy draw.
+- **Vancura**: the defender to move; the attacker's rook pawn on its 5th or 6th rank, the
+  attacker's rook ahead of it on its file, the defending rook on the pawn's rank (attacking it
+  from the side); Syzygy draw.
 
 **Selection.** Candidates are deduplicated per card by EPD, the first in input order kept. Each
-card takes up to 40, the puzzle candidates first and game candidates only for what they leave
+card takes up to 12, the puzzle candidates first and game candidates only for what they leave
 short (none repeating a chosen EPD). Within each source the candidates are ranked by the SHA-256
 of `pure-endgames-1`, the card id and the EPD (NUL-separated), and taken round-robin over
 buckets: on cards with a pawn the pawn's rank as its owner counts, otherwise the trainee's DTZ in
 bands ≤ 4, 5–10, 11–20, 21–34 and over 34 plies. A first pass takes one position per source
 (puzzle or game), a second allows repeats; mate-in-1 positions (a mating move exists) are taken
 only after every other candidate. A card's positions are written by bucket, then DTZ, then rank.
-The build warns about a card with fewer than 30 positions.
+The build warns about a card with fewer than 10 positions.
 
-The current file holds 40 positions on every card (69,666 bytes): `kqk`, `krk`, `kpk_win`,
-`kpk_draw`, `kqkp` and `krkp` all from puzzles; `kbbk` 7 from puzzles and 33 from games, `kbnk`
-26 and 14, `lucena` 12 and 28, `philidor` 4 and 36, `krrk` and `kqrk` all from games; no mate-in-1
-positions. The games scan read 2,786,000 games. `--check` (no inputs needed) verifies the bundled
-file reads, is canonical, has the cards above in this order with at most 40 positions each, and
-that the Lucena and Philidor positions fit their patterns.
+The current file holds 12 positions on every card (25,671 bytes): `kqk`, `krk`, `kpk_win`,
+`kpk_draw`, `kqkp`, `krkp`, `kbnk`, `kqkr` and `lucena` all from puzzles; `kbbk` 7 from puzzles
+and 5 from games, `philidor` 3 and 9, `krrk`, `kqrk` and `vancura` all from games; no mate-in-1
+positions. The games scan read 1,000,000 games. `--check` (no inputs needed) verifies the
+bundled file reads, is canonical, has the cards above in this order with at most 12 positions each, and
+that the Lucena, Philidor and Vancura positions fit their patterns.
+
+### 12.18 Judging pure endgames
+
+The Pure Endgames (§12.17, §12.19) are judged and played by the Syzygy tables, through the
+tablebase service of §12.3 (`TablebaseService`, the 50-move rule applied, §12.4) on the Syzygy
+folder of §12.5. The endgame page requires the full 3-4-5 set (§12.14), which holds every
+position of every card, so each answer is exact and takes milliseconds (the first probe of a
+material also checks its table files, §12.3, a few dozen milliseconds). `pure_endgames/play.py`
+(Qt-free) probes through a small `Tables` protocol (`classify_moves`):
+
+- the user's **options**: every legal move judged for the user (win, draw or loss, and its
+  signed DTZ, smaller always better: a faster win or a longer resistance);
+- the opponent's **reply**: the best result for it, then the smallest DTZ; when its best is a
+  draw (it attacks on draw cards), among the drawing moves the one after which the largest share
+  of the user's replies lose; ties at random;
+- the **hint**: the user's best option by the same order (ties to the first in UCI order).
+
+A position the tables cannot judge (a table missing or damaged) raises `TablesError` with the
+service's reason.
+
+### 12.19 Playing the pure endgames
+
+`ui/pure_endgame_view.py` plays one card's positions, one after another;
+`MainWindow.open_pure_endgame(card_id)` opens it (the sidebar collapses, as for the session
+view) and its back button returns to the endgame page. It plays like a puzzle (§7) where that
+fits: the same board, sounds, premoves, hints and move navigation. Nothing is recorded, no event
+and no setting.
+
+- **Serving.** A random position of the card, never the one just played when the card has
+  another; the user plays the side to move (the board oriented for it). The tables are probed on
+  the view's worker thread; until the user's first options are known the status reads
+  "Preparing the endgame…" (premoves may be queued).
+- **Judging** (§12.18). On a **win card** (all but K+P v K: defend, Philidor and Vancura) a
+  move must keep the win under the 50-move rule, and must neither repeat the position a third
+  time nor let the opponent's reply do so (or reach the 50-move rule without mating): the
+  opponent would claim the draw. On a **draw card** a move must not lose.
+  Moves that keep the result more slowly are fine and get no comment.
+- **A mistake** is a wrong puzzle move (§7 rule 5): the move is shown with the wrong marker for
+  `wrong_move_display_ms`, then animated back, with the wrong sound; the status names it ("That
+  move gives up the win: try again", "That move stalemates: try again", "Too slow: the 50-move
+  rule would make it a draw. Try again" (the tables still count the position won, but not
+  inside the 50-move rule), "That lets the position repeat a third time, a draw: try again",
+  "That move loses: try again") until the next move
+  stands. The user tries again from the same position, as often as needed; a mistake is never
+  in the move history.
+- **A sound move** gets the correct marker and "Correct"; the opponent's reply follows after the
+  opponent reply delay (§9.1), then "Your move".
+- **Success.** Win cards: checkmate, or on the Lucena card a promotion that keeps the win
+  ("Promoted safely"). Draw cards: the game ends drawn (stalemate, insufficient material,
+  threefold repetition, 50 moves without a capture or pawn move) or the user has held for 25
+  moves ("Held *n* of 25 moves" counts them). The success sound plays and the next position
+  follows after `auto_advance_delay_ms` while `auto_advance` is on (§7 rule 6), unless the user
+  navigates first (§7.2 rule 5); **Next position** (Enter) serves it otherwise. Win cards show
+  the user's moves so far ("3 moves").
+- **Premoves** (§7 rule 3a, while `premoves` is on): while the opponent thinks, the user can
+  queue a premove; it is played as soon as the reply has landed and judged like a move made
+  then. Retry, Next position and leaving drop it.
+- **Buttons.** **Retry** starts the position again, **Next position** serves another,
+  *Open in analysis board* (top right) opens the position as served and the moves played on the
+  analysis board (§15.6, named "Pure endgame: *card name*").
+- **Move navigation** as on the puzzle page (§7.2): four arrow buttons above the hint (first,
+  previous, next, live; Home, ←, →, End) step through the moves played in the position, both
+  sides. Away from the live position the board takes no moves and no premoves (a queued one is
+  dropped); the opponent's reply first returns the board to the live position. Retry and Next
+  position start navigation afresh.
+- **Hint**: while it is the user's move at the live position, the first click highlights the
+  piece of the best move (§12.18), the second adds the move as an arrow. It costs nothing; a move
+  starts the hints over.
+- **How to play**: a "?" button at the top right of the panel opens a modal window (title "How to
+  play: *card name*") with the card's name and goal and a few short steps on how to win or hold
+  it, each with a diagram where one helps (in the user's board colours and pieces, captioned
+  with the side to move, "Checkmate" or "Stalemate"). Its only button is **Close**. The texts are
+  in the language files; the diagrams are in `ui/pure_endgame_help.py`.
+- A position the tables cannot judge shows "This position cannot be played (reason)." and is
+  logged.
 
 ## 13. Player evaluation
 

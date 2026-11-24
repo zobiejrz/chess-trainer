@@ -104,7 +104,8 @@ src/chess_trainer/
   player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
   rated_puzzles/ rated puzzles: bundled pool, picker, RatedPlay (free play that records one
                puzzle_attempts row per decision); the rating reuses endgames/rating.py (SPEC §17)
-  pure_endgames/ reader of the bundled Pure Endgames positions (SPEC §12.17)
+  pure_endgames/ Pure Endgames: reader of the bundled positions (SPEC §12.17), play.py the
+               attempt against the Syzygy tables (§12.18-§12.19); pages ui/pure_endgames_section.py, pure_endgame_view.py
   analysis/    analysis board: game tree + undo, PGN files + autosave, engine, opening names (SPEC §15)
   chesscore/   facade over the native module, the only importer of `_chesscore`; every native call
                goes through `_native`, which turns a Rust panic into `NativePanicError`

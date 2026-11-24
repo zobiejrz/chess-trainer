@@ -17,8 +17,8 @@ Assets bundled with chess-trainer, with their sources and licences
   (Hard Endgames Set, 1,000 puzzles, SPEC §10.5) and `scripts/build_rated_puzzle_pool.py`
   (rated-puzzle pool, 77,397 puzzles with Lichess's ratings, SPEC §17.2). The SHA-256 of the input
   `lichess_db_puzzle.csv.zst` is recorded in each set's `source_sha256` metadata.
-  `scripts/build_pure_endgames.py` (SPEC §12.17) takes the Pure Endgames positions (12 cards of
-  40 positions) from the positions the puzzles' solution lines reach; the file records each
+  `scripts/build_pure_endgames.py` (SPEC §12.17) takes the Pure Endgames positions (14 cards of
+  12 positions) from the positions the puzzles' solution lines reach; the file records each
   position's puzzle URL and the input's SHA-256 in its `source`.
 
 ## Lichess game database

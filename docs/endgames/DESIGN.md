@@ -277,7 +277,8 @@ player evaluation and the analysis board use). The judge is one process per sess
 
 ### 5.3 Syzygy
 
-Optional. With tables, positions of ≤ 5 pieces (no castling rights) are judged **exactly** by
+Optional when this was decided; the endgame page now requires the full set (SPEC §12.14). With
+tables, positions of ≤ 5 pieces (no castling rights) are judged **exactly** by
 the existing in-process `TablebaseService` (SPEC §12.3–§12.4, 50-move rule included), and
 Stockfish gets the folder as `SyzygyPath` so its searches use them too. Folder:
 `engines.syzygy_path` (`null` = the app's own download folder, `user_data_dir/tablebases/`).
@@ -617,7 +618,7 @@ test vectors in SPEC §16.7.
 | 1 | Glicko-2 parameters | r 1000, RD 350, σ 0.06, τ 0.5, position RD 100, idle growth σ²/day, RD floor 45, provisional above 110 |
 | 2 | Mode offsets | Normal +0, Hard +150, Harder +300 |
 | 3 | Stall rule | K = 8 (warn), 2K = 16 (fail), new-best tolerance 2 points |
-| 4 | Syzygy download | keep, optional, in the Engines tab, full 3-4-5 set (~1 GB) |
+| 4 | Syzygy download | keep, in the Engines tab, full 3-4-5 set (~1 GB); since required by the endgame page (SPEC §12.14) |
 | 5 | Bottom band | [600, 700) also serves users below 700; positions under 600 dropped |
 | 6 | Repeats | second serving after ≥ 30 days and ≥ 200 attempts, new orientation |
 | 7 | Maia seed | one process per attempt seed with a warm spare; ask upstream for a seed option |

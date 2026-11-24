@@ -13,7 +13,7 @@ from collections.abc import Collection, Iterable, Mapping
 from pure_endgames.cards import Candidate
 
 SEED = "pure-endgames-1"
-QUOTA = 40
+QUOTA = 12
 TOPUP_FACTOR = 3
 """The game scan for a short card stops once it has this many times the missing positions,
 each from another game, to choose from."""

@@ -65,6 +65,12 @@ class Card:
         """Win cards are played by the stronger side, draw cards by the weaker."""
         return self.task is Task.WIN
 
+    @property
+    def wins_by_promotion(self) -> bool:
+        """K+R+P v K+R played to win (the Lucena card): a promotion that keeps the win
+        succeeds (SPEC §12.19)."""
+        return self.task is Task.WIN and self.material == "KRPvKR"
+
 
 @dataclass(frozen=True, slots=True)
 class PureEndgames:

@@ -22,12 +22,14 @@ from pure_endgames.cards import (
     classify,
     is_lucena,
     is_philidor,
+    is_vancura,
     material,
 )
 from pure_endgames.select import QUOTA, enough_for_topup, ordered, select
 
 LUCENA = "3K4/3P1k2/8/8/8/8/r7/4R3 w - - 0 1"
 PHILIDOR = "4k3/R7/1r6/2K1P3/8/8/8/8 b - - 0 1"
+VANCURA = "R7/6k1/P4r2/8/8/8/1K6/8 b - - 0 1"
 
 
 @pytest.mark.parametrize(
@@ -69,10 +71,25 @@ def test_the_philidor_pattern() -> None:
     for fen in (
         "4k3/R7/1r6/2K1P3/8/8/8/8 w - - 0 1",  # the attacker to move
         "4k3/R7/1r2P3/2K5/8/8/8/8 b - - 0 1",  # pawn on its 6th rank
+        "4k3/R7/1r6/2K5/8/4P3/8/8 b - - 0 1",  # pawn on its 3rd rank: not the classic setup
         "3k4/R7/1r6/2K1P3/8/8/8/8 b - - 0 1",  # king on another file
         "8/R7/1r6/2K1P3/8/4k3/8/8 b - - 0 1",  # king behind the pawn
     ):
         assert not is_philidor(chesscore.Board(fen), chesscore.WHITE), fen
+
+
+def test_the_vancura_pattern() -> None:
+    board = chesscore.Board(VANCURA)
+    assert is_vancura(board, chesscore.WHITE)
+    assert is_vancura(board.mirror(), chesscore.BLACK)
+    for fen in (
+        "R7/6k1/P4r2/8/8/8/1K6/8 w - - 0 1",  # the attacker to move
+        "R7/6k1/1P3r2/8/8/8/1K6/8 b - - 0 1",  # not a rook pawn
+        "8/6k1/P4r2/8/8/8/1K6/R7 b - - 0 1",  # the rook behind the pawn
+        "R7/6k1/P7/8/5r2/8/1K6/8 b - - 0 1",  # the defending rook off the pawn's rank
+        "R7/6k1/5r2/8/P7/8/1K6/8 b - - 0 1",  # the pawn on its 4th rank
+    ):
+        assert not is_vancura(chesscore.Board(fen), chesscore.WHITE), fen
 
 
 class FakeTablebase:
@@ -179,7 +196,8 @@ def test_selection_is_deterministic_and_ignores_input_order() -> None:
     random.Random(7).shuffle(shuffled)
     assert select(shuffled) == first and len(first) == QUOTA
     assert [c.bucket for c in first[:5]] == [0, 1, 2, 3, 4]  # round-robin over the buckets
-    assert all(sum(c.bucket == b for c in first) == QUOTA // 5 for b in range(5))
+    per_bucket = [sum(c.bucket == b for c in first) for b in range(5)]
+    assert per_bucket == [QUOTA // 5 + (b < QUOTA % 5) for b in range(5)]
 
 
 def test_selection_prefers_new_sources_then_mates_last() -> None:
@@ -216,8 +234,10 @@ FIXTURE_FENS = {
     "kbnk": "8/8/8/4k3/8/8/8/1NB1K3 w - - 0 1",
     "krrk": "8/8/8/4k3/8/8/8/R3K2R w - - 0 1",
     "kqrk": "8/8/8/4k3/8/8/8/R2QK3 w - - 0 1",
+    "kqkr": "8/8/8/4k3/8/8/r7/3QK3 w - - 0 1",
     "lucena": LUCENA,
     "philidor": PHILIDOR,
+    "vancura": VANCURA,
 }
 
 

@@ -3,10 +3,10 @@
 A cross-platform desktop chess trainer. At its core is the **Woodpecker
 method**: solve the same ordered set of tactics puzzles again and again in
 *cycles*, each cycle faster than the last (28 days, then 14, 7, 4, 2, 1).
-It also trains openings, serves rated endgames (real positions from Lichess
-games, played against the Maia-3 engine and judged by Stockfish, both of which
-you install yourself), and builds reports on your own chess.com / lichess
-games. It runs on
+It also trains openings, endgames (rated endgames: real positions from Lichess
+games, played against the Maia-3 engine and judged by Stockfish; pure endgames: the basic
+endings against perfect play from the Syzygy tablebases; Maia-3, Stockfish and the tables are
+downloads you install yourself), and builds reports on your own chess.com / lichess games. It runs on
 macOS, Windows and Linux (Python 3.14, PySide6 and its own chess core in Rust) and ships with
 1,128 puzzles from the Lichess puzzle database.
 

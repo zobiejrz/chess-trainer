@@ -7,6 +7,7 @@ thread. Every failure is an `EngineProblem`.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ from chess_trainer.engines import process
 from chess_trainer.engines.maia import MAIA_EXECUTABLE, MaiaProcessLauncher
 from chess_trainer.engines.stockfish import START_TIMEOUT_S, STOCKFISH_EXECUTABLE
 from chess_trainer.engines.types import EngineProblem, ProblemKind
+from chess_trainer.tablebase.manifest import TableFile
 
 TABLE_SUFFIX = ".rtbw"
 """A Syzygy table counts by its WDL file."""
@@ -124,6 +126,38 @@ def check_maia(
 def syzygy_folder(configured: str | None, download_dir: Path) -> Path:
     """The Syzygy folder: `engines.syzygy_path`, or (`None`) the app's download folder."""
     return Path(configured).expanduser() if configured else download_dir
+
+
+@dataclass(frozen=True, slots=True)
+class TablebaseStatus:
+    """How much of the tablebase manifest's set (the full 3-4-5 set, §12.13) a folder holds."""
+
+    folder: Path
+    present: int
+    """Manifest files in the folder with the manifest's size."""
+    total: int
+
+    @property
+    def complete(self) -> bool:
+        return self.total > 0 and self.present == self.total
+
+
+def check_tablebases(
+    configured: str | None, download_dir: Path, files: Sequence[TableFile] | None = None
+) -> TablebaseStatus:
+    """The Syzygy folder of the settings (`syzygy_folder`) against the manifest's files
+    (`files`, else the bundled manifest): a file counts when it exists with the manifest's size,
+    as for the download (§12.13); its contents are checked when a probe first needs it
+    (§12.3). Fast enough for the UI thread (one `stat` per file)."""
+    from chess_trainer.tablebase.manifest import load_bundled_manifest
+
+    wanted = load_bundled_manifest() if files is None else files
+    folder = syzygy_folder(configured, download_dir)
+    present = 0
+    for table in wanted:
+        with contextlib.suppress(OSError):
+            present += (folder / table.name).stat().st_size == table.size
+    return TablebaseStatus(folder, present, len(wanted))
 
 
 @dataclass(frozen=True, slots=True)

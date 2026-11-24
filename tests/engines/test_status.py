@@ -16,11 +16,13 @@ from chess_trainer.engines.status import (
     TableCount,
     check_maia,
     check_stockfish,
+    check_tablebases,
     count_tables,
     find_executable,
     syzygy_folder,
     uses_avx2,
 )
+from chess_trainer.tablebase.manifest import TableFile
 
 FAKE = Path(__file__).with_name("fake_uci.py")
 PYTHON = (sys.executable,)
@@ -131,3 +133,25 @@ def test_an_unreadable_folder_has_no_tables(tmp_path: Path) -> None:
         assert count_tables(folder) == TableCount(0, 0)
     finally:
         folder.chmod(0o755)
+
+
+def test_check_tablebases_counts_files_of_the_manifests_size(tmp_path: Path) -> None:
+    files = (
+        TableFile("KQvK.rtbw", 3, "0" * 64),
+        TableFile("KQvK.rtbz", 4, "0" * 64),
+        TableFile("KRvK.rtbw", 5, "0" * 64),
+    )
+    (tmp_path / "KQvK.rtbw").write_bytes(b"abc")
+    (tmp_path / "KQvK.rtbz").write_bytes(b"ab")  # an interrupted copy: the wrong size
+    found = check_tablebases(None, tmp_path, files)
+    assert (found.folder, found.present, found.total, found.complete) == (tmp_path, 1, 3, False)
+    (tmp_path / "KQvK.rtbz").write_bytes(b"abcd")
+    (tmp_path / "KRvK.rtbw").write_bytes(b"abcde")
+    assert check_tablebases(None, tmp_path, files).complete
+    chosen = tmp_path / "chosen"
+    assert check_tablebases(str(chosen), tmp_path, files).folder == chosen  # engines.syzygy_path
+
+
+def test_check_tablebases_uses_the_bundled_manifest(tmp_path: Path) -> None:
+    found = check_tablebases(None, tmp_path)
+    assert (found.present, found.total) == (0, 290) and not found.complete

@@ -103,6 +103,7 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.player_eval.models import Account, Platform
     from chess_trainer.player_eval.players import Validator
     from chess_trainer.player_eval.services import PlayerEvalServices
+    from chess_trainer.pure_endgames.play import Tables
     from chess_trainer.savefile import Problem
     from chess_trainer.stats import HistoryRow
     from chess_trainer.storage import EndgameAttempt, Mode
@@ -116,6 +117,7 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
     from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
     from chess_trainer.ui.player_eval.page import PlayerEvalPage
+    from chess_trainer.ui.pure_endgame_view import PureEndgameView
     from chess_trainer.ui.save_dialogs import SaveDialogs, SaveFiles, TransferSync
     from chess_trainer.ui.settings_dialog import SettingsDialog
     from chess_trainer.ui.stats_view import StatsView
@@ -151,6 +153,7 @@ LAZY_PAGES = (
     "endgames",
     "endgame_session",
     "endgame_stats",
+    "pure_endgame",
     "player_eval",
     "analysis",
 )
@@ -197,6 +200,7 @@ class PageFactories:
     endgames: PageFactory[EndgameView]
     endgame_session: PageFactory[EndgameSessionView]
     endgame_stats: PageFactory[EndgameStatsView]
+    pure_endgame: PageFactory[PureEndgameView]
     player_eval: PageFactory[PlayerEvalPage]
     analysis: PageFactory[AnalysisPage]
 
@@ -385,6 +389,7 @@ class MainWindow(QMainWindow):
     def _connect_endgames(self, endgames: EndgameView) -> None:
         endgames.play_requested.connect(self.open_endgame_session)
         endgames.stats_requested.connect(self.show_endgame_stats)
+        endgames.pure_requested.connect(self.open_pure_endgame)
         endgames.engines_requested.connect(self.engine_settings)
 
     def _connect_endgame_session(self, session: EndgameSessionView) -> None:
@@ -392,6 +397,10 @@ class MainWindow(QMainWindow):
         session.analysis_requested.connect(self.open_in_analysis)
         session.engines_requested.connect(self.engine_settings)
         session.recorded.connect(self._endgame_recorded)
+
+    def _connect_pure_endgame(self, view: PureEndgameView) -> None:
+        view.back_requested.connect(self.show_endgames)
+        view.analysis_requested.connect(self.open_in_analysis)
 
     def _connect_endgame_stats(self, stats: EndgameStatsView) -> None:
         stats.back_requested.connect(self.show_endgames)
@@ -480,6 +489,10 @@ class MainWindow(QMainWindow):
         )
 
     @property
+    def pure_endgame(self) -> PureEndgameView:
+        return self._page("pure_endgame", self._factories.pure_endgame, self._connect_pure_endgame)
+
+    @property
     def player_eval(self) -> PlayerEvalPage:
         return self._page("player_eval", self._factories.player_eval, self._connect_player_eval)
 
@@ -525,6 +538,7 @@ class MainWindow(QMainWindow):
             "endgame_session",
             "endgames",
             "endgame_stats",
+            "pure_endgame",
             "openings",
             "opening_folder",
             "opening_library",
@@ -811,7 +825,7 @@ class MainWindow(QMainWindow):
             and not self.solving.review
         )
         name = next((n for n, page in self._built.items() if page is view), None)
-        if name in ("endgames", "endgame_session", "endgame_stats"):
+        if name in ("endgames", "endgame_session", "endgame_stats", "pure_endgame"):
             self.sidebar.set_current(Page.ENDGAMES)
         elif name in OPENING_PAGES or opening:
             self.sidebar.set_current(Page.OPENINGS)
@@ -821,7 +835,9 @@ class MainWindow(QMainWindow):
             self.sidebar.set_current(Page.ANALYSIS)
         else:
             self.sidebar.set_current(Page.PUZZLE_SETS)
-        self.sidebar.set_collapsed(view is self.solving or name == "endgame_session")
+        self.sidebar.set_collapsed(
+            view is self.solving or name in ("endgame_session", "pure_endgame")
+        )
 
     def _leave_solving(self) -> None:
         """Stop the puzzle on the board; a review ends, a puzzle is left unfinished (§7 rule 8)."""
@@ -831,6 +847,8 @@ class MainWindow(QMainWindow):
         self.solving.shutdown()
         if self.built("endgame_session") is not None:
             self.endgame_session.shutdown()  # a position on the board is left unfinished
+        if self.built("pure_endgame") is not None:
+            self.pure_endgame.shutdown()  # its solver and tables stop with it
 
     def show_page(self, page: Page) -> None:
         """Show a sidebar page from its start: the home screen, endgame training or player
@@ -1054,6 +1072,13 @@ class MainWindow(QMainWindow):
         self._set_title(None)
         self.endgame_session.start(mode, rating)
 
+    def open_pure_endgame(self, card_id: str) -> None:
+        """Play a Pure Endgames card (§12.19); back returns to the endgame page."""
+        self._leave_solving()
+        self._show_view(self.pure_endgame)
+        self._set_title(None)
+        self.pure_endgame.start(card_id)
+
     def open_endgame_retry(self, attempt: EndgameAttempt) -> None:
         """Replay an attempt of the endgame statistics (mode `retry`); back returns there."""
         self._leave_solving()
@@ -1194,7 +1219,7 @@ class MainWindow(QMainWindow):
             if dialog is not None:
                 dialog.close()
         self.solving.shutdown()
-        for name in ("endgames", "endgame_session", "player_eval", "analysis"):
+        for name in ("endgames", "endgame_session", "pure_endgame", "player_eval", "analysis"):
             page = self.built(name)
             if page is not None:  # a page never built has nothing running
                 cast(_Stops, page).shutdown()
@@ -1516,10 +1541,16 @@ def _page_factories(
 
         return OpeningLineStatsView(opening_progress, settings)
 
-    def endgames(_pieces: PieceSetScan) -> EndgameView:
+    def endgames(pieces: PieceSetScan) -> EndgameView:
         from chess_trainer.ui.endgame_view import EndgameView
 
-        return EndgameView(store, settings, endgame_pool())
+        return EndgameView(
+            store,
+            settings,
+            endgame_pool(),
+            tablebases_dir=paths.tablebases_dir,
+            piece_sets=pieces,
+        )
 
     def endgame_session(pieces: PieceSetScan) -> EndgameSessionView:
         from chess_trainer.ui.endgame_session_view import EndgameSessionView, start_engines
@@ -1533,6 +1564,15 @@ def _page_factories(
         from chess_trainer.ui.endgame_stats_view import EndgameStatsView
 
         return EndgameStatsView(store, settings, endgame_pool())
+
+    def pure_endgame(pieces: PieceSetScan) -> PureEndgameView:
+        from chess_trainer.pure_endgames import load_positions
+        from chess_trainer.ui.pure_endgame_view import PureEndgameView, open_tables
+
+        def tables(current: Settings) -> Tables | str:
+            return open_tables(current, paths.tablebases_dir)
+
+        return PureEndgameView(load_positions, tables, settings, sounds, pieces)
 
     def player_eval(pieces: PieceSetScan) -> PlayerEvalPage:
         from chess_trainer.ui.player_eval.page import PlayerEvalPage
@@ -1562,6 +1602,7 @@ def _page_factories(
         endgames=endgames,
         endgame_session=endgame_session,
         endgame_stats=endgame_stats,
+        pure_endgame=pure_endgame,
         player_eval=player_eval,
         analysis=analysis,
     )

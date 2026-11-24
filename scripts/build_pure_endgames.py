@@ -40,7 +40,7 @@ DEFAULT_GAMES_DIR = ROOT / "data" / "endgame_pool" / "lichess"
 DEFAULT_INPUTS = ROOT / "scripts" / "endgame_pool" / "inputs.json"
 DEFAULT_SYZYGY = ROOT / "data" / "syzygy"
 DEFAULT_OUTPUT = ROOT / "src" / "chess_trainer" / "resources" / "pure_endgames" / "positions.json"
-MIN_POSITIONS = 30
+MIN_POSITIONS = 10
 """A card with fewer positions is reported (SPEC §12.17)."""
 
 
