@@ -1,13 +1,15 @@
 """The endgame page's "Pure Endgames" section. See SPEC.md §12.14, §12.19.
 
-A title, a line saying what the section is, and one card per bundled card (§12.17), two to a
-row, easiest first (`LEVELS`): a thumbnail of the card's textbook position (the first diagram of
-its "How to play", `ui/pure_endgame_help.py`, in the user's board colours and pieces), its name,
-what to do, its difficulty (1 to 5 pips), and a play button that asks for that card
-(`play_requested`). From the user's endgame rating (`set_rating`) a card is badged, under its
-pips, "Should know" (its learn-by rating at most the user's) or "Next to learn" (up to
-`NEXT_WINDOW` above it). The positions are read when the section is built; a
-file that does not read shows the reason in place of the cards (logged).
+A title, a line saying what the section is, and one card per bundled card (§12.17), easiest
+first (`LEVELS`), two to a row (one when the page is narrower). Every card has the same fixed
+size and the same fixed slots inside, so nothing in a card moves or resizes with the window: a
+thumbnail of the card's textbook position (the first diagram of its "How to play",
+`ui/pure_endgame_help.py`, in the user's board colours and pieces), its name (two lines), what to
+do (two lines), its difficulty (1 to 5 pips), a badge slot and a play button that asks for that
+card (`play_requested`). From the user's endgame rating (`set_rating`) a card is badged "Should
+know" (its learn-by rating at most the user's) or "Next to learn" (up to `NEXT_WINDOW` above
+it); the badge has one fixed size. The positions are read when the section is built; a file that
+does not read shows the reason in place of the cards (logged).
 """
 
 from __future__ import annotations
@@ -17,11 +19,18 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPalette
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPaintEvent,
+    QPalette,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QSizePolicy,
@@ -33,6 +42,7 @@ from chess_trainer import chesscore
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.pure_endgames import Card, PureEndgames, PureEndgamesError
 from chess_trainer.ui.appearance import BAD, GREEN
+from chess_trainer.ui.flow_layout import FlowLayout
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import PlayButton
 from chess_trainer.ui.mini_board import MiniBoards
@@ -40,9 +50,15 @@ from chess_trainer.ui.theme import BoardTheme
 
 _log = logging.getLogger(__name__)
 
-COLUMNS = 2
-THUMBNAIL = 64
+SPACING = 12
+CARD_WIDTH = 330
+"""Two cards and the spacing fit the page's column (720 less its margins: 672)."""
+THUMBNAIL = 104
 """A card's thumbnail side in logical pixels."""
+MARGIN = 12
+TEXT_SPACING = 2
+NAME_PX, BADGE_PX = 16, 11
+"""The name's and the badge's font sizes (as the style sheets set them)."""
 MAX_DIFFICULTY = 5
 NEXT_WINDOW = 300
 """A card is "Next to learn" while its learn-by rating is at most this far above the user's."""
@@ -91,7 +107,7 @@ MARK_TEXTS = {
     Mark.NEXT: tr_key("pure_endgames.next_to_learn"),
 }
 _STYLE = f"""
-#levelBadge {{ border-radius: 8px; padding: 1px 8px; font-size: 11px; font-weight: 600; }}
+#levelBadge {{ border-radius: 8px; font-size: {BADGE_PX}px; font-weight: 600; }}
 #levelBadge[mark="next"] {{ color: #ffffff; background: {GREEN}; }}
 #levelBadge[mark="should_know"] {{ color: palette(text); border: 1px solid palette(mid); }}
 """
@@ -208,22 +224,49 @@ def _label(name: str) -> QLabel:
     return label
 
 
+def _metrics(base: QFont, pixels: int | None = None, *, bold: bool = False) -> QFontMetrics:
+    font = QFont(base)
+    if pixels is not None:
+        font.setPixelSize(pixels)
+    if bold:
+        font.setWeight(QFont.Weight.DemiBold)
+    return QFontMetrics(font)
+
+
+def _keep_space(widget: QWidget) -> None:
+    """The widget keeps its place in the layout while hidden."""
+    policy = widget.sizePolicy()
+    policy.setRetainSizeWhenHidden(True)
+    widget.setSizePolicy(policy)
+
+
 class PureCard(QFrame):
     """One card: thumbnail, name, goal, difficulty (and badge) and a play button."""
 
     def __init__(self, card: Card, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.card = card
+        self._boards: MiniBoards | None = None
+        self._painted_ratio = 0.0
+        self._painted_with: MiniBoards | None = None
         self.level = LEVELS.get(card.id)
         self.playable = True
         self.mark: Mark | None = None
         self.setObjectName("setTable")
+        base = self.font()
         self.name_label = _label("setName")
+        self.name_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.name_label.setFixedHeight(2 * _metrics(base, NAME_PX, bold=True).lineSpacing() + 2)
         self.goal_label = _label("muted")
+        self.goal_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.goal_label.setFixedHeight(2 * _metrics(base).lineSpacing() + 2)
         self.badge = QLabel()
         self.badge.setObjectName("levelBadge")
+        self.badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        _keep_space(self.badge)
         self.badge.hide()
         self.pips = DifficultyPips(self.level.difficulty if self.level else 0)
+        _keep_space(self.pips)
         if self.level is None:
             self.pips.hide()
         self.play_button = PlayButton()
@@ -233,25 +276,75 @@ class PureCard(QFrame):
         self.thumbnail_board = chesscore.Board(fen) if fen is not None else None
         if self.thumbnail_board is None:
             self.thumbnail.hide()
+        self._size_badge()
+        level_height = self.pips.height() + 4 + self.badge.height()
+        text_height = (
+            self.name_label.height()
+            + self.goal_label.height()
+            + max(level_height, self.play_button.height())
+            + 3 * TEXT_SPACING
+        )
+        self.setFixedSize(CARD_WIDTH, max(THUMBNAIL, text_height) + 2 * MARGIN)
         text = QVBoxLayout()
-        text.setSpacing(2)
+        text.setContentsMargins(0, 0, 0, 0)
+        text.setSpacing(TEXT_SPACING)
         text.addWidget(self.name_label)
         text.addWidget(self.goal_label)
-        text.addSpacing(4)
-        text.addWidget(self.pips, 0, Qt.AlignmentFlag.AlignLeft)
-        text.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignLeft)
+        text.addStretch(1)
+        level = QVBoxLayout()
+        level.setContentsMargins(0, 0, 0, 0)
+        level.setSpacing(4)
+        level.addWidget(self.pips, 0, Qt.AlignmentFlag.AlignLeft)
+        level.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignLeft)
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(0, 0, 0, 0)
+        bottom.addLayout(level)
+        bottom.addStretch(1)
+        bottom.addWidget(self.play_button, 0, Qt.AlignmentFlag.AlignBottom)
+        text.addLayout(bottom)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         layout.setSpacing(12)
         layout.addWidget(self.thumbnail, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(text, 1)
-        layout.addWidget(self.play_button, 0, Qt.AlignmentFlag.AlignVCenter)
         self.retranslate()
 
+    def _size_badge(self) -> None:
+        """One fixed size for the badge, wide enough for either text in this language."""
+        metrics = _metrics(self.font(), BADGE_PX, bold=True)
+        width = max(metrics.horizontalAdvance(tr(key)) for key in MARK_TEXTS.values())
+        self.badge.setFixedSize(width + 18, metrics.height() + 4)
+
     def show_thumbnail(self, boards: MiniBoards) -> None:
-        if self.thumbnail_board is not None:
-            pixmap = boards.pixmap(self.thumbnail_board, THUMBNAIL, self.devicePixelRatioF())
-            self.thumbnail.setPixmap(pixmap)
+        self._boards = boards
+        self._paint_thumbnail()
+
+    def _paint_thumbnail(self) -> None:
+        """Paint the thumbnail for the screen the card is on: its pixel ratio is only known once
+        the card is shown, and changes when the window moves to another screen (a 1x pixmap on
+        a 2x screen is blurry)."""
+        boards = self._boards
+        if self.thumbnail_board is None or boards is None:
+            return
+        ratio = self.devicePixelRatioF()
+        if ratio == self._painted_ratio and boards is self._painted_with:
+            return
+        self._painted_ratio, self._painted_with = ratio, boards
+        self.thumbnail.setPixmap(boards.pixmap(self.thumbnail_board, THUMBNAIL, ratio))
+
+    def repaint_thumbnail(self) -> None:
+        """Paint the thumbnail again (the theme changed)."""
+        self._painted_ratio = 0.0
+        self._paint_thumbnail()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._paint_thumbnail()
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.DevicePixelRatioChange, QEvent.Type.ScreenChangeInternal):
+            self._paint_thumbnail()
+        return super().event(event)
 
     def set_mark(self, mark: Mark | None) -> None:
         self.mark = mark
@@ -278,6 +371,8 @@ class PureCard(QFrame):
             self.pips.setAccessibleName(difficulty)
         if self.mark is not None:
             self.badge.setText(tr(MARK_TEXTS[self.mark]))
+        self._size_badge()
+        self.name_label.setToolTip(name)
         if self.playable:
             self.play_button.setToolTip(tr("pure_endgames.play_tip", name=name))
         else:
@@ -310,11 +405,8 @@ class PureEndgamesSection(QWidget):
         self._texts.bind(self.intro.setText, "pure_endgames.intro")
         self.problem_label = _label("problem")
         self.problem_label.setVisible(False)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(12)
-        for column in range(COLUMNS):
-            grid.setColumnStretch(column, 1)
+        self.grid = QWidget()
+        grid = FlowLayout(self.grid, h_spacing=SPACING, v_spacing=SPACING)
 
         try:
             positions = source()
@@ -323,12 +415,12 @@ class PureEndgamesSection(QWidget):
             self.problem = str(exc)
             positions = None
         if positions is not None:
-            for index, card in enumerate(ordered(positions.cards)):
+            for card in ordered(positions.cards):
                 widget = PureCard(card)
                 widget.play_button.clicked.connect(
                     lambda _checked=False, card_id=card.id: self.play_requested.emit(card_id)
                 )
-                grid.addWidget(widget, index // COLUMNS, index % COLUMNS)
+                grid.addWidget(widget)
                 widget.show_thumbnail(self._boards)
                 self.cards.append(widget)
 
@@ -339,7 +431,7 @@ class PureEndgamesSection(QWidget):
         layout.addWidget(self.intro)
         layout.addSpacing(4)
         layout.addWidget(self.problem_label)
-        layout.addLayout(grid)
+        layout.addWidget(self.grid)
         on_language_changed(self, self.retranslate)
         self.retranslate()
 
@@ -347,7 +439,7 @@ class PureEndgamesSection(QWidget):
         """Paint the thumbnails in `theme` (the board colours or piece set changed)."""
         if self._boards.set_theme(theme):
             for card in self.cards:
-                card.show_thumbnail(self._boards)
+                card.repaint_thumbnail()
 
     def set_rating(self, rating: int | None) -> None:
         """Badge the cards for a user with this endgame rating (none: no badges)."""

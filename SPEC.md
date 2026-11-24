@@ -2588,15 +2588,21 @@ Statistics is always available.
 
 Below it is **Pure Endgames** (`ui/pure_endgames_section.py`): the title, "The basic endgames
 every player needs, easiest first, against a perfect defender. Nothing is recorded.", and one
-card per card of the bundled positions (§12.17), two to a row, **easiest first**, each styled as
-the set table: a 64-pixel thumbnail of the card's textbook position (the first diagram of its
-How to play window, §12.19, in the user's board colours and pieces, painted again when they
-change), its name (K+Q v K is "Queen vs King", K+Q v K+R "Queen vs Rook", K+R+P v K+R "Lucena
-position" / "Philidor position" / "Vancura defence"), what to do ("Checkmate with king and
-queen"), its **difficulty** as five pips, the first *d* filled (green for 1–2, amber for 3, red
-for 4–5; tooltip "Difficulty *d* of 5"), and a round play button, which opens the card
-(§12.19). The levels, after the usual coaching progression (the learn-by rating is not shown;
-it places the badges below):
+card per card of the bundled positions (§12.17), **easiest first**, two to a row (one when the
+page is too narrow for two), each styled as the set table. Every card has the same fixed size
+(330 pixels wide) and the same fixed slots, so nothing in it moves or resizes with the window:
+
+- left, a 104-pixel thumbnail of the card's textbook position (the first diagram of its How to
+  play window, §12.19, in the user's board colours and pieces, painted again when they change);
+- right, its name in a two-line slot (K+Q v K is "Queen vs King", K+Q v K+R "Queen vs Rook",
+  K+R+P v K+R "Lucena position" / "Philidor position" / "Vancura defence"), what to do in a
+  two-line slot ("Checkmate with king and queen"), and on the bottom line its **difficulty** as
+  five pips, the first *d* filled (green for 1–2, amber for 3, red for 4–5; tooltip "Difficulty
+  *d* of 5"), the badge slot below them, and at the right a round play button, which opens the
+  card (§12.19).
+
+The levels, after the usual coaching progression (the learn-by rating is not shown; it places
+the badges below):
 
 | Difficulty | Learn by | Cards |
 |---|---|---|
@@ -2612,7 +2618,7 @@ it places the badges below):
 | 5 | 2200 | Queen vs Rook |
 
 Cards go by difficulty, then learn-by rating, then the file's order. From the user's endgame
-rating (§12.11, as shown, provisional included) a card is badged under its pips: **Should
+rating (§12.11, as shown, provisional included) a card is badged in the badge slot (one fixed size for either text): **Should
 know** (outlined) when its learn-by rating is at most the user's, **Next to learn** (green)
 when it is at most 300 above; others have no badge. The badges follow the rating whenever the
 page reads it again. A positions file that does not read shows "Pure

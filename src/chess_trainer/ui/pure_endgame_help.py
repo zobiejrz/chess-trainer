@@ -159,7 +159,9 @@ class PureEndgameHelpDialog(QDialog):
         self.paragraphs: list[QLabel] = []
         self.diagrams: list[QLabel] = []
         boards = MiniBoards(theme)
-        ratio = self.devicePixelRatioF()
+        # the dialog is not on a screen yet: its parent's pixel ratio (else the primary screen's)
+        screen = parent.screen() if parent is not None else self.screen()
+        ratio = screen.devicePixelRatio() if screen is not None else self.devicePixelRatioF()
 
         column = QWidget()
         column_layout = QVBoxLayout(column)

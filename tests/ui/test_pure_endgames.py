@@ -34,6 +34,7 @@ from chess_trainer.ui.pure_endgames_section import (
     LEVELS,
     Level,
     Mark,
+    PureCard,
     PureEndgamesSection,
     mark_for,
     ordered,
@@ -438,3 +439,50 @@ def test_every_card_shows_its_textbook_position(qtbot: QtBot) -> None:
     dark = replace(default_theme(), light="#888888", dark="#222222")
     section.set_theme(dark)
     assert section.cards[0].thumbnail.pixmap().cacheKey() != first  # painted again
+
+
+def test_every_card_is_laid_out_the_same_at_any_width(qtbot: QtBot) -> None:
+    section = PureEndgamesSection(load_positions, default_theme())
+    qtbot.addWidget(section)
+    section.set_rating(1100)  # some cards badged, some not
+    section.show()
+
+    def layout(card: PureCard) -> tuple[object, ...]:
+        parts = (
+            card.thumbnail,
+            card.name_label,
+            card.goal_label,
+            card.pips,
+            card.badge,
+            card.play_button,
+        )
+        return (card.size().toTuple(), *(part.geometry().getRect() for part in parts))
+
+    def layouts() -> set[tuple[object, ...]]:
+        return {layout(card) for card in section.cards}
+
+    for width in (720, 400):
+        section.resize(width, 2000)
+        qtbot.wait(10)
+        found = layouts()
+        assert len(found) == 1, width
+    badges = {card.badge.size().toTuple() for card in section.cards}
+    assert len(badges) == 1  # one size for both texts
+
+
+def test_thumbnails_follow_the_screens_pixel_ratio(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Painted for the screen the card is on: sharp on a 2x screen, again after a move."""
+    section = PureEndgamesSection(load_positions, default_theme())
+    qtbot.addWidget(section)
+    section.show()
+    card = section.cards[0]
+    assert card._painted_ratio == card.devicePixelRatioF()
+    monkeypatch.setattr(PureCard, "devicePixelRatioF", lambda _self: 2.0)  # on a 2x screen now
+    QApplication.sendEvent(card, QEvent(QEvent.Type.DevicePixelRatioChange))
+    # what was painted (QLabel.pixmap() converts to the label's own, 1x, screen)
+    assert card._painted_ratio == 2.0
+    assert card.thumbnail_board is not None
+    painted = section._boards.pixmap(card.thumbnail_board, card.thumbnail.width(), 2.0)
+    assert painted.width() == 2 * card.thumbnail.width() and painted.devicePixelRatio() == 2.0
