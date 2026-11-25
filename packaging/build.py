@@ -38,7 +38,11 @@ import time
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from importlib import metadata
 from pathlib import Path
+from typing import TYPE_CHECKING
 from xml.etree import ElementTree
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
@@ -60,7 +64,7 @@ BUNDLE_ID = "org.chesstrainer.ChessTrainer"  # use your own reverse-DNS id
 MACOS_CATEGORY = "public.app-category.board-games"
 
 sys.path.insert(0, str(SRC))
-from chess_trainer import APP_ID, APP_NAME, __version__  # noqa: E402  (the source tree's)
+from chess_trainer import APP_ID, APP_NAME, WINDOWS_ICON_SCALE, __version__  # noqa: E402  (the source tree's)
 from chess_trainer.about import LIBRARIES  # noqa: E402
 
 LEFT_OUT = (
@@ -395,6 +399,18 @@ def _copy_licences(folder: Path, report: Path) -> None:
         shutil.copy(source, target)
 
 
+def _with_margin(image: Image.Image, scale: float) -> Image.Image:
+    """`image` shrunk to `scale` of its size and centred on a transparent canvas of the same
+    size: the Windows icon's margin (`WINDOWS_ICON_SCALE`)."""
+    from PIL import Image
+
+    side = max(1, round(image.width * scale)), max(1, round(image.height * scale))
+    canvas = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    shrunk = image.convert("RGBA").resize(side, Image.Resampling.LANCZOS)
+    canvas.paste(shrunk, ((image.width - side[0]) // 2, (image.height - side[1]) // 2))
+    return canvas
+
+
 def _icon_options(folder: Path) -> list[str]:
     """The executable icon: an `.ico` (Windows) or `.icns` (macOS) made from the PNG with
     Pillow; on Linux the app sets its window icon at run time."""
@@ -405,7 +421,8 @@ def _icon_options(folder: Path) -> list[str]:
     with Image.open(ICON) as image:
         if sys.platform == "win32":
             icon = folder / "app.ico"
-            image.save(icon, sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+            padded = _with_margin(image, WINDOWS_ICON_SCALE)
+            padded.save(icon, sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
             return [f"--windows-icon-from-ico={icon}"]
         icon = folder / "app.icns"
         image.save(icon)

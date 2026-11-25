@@ -2,9 +2,10 @@ from pathlib import Path
 
 from pytestqt.qtbot import QtBot
 
+from chess_trainer import WINDOWS_ICON_SCALE
 from chess_trainer.about import Credit
 from chess_trainer.ui.about_dialog import AboutDialog, credits_html
-from chess_trainer.ui.icons import app_icon, app_icon_data
+from chess_trainer.ui.icons import app_icon, app_icon_data, window_icon
 
 ASSET = Credit("Pieces: <Mine>", "Piece set", "CC0-1.0", "A & B", ("https://example.org/x",))
 LIBRARY = Credit("lib", "1.0", "MIT", sources=("a citation",))
@@ -43,3 +44,14 @@ def test_app_icon_is_a_square_png() -> None:
     assert not icon.isNull()
     size = icon.availableSizes()[0]
     assert size.width() == size.height() >= 256
+
+
+def test_the_window_icon_has_a_margin_only_on_windows() -> None:
+    assert window_icon("linux").cacheKey() == app_icon().cacheKey()
+    assert window_icon("darwin").cacheKey() == app_icon().cacheKey()
+    icon = window_icon("win32")
+    size = icon.availableSizes()[0]
+    image = icon.pixmap(size).toImage()
+    margin = round(size.width() * (1 - WINDOWS_ICON_SCALE) / 2)
+    assert image.pixelColor(margin // 2, size.height() // 2).alpha() == 0  # inside the margin
+    assert image.pixelColor(size.width() // 2, size.height() // 2).alpha() == 255

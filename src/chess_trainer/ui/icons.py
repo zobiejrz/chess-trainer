@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import functools
 import math
+import sys
 from enum import Enum
 from importlib import resources
 
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from chess_trainer import WINDOWS_ICON_SCALE
 from chess_trainer.i18n import tr_key
 from chess_trainer.ui.appearance import GREEN
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -68,6 +70,29 @@ def app_icon() -> QIcon:
         return QIcon()
     _APP_ICON.append(QIcon(pixmap))
     return QIcon(pixmap)
+
+
+def window_icon(platform: str = sys.platform) -> QIcon:
+    """The windows' (and taskbar's) icon: the app icon, on Windows within a transparent margin
+    (`WINDOWS_ICON_SCALE`, SPEC §4.1), as the build's `.ico` is."""
+    icon = app_icon()
+    if platform != "win32" or icon.isNull():
+        return icon
+    source = icon.pixmap(icon.availableSizes()[0])
+    padded = QPixmap(source.size())
+    padded.fill(Qt.GlobalColor.transparent)
+    inner = source.size() * WINDOWS_ICON_SCALE
+    target = QRectF(
+        (source.width() - inner.width()) / 2,
+        (source.height() - inner.height()) / 2,
+        inner.width(),
+        inner.height(),
+    )
+    painter = QPainter(padded)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    painter.drawPixmap(target, source, QRectF(source.rect()))
+    painter.end()
+    return QIcon(padded)
 
 
 class SidebarIcon(Enum):

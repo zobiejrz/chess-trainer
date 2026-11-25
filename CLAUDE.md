@@ -42,7 +42,7 @@ cargo run --manifest-path rust/Cargo.toml -p chesscore --release --example bench
 .venv/bin/python scripts/build_tablebase_manifest.py [--check]  # Syzygy download manifest (SPEC §12.13)
 .venv/bin/python scripts/rated_endgame_demo.py                  # rated session on real engines (SPEC §12.15)
 .venv/bin/python scripts/board_demo.py                           # board widget demo (SPEC §7, §8)
-.venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.svg
+.venv/bin/python scripts/build_app_icon.py                       # render app icon from scripts/app_icon.png
 .venv/bin/python scripts/build_goal_sound.py                     # rewrite daily-goal chime (SPEC §8)
 .venv/bin/python scripts/build_eco.py                            # rebuild opening-name table (SPEC §15.5)
 .venv/bin/pip install -e ".[build]" -c packaging/requirements-build.txt  # Nuitka, patchelf, Pillow, pinned

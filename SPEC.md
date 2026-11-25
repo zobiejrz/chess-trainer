@@ -435,9 +435,13 @@ chess_trainer/resources/
 
 `icons/app.png` is the app icon (window icon, About dialog, and the packaged
 executables, §11): a square PNG, 1024 px recommended. The current one (CC0) is
-rendered from `scripts/app_icon.svg` by `scripts/build_app_icon.py`, which applies
-the SVG's clip path itself (QtSvg ignores it); replacing the PNG is all it takes
-to change the icon.
+rendered from the drawing `scripts/app_icon.png` by `scripts/build_app_icon.py`,
+which cuts it to the rounded square of `scripts/app_icon_shape.svg`; replacing the
+PNG is all it takes to change the icon. The PNG may fill its whole canvas, as Linux and macOS show it
+unchanged. On Windows, whose icons leave a transparent margin, the window icon (title
+bar, taskbar) and the build's `.ico` are the PNG shrunk to `WINDOWS_ICON_SCALE` (0.88,
+in `chess_trainer/__init__.py`) and centred on a transparent canvas of the same size;
+the About dialog shows the PNG unchanged.
 
 ### 4.2 Puzzle sets
 
@@ -2049,7 +2053,8 @@ are written but **unverified**.
   (§4.1). Nuitka bundles no system libraries (X11, Wayland, GTK, OpenGL, fontconfig): the
   build uses the system's, so Qt's GTK platform theme follows the desktop's GTK. Needs
   patchelf (the `build` extra) and a C compiler.
-- **Windows** (unverified): the `.ico` icon, made from `resources/icons/app.png` with Pillow;
+- **Windows** (unverified): the `.ico` icon, made from `resources/icons/app.png` with Pillow
+  within the Windows margin of §4.1;
   version information (product name, version); and a manifest with a UTF-8 active code page
   (Windows 10 1903 or later), so that Fathom, which opens the Syzygy tables with the ANSI file
   API, finds a folder whose path has non-ASCII characters. Nuitka and the native module need

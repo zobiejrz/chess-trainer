@@ -81,7 +81,7 @@ from chess_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_trainer.ui.goal_dialog import GoalPopup
 from chess_trainer.ui.home_view import HomeView
 from chess_trainer.ui.i18n import on_language_changed
-from chess_trainer.ui.icons import app_icon
+from chess_trainer.ui.icons import window_icon
 from chess_trainer.ui.language_dialog import pick_language_on_first_launch
 from chess_trainer.ui.opening_trail import Crumb, Place, Trail
 from chess_trainer.ui.pieces import scan_renderable
@@ -1699,7 +1699,7 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication(sys.argv if argv is None else argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
-    app.setWindowIcon(app_icon())
+    app.setWindowIcon(window_icon())
     app.setDesktopFileName(APP_ID)  # Linux: matches the launcher entry from install.sh (§11)
     paths, root, moves = startup_paths(os.environ)
     try:

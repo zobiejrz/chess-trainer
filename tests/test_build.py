@@ -116,3 +116,14 @@ def test_packages_the_pins_do_not_name_are_found(build: ModuleType) -> None:
     unpinned = build.unpinned_packages()
     assert "pytest" in unpinned
     assert {"fpdf2", "pyside6-essentials", "chess-trainer", "pip"}.isdisjoint(unpinned)
+
+
+def test_the_windows_icon_is_shrunk_onto_a_transparent_margin(build: ModuleType) -> None:
+    from PIL import Image
+
+    full = Image.new("RGBA", (100, 100), (30, 90, 200, 255))
+    padded = build._with_margin(full, 0.8)
+    assert padded.size == (100, 100)
+    assert padded.getbbox() == (10, 10, 90, 90)
+    assert padded.getpixel((50, 50)) == (30, 90, 200, 255)
+    assert padded.getpixel((5, 50))[3] == 0

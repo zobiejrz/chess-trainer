@@ -11,3 +11,7 @@ APP_ID = "chess-trainer"
 
 LEGACY_APP_IDS = ("chess-puzzle-trainer",)
 """Earlier appnames whose folders are moved to `APP_ID` on startup (SPEC §4.1)."""
+
+WINDOWS_ICON_SCALE = 0.88
+"""Share of the canvas the app icon fills on Windows, centred on a transparent margin: Windows
+icons leave one, so the full-bleed `icons/app.png` would look too big there (SPEC §4.1, §11)."""

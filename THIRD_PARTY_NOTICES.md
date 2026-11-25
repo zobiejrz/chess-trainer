@@ -93,7 +93,7 @@ licence text and SHA-1 checksums of each set are in
 
 - **Files**: `src/chess_trainer/resources/icons/app.png`
 - **Author**: chess-trainer contributors (original to this project;
-  rendered from `scripts/app_icon.svg` by `scripts/build_app_icon.py`)
+  hand-drawn, `scripts/app_icon.png`, cut to a rounded square by `scripts/build_app_icon.py`)
 - **Licence**: CC0-1.0 (public domain dedication)
 - **Notes**: see `resources/icons/LICENSE.md`.
 
