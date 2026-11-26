@@ -1,8 +1,10 @@
 """The compiled module and its facade (native DESIGN §8): the build is current, a panic
-becomes an ordinary exception, and the Cargo version is not the app's."""
+becomes an ordinary exception, every native call goes through `_native`, an out-of-range int
+argument raises the documented error, and the Cargo version is not the app's."""
 
 from __future__ import annotations
 
+import ast
 import struct
 import tomllib
 from pathlib import Path
@@ -12,6 +14,9 @@ import pytest
 from chess_trainer import chesscore
 
 RUST = Path(__file__).resolve().parents[2] / "rust"
+FACADE = Path(chesscore.__file__).parent
+NATIVE_HOLDERS = {"_board", "_tables", "_table"}
+"""The facade's attributes that hold a native object."""
 
 REBUILD = (
     "the native module is stale: rebuild it with `.venv/bin/maturin develop --skip-install "
@@ -81,6 +86,106 @@ def test_a_panic_becomes_an_ordinary_exception() -> None:
     cause = caught.value.__cause__
     assert type(cause).__name__ == "PanicException"
     assert isinstance(cause, BaseException) and not isinstance(cause, Exception)
+
+
+def _calls_native_directly(call: ast.Call) -> bool:
+    """`_chesscore.f(...)` or `self._board.f(...)` (any native holder), not through `_native`."""
+    func = call.func
+    if not isinstance(func, ast.Attribute):
+        return False
+    owner = func.value
+    if isinstance(owner, ast.Attribute) and isinstance(owner.value, ast.Name):
+        if owner.value.id == "_chesscore":  # _chesscore.Board.from_raw(...)
+            return True
+        return owner.value.id == "self" and owner.attr in NATIVE_HOLDERS
+    return isinstance(owner, ast.Name) and owner.id == "_chesscore"
+
+
+def test_every_native_call_goes_through_native() -> None:
+    """A panic in a direct call reaches callers as PyO3's `PanicException`, a `BaseException`
+    (CLAUDE.md, native DESIGN §8.2)."""
+    direct = [
+        f"{path.name}:{node.lineno}"
+        for path in sorted(FACADE.glob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call) and _calls_native_directly(node)
+    ]
+    assert direct == []
+
+
+def test_the_native_call_check() -> None:
+    def direct(code: str) -> bool:
+        call = ast.parse(code).body[0]
+        assert isinstance(call, ast.Expr) and isinstance(call.value, ast.Call)
+        return _calls_native_directly(call.value)
+
+    assert direct("self._tables.close()")
+    assert direct("_chesscore.syzygy_key(board)")
+    assert direct("_chesscore.Board.from_raw(raw)")
+    assert not direct("_native(self._tables.close)")
+    assert not direct("self._directory.close()")
+
+
+@pytest.mark.parametrize("square", [64, 300, -1, -(2**70), 2**70])
+def test_a_square_out_of_range_is_an_index_error(square: int) -> None:
+    board = chesscore.Board()
+    for call in (
+        board.piece_at,
+        board.piece_type_at,
+        board.color_at,
+        board.attacks_mask,
+        board.remove_piece_at,
+        lambda s: board.set_piece_at(s, chesscore.Piece(chesscore.PAWN, chesscore.WHITE)),
+    ):
+        with pytest.raises(IndexError, match="square out of range"):
+            call(square)
+    with pytest.raises(IndexError, match="square out of range"):
+        board.ep_square = square
+
+
+@pytest.mark.parametrize("value", [-1, 2**64, 2**70, -(2**70)])
+def test_a_clock_out_of_range_is_a_value_error(value: int) -> None:
+    board = chesscore.Board()
+    with pytest.raises(ValueError, match="halfmove clock out of range"):
+        board.halfmove_clock = value
+    with pytest.raises(ValueError, match="fullmove number out of range"):
+        board.fullmove_number = value
+    assert (board.halfmove_clock, board.fullmove_number) == (0, 1)
+
+
+def test_the_largest_clock_is_kept() -> None:
+    board = chesscore.Board()
+    board.halfmove_clock = 2**64 - 1
+    assert board.halfmove_clock == 2**64 - 1
+
+
+def test_copy_and_repetition_take_any_count() -> None:
+    board = chesscore.Board()
+    for san in ("Nf3", "Nf6", "Ng1", "Ng8"):
+        board.push_san(san)
+    assert len(board.copy(stack=2**70).move_stack) == 4  # more than there are: all of them
+    assert len(board.copy(stack=1).move_stack) == 1
+    with pytest.raises(ValueError, match="negative stack length"):
+        board.copy(stack=-1)
+    # python-chess: a count of 1 or less is always true
+    assert board.is_repetition(-(2**70)) and board.is_repetition(-1) and board.is_repetition(0)
+    assert board.is_repetition(2) and not board.is_repetition(3)
+    assert not board.is_repetition(2**70)
+
+
+def test_a_piece_type_out_of_range_is_a_value_error() -> None:
+    board = chesscore.Board()
+    for piece_type in (0, 7, -1, 2**70):
+        with pytest.raises(ValueError, match="piece type out of range"):
+            board.pieces_mask(piece_type, chesscore.WHITE)
+
+
+def test_a_non_int_stays_a_type_error() -> None:
+    board = chesscore.Board()
+    with pytest.raises(TypeError):
+        board.piece_at("e4")  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        board.halfmove_clock = 1.5  # type: ignore[assignment]
 
 
 def test_the_cargo_version_is_not_the_apps() -> None:

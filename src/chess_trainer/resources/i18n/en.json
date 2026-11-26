@@ -501,6 +501,9 @@
       "start_early_tip": "This run is planned to start on {date}. Puzzles solved before then count toward cycle 1.",
       "edit_plan_action": "Edit plan…",
       "plan_failed_title": "Plan not saved",
+      "end_run_title": "Complete training cycle",
+      "end_run_text": "Cycle {cycle} of “{set}” is complete and is the last cycle of the new plan.\n\nSaving it completes this training cycle: the run moves to the History with its statistics and cannot be continued.",
+      "end_run_confirm": "Save and complete",
       "cycles_title": "Training cycles",
       "play_tip": "Play the puzzles in random order. Nothing is recorded.",
       "play_name": "Play {set}",
@@ -2048,7 +2051,10 @@
         "mistake_repetition": "That lets the position repeat a third time, a draw: try again",
         "mistake_losing": "That move loses: try again",
         "analysis_name": "Pure endgame: {name}",
-        "mistake_fifty_moves": "Too slow: the 50-move rule would make it a draw. Try again"
+        "mistake_fifty_moves": "Too slow: the 50-move rule would make it a draw. Try again",
+        "failed_repetition": "Draw by repetition: every winning move now lets the position repeat a third time. Position failed",
+        "failed_fifty_moves": "Draw by the 50-move rule: the win can no longer be completed in time. Position failed",
+        "failed_no_win": "Draw: no move keeps the win any more. Position failed"
       },
       "help": {
         "title": "How to play: {name}",

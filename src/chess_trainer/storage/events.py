@@ -51,7 +51,7 @@ from types import TracebackType
 from typing import Any, Self
 
 from chess_trainer import chesscore
-from chess_trainer.clock import Clock, Instant
+from chess_trainer.clock import MAX_TS_MS, Clock, Instant
 from chess_trainer.setfile import Puzzle, lines_digest
 from chess_trainer.storage import endgame_attempts, puzzle_attempts, sync_meta, tombstones
 from chess_trainer.storage.db import (
@@ -311,6 +311,11 @@ class NoCycleError(StorageError):
 
 class EventRejectedError(StorageError):
     """An append would violate the event-log rules of §5.4."""
+
+
+class OrdExhaustedError(StorageError):
+    """An append would need an `ord` past `MAX_TS_MS` (§16.1): only a log merged from a damaged
+    save file gets there, and restoring a backup or undoing that merge mends it."""
 
 
 class RunArchivedError(NoCycleError):
@@ -1261,6 +1266,9 @@ class EventStore:
             shown = self.event(shown_id)
             if shown is None or shown.type is not EventType.PUZZLE_SHOWN:
                 raise EventRejectedError(f"event {shown_id} is not a puzzle_shown event")
+            if shown.origin != self._device_id:
+                # a save file names a presentation within one origin (§16.5 "sh")
+                raise EventRejectedError(f"presentation {shown_id} was recorded on another device")
             if shown.cycle != self.active_cycle(shown.set_id) or not self._effective(shown):
                 raise EventRejectedError(
                     f"presentation {shown_id} belongs to cycle {shown.cycle}, which is no "
@@ -1354,14 +1362,21 @@ class EventStore:
 
     def _next_ord(self, ts_ms: int) -> int:
         """`max(ts_ms, H + 1)`, H the largest `ord` of the events, endgame and puzzle attempts and
-        tombstones; `ts_ms` with none (§16.1)."""
+        tombstones; `ts_ms` with none (§16.1). Raises `OrdExhaustedError` rather than go past
+        `MAX_TS_MS`, so the log never holds a row a save file cannot carry."""
         (highest,) = self._conn.execute(
             "SELECT MAX(o) FROM (SELECT MAX(ord) AS o FROM events "
             "UNION ALL SELECT MAX(ord) FROM endgame_attempts "
             "UNION ALL SELECT MAX(ord) FROM puzzle_attempts "
             "UNION ALL SELECT MAX(ord) FROM sync_tombstones)"
         ).fetchone()
-        return ts_ms if highest is None else max(ts_ms, highest + 1)
+        ord_ = ts_ms if highest is None else max(ts_ms, highest + 1)
+        if ord_ > MAX_TS_MS:
+            raise OrdExhaustedError(
+                f"the log order would pass {MAX_TS_MS} (the year 3000): restore a backup or "
+                "undo the last merge"
+            )
+        return ord_
 
     # --- reads ---------------------------------------------------------------------------
 

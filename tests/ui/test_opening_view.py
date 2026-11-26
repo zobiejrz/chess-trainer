@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+import shiboken6
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
@@ -16,7 +17,7 @@ from PySide6.QtGui import (
     QMouseEvent,
 )
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QMenu, QPushButton, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
@@ -1503,6 +1504,31 @@ def test_a_bundled_opening_has_no_file_to_show(
     menu = view.menu_for(card)
     assert find_action(menu, "Train") is not None
     assert find_action(menu, "Show in file manager") is None
+
+
+def freed(qtbot: QtBot, menu: QMenu) -> None:
+    qtbot.waitUntil(lambda: not shiboken6.isValid(menu))
+
+
+def test_a_card_menu_frees_itself_once_closed(
+    qtbot: QtBot, folder: Path, store: EventStore, settings: SettingsStore
+) -> None:
+    """Each right-click builds a menu; once it closes it is freed, so menus do not pile up."""
+    library = OpeningLibrary(folder, store)
+    FolderStore(folder).pin(Pin.opening(library.scan().openings[0].set_id))
+    view = make_view(qtbot, library, settings, store)
+    [card] = view.cards
+    trained: list[Opening] = []
+    view.train_requested.connect(trained.append)
+    for _ in range(3):
+        menu = view.menu_for(card)
+        menu.popup(QPoint(0, 0))
+        train = find_action(menu, "Train")
+        assert train is not None
+        menu.hide()
+        train.trigger()  # the chosen action still runs after the menu hides
+        freed(qtbot, menu)
+    assert len(trained) == 3
 
 
 def test_add_to_folder_grays_out_folders_that_hold_it_or_conflict(

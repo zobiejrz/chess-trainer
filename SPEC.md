@@ -1257,7 +1257,10 @@ included; it is disabled otherwise. Rated endgames have no pause.
   undone. When editing the active run, the cycles before the current one are
   shown greyed and read-only, rows are never removed below the current cycle,
   and the start date is fixed. "Save plan" / "Save changes" confirms;
-  "Cancel" changes nothing. An unchanged plan records nothing.
+  "Cancel" changes nothing. An unchanged plan records nothing. When the
+  current cycle is complete and the edited plan ends with it, saving
+  completes the run (§6.2): the app asks first ("Complete training cycle"),
+  and the card goes, the run moving to the History.
 - **Statistics view**: the set's name and two tabs. Every figure is derived
   from events (§5.5) with local days per §6.1; the view rereads the log
   each time it is opened. It shows one *run* (§5.4): the active run when
@@ -1657,9 +1660,12 @@ included; it is disabled otherwise. Rated endgames have no pause.
 `user_config_dir/settings.json`, UTF-8, written atomically (temp file in the
 same directory + `os.replace`) and without a byte-order mark; one at the start of the file
 (some editors write it) is ignored when it is read, here and by export and restore (§16.9,
-§16.11). A file that is not UTF-8 means all defaults. Unknown keys are preserved; invalid or missing
-values fall back to defaults with a logged warning. A missing file means all
-defaults. A file that cannot be written (read-only folder, full disk) is a logged
+§16.11). A file that is not UTF-8, or not JSON (nested too deeply included), means all defaults.
+Unknown keys are preserved; invalid or missing values fall back to defaults with a logged
+warning. Text that cannot be written back as UTF-8 (a `\ud800`-style escape of a lone
+surrogate) is invalid: a setting holding it falls back to its default, and in unknown keys the
+string (with its object member or array item) is dropped, with a logged warning, so every later
+save still works. A missing file means all defaults. A file that cannot be written (read-only folder, full disk) is a logged
 warning too: the change still applies until the app quits.
 
 ```json
@@ -2569,8 +2575,9 @@ also offers **Set up engines…**, which opens the settings dialog's Engines tab
 gets the downloads is left to that tab.
 
 The engines are checked in a worker thread once per run and again after the engine settings
-change; the tables are counted on the UI thread (one `stat` per file) whenever the page is shown
-or the settings change, so a finished download counts at once. Rated endgames also need the
+change; the tables are counted on the UI thread (one `stat` per file) whenever the page is shown,
+the settings change or a download in the Engines tab ends (the settings dialog is not modal, so
+the page may be showing behind it), so a finished download counts at once. Rated endgames also need the
 position pool: a pool that does not read shows, in the same notice, "Rated endgames are
 unavailable", the reason and a request to reinstall the app, disables the rated play buttons and
 the mode selector, and is logged; Pure Endgames do not need it. The notice is hidden when
@@ -2807,11 +2814,19 @@ material also checks its table files, §12.3, a few dozen milliseconds). `pure_e
 (Qt-free) probes through a small `Tables` protocol (`classify_moves`):
 
 - the user's **options**: every legal move judged for the user (win, draw or loss, and its
-  signed DTZ, smaller always better: a faster win or a longer resistance);
+  signed DTZ, smaller always better: a faster win or a longer resistance). A DTZ can be one ply
+  short of the true distance (§12.3), so a winning move that reaches the 50-move limit exactly
+  (the clock after it plus its DTZ is 100) and is not a mate or a capture or pawn move is checked
+  by looking ahead: every reply of the opponent must leave the user a move that wins in time,
+  down to a mate or a capture or pawn move. A move the opponent can hold off counts as a draw
+  with its DTZ ("Too slow", §12.19). The look-ahead judges at most 200 positions per turn (a few
+  dozen milliseconds); past that the tables are trusted;
 - the opponent's **reply**: the best result for it, then the smallest DTZ; when its best is a
-  draw (it attacks on draw cards), among the drawing moves the one after which the largest share
-  of the user's replies lose; ties at random;
-- the **hint**: the user's best option by the same order (ties to the first in UCI order).
+  draw (it attacks on draw cards), among the drawing moves those that are not lost on the board
+  (a DTZ of 0 or more: not saved only by the 50-move rule) first, then the one after which the
+  largest share of the user's replies lose; ties at random;
+- the **hint**: the user's best option by the same order (ties to the first in UCI order) among
+  the moves that are not mistakes (§12.19).
 
 A position the tables cannot judge (a table missing or damaged) raises `TablesError` with the
 service's reason.
@@ -2833,6 +2848,13 @@ and no setting.
   time nor let the opponent's reply do so (or reach the 50-move rule without mating): the
   opponent would claim the draw. On a **draw card** a move must not lose.
   Moves that keep the result more slowly are fine and get no comment.
+- **A failed position.** On a win card, when the user is to move and no move passes these rules
+  (slow moves can lead to a position where every winning move repeats it, or the 50-move rule
+  closes in), the game is a draw and the position is failed: the board takes no more moves, the
+  wrong sound plays and the status names the reason ("Draw by repetition: every winning move now
+  lets the position repeat a third time. Position failed", "Draw by the 50-move rule: the win
+  can no longer be completed in time. Position failed", or "Draw: no move keeps the win any
+  more. Position failed"). Nothing advances by itself; Retry (focused) or Next position goes on.
 - **A mistake** is a wrong puzzle move (§7 rule 5): the move is shown with the wrong marker for
   `wrong_move_display_ms`, then animated back, with the wrong sound; the status names it ("That
   move gives up the win: try again", "That move stalemates: try again", "Too slow: the 50-move
@@ -3043,18 +3065,24 @@ whose header does not match its folder and name, or with trailing bytes after th
   ended in its range and extends the coverage; it must touch or overlap the current range.
   `covered_to` is when the newest fetch ended; `account_start_reached` extends the range
   back to the account's first game; `high_water_ms` is the newest cached game's end time.
-- `month_etags` keeps chess.com's `ETag` / `Last-Modified` per archive month;
+- `month_etags` keeps chess.com's `ETag` / `Last-Modified` per archive month, only for
+  months the coverage holds from their first day (`covered_from` ≤ the month's start, or
+  `account_start_reached`): only then can "not modified" vouch that the cache has the
+  month's games. Validators of other months are dropped on the next write and never sent, so
+  a month fetched in part (a window starting mid-month) is fetched whole later.
   `cached_counts` the number of cached games per time class.
   `probe_count` (optional, `null` when unknown) is the platform's game count
   (`probe_game_count`, §13.8) when the cache last became current.
 - **Satisfied**: a report's criteria can be built from the cache alone when the coverage is
-  not empty and, for `last_games` N, at least N cached games match (time class, rated-only)
-  or `account_start_reached`; for a window `[start, end)` (local days in the current UTC
+  not empty and, for `last_games` N, at least N cached games inside the coverage match (time
+  class, rated-only) or `account_start_reached`; for a window `[start, end)` (local days in the current UTC
   offset, §13.2), `covered_to ≥ start` and the coverage reaches back to `start`. Games after
   `covered_to` are a matter of staleness, not satisfaction.
-- **Staleness** is `now − covered_to` (none when nothing is cached). The cache is *fresh* when
-  the platform's game count still equals `probe_count` (and, for a report that includes casual
-  games, which the platforms' counts leave out, `covered_to` is under an hour old).
+- **Staleness** is `now − covered_to` (none when nothing is cached). The platforms' game
+  counts leave casual games out, so the cache is *current* (every game, casual too, taken as
+  cached up to now) when the platform's game count still equals `probe_count` and `covered_to`
+  is under an hour old. An unchanged count alone means only that no rated game is new: enough
+  for a rated-only report, but it never extends the coverage.
 - Game files are written before `coverage.json`, so an interrupted write never claims games
   it lacks. An unreadable game file is deleted, the coverage reset to empty and
   `cached_counts` recounted from the remaining files; an invalid `coverage.json` means empty
@@ -3145,7 +3173,9 @@ exist (outside `A–Z a–z 0–9 _ -`, 1–64 characters) are refused without a
 `start_position` (not the standard initial position), `not_played` (aborted, never started,
 in progress), `computer_opponent` (lichess AI), `bad_moves` (illegal or unparsable move list),
 `unknown_result`, `malformed` (a required field missing or of the wrong type, or the account
-not a player of the game).
+not a player of the game). An excluded game is yielded like a game only when it ended in
+`[since_ms, until_ms]` (chess.com `end_time`, lichess `lastMoveAt`), or when its record does
+not say when it ended.
 
 **Account checks.** Not found (404) → `not_found`; chess.com `status` `closed` → `closed`,
 `closed:fair_play_violations` → `tos_violation`; lichess `disabled` → `closed`,
@@ -3317,10 +3347,14 @@ worker thread. `ui/player_eval/report_job_worker.py` runs it in a `QThread` and 
 callbacks into signals: `phase`, `progress`, `consent_needed` (answered with
 `answer_consent`), and exactly one of `finished`, `cancelled`, `error`, `user_agent_error`.
 
-1. **Checking.** One request: the platform's game count. A fresh cache (§13.5) is extended to
-   now without downloading. Otherwise the missing parts are planned: *forward*
-   `[covered_to + 1, now]`; *backward* `[window start, covered_from − 1]` for a window that the
-   coverage does not reach, or for `last_games` N with fewer than N matching cached games
+1. **Checking.** One request: the platform's game count. A current cache (§13.5) is extended
+   to now without downloading; for a rated-only report an unchanged count alone plans no
+   forward step (and extends nothing). Otherwise the missing parts are planned: *forward*
+   `[covered_to + 1, now]` (lichess: from 6 hours before `covered_to`, since a game running at
+   the last fetch that then ended without a move, by resignation, flag or abandonment, is
+   dated by its last move, before `covered_to`; games fetched again are merged by id);
+   *backward* `[window start, covered_from − 1]` for a window that the coverage does not
+   reach, or for `last_games` N with fewer than N matching cached games inside the coverage
    (and the account's start not reached) `[0, covered_from − 1]`, stopping once enough
    matching games were found. An empty cache plans one backward step from now.
 2. **Consent** (DESIGN §8), only when something is planned. `player_eval.download`: `always`
@@ -3342,8 +3376,9 @@ callbacks into signals: `phase`, `progress`, `consent_needed` (answered with
    "section": "engine"}` and the report has no engine sections.
 5. **Building** the sections (§13.9, §13.10) from the selected games (`last_games` N: the N
    most recent matching cached games; a window: those that ended in it), with `low_sample`
-   warnings, and **saving** the report (§13.2) under a new id. `meta.excluded` counts this
-   job's exclusions. When the report has fewer games than requested, the view shows "N of M
+   warnings, and **saving** the report (§13.2) under a new id. `last_games` takes games inside
+   the coverage only (games left outside it after a reset are not the most recent ones).
+   `meta.excluded` counts this job's exclusions. When the report has fewer games than requested, the view shows "N of M
    requested games" (`games_shortfall`). An `ok` `rating_history` gets `all_time_best`: the
    platform's best rating for the time control from the cached profile (§13.12; no request,
    so also offline), left out when there is no cached profile or it does not say.
@@ -4342,7 +4377,9 @@ graph, move review or book).
   is marked changed.
 - **Writing**: the Seven Tag Roster always (`?` / `????.??.??` / `*` for missing values), then
   the other headers as read; the tree with its variations, comments, NAGs and the comment
-  commands it holds (§15.2). Reading what was written gives the same tree.
+  commands it holds (§15.2). Reading what was written gives the same tree: a brace comment
+  cannot hold `}`, so the writer drops it and so does editing a comment's text (the tree never
+  holds one).
 - **Autosave**: ≤ 1 s after any change to the tree or to the shown node, when the page is
   left and when the window closes, the analysis is written to `.autosave.pgn` and its state to
   `.autosave.json` (`{"version": 1, "file": <file name in the folder> | null, "changed": bool,
@@ -4553,7 +4590,7 @@ A *device* is one installation's database (§5.2): copying the database copies i
 | Key | Value | |
 |---|---|---|
 | `device_id` | 16-byte BLOB | `randomblob(16)`, made by migration 6 (also when a new database is created). Never changes and is never taken from a save file. |
-| `device_name` | TEXT | Written when the store opens a database without one: `platform.node()` without surrounding white space, cut to 64 characters, or `This computer` if that is empty or not a valid name. Valid: 1–64 characters after trimming, no control character (Unicode category Cc); stored trimmed. Edited in the Data tab (§8). It labels the device in save files and previews; two devices may share a name. |
+| `device_name` | TEXT | Written when the store opens a database without one: `platform.node()` without surrounding white space, cut to 64 characters, or `This computer` if that is empty or not a valid name. Valid: 1–64 characters after trimming, no control character (Unicode category Cc) and no lone surrogate (Cs); stored trimmed. Edited in the Data tab (§8). It labels the device in save files and previews; two devices may share a name. |
 | `next_seq` | INTEGER ≥ 1 | The `origin_seq` of this device's next event or tombstone. Never decreases. |
 | `merged:<device id>` | INTEGER | The `created_ms` of the newest save file of that device merged, or found to hold nothing new (§16.12, §16.14). |
 
@@ -4568,7 +4605,10 @@ share a number; an attempt's global identity is `(origin, origin_seq)` too.
 device_id`; `origin_seq = next_seq`, and `next_seq` becomes `next_seq + 1`; `ts_ms` is the
 clock's time as before (§5.2), moved back by a pause (§7.4); `ord = max(T, H + 1)`, where T is
 the clock's time, never moved back by a pause, and H is the largest `ord` of the database's
-events, endgame attempts and tombstones (none: `ord = T`). So `ord ≥ ts_ms` always holds.
+events, endgame attempts and tombstones (none: `ord = T`). So `ord ≥ ts_ms` always holds. An
+append whose `ord` would pass 32503679999999 (the last millisecond before the year 3000 UTC,
+the largest value a save file holds, §16.4) is refused with an error instead: only a log merged
+from a damaged file gets there, and restoring a backup or undoing that merge mends it.
 
 **Log order** is ascending `(ord, origin, origin_seq)`, `origin` compared as bytes. It is a total
 order, the same on every device that holds the same events, and replaces `id` wherever an order
@@ -4661,7 +4701,9 @@ that merges replay it on every device instead of bringing the deleted events bac
   `zipfile` sets the UTF-8 flag for names that are not ASCII.
 - **Values**: integers are JSON integers (no fraction or exponent, never `true` or `false`) in
   [−(2⁵³ − 1), 2⁵³ − 1] unless a narrower range is given; strings are at most 4096 bytes of UTF-8
-  unless stated; `*_ms` values are ≥ 0; UTC offsets are in (−86400, 86400). These rules are for
+  unless stated; times (`ts`, `created_ms`, `first_seen_ms`, `modified_ms`) and every `ord` are
+  in [0, 32503679999999], before the year 3000 UTC, so that every date derived from them exists
+  (§16.1); other `*_ms` values are ≥ 0; UTC offsets are in (−86400, 86400). These rules are for
   the fields §16.5 defines; the settings, the openings `document` and the other keys inside an
   event's `d` are kept as they are, any JSON whose strings are valid Unicode (no lone surrogate).
 - **Portable file names**. A file name (the last component of a `files/` member, §16.5) is
@@ -5057,8 +5099,10 @@ preview is confirmed: the solving view is stopped, the automatic backup
     file is kept (and reported if their lines differ: another or an older version).
   - *Analyses*: a missing name is added; the same bytes change nothing; different bytes under the
     same name are added as `{stem} (from {device name}).pgn` (the device name's characters not
-    allowed in a portable name replaced by `_`), numbered ` (2)`, … if that name holds other
-    bytes — nothing is added when one of those names holds the same bytes.
+    allowed in a portable name replaced by `_`, and cut to 100 bytes of UTF-8), numbered ` (2)`,
+    … if that name holds other bytes — nothing is added when one of those names holds the same
+    bytes. A name made here (this one, or a set's numbered one) is NFC-normalised and its stem
+    cut a character at a time until it is at most 255 bytes, so it stays portable (§16.4).
   - *Reports*: one whose id is missing locally is added; others are kept.
   - *Folder icons*: missing ones are added; when `openings.json` is replaced (below), the save's
     icons replace the local ones too.

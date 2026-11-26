@@ -11,7 +11,8 @@ worker hands back the user's options with every position, so a move is judged at
 mistake is shown and taken back as a wrong puzzle move (§7 rule 5), a sound move gets the
 "correct" mark and the opponent's reply after at least the reply delay. While the opponent
 thinks the user can premove (§7 rule 3a); the premove is played once the reply has landed.
-After a success the next position follows by itself with `auto_advance` (§7 rule 6). Leaving
+After a success the next position follows by itself with `auto_advance` (§7 rule 6); a failed
+attempt (no move keeps the win: a draw) waits for Retry or Next position. Leaving
 stops the thread. A position the tables cannot judge ends in a message (logged).
 
 Move navigation (§7.2) as on the puzzle page: four arrow buttons step through the moves played
@@ -51,12 +52,12 @@ from chess_trainer.pure_endgames.play import (
     Attempt,
     AttemptError,
     Ending,
+    Failure,
     Mistake,
     Phase,
     Tables,
     TablesError,
     TurnResult,
-    best_move,
     prepare,
     turn,
 )
@@ -106,6 +107,11 @@ ENDINGS = {
     Ending.PROMOTED: tr_key("pure_endgames.session.end_promoted"),
     Ending.HELD: tr_key("pure_endgames.session.end_held"),
     Ending.DRAWN: tr_key("pure_endgames.session.end_drawn"),
+}
+FAILURES = {
+    Failure.REPETITION: tr_key("pure_endgames.session.failed_repetition"),
+    Failure.FIFTY_MOVES: tr_key("pure_endgames.session.failed_fifty_moves"),
+    Failure.NO_WIN: tr_key("pure_endgames.session.failed_no_win"),
 }
 MISTAKES = {
     Mistake.LOST_WIN: tr_key("pure_endgames.session.mistake_lost_win"),
@@ -450,6 +456,7 @@ class PureEndgameView(QWidget):
         requests = _Requests(self)
         thread = _WorkerThread(worker, requests, self)
         worker.moveToThread(thread)
+        thread.finished.connect(worker.deleteLater)  # freed in its thread as the thread ends
         requests.prepare.connect(worker.prepare)
         requests.turn.connect(worker.turn)
         requests.close.connect(worker.close)
@@ -471,9 +478,7 @@ class PureEndgameView(QWidget):
             return
         self._first_options = result
         attempt.ready(result)
-        self._set_interactive(True)
-        self._render()
-        self._when_board_idle(self._play_premove)
+        self._after_move()
 
     @Slot(int, object)
     def _on_turned(self, token: int, result: TurnResult | str) -> None:
@@ -550,6 +555,8 @@ class PureEndgameView(QWidget):
         if attempt.phase is Phase.SUCCESS:
             self._sounds.play(Sound.SOLVED)
             self._auto_advance()
+        elif attempt.phase is Phase.FAILED:  # a draw: the user retries or moves on
+            self._sounds.play(Sound.WRONG)
         elif attempt.phase is Phase.YOUR_MOVE:
             self._when_board_idle(self._play_premove)
 
@@ -577,7 +584,9 @@ class PureEndgameView(QWidget):
         attempt = self.attempt
         if attempt is None or not self._can_hint():
             return
-        move = best_move(attempt.options)
+        move = attempt.hint()
+        if move is None:
+            return
         self._hint_level = min(2, self._hint_level + 1)
         annotations = self.board.annotations()
         annotations.clear()
@@ -673,7 +682,9 @@ class PureEndgameView(QWidget):
         self._thread = self._requests = None
         if thread is not None and requests is not None:
             requests.close.emit()
-            stop_thread(thread, THREAD_WAIT_MS)
+            if stop_thread(thread, THREAD_WAIT_MS):  # ended: free it, or each card leaves one
+                requests.deleteLater()
+                thread.deleteLater()
         self._render()
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -763,6 +774,8 @@ class PureEndgameView(QWidget):
             return tr("pure_endgames.session.preparing"), Tone.NEUTRAL
         if attempt.ending is not None:
             return tr(ENDINGS[attempt.ending]), Tone.GOOD
+        if attempt.failure is not None:
+            return tr(FAILURES[attempt.failure]), Tone.BAD
         if self._correct:
             return tr("pure_endgames.session.correct"), Tone.GOOD
         if attempt.mistake is not None:
@@ -788,6 +801,10 @@ class PureEndgameView(QWidget):
         self._update_nav()
         if attempt is not None and attempt.phase is Phase.SUCCESS and self.next_button.isVisible():
             self.next_button.setFocus()
+        elif (
+            attempt is not None and attempt.phase is Phase.FAILED and self.retry_button.isVisible()
+        ):
+            self.retry_button.setFocus()
 
     # --- board animation ----------------------------------------------------------------------
 

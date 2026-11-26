@@ -77,6 +77,19 @@ def test_too_many_pieces_are_unsupported(krvk_only: TablebaseService) -> None:
     assert not krvk_only.supports(chesscore.Board())
 
 
+def test_a_middlegame_is_unsupported_at_once(krvk_only: TablebaseService) -> None:
+    # No castling rights, so only the piece count stops it before the dependency closure,
+    # which for 26 pieces would take minutes and gigabytes.
+    board = chesscore.Board("r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQ1RK1 w - - 0 1")
+    assert krvk_only.unsupported(board) == Unsupported(
+        UnsupportedReason.MISSING_TABLES, chesscore.syzygy.calc_key(board)
+    )
+    eight = chesscore.Board("4k3/3ppp2/8/8/8/8/2PPP3/4K3 w - - 0 1")
+    assert krvk_only.unsupported(eight) == Unsupported(
+        UnsupportedReason.MISSING_TABLES, "KPPPvKPPP"
+    )
+
+
 def test_insufficient_material_needs_no_table(tmp_path: Path) -> None:
     service = TablebaseService(tmp_path)
     for fen in ("8/8/8/8/8/2k5/8/K1B5 w - - 0 1", "8/8/8/8/8/2k5/8/K1N5 b - - 0 1"):

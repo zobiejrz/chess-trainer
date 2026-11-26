@@ -13,6 +13,11 @@ from typing import Protocol
 DEFAULT_ROLLOVER_HOUR = 4
 """Default `rollover_hour` setting (§6.1): a session at 01:00 counts toward the previous day."""
 
+MAX_TS_MS = 32_503_679_999_999
+"""The last millisecond before 3000-01-01 UTC: the latest time (and `ord`) the event log and save
+files hold (§16.1, §16.4). Python's dates end with the year 9999; the margin keeps every local
+day, offset and deadline derived from a time far inside them."""
+
 _MS_PER_DAY = 86_400_000
 _MS_PER_HOUR = 3_600_000
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)

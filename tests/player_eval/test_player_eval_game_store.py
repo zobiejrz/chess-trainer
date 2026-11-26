@@ -300,6 +300,47 @@ def test_record_fetch_bookkeeping(store: GameStore) -> None:
     assert store.coverage(ME).empty and store.months(ME) == []
 
 
+def test_validators_are_kept_only_for_months_held_from_their_start(store: GameStore) -> None:
+    june = Month(2024, 6)
+    etag = {june: MonthValidators('"june"')}
+    # a window starting mid-month: "not modified" would vouch for June 1-9, never fetched
+    store.record_fetch(ME, [], from_ms=ms(2024, 6, 10), to_ms=NOW.ts_ms, month_validators=etag)
+    assert store.coverage(ME).month_validators == {}
+    store.record_fetch(ME, [], from_ms=june.start_ms, to_ms=ms(2024, 6, 10), month_validators=etag)
+    assert store.coverage(ME).month_validators == {"2024-06": etag[june]}
+
+
+def test_validators_of_months_not_held_are_never_sent() -> None:
+    held = MonthValidators('"june"')
+    stale = MonthValidators('"may"')  # written for a month fetched in part (older versions)
+    coverage = Coverage(
+        covered_from_ms=ms(2024, 5, 28),
+        covered_to_ms=NOW.ts_ms,
+        month_validators={"2024-05": stale, "2024-06": held},
+    )
+    assert coverage.usable_validators() == {Month(2024, 6): held}
+    whole = dataclasses.replace(coverage, account_start_reached=True)
+    assert whole.usable_validators() == {Month(2024, 5): stale, Month(2024, 6): held}
+    assert Coverage(month_validators={"2024-06": held}).usable_validators() == {}
+
+
+def test_last_games_count_only_games_inside_the_coverage(store: GameStore) -> None:
+    fill(store, 30, start=ms(2024, 4, 1), step=3_600_000)
+    # a reset (another month file was damaged) empties the coverage; April's file stays
+    (store.player_dir(ME) / "coverage.json").unlink()
+    store.record_fetch(
+        ME,
+        [make_game(f"n{i}", ms(2024, 6, 10) + i * 3_600_000) for i in range(10)],
+        from_ms=ms(2024, 6, 10),
+        to_ms=NOW.ts_ms,
+    )
+    # June 10 back to April is a gap: April's games are not the most recent before June
+    assert store.count_last(ME, 40, time_class=TimeClass.BLITZ) == 10
+    assert [g.id for g in store.last_games(ME, 40)] == [f"n{i}" for i in range(10)]
+    assert not store.satisfies(criteria(LastGames(20)), NOW, 4)
+    assert len(store.games(ME)) == 40  # still cached (and listed)
+
+
 def test_damaged_month_file_is_dropped_and_coverage_reset(
     store: GameStore, caplog: pytest.LogCaptureFixture
 ) -> None:

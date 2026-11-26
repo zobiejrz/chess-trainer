@@ -14,6 +14,7 @@ from chess_trainer.scheduling import (
     FixedDaysStrategy,
     FixedPerDayStrategy,
     HalvingStrategy,
+    PlanError,
     RunStatus,
     StrategyConfigError,
 )
@@ -199,11 +200,34 @@ def test_change_schedule(
     manager.start_cycle(set_id)
     clock.advance(days=3)
     state = manager.change_schedule(set_id, FixedDaysStrategy(5))
-    assert state.strategy == FixedDaysStrategy(5)
+    assert state is not None and state.strategy == FixedDaysStrategy(5)
     assert (state.cycle, state.program_cycle, state.start_day) == (1, 1, OCT_3)
     assert state.deadline_day == OCT_3 + timedelta(days=4)
     solve(store, set_id, *range(10))
     assert manager.start_cycle(set_id).strategy == FixedDaysStrategy(5)
+
+
+def test_change_schedule_ending_with_the_complete_cycle_completes_the_run(
+    manager: CycleManager, store: EventStore, set_id: uuid.UUID
+) -> None:
+    manager.start_cycle(set_id, strategy=FixedDaysStrategy(7, 6))
+    solve(store, set_id, *range(10))  # cycle 1 complete, cycle 2 not started
+    assert manager.change_schedule(set_id, FixedDaysStrategy(7, 1)) is None
+    assert manager.state(set_id) is None and manager.finished(set_id)
+    [run] = manager.runs(set_id)
+    assert run.status is RunStatus.COMPLETED and run.planned_cycles == 1
+
+
+def test_change_schedule_cannot_drop_the_current_cycle(
+    manager: CycleManager, store: EventStore, set_id: uuid.UUID
+) -> None:
+    manager.start_cycle(set_id, strategy=FixedDaysStrategy(7, 6))
+    solve(store, set_id, *range(10))
+    manager.start_cycle(set_id)  # cycle 2
+    with pytest.raises(PlanError, match="cycle 2"):
+        manager.change_schedule(set_id, FixedDaysStrategy(7, 1))
+    assert store.events(set_id, types=(EventType.SCHEDULE_CHANGED,)) == []
+    assert current(manager, set_id).strategy == FixedDaysStrategy(7, 6)
 
 
 def test_state_survives_reopen(tmp_path: Path, clock: ManualClock) -> None:

@@ -1321,8 +1321,12 @@ global state, its thread safety, MSVC's C11 atomics and the DTZ conventions. *As
   `KeyError` texts) and invalid positions (`MissingTableError`). So Fathom only sees what its
   fixed-size move arrays (`TB_MAX_MOVES`, `TB_MAX_CAPTURES`) are sized for.
 - Bindings (`rust/py/src/syzygy.rs`): a frozen pyclass `Tablebase(directory=None)` whose probes
-  release the GIL; `TableError(kind, message)`; and `syzygy_key`, `syzygy_dependencies`,
-  `syzygy_is_tablename`.
+  release the GIL; `TableError(kind, message)`; and `syzygy_key`, `syzygy_dependencies`
+  (GIL released), `syzygy_is_tablename`.
+- `dependencies` refuses a material of more than 7 pieces (`ValueError` in Python), where
+  python-chess computes the closure: no such table exists, and the closure grows
+  combinatorially (a 26-piece key took 90 s and gigabytes, a full board never finished). The
+  tablebase service checks the piece count before it asks (`MISSING_TABLES` naming the key).
 - Facade `chess_trainer.chesscore.syzygy`, with python-chess's names:
   - `Tablebase()`; `add_directory(directory)`, one directory per instance, which returns the
     number of table files; `probe_wdl`, `probe_dtz`, `close`, and a context manager.
@@ -2906,10 +2910,15 @@ tables, one call at import), the classes `Board` and `MoveError`, and the re-exp
 `PanicException`. The crate has the core's deny lints (`unwrap`, `expect`, `panic!`,
 indexing). What crosses (`convert.rs`):
 - a move as one int, `from | to << 6 | promotion << 12 | drop << 15` (0 = none; the null move is
-  0); a square as an int, `IndexError` beyond 63; a piece as its type plus 8 for white; a colour
-  as a bool (`True` white); bitboards as ints below 2**64;
-- text as the Python `str` itself: parsed as UTF-8 (a lone surrogate, which UTF-8 cannot hold,
-  becomes U+FFFD, which no field accepts either), while messages quote the *original* string with
+  0); a square as an int, `IndexError` outside 0–63 (a negative or huge int too, not PyO3's
+  `OverflowError`); a piece as its type plus 8 for white; a colour as a bool (`True` white);
+  bitboards as ints below 2**64; the clocks as ints 0 to 2**64 − 1 (`ValueError` otherwise);
+  `copy`'s count saturating (`ValueError` when negative) and `is_repetition`'s count any int
+  (1 or less is true, as in python-chess). Such arguments cross as Python objects and
+  `convert.rs` checks them; a non-int stays PyO3's `TypeError`;
+- text as the Python `str` itself: parsed as UTF-8 (each lone surrogate, which UTF-8 cannot hold,
+  becomes one U+FFFD, which no field accepts either, so a character count in the text is one in
+  the string), while messages quote the *original* string with
   Python's own `repr` (`PyString::repr`), and the board part of a FEN message is Python's
   `fen.split()[0]`;
 - FEN clocks (§11.6): `parse_clock_ascii` first, and whatever it calls invalid goes to Python's
@@ -3345,8 +3354,10 @@ Library level only; none touches a pinned behaviour.
 4. **FEN counters above 2^64 − 1** (§2, approved): the core's refusal (`invalid fullmove number in
    fen: …`) is the recorded FEN error, the movetext is skipped and `board()` raises; python-chess
    read the game.
-5. Strings with lone surrogates cross the boundary lossily (U+FFFD in headers and comments); the
-   app's decoders (UTF-8, Latin-1) never make them.
+5. Strings with lone surrogates cross the boundary lossily: each becomes one U+FFFD in headers
+   and comments, so `consumed` still counts the string's characters (PyO3's own lossy
+   conversion made three, and the streaming `read_mainlines` then cut the next game two
+   characters late). The app's decoders (UTF-8, Latin-1) never make them.
 6. Not mirrored: other visitors (`accept` takes only `StringExporter`), python-chess's log line
    per skipped error (log text is not a format, §5.2), `Arrow.__eq__` (python-chess compares
    arrows by identity, so does the facade).

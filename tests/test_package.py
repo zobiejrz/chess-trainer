@@ -14,6 +14,7 @@ CORE_PACKAGES = [
     "chess_trainer.chesscore",
     "chess_trainer.chesscore.engine",
     "chess_trainer.clock",
+    "chess_trainer.fileio",
     "chess_trainer.endgames",
     "chess_trainer.rated_puzzles",
     "chess_trainer.pure_endgames",

@@ -58,6 +58,38 @@ def test_damaged_files_are_missing_profiles(tmp_path: Path, content: str | None)
     assert cache.load(ME) is None
 
 
+@pytest.mark.parametrize(
+    ("member", "value"),
+    [
+        ("per_class", []),
+        ("per_class", {"blitz": []}),
+        ("account", "me"),
+        ("fetched_at_ms", 1e400),  # written as Infinity
+        ("fetched_at_ms", 10**30),  # no date
+        ("fetched_at_ms", "1714730000000"),
+        ("utc_offset_s", 10**9),
+        ("joined_ms", -1),
+        ("real_name", 7),
+    ],
+)
+def test_damaged_members_are_missing_profiles(tmp_path: Path, member: str, value: object) -> None:
+    cache = ProfileCache(tmp_path)
+    path = cache.path(ME)
+    path.parent.mkdir(parents=True)
+    data = profile_to_json(PROFILE)
+    data[member] = value
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert cache.load(ME) is None
+
+
+def test_deeply_nested_file_is_a_missing_profile(tmp_path: Path) -> None:
+    cache = ProfileCache(tmp_path)
+    path = cache.path(ME)
+    path.parent.mkdir(parents=True)
+    path.write_text("[" * 100_000 + "]" * 100_000, encoding="utf-8")
+    assert cache.load(ME) is None
+
+
 def test_bad_field_types_are_refused() -> None:
     data = profile_to_json(PROFILE)
     data["per_class"]["blitz"]["rating"] = "1500"

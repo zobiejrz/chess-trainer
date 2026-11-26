@@ -16,7 +16,7 @@ from typing import Any
 
 from chess_trainer.clock import Clock, Instant
 from chess_trainer.player_eval.adapters import adapter_for
-from chess_trainer.player_eval.adapters.base import ProfileStats, TimeClassStats
+from chess_trainer.player_eval.adapters.base import MAX_TIME_MS, ProfileStats, TimeClassStats
 from chess_trainer.player_eval.http import FetchContext, HttpClient
 from chess_trainer.player_eval.models import Account, Platform, TimeClass
 from chess_trainer.player_eval.storage import write_text_atomic
@@ -66,33 +66,73 @@ def profile_to_json(profile: CachedProfile) -> dict[str, Any]:
     }
 
 
-def _opt(value: object, kind: type) -> Any:
-    if value is None or (isinstance(value, kind) and not isinstance(value, bool)):
+_MAX_OFFSET_S = 86_400
+
+
+def _mapping(value: object) -> Mapping[str, Any]:
+    if isinstance(value, Mapping):
         return value
-    raise ValueError(f"unexpected {value!r}")
+    raise ValueError(f"expected an object, not {value!r}")
+
+
+def _str(value: object) -> str:
+    if isinstance(value, str):
+        return value
+    raise ValueError(f"expected a string, not {value!r}")
+
+
+def _int(value: object) -> int:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    raise ValueError(f"expected an integer, not {value!r}")
+
+
+def _opt_str(value: object) -> str | None:
+    return None if value is None else _str(value)
+
+
+def _opt_int(value: object) -> int | None:
+    return None if value is None else _int(value)
+
+
+def _opt_time_ms(value: object) -> int | None:
+    time_ms = _opt_int(value)
+    if time_ms is not None and not 0 <= time_ms <= MAX_TIME_MS:
+        raise ValueError(f"time out of range: {time_ms}")
+    return time_ms
 
 
 def profile_from_json(data: object) -> CachedProfile:
-    """`ValueError` (or `KeyError`/`TypeError`) if `data` is not a valid profile document."""
+    """`ValueError` (or `KeyError`) if `data` is not a valid profile document: every member is
+    checked, since the file is a cache that may have been damaged."""
     if not isinstance(data, Mapping) or data.get("version") != PROFILE_VERSION:
         raise ValueError("not a version 1 profile")
-    account_data = data["account"]
+    account_data = _mapping(data["account"])
     account = Account(
-        Platform(account_data["platform"]), account_data["username"], account_data["platform_id"]
+        Platform(_str(account_data["platform"])),
+        _str(account_data["username"]),
+        _str(account_data["platform_id"]),
     )
     per_class = {}
-    for name, values in data["per_class"].items():
+    for name, values in _mapping(data["per_class"]).items():
+        fields = _mapping(values)
         per_class[TimeClass(name)] = TimeClassStats(
-            **{field: _opt(values[field], int) for field in _STAT_FIELDS}
+            **{field: _opt_int(fields[field]) for field in _STAT_FIELDS}
         )
     stats = ProfileStats(
         account,
-        **{name: _opt(data[name], str) for name in _TEXT_FIELDS},
-        **{name: _opt(data[name], int) for name in _TIME_FIELDS},
+        real_name=_opt_str(data["real_name"]),
+        avatar_url=_opt_str(data["avatar_url"]),
+        joined_ms=_opt_time_ms(data["joined_ms"]),
+        last_online_ms=_opt_time_ms(data["last_online_ms"]),
+        country=_opt_str(data["country"]),
         per_class=per_class,
     )
-    fetched_at = Instant(int(data["fetched_at_ms"]), int(data["utc_offset_s"]))
-    return CachedProfile(stats, fetched_at)
+    fetched_at_ms = _opt_time_ms(_int(data["fetched_at_ms"]))
+    offset_s = _int(data["utc_offset_s"])
+    if fetched_at_ms is None or not -_MAX_OFFSET_S < offset_s < _MAX_OFFSET_S:
+        raise ValueError(f"bad fetch time: {fetched_at_ms}, offset {offset_s}")
+    return CachedProfile(stats, Instant(fetched_at_ms, offset_s))
 
 
 class ProfileCache:
@@ -117,7 +157,7 @@ class ProfileCache:
             return None
         try:
             profile = profile_from_json(json.loads(text))
-        except (ValueError, KeyError, TypeError) as exc:
+        except (ValueError, KeyError, TypeError, RecursionError) as exc:
             _log.warning("invalid cached profile %s (%s); ignoring it", path, exc)
             return None
         if profile.stats.account.key != account.key:

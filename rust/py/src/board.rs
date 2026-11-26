@@ -13,7 +13,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyInt, PyString};
 
 use crate::convert::{
-    pack, pack_all, piece_code, piece_of, piece_type_of, raw_position, square_of, text, unpack,
+    clock_arg, count_arg, pack, pack_all, piece_arg, piece_code, piece_type_arg, raw_position,
+    square_arg, text, unpack,
 };
 use crate::errors::{fen_error, line_error, parse_uci_error, san_error};
 
@@ -124,15 +125,18 @@ impl Board {
         values
     }
 
-    /// A copy with the whole move stack (`keep` = `None`) or its last `keep` moves.
+    /// A copy with the whole move stack (`keep` = `None`) or its last `keep` moves (all of
+    /// them when `keep` is larger; `ValueError` when it is negative).
     #[pyo3(signature = (keep))]
-    fn copy(&self, keep: Option<usize>) -> Board {
-        Board {
-            inner: match keep {
-                None => self.inner.copy(true),
+    fn copy(&self, keep: Option<&Bound<'_, PyAny>>) -> PyResult<Board> {
+        let inner = match keep {
+            None => self.inner.copy(true),
+            Some(keep) => match count_arg(keep)? {
                 Some(n) => self.inner.copy_with_last(n),
+                None => return Err(PyValueError::new_err("negative stack length")),
             },
-        }
+        };
+        Ok(Board { inner })
     }
 
     /// python-chess's `==`: the move stacks, unclean castling rights, an en passant square
@@ -164,8 +168,8 @@ impl Board {
     }
 
     #[pyo3(signature = (ep_square))]
-    fn set_ep_square(&mut self, ep_square: Option<u8>) -> PyResult<()> {
-        let ep_square = ep_square.map(square_of).transpose()?;
+    fn set_ep_square(&mut self, ep_square: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+        let ep_square = ep_square.map(square_arg).transpose()?;
         self.inner.position_mut().set_ep_square(ep_square);
         Ok(())
     }
@@ -174,16 +178,20 @@ impl Board {
         self.position().halfmove_clock()
     }
 
-    fn set_halfmove_clock(&mut self, clock: u64) {
+    fn set_halfmove_clock(&mut self, clock: &Bound<'_, PyAny>) -> PyResult<()> {
+        let clock = clock_arg(clock, "halfmove clock")?;
         self.inner.position_mut().set_halfmove_clock(clock);
+        Ok(())
     }
 
     fn fullmove_number(&self) -> u64 {
         self.position().fullmove_number()
     }
 
-    fn set_fullmove_number(&mut self, number: u64) {
+    fn set_fullmove_number(&mut self, number: &Bound<'_, PyAny>) -> PyResult<()> {
+        let number = clock_arg(number, "fullmove number")?;
         self.inner.position_mut().set_fullmove_number(number);
+        Ok(())
     }
 
     fn promoted(&self) -> Bitboard {
@@ -195,8 +203,8 @@ impl Board {
     }
 
     /// The pieces of one type, both colours (`pawns` … `kings`).
-    fn by_type(&self, piece_type: u8) -> PyResult<Bitboard> {
-        Ok(self.position().by_type(piece_type_of(piece_type)?))
+    fn by_type(&self, piece_type: &Bound<'_, PyAny>) -> PyResult<Bitboard> {
+        Ok(self.position().by_type(piece_type_arg(piece_type)?))
     }
 
     fn occupied(&self) -> Bitboard {
@@ -387,8 +395,9 @@ impl Board {
         self.position().is_insufficient_material()
     }
 
-    fn is_repetition(&self, count: usize) -> bool {
-        self.inner.is_repetition(count)
+    /// Like python-chess, a count of 1 or less is always true (a negative one too).
+    fn is_repetition(&self, count: &Bound<'_, PyAny>) -> PyResult<bool> {
+        Ok(self.inner.is_repetition(count_arg(count)?.unwrap_or(0)))
     }
 
     fn is_game_over(&self) -> bool {
@@ -433,21 +442,24 @@ impl Board {
     // --- Pieces ---------------------------------------------------------------------------
 
     /// The piece code (`convert::piece_code`) on `square`, if any.
-    fn piece_at(&self, square: u8) -> PyResult<Option<u8>> {
-        Ok(self.position().piece_at(square_of(square)?).map(piece_code))
-    }
-
-    fn piece_type_at(&self, square: u8) -> PyResult<Option<u8>> {
+    fn piece_at(&self, square: &Bound<'_, PyAny>) -> PyResult<Option<u8>> {
         Ok(self
             .position()
-            .piece_type_at(square_of(square)?)
+            .piece_at(square_arg(square)?)
+            .map(piece_code))
+    }
+
+    fn piece_type_at(&self, square: &Bound<'_, PyAny>) -> PyResult<Option<u8>> {
+        Ok(self
+            .position()
+            .piece_type_at(square_arg(square)?)
             .map(|p| p as u8))
     }
 
-    fn color_at(&self, square: u8) -> PyResult<Option<bool>> {
+    fn color_at(&self, square: &Bound<'_, PyAny>) -> PyResult<Option<bool>> {
         Ok(self
             .position()
-            .color_at(square_of(square)?)
+            .color_at(square_arg(square)?)
             .map(Color::is_white))
     }
 
@@ -457,10 +469,10 @@ impl Board {
             .map(|k| k.to_u8())
     }
 
-    fn pieces_mask(&self, piece_type: u8, white: bool) -> PyResult<Bitboard> {
+    fn pieces_mask(&self, piece_type: &Bound<'_, PyAny>, white: bool) -> PyResult<Bitboard> {
         Ok(self
             .position()
-            .pieces_mask(piece_type_of(piece_type)?, Color::from_bool(white)))
+            .pieces_mask(piece_type_arg(piece_type)?, Color::from_bool(white)))
     }
 
     /// `(square, piece code)` of the pieces on `mask`, from h8 down to a1.
@@ -472,22 +484,27 @@ impl Board {
             .collect()
     }
 
-    fn attacks_mask(&self, square: u8) -> PyResult<Bitboard> {
-        Ok(self.position().attacks_mask(square_of(square)?))
+    fn attacks_mask(&self, square: &Bound<'_, PyAny>) -> PyResult<Bitboard> {
+        Ok(self.position().attacks_mask(square_arg(square)?))
     }
 
     /// Puts a piece down (the move stack is cleared, native DESIGN §11.4).
-    fn set_piece_at(&mut self, square: u8, piece: u8, promoted: bool) -> PyResult<()> {
-        let (square, piece) = (square_of(square)?, piece_of(piece)?);
+    fn set_piece_at(
+        &mut self,
+        square: &Bound<'_, PyAny>,
+        piece: &Bound<'_, PyAny>,
+        promoted: bool,
+    ) -> PyResult<()> {
+        let (square, piece) = (square_arg(square)?, piece_arg(piece)?);
         self.inner.set_piece_at(square, piece, promoted);
         Ok(())
     }
 
     /// Takes the piece off (the move stack is cleared) and returns its code.
-    fn remove_piece_at(&mut self, square: u8) -> PyResult<Option<u8>> {
+    fn remove_piece_at(&mut self, square: &Bound<'_, PyAny>) -> PyResult<Option<u8>> {
         Ok(self
             .inner
-            .remove_piece_at(square_of(square)?)
+            .remove_piece_at(square_arg(square)?)
             .map(piece_code))
     }
 

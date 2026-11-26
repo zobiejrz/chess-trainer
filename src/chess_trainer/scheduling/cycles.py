@@ -43,7 +43,8 @@ class RunInProgressError(Exception):
 
 
 class PlanError(ValueError):
-    """A plan's start day is out of range (§8: today up to a year ahead)."""
+    """A plan that cannot be recorded: its start day is out of range (§8: today up to a year
+    ahead), or an edit drops cycles the run has already reached (§8)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -353,12 +354,20 @@ class CycleManager:
         if not today <= start_day <= latest:
             raise PlanError(f"a run starts between {today} and {latest}: {start_day}")
 
-    def change_schedule(self, set_id: uuid.UUID, strategy: ScheduleStrategy) -> CycleState:
-        """Replace the current cycle's strategy from today on (§6.4)."""
+    def change_schedule(self, set_id: uuid.UUID, strategy: ScheduleStrategy) -> CycleState | None:
+        """Replace the current cycle's strategy from today on (§6.2, §6.4).
+
+        Returns the current cycle, or `None` when the new plan ended the run: its current
+        cycle is complete and now the last planned one, so the run is completed (§6.2).
+        Raises `PlanError` for a plan with fewer cycles than the current one's number."""
+        found = self._state(set_id)
+        if found is not None and strategy.planned_cycles < found[0].program_cycle:
+            raise PlanError(
+                f"a plan of {strategy.planned_cycles} cycles cannot replace the plan of a run "
+                f"in cycle {found[0].program_cycle}"
+            )
         self._store.record_schedule_changed(set_id, strategy.to_config())
-        state = self.state(set_id)
-        assert state is not None
-        return state
+        return self.state(set_id)
 
     def daily_quota(self, set_id: uuid.UUID) -> DailyQuota:
         """Today's quota and progress for the current cycle; raises `NoCycleError` if none.

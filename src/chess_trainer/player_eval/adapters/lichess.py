@@ -22,10 +22,12 @@ from chess_trainer.player_eval.adapters.base import (
     ProfileStats,
     TimeClassStats,
     bad_response,
+    ended_in,
     integer,
     obj,
     opt_int,
     opt_text,
+    opt_time_ms,
     text,
     track,
 )
@@ -150,8 +152,8 @@ class LichessAdapter:
             account,
             real_name=opt_text(profile.get("realName")),
             avatar_url=None,  # lichess has no avatars
-            joined_ms=opt_int(user.get("createdAt")),
-            last_online_ms=opt_int(user.get("seenAt")),
+            joined_ms=opt_time_ms(user.get("createdAt")),
+            last_online_ms=opt_time_ms(user.get("seenAt")),
             country=opt_text(profile.get("flag")),
             per_class=per_class,
         )
@@ -209,7 +211,7 @@ class LichessAdapter:
         )
         for raw in self._client.stream_ndjson(url, ctx, default_retry_after_s=RETRY_AFTER_S):
             item = parse_game(raw, account)
-            if isinstance(item, Game) and not since_ms <= item.end_time <= until_ms:
+            if not ended_in(item, since_ms, until_ms):
                 continue
             yield track(item, ctx)
 
@@ -229,9 +231,16 @@ def parse_game(raw: Any, account: Account) -> Game | Excluded:
     try:
         return _parse(obj(raw), account, game_id)
     except _Exclude as exc:
-        return Excluded(exc.reason, game_id)
+        return Excluded(exc.reason, game_id, _end_ms(raw))
     except Malformed, KeyError, TypeError, ValueError:
-        return Excluded(ExclusionReason.MALFORMED, game_id)
+        return Excluded(ExclusionReason.MALFORMED, game_id, _end_ms(raw))
+
+
+def _end_ms(raw: Any) -> int | None:
+    """An excluded game's end time as `Game.end_time` would be (`lastMoveAt`, whole
+    seconds), if usable."""
+    last_move = opt_int(raw.get("lastMoveAt")) if isinstance(raw, Mapping) else None
+    return None if last_move is None else last_move // 1000 * 1000
 
 
 def _parse(raw: Mapping[str, Any], account: Account, game_id: str | None) -> Game:

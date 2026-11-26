@@ -85,6 +85,13 @@ class ExclusionReason(StrEnum):
 class Excluded:
     reason: ExclusionReason
     game_id: str | None = None
+    end_time: int | None = None
+    """When the game ended (UTC ms), if the platform's record says: adapters drop excluded
+    games outside the fetched range like games (§13.8), unknown ones always count."""
+
+    def ended_in(self, since_ms: int, until_ms: int) -> bool:
+        """Whether the game ended in `[since_ms, until_ms]`, or the end time is unknown."""
+        return self.end_time is None or since_ms <= self.end_time <= until_ms
 
 
 @dataclass(frozen=True, slots=True)

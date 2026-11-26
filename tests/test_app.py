@@ -146,8 +146,8 @@ NO_STOCKFISH = EngineProblem(ProblemKind.NOT_FOUND, "stockfish is not on PATH")
 @pytest.fixture(autouse=True)
 def fake_endgame_engines(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     """Rated endgames in these tests: the small test pool, engine checks that find no Stockfish
-    (or, `checks["ok"] = True`, both engines) and the engine fakes for a session; never a real
-    engine."""
+    (or, `checks["ok"] = True`, both engines), all Syzygy tables (or `checks["tables"]` of
+    them) and the engine fakes for a session; never a real engine."""
     from fakes import FakeJudge, FakeMaiaLauncher
 
     from chess_trainer.endgames.turn import SessionEngines
@@ -168,7 +168,9 @@ def fake_endgame_engines(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         return SessionEngines(FakeJudge(), FakeMaiaLauncher())
 
     def check_tables(_path: str | None, _download_dir: Path) -> TablebaseStatus:
-        return TablebaseStatus(Path("tables"), 290, 290)
+        found = checks.get("tables", 290)
+        assert isinstance(found, int)
+        return TablebaseStatus(Path("tables"), found, 290)
 
     monkeypatch.setattr(endgame_view, "check_tablebases", check_tables)
     monkeypatch.setattr(endgame_view, "_check_stockfish", check_stockfish)
@@ -194,8 +196,9 @@ def users_turn(qtbot: QtBot, window: MainWindow) -> None:
 
 
 def test_the_endgame_page_names_a_missing_engine_and_opens_the_engines_tab(
-    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock, fake_endgame_engines: dict[str, object]
 ) -> None:
+    fake_endgame_engines["tables"] = 0
     paths = AppPaths.under(tmp_path)
     window = open_window(qtbot, paths, clock)
     window.sidebar.page_buttons[Page.ENDGAMES].click()
@@ -211,6 +214,11 @@ def test_the_endgame_page_names_a_missing_engine_and_opens_the_engines_tab(
     assert dialog.tabs.currentIndex() == settings_dialog.SettingsTab.ENGINES.value
     # the Syzygy section knows the download folder (§12.13)
     assert dialog.engines_tab._tablebases_dir == paths.tablebases_dir
+    assert page.tables_result is not None and page.tables_result.present == 0
+    # a download ends in the dialog while the page stays shown behind it: counted at once
+    fake_endgame_engines["tables"] = 290
+    dialog.engines_tab.tables_changed.emit()
+    assert page.tables_result.present == 290
     dialog.close()
     window.close()
 

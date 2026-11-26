@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from chess_trainer import chesscore
+from chess_trainer.clock import MAX_TS_MS
 from chess_trainer.savefile import (
     Device,
     EventRecord,
@@ -249,7 +250,7 @@ def random_event(rng: random.Random, seq: int) -> EventRecord:
     data = {"hint": rng.choice([1, 2])} if hint else None
     if data is not None and rng.random() < 0.7:
         data["x"] = random_data(rng)
-    ts = rng.choice([0, 2**53 - 1, rng.randrange(2**53)])
+    ts = rng.choice([0, MAX_TS_MS, rng.randrange(MAX_TS_MS)])  # the ord, ts the same
     return move(
         seq, ts, rng.choice([1, 2**53 - 1]), rng.randrange(0, 255, 2),
         rng.choice(["e2e4", "a7a8q", "h2h1n"]), not hint and rng.random() < 0.5,

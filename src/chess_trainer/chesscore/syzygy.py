@@ -46,7 +46,9 @@ def calc_key(board: Board) -> str:
 
 def all_dependencies(targets: Iterable[str]) -> Iterator[str]:
     """The tables a probe of these materials may read, normalised: their own and those
-    reachable by captures and promotions, KvK left out. `ValueError` for a malformed key."""
+    reachable by captures and promotions, KvK left out. `ValueError` for a malformed key or one
+    of more than 7 pieces (python-chess computes that closure, which grows combinatorially;
+    no such table exists)."""
     return iter(_native(_chesscore.syzygy_dependencies, list(targets)))
 
 
@@ -119,7 +121,7 @@ class Tablebase:
             for name in os.listdir(path)
             if name.endswith(_SUFFIXES) and is_tablename(name[: -len(_SUFFIXES[0])])
         )
-        self._tables.close()
+        _native(self._tables.close)
         self._tables = _native(_chesscore.Tablebase, path)
         self._directory = path
         return found

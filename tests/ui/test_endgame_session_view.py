@@ -13,8 +13,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import shiboken6
 from fakes import FakeJudge, FakeMaiaLauncher
-from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtCore import QEvent, QObject, QPointF, Qt, QThread
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
@@ -325,6 +326,22 @@ def test_leaving_records_a_completed_attempt_but_not_an_open_one(harness: Harnes
     view.shutdown()  # another page, or the window closing
     (row,) = harness.store.endgame_attempts()
     assert (row.outcome, row.reason) == (Outcome.SUCCESS, Reason.MATE)
+
+
+def test_each_session_frees_its_worker(harness: Harness) -> None:
+    """A stopped worker thread, its worker and its request signals are freed: session after
+    session leaves nothing behind on the view."""
+    view = harness.view()
+    workers: list[QObject] = []
+    for _ in range(3):
+        view.start(Mode.PRACTICE, WIN_RATING)
+        users_turn(harness.qtbot, view)
+        assert view._thread is not None
+        workers.append(view._thread.worker)
+        view.shutdown()
+    harness.qtbot.waitUntil(lambda: not view.findChildren(QThread))
+    assert not [child for child in view.children() if type(child).__name__ == "_Requests"]
+    assert not any(shiboken6.isValid(worker) for worker in workers)
 
 
 def test_retry_replays_the_position_with_its_seed(harness: Harness) -> None:

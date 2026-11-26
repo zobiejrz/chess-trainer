@@ -615,10 +615,20 @@ class HomeView(QWidget):
         plan = self._plan(request)
         if plan is None or plan.strategy == cycle.strategy:
             return False
+        # The current cycle is complete and the new plan ends with it: saving completes the
+        # run (§6.2), which cannot be undone, so ask first.
+        ends_run = cycle.complete and plan.strategy.planned_cycles <= cycle.program_cycle
+        if ends_run and not self._dialogs.confirm(
+            tr("home.end_run_title"),
+            tr("home.end_run_text", set=entry.name, cycle=cycle.program_cycle),
+            tr("home.end_run_confirm"),
+        ):
+            return False
         try:
             trainer.change_plan(plan.strategy)
-        except (sqlite3.Error, StorageError) as exc:
+        except (sqlite3.Error, StorageError, PlanError) as exc:
             self._dialogs.error(tr("home.plan_failed_title"), str(exc))
+            self.refresh()
             return False
         self.refresh()
         self._focus(entry.set_id)

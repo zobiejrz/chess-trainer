@@ -144,8 +144,9 @@ class Trainer:
         """End the active run: deleted, or its set removed; it stays in the history (§8)."""
         self._cycles.archive_run(self.set_id, reason)
 
-    def change_plan(self, strategy: ScheduleStrategy) -> CycleState:
-        """Use `strategy` for the current and the remaining cycles of the active run (§6.4)."""
+    def change_plan(self, strategy: ScheduleStrategy) -> CycleState | None:
+        """Use `strategy` for the current and the remaining cycles of the active run (§6.4);
+        `None` when it ended the run (its complete current cycle is now its last, §6.2)."""
         return self._cycles.change_schedule(self.set_id, strategy)
 
     def runs(self) -> list[Run]:

@@ -55,6 +55,7 @@ from chess_trainer.player_eval.models import (
     ExclusionReason,
     Game,
     LastGames,
+    Platform,
     ReportCriteria,
     Window,
     day_bounds_ms,
@@ -85,6 +86,12 @@ DEFAULT_MAX_ENGINE_GAMES = 100
 UNRATED_MAX_AGE_MS = 3_600_000
 """The platforms' game counts cover rated games only; a cache used for a report that
 includes casual games is also stale after this long."""
+LICHESS_LATE_END_MS = 6 * 3_600_000
+"""A lichess forward fetch also asks again for games that ended this long before `covered_to`:
+lichess dates a game by its last move (`lastMoveAt`, §13.8), so a game still running at the
+last fetch that then ended without a move (a resignation, a flag, an abandonment) is dated
+before it. A real-time game's clock (at most 180 min + 180 s per move) runs out well within
+this; refetched games are merged by id, and the request already reaches 2 days further back."""
 CHESS_COM_GAMES_PER_MONTH = 30
 """Guess for sizing a chess.com download when the cache cannot tell."""
 SECONDS_PER_REQUEST = 1.0
@@ -319,6 +326,8 @@ class ReportJob:
     def _download_progress(self, progress: FetchProgress) -> None:
         if self.on_progress is not None:
             total = self._estimate.games_to_download if self._estimate else None
+            if total is not None:  # an estimate: casual or refetched games can exceed it
+                total = max(total, progress.games)
             self.on_progress(
                 JobProgress(Phase.DOWNLOADING, progress.games, total, progress.requests)
             )
@@ -362,12 +371,11 @@ class ReportJob:
 
         steps = []
         age = coverage.age_ms(now_ms) or 0
-        fresh = (
-            probe is not None
-            and probe == coverage.probe_count
-            and (self.criteria.rated_only or age < UNRATED_MAX_AGE_MS)
-        )
-        if fresh and now_ms > coverage.covered_to_ms and record:
+        # the platforms count rated games only: an unchanged count says no rated game is new
+        unchanged = probe is not None and probe == coverage.probe_count
+        # ... and casual games are taken as current only for a recent cache (§13.5)
+        current = unchanged and age < UNRATED_MAX_AGE_MS
+        if current and now_ms > coverage.covered_to_ms and record:
             # nothing new since the last fetch: the coverage reaches to now at no cost (the
             # only cache write before consent; it records a fact, not a download)
             self.games.record_fetch(
@@ -377,8 +385,13 @@ class ReportJob:
                 to_ms=now_ms,
                 probe_count=probe,
             )
-        elif not fresh and now_ms > coverage.covered_to_ms:
-            steps.append(FetchStep(coverage.covered_to_ms + 1, now_ms, backward=False))
+        elif unchanged and self.criteria.rated_only:
+            # nothing new for this report, but the coverage (every game) is not extended: casual
+            # games since `covered_to` may exist and are fetched by the next forward step
+            pass
+        elif not current and now_ms > coverage.covered_to_ms:
+            since = self._forward_from(coverage.covered_to_ms)
+            steps.append(FetchStep(since, now_ms, backward=False))
 
         if window is None:
             assert isinstance(selection, LastGames)
@@ -395,6 +408,13 @@ class ReportJob:
         elif not coverage.reaches_back_to(window[0]) and window[0] < coverage.covered_from_ms:
             steps.append(FetchStep(window[0], coverage.covered_from_ms - 1, backward=True))
         return steps
+
+    def _forward_from(self, covered_to_ms: int) -> int:
+        """Where a forward step starts: after the coverage, or for lichess a margin before its
+        end (`LICHESS_LATE_END_MS`); the coverage contains the start either way."""
+        if self.criteria.player.platform is Platform.LICHESS:
+            return max(0, covered_to_ms + 1 - LICHESS_LATE_END_MS)
+        return covered_to_ms + 1
 
     def _cached_last(self, n: int) -> tuple[Game, ...]:
         return self.games.last_games(
@@ -529,10 +549,7 @@ class ReportJob:
     ) -> int:
         """Run one step; complete parts go to the cache as soon as they are complete."""
         account = self.criteria.player
-        coverage = self.games.coverage(account)
-        validators = {
-            m: v for name, v in coverage.month_validators.items() if (m := Month.parse(name))
-        }
+        validators = self.games.coverage(account).usable_validators()
         top = step.until_ms
         pending: list[Game] = []
         months: dict[Month, MonthFetched] = {}

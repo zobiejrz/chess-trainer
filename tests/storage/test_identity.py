@@ -9,8 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from chess_trainer.clock import ManualClock
-from chess_trainer.storage import EventStore, EventType, sync_meta
+from chess_trainer.clock import MAX_TS_MS, ManualClock
+from chess_trainer.storage import (
+    EventRejectedError,
+    EventStore,
+    EventType,
+    OrdExhaustedError,
+    sync_meta,
+)
 from chess_trainer.storage.db import connect, transaction
 from chess_trainer.storage.events import LOG_ORDER, NO_ORIGIN, Event
 
@@ -83,7 +89,7 @@ def test_the_default_device_name(node: str, expected: str) -> None:
 def test_renaming_the_device(store: EventStore, path: Path, clock: ManualClock) -> None:
     store.device_name = "  Travel laptop  "
     assert store.device_name == "Travel laptop"
-    for bad in ("", "   ", "x" * 65, "tab\there", "line\nbreak"):
+    for bad in ("", "   ", "x" * 65, "tab\there", "line\nbreak", "lone \ud800"):
         with pytest.raises(sync_meta.DeviceNameError):
             store.device_name = bad
     assert store.device_name == "Travel laptop"
@@ -154,6 +160,38 @@ def test_ord_stays_above_every_tombstone(
     assert (erase.origin, erase.ord) == (store.device_id, ahead + 2)
     restarted = store.record_cycle_started(set_id, 1, HALVING)
     assert restarted.ord == ahead + 3
+
+
+def test_no_append_takes_an_ord_past_the_year_3000(
+    store: EventStore, set_id: uuid.UUID, other: sqlite3.Connection
+) -> None:
+    """A merged `ord` at the bound leaves no room: appends are refused, so every row stays one a
+    save file carries and a backup can still be written and restored (§16.1, §16.4)."""
+    store.record_cycle_started(set_id, 1, HALVING)
+    insert_other(other, 1, MAX_TS_MS, "schedule_changed", set_id, data="{}")
+    before = identities(store)
+    with pytest.raises(OrdExhaustedError, match="year 3000"):
+        store.record_puzzle_shown(set_id, 0)
+    with pytest.raises(OrdExhaustedError):
+        store.erase_history()
+    assert identities(store) == before  # nothing written, no number taken
+    assert sync_meta.next_seq(store._conn) == 2
+
+
+def test_a_move_on_another_devices_presentation_is_refused(
+    store: EventStore, set_id: uuid.UUID, other: sqlite3.Connection, clock: ManualClock
+) -> None:
+    """`sh` names a presentation of the same origin (§16.5): a merged one cannot take a move."""
+    started = store.record_cycle_started(set_id, 1, HALVING)
+    foreign = insert_other(other, 1, started.ord + 1, "puzzle_shown", set_id, puzzle_index=0)
+    clock.advance(seconds=1)
+    with pytest.raises(EventRejectedError, match="another device"):
+        store.record_move(foreign, 0, "e2e4", True, solves=True)
+    own = store.record_puzzle_shown(set_id, 0)
+    assert [e.type for e in store.record_move(own.id, 0, "e2e4", True, solves=True)] == [
+        EventType.MOVE_ATTEMPTED,
+        EventType.PUZZLE_SOLVED,
+    ]
 
 
 def test_numbers_carry_on_after_an_erase_and_a_reopen(

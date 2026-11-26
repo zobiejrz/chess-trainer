@@ -446,6 +446,13 @@ class EndgameView(QWidget):
             _log.exception("checking the Syzygy tables failed")
             self.tables_result = TablebaseStatus(Path(), 0, 0)
 
+    @Slot()
+    def recount_tables(self) -> None:
+        """A Syzygy download ended while the page may be showing (the settings dialog is not
+        modal): count the tables again and show the result at once (§12.14)."""
+        self.check_tables()
+        self._show_status()
+
     def refresh(self) -> None:
         """Read the rating again (after an attempt, Erase data, a restore or merge)."""
         try:

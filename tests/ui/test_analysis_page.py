@@ -8,8 +8,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import shiboken6
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMenu
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
@@ -275,6 +277,24 @@ def test_restructuring_keeps_the_shown_move(
     assert shown(page) == (0,) and len(page.tree.node((0,)).variations) == 1
     page.undo()
     assert san(page, (0, 0)) == "c5"
+
+
+def test_a_move_menu_frees_itself_once_closed(
+    qtbot: QtBot, tmp_path: Path, pieces: PieceSetScan
+) -> None:
+    """Each right-click on a move builds a menu; once it closes it is freed, so menus do not
+    pile up on the page, and the chosen action still runs."""
+    page, _, _ = make_page(qtbot, tmp_path, pieces)
+    play(page, "e2e4", "e7e5")
+    page.go_to((0,))
+    play(page, "c7c5")
+    page.move_text.menu_requested.emit((0, 1), QPoint(0, 0))
+    [menu] = page.findChildren(QMenu, options=Qt.FindChildOption.FindDirectChildrenOnly)[-1:]
+    promote = next(a for a in menu.actions() if a.text() == "Promote variation")
+    menu.hide()
+    promote.trigger()
+    assert san(page, (0, 0)) == "c5"
+    qtbot.waitUntil(lambda: not shiboken6.isValid(menu))
 
 
 def test_save_binds_the_analysis_to_a_file(

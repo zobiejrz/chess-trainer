@@ -577,11 +577,19 @@ class MainWindow(QMainWindow):
                 tablebases_dir=None if self._paths is None else self._paths.tablebases_dir,
                 parent=self,
             )
+            self._settings_dialog.tables_changed.connect(self._on_tables_changed)
         dialog = self._settings_dialog
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
         return dialog
+
+    @Slot()
+    def _on_tables_changed(self) -> None:
+        """A Syzygy download ended: the endgame page, if built, counts the tables again so a
+        finished download counts at once (§12.14); unbuilt, it counts when first shown."""
+        if self.built("endgames") is not None:
+            self.endgames.recount_tables()
 
     def erase_data(self) -> bool:
         """Delete all training history (settings and set files are kept) and show every

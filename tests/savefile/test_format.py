@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 import zstandard
 
+from chess_trainer.clock import MAX_TS_MS
 from chess_trainer.savefile import (
     ArchiveError,
     Device,
@@ -948,6 +949,22 @@ def test_records_check_themselves() -> None:
         OpeningsDoc(0, {"name": "\ud800"})
 
 
+def test_times_and_ords_end_before_the_year_3000() -> None:
+    """Every date derived from a time of the file exists (§16.4), and the log keeps room to
+    append after the largest `ord` (§16.1)."""
+    assert ev(EventType.PUZZLE_SHOWN, 1, MAX_TS_MS, puzzle_index=0).ord == MAX_TS_MS
+    for make in (
+        lambda: ev(EventType.PUZZLE_SHOWN, 1, MAX_TS_MS + 1, puzzle_index=0),
+        lambda: TombstoneRecord(O1, 1, -1, TombstoneKind.ERASE_ALL),
+        lambda: TombstoneRecord(O1, 1, MAX_TS_MS + 1, TombstoneKind.ERASE_ALL),
+        lambda: KnownSetRecord(SET, b"\0" * 32, "x", 1, MAX_TS_MS + 1),
+        lambda: OpeningsDoc(MAX_TS_MS + 1, []),
+        lambda: attempt(O1, 5, MAX_TS_MS + 1, ts=MAX_TS_MS + 1),
+    ):
+        with pytest.raises(RecordError, match="32503679999999"):
+            make()
+
+
 def test_encode_checks_the_order_and_the_manifest() -> None:
     save = basic_save()
     swapped = SaveFile.build(
@@ -1334,6 +1351,7 @@ def test_a_newer_schema_is_rejected(tmp_path: Path) -> None:
         ({"app_version": "1" * 101}, '"app_version"'),
         ({"created_ms": -1}, '"created_ms"'),
         ({"created_ms": 2**53}, '"created_ms"'),
+        ({"created_ms": MAX_TS_MS + 1}, '"created_ms"'),
         ({"utc_offset_s": 86400}, '"utc_offset_s"'),
         ({"device": {"id": O1.hex.upper(), "name": "Test"}}, '"id"'),
         ({"device": {"id": O1.hex, "name": " Test"}}, "trimmed"),
@@ -1351,6 +1369,15 @@ def test_a_bad_manifest_field_is_rejected(change: dict[str, Any], message: str) 
     fixed = refreshed(manifest, contents) | change
     with pytest.raises(ManifestError, match=message):
         decode(pack(fixed, contents, fix=False))
+
+
+def test_a_device_name_that_is_not_valid_unicode_is_rejected() -> None:
+    """A lone surrogate (JSON's `\\ud800`) could name no renamed file (§16.4, §16.12)."""
+    manifest, contents = unpack(encode(basic_save()))
+    fixed = refreshed(manifest, contents) | {"device": {"id": O1.hex, "name": "Desk \ud800"}}
+    escaped = json.dumps(fixed, sort_keys=True, separators=(",", ":")).encode() + b"\n"
+    with pytest.raises(ManifestError, match="surrogate"):
+        decode(pack(fixed, contents, fix=False, manifest_bytes=escaped))
 
 
 @pytest.mark.parametrize(
@@ -1408,6 +1435,8 @@ def test_read_manifest_reads_only_the_manifest(tmp_path: Path) -> None:
         (1, {"o": O1.hex[:30]}, '"o"'),
         (1, {"ord": T0 + 999}, '"ord"'),
         (1, {"ts": -1, "ord": 0}, '"ts"'),
+        (1, {"ord": MAX_TS_MS + 1}, '"ord"'),
+        (1, {"ts": MAX_TS_MS + 1, "ord": MAX_TS_MS + 1}, '"ts"'),
         (1, {"t": "puzzle_skipped"}, '"t" is not an event type'),
         (1, {"off": 86400}, '"off"'),
         (1, {"off": -86400}, '"off"'),

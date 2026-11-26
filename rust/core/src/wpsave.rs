@@ -26,6 +26,9 @@ use std::io::BufRead;
 pub const MAX_LINE_BYTES: usize = 1024 * 1024;
 /// The largest integer of a field §16.5 defines (§16.4).
 pub const MAX_INT: i64 = (1 << 53) - 1;
+/// The largest `ts` and `ord`: the last millisecond before the year 3000 UTC (§16.4), as
+/// `chess_trainer.clock.MAX_TS_MS`.
+pub const MAX_TS_MS: i64 = 32_503_679_999_999;
 /// UTC offsets are in (−86400, 86400) seconds.
 const MAX_OFFSET_S: i64 = 86_400;
 const MAX_PLY: i64 = 254;
@@ -459,8 +462,8 @@ pub fn parse_line(line: &[u8]) -> Option<Event> {
     }
     let within = |value: i64, low: i64, high: i64| (low..=high).contains(&value);
     let checks = within(f.seq, 1, MAX_INT)
-        && within(f.ts, 0, MAX_INT)
-        && within(f.ord, f.ts, MAX_INT)
+        && within(f.ts, 0, MAX_TS_MS)
+        && within(f.ord, f.ts, MAX_TS_MS)
         && within(f.off, 1 - MAX_OFFSET_S, MAX_OFFSET_S - 1)
         && within(f.cycle, 1, MAX_INT)
         && (some & key::I == 0 || within(f.index, 0, MAX_PUZZLE_COUNT - 1))

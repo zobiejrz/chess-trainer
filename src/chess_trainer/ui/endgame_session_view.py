@@ -703,6 +703,7 @@ class EndgameSessionView(QWidget):
         requests = _Requests(self)
         thread = _WorkerThread(worker, requests, self)
         worker.moveToThread(thread)
+        thread.finished.connect(worker.deleteLater)  # freed in its thread as the thread ends
         requests.start_attempt.connect(worker.start_attempt)
         requests.turn.connect(worker.turn)
         requests.prepare.connect(worker.prepare)
@@ -982,7 +983,9 @@ class EndgameSessionView(QWidget):
         if thread is None or requests is None:
             return
         requests.close.emit()  # closes the engines, then ends the thread
-        stop_thread(thread, THREAD_WAIT_MS)
+        if stop_thread(thread, THREAD_WAIT_MS):  # ended: free it, or each session leaves one
+            requests.deleteLater()
+            thread.deleteLater()
 
     def _cancel_pending(self) -> None:
         self._token += 1  # results still being computed are dropped

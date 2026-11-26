@@ -139,6 +139,14 @@ def track(item: Game | Excluded, ctx: FetchContext) -> Game | Excluded:
     return item
 
 
+def ended_in(item: Game | Excluded, since_ms: int, until_ms: int) -> bool:
+    """Whether a parsed game ended in `[since_ms, until_ms]` (§13.8); an excluded game whose
+    end time is unknown is kept, so it is still counted."""
+    if isinstance(item, Game):
+        return since_ms <= item.end_time <= until_ms
+    return item.ended_in(since_ms, until_ms)
+
+
 # --- defensive JSON access -----------------------------------------------------------------
 
 
@@ -174,6 +182,20 @@ def integer(value: Any) -> int:
 
 def opt_int(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+MAX_TIME_MS = 253_402_300_799_999
+"""The end of year 9999 (UTC): a later time cannot be shown as a date."""
+
+
+def opt_time_ms(value: Any, *, unit_ms: int = 1) -> int | None:
+    """A platform time in `unit_ms` milliseconds as epoch ms; `None` when absent or outside
+    1970 … 9999, which no real account has and no date can show."""
+    count = opt_int(value)
+    if count is None:
+        return None
+    time_ms = count * unit_ms
+    return time_ms if 0 <= time_ms <= MAX_TIME_MS else None
 
 
 def bad_response(url: str) -> NetworkError:

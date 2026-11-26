@@ -324,3 +324,22 @@ def test_exporter_options() -> None:
     assert game.accept(pgn.StringExporter(headers=False, comments=False)) == (
         "1. e4 ( 1. d4 ) 1... e5 *"
     )
+
+
+def test_a_lone_surrogate_is_one_character() -> None:
+    # Each lone surrogate becomes one U+FFFD (native DESIGN §12.4), so the characters the
+    # native reader consumed are the string's and the streaming path cuts the next game right
+    # (three U+FFFD made it drop the next game's first two characters).
+    text = '[Event "a\udcff"]\n\n1. e4 *\n\n[Event "b"]\n\n1. d4 *\n'
+    for games in (
+        list(pgn.read_mainlines(io.StringIO(text))),
+        list(pgn.read_mainlines(io.StringIO(text), chunk_chars=8)),
+        list(pgn.read_mainlines(text)),
+    ):
+        assert [game.headers["Event"] for game in games] == ["a\ufffd", "b"]
+        assert [game.moves for game in games] == [
+            (chesscore.Move.from_uci("e2e4"),),
+            (chesscore.Move.from_uci("d2d4"),),
+        ]
+        assert [game.errors for game in games] == [(), ()]
+    assert [g.headers["Event"] for g in games_of(text)] == ["a\ufffd", "b"]

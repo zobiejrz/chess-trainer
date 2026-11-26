@@ -160,7 +160,7 @@ class OpeningCommands(QObject):
     ) -> QMenu:
         """Train, Statistics, Add to folder…, the folders holding it, Show in file manager (not
         for a bundled opening, which has no file), Pin or Unpin, About."""
-        menu = QMenu(parent)
+        menu = _transient_menu(parent)
         _action(menu, tr("openings.train"), lambda: self.train_requested.emit(opening))
         _action(menu, tr("openings.statistics"), lambda: self.lines_requested.emit(opening))
         menu.addSeparator()
@@ -185,7 +185,7 @@ class OpeningCommands(QObject):
     ) -> QMenu:
         """Open, Rename…, Choose icon…, Remove icon, Edit folder, Pin or Unpin, Delete
         folder…, About."""
-        menu = QMenu(parent)
+        menu = _transient_menu(parent)
         _action(menu, tr("openings.open_folder_card"), lambda: self.folder_requested.emit(folder))
         menu.addSeparator()
         _action(menu, tr("openings.folder_page.rename"), lambda: self.rename(folder))
@@ -391,6 +391,15 @@ class OpeningCommands(QObject):
             return None
         self.changed.emit()
         return folder
+
+
+def _transient_menu(parent: QWidget | None) -> QMenu:
+    """A right-click menu built for one showing: it frees itself (with its actions and the
+    objects their slots hold) once it hides, after the chosen action has run, so menus do not
+    pile up on the page."""
+    menu = QMenu(parent)
+    menu.aboutToHide.connect(menu.deleteLater)
+    return menu
 
 
 def _action(menu: QMenu, text: str, slot: Callable[[], object]) -> QAction:

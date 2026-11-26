@@ -25,6 +25,7 @@ from typing import Any
 
 from chess_trainer import __version__
 from chess_trainer.clock import Clock
+from chess_trainer.fileio import temp_prefix
 from chess_trainer.openings.folders import FolderStore
 from chess_trainer.savefile import format as fmt
 from chess_trainer.savefile.format import (
@@ -97,7 +98,7 @@ def openings_path(paths: AppPaths) -> Path:
 def write_atomically(path: Path, data: bytes) -> None:
     """`data` into `path`: a hidden temporary file in the same folder, then `os.replace`.
     Raises `OSError`; the temporary file never stays behind."""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=temp_prefix(path), suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -335,7 +336,7 @@ def export_to(
     del save  # its records and their encoded contents are not needed while the file reads back
     try:
         fd, name = tempfile.mkstemp(
-            dir=destination.parent, prefix=f".{destination.name}.", suffix=".tmp"
+            dir=destination.parent, prefix=temp_prefix(destination), suffix=".tmp"
         )
     except OSError as exc:
         problems.append(problem(ProblemKind.CANNOT_ACCESS, str(exc), path=destination))

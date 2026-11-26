@@ -91,6 +91,18 @@ def test_comments_keep_their_commands() -> None:
     assert tree.pgn().split("\n\n", 1)[1].startswith("{ A game comment } 1. e4")
 
 
+def test_a_closing_brace_never_enters_a_comment() -> None:
+    assert with_comment_text("", "hello } world") == "hello world"
+    tree = tree_of("1. e4 *")
+    tree.set_comment((0,), "a } b")
+    written = tree.node((0,)).comment
+    assert written == "a b"
+    tree.toggle_nag((0,), 1)  # an unrelated edit, then its undo re-reads the PGN
+    tree.undo((0,))
+    assert tree.node((0,)).comment == written
+    assert tree_of(tree.pgn()).node((0,)).comment == written  # as saved
+
+
 def test_nags_one_per_group() -> None:
     tree = tree_of("1. e4 *")
     tree.toggle_nag((0,), 1)

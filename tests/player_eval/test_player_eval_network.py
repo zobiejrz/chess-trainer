@@ -468,6 +468,20 @@ def test_chesscom_profile_and_probe(client: HttpClient, transport: FakeTransport
     assert adapter.probe_game_count(CC_ME, FetchContext()) == 17 + 2 + 53  # no chess960
 
 
+@pytest.mark.parametrize("seconds", [-1, 253_402_300_800, 10**30])
+def test_chesscom_profile_times_outside_dates_are_unknown(
+    client: HttpClient, transport: FakeTransport, seconds: int
+) -> None:
+    chesscom_routes(transport)
+    profile = json.loads(fixture("chesscom_profile.json")) | {
+        "joined": seconds,
+        "last_online": seconds,
+    }
+    transport.routes[CC] = Reply(body=json.dumps(profile).encode())
+    stats = ChessComAdapter(client).get_profile_stats(CC_ME, FetchContext())
+    assert stats.joined_ms is None and stats.last_online_ms is None
+
+
 def test_chesscom_fetch_games(client: HttpClient, transport: FakeTransport) -> None:
     chesscom_routes(transport)
     ctx = FetchContext()
@@ -524,6 +538,18 @@ def test_chesscom_range_filter(client: HttpClient, transport: FakeTransport) -> 
     chesscom_routes(transport)
     fetched = collect(ChessComAdapter(client).fetch_games(CC_ME, MAY3_MS, MAY3_MS, FetchContext()))
     assert [g.id for g in fetched.games] == ["live/111"]
+
+
+def test_chesscom_excluded_games_outside_the_range_are_not_counted(
+    client: HttpClient, transport: FakeTransport
+) -> None:
+    chesscom_routes(transport)
+    adapter = ChessComAdapter(client)
+    narrow = collect(adapter.fetch_games(CC_ME, MAY3_MS, MAY3_MS, FetchContext()))
+    assert narrow.excluded == Counter()  # the month's Chess960 game ended a minute later
+    chess960_ms = 1_714_730_760_000
+    wider = collect(adapter.fetch_games(CC_ME, MAY3_MS, chess960_ms, FetchContext()))
+    assert wider.excluded == Counter({ExclusionReason.VARIANT: 1})
 
 
 @pytest.mark.parametrize(
@@ -621,6 +647,17 @@ def test_lichess_profile_and_probe(client: HttpClient, transport: FakeTransport)
     assert adapter.probe_game_count(LI_ME, FetchContext()) == 123  # standard perfs only
 
 
+@pytest.mark.parametrize("time_ms", [-1, 253_402_300_800_000, 10**30])
+def test_lichess_profile_times_outside_dates_are_unknown(
+    client: HttpClient, transport: FakeTransport, time_ms: int
+) -> None:
+    lichess_routes(transport)
+    user = json.loads(fixture("lichess_user.json")) | {"createdAt": time_ms, "seenAt": time_ms}
+    transport.routes[f"{LI}/api/user/me"] = Reply(body=json.dumps(user).encode())
+    stats = LichessAdapter(client).get_profile_stats(LI_ME, FetchContext())
+    assert stats.joined_ms is None and stats.last_online_ms is None
+
+
 def test_lichess_fetch_games(client: HttpClient, transport: FakeTransport) -> None:
     lichess_routes(transport)
     since, until = MAY3_MS - 20 * 86_400_000, MAY3_MS + 1_000
@@ -659,6 +696,28 @@ def test_lichess_fetch_games(client: HttpClient, transport: FakeTransport) -> No
     assert corr.opening.name == "" and corr.clocks == ()
     assert flag.termination is Termination.TIMEOUT_VS_INSUFFICIENT
     assert flag.time_class is TimeClass.BULLET
+
+
+def test_lichess_excluded_games_outside_the_range_are_not_counted(
+    client: HttpClient, transport: FakeTransport
+) -> None:
+    lichess_routes(transport)
+    adapter = LichessAdapter(client)
+    # the export reaches 2 days further back (creation time): its older excluded games ended
+    # before the range
+    since = 1_714_727_100_000  # game0002
+    fetched = collect(adapter.fetch_games(LI_ME, since, MAY3_MS + 1_000, FetchContext()))
+    assert [g.id for g in fetched.games] == ["game0001", "game0002"]
+    assert fetched.excluded == Counter()
+    since = 1_714_720_700_000  # game0005, aborted
+    fetched = collect(adapter.fetch_games(LI_ME, since, MAY3_MS + 1_000, FetchContext()))
+    assert fetched.excluded == Counter(
+        {
+            ExclusionReason.VARIANT: 1,
+            ExclusionReason.START_POSITION: 1,
+            ExclusionReason.NOT_PLAYED: 1,
+        }
+    )
 
 
 def test_fetched_games_round_trip_through_the_store(

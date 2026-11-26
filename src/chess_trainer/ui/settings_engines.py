@@ -207,6 +207,10 @@ class EnginesTab(QWidget):
     """The Engines tab. `tablebases_dir` is the app's download folder (no Syzygy section
     without it); the checks, choosers, store and clipboard can be replaced (tests)."""
 
+    tables_changed = Signal()
+    """A Syzygy download ended (done, cancelled or failed): the folder's tables may differ, so
+    pages that count them count again (§12.14)."""
+
     def __init__(
         self,
         *,
@@ -792,6 +796,7 @@ class EnginesTab(QWidget):
         if thread is not None:
             thread.deleteLater()
         self._show_syzygy()
+        self.tables_changed.emit()
 
     # -- life cycle -----------------------------------------------------------------------------
 

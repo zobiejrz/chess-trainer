@@ -160,6 +160,36 @@ class Settings:
 
 
 _INVALID = object()
+_DROP = object()
+
+
+def _encodable(text: str) -> bool:
+    """Whether `text` can be written as UTF-8: JSON's `\\ud800` escapes decode to lone
+    surrogates, which no file can hold (§9.1)."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _scrub(value: object) -> object:
+    """`value` without the strings (object keys, values or array items) that cannot be written
+    back; `_DROP` when `value` itself is one."""
+    if isinstance(value, str):
+        return value if _encodable(value) else _DROP
+    if isinstance(value, Mapping):
+        out: dict[object, object] = {}
+        for key, item in value.items():
+            if isinstance(key, str) and not _encodable(key):
+                continue
+            kept = _scrub(item)
+            if kept is not _DROP:
+                out[key] = kept
+        return out
+    if isinstance(value, list):
+        return [kept for kept in map(_scrub, value) if kept is not _DROP]
+    return value
 
 
 def _bool(value: object) -> object:
@@ -225,7 +255,12 @@ def _path(value: object) -> object:
     """A non-empty path of at most 4096 characters, or `None`."""
     if value is None:
         return None
-    ok = isinstance(value, str) and 0 < len(value) <= MAX_PATH_CHARS and "\x00" not in value
+    ok = (
+        isinstance(value, str)
+        and 0 < len(value) <= MAX_PATH_CHARS
+        and "\x00" not in value
+        and _encodable(value)
+    )
     return value if ok else _INVALID
 
 
@@ -237,13 +272,14 @@ def _transfer_folder(value: object) -> object:
         isinstance(value, str)
         and 0 < len(value) <= MAX_PATH_CHARS
         and "\x00" not in value
+        and _encodable(value)
         and Path(value).is_absolute()
     )
     return value if ok else _INVALID
 
 
 def _user_agent_field(value: object) -> object:
-    ok = isinstance(value, str) and len(value) <= MAX_USER_AGENT_FIELD_CHARS
+    ok = isinstance(value, str) and len(value) <= MAX_USER_AGENT_FIELD_CHARS and _encodable(value)
     return value if ok else _INVALID
 
 
@@ -373,11 +409,32 @@ def settings_from_json(data: object) -> Settings:
         else:
             values[name] = parsed
     extra = {k: v for k, v in data.items() if k not in _PARSERS and k != "schema_version"}
+    for key, value in list(extra.items()):
+        try:
+            kept = _drop_unwritable(value) if isinstance(key, str) and _encodable(key) else _DROP
+        except RecursionError:
+            kept = _DROP
+        if kept is value:
+            continue
+        _log.warning("setting %r holds text that cannot be saved; dropping that text", key)
+        if kept is _DROP:
+            del extra[key]
+        else:
+            extra[key] = kept
     for parent in {parent for parent, _ in _NESTED.values()}:
         if isinstance(extra.get(parent), Mapping):
             modeled = {key for p, key in [*_NESTED.values(), *_FORMER.values()] if p == parent}
             extra[parent] = {k: v for k, v in extra[parent].items() if k not in modeled}
     return Settings(**values, extra=extra)
+
+
+def _drop_unwritable(value: object) -> object:
+    """`value` itself when it can be written back unchanged, else `_scrub(value)`."""
+    try:
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        return _scrub(value)
+    return value
 
 
 def _stored(data: Mapping[str, Any], where: tuple[str, ...]) -> tuple[str, object] | None:
@@ -414,7 +471,7 @@ def load_settings(path: Path) -> Settings:
         return Settings()
     try:
         data = json.loads(text)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # nested too deeply: as damaged as bad syntax
         _log.warning("%s is not valid JSON (%s); using defaults", path, exc)
         return Settings()
     return settings_from_json(data)
@@ -459,7 +516,7 @@ class SettingsStore:
         if self.path is not None:
             try:
                 save_settings(self.path, self._settings)
-            except OSError as exc:
+            except (OSError, ValueError) as exc:  # ValueError: text that cannot be encoded
                 _log.warning("cannot save %s (%s); the change is not kept", self.path, exc)
         for listener in list(self._listeners):
             listener(self._settings)

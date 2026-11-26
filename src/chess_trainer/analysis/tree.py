@@ -137,9 +137,13 @@ def comment_text(comment: str) -> str:
 
 
 def with_comment_text(comment: str, text: str) -> str:
-    """`comment` with its text replaced by `text`, its commands kept (in front)."""
+    """`comment` with its text replaced by `text`, its commands kept (in front).
+
+    A `}` is dropped, as the PGN writer drops it (a brace comment cannot hold one, §15.1): the
+    tree then holds what a save and every undo (which re-reads the PGN) give back.
+    """
     commands = " ".join(_COMMAND.findall(comment))
-    text = " ".join(text.split())
+    text = " ".join(text.replace("}", "").split())
     return f"{commands} {text}".strip()
 
 

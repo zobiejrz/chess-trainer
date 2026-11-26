@@ -562,6 +562,9 @@ def qt_ask_close(parent: QWidget) -> Callable[[], CloseChoice]:
 class SettingsDialog(QDialog):
     """Every user-facing setting of §9.1 except the active set and the day rollover."""
 
+    tables_changed = Signal()
+    """The Engines tab's Syzygy download ended (`EnginesTab.tables_changed`)."""
+
     def __init__(
         self,
         settings: SettingsStore,
@@ -651,6 +654,7 @@ class SettingsDialog(QDialog):
             choose_folder=choose_folder,
             **checks,
         )
+        self.engines_tab.tables_changed.connect(self.tables_changed)
         self.engine_count_spin = self.engines_tab.engine_count_spin
         self.engine_threads_spin = self.engines_tab.engine_threads_spin
         self.engine_depth_spin = self.engines_tab.engine_depth_spin

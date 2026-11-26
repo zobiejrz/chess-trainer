@@ -135,3 +135,12 @@ def test_a_path_fathom_would_split_holds_no_tables(tmp_path: Path) -> None:
     folder = copy_tables(tmp_path / f"a{os.pathsep}b", "KRvK")
     with syzygy.open_tablebase(folder) as split, pytest.raises(syzygy.MissingTableError):
         split.probe_wdl(chesscore.Board(KRVK))
+
+
+def test_dependencies_refuse_more_than_seven_pieces() -> None:
+    assert "KQRPvKQR" in set(syzygy.all_dependencies(["KQRPvKQR"]))
+    with pytest.raises(ValueError, match="up to 7 pieces, not 8"):
+        list(syzygy.all_dependencies(["KQRPvKQRP"]))
+    # the whole board answers at once instead of computing millions of tables
+    with pytest.raises(ValueError, match="not 32"):
+        list(syzygy.all_dependencies(["KQRRBBNNPPPPPPPPvKQRRBBNNPPPPPPPP"]))

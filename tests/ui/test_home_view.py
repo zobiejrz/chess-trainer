@@ -432,6 +432,35 @@ def test_edit_plan_of_the_active_run(
     assert edited.today_label.text() == "0 / 1 today · 1 to go"
 
 
+@pytest.mark.parametrize("answer", [True, False])
+def test_edit_plan_ending_with_the_complete_cycle_asks_then_completes_the_run(
+    home: HomeView,
+    store: EventStore,
+    cycles: CycleManager,
+    planner: Planner,
+    dialogs: FakeDialogs,
+    clock: ManualClock,
+    answer: bool,
+) -> None:
+    cycles.start_cycle(DEFAULT_ID)
+    for _ in range(3):
+        solve_next(store, cycles, DEFAULT_ID)  # cycle 1 complete, cycle 2 not started
+    home.refresh()
+    dialogs.answers = [answer]
+    planner.plan = Plan(FixedDaysStrategy(7, 1), today(clock))
+    assert home.edit_plan(card(home, DEFAULT_ID).entry) is answer
+    [question] = dialogs.questions
+    assert "Cycle 1 of “Default” is complete" in question
+    assert dialogs.errors == []
+    if answer:
+        assert home.cards() == [] and row(home, DEFAULT_ID).train_action.isVisible()
+        [run] = cycles.runs(DEFAULT_ID)
+        assert run.status is RunStatus.COMPLETED
+    else:
+        assert store.events(DEFAULT_ID, types=(EventType.SCHEDULE_CHANGED,)) == []
+        assert cycles.state(DEFAULT_ID) is not None
+
+
 def test_edit_plan_without_changes_records_nothing(
     home: HomeView, store: EventStore, cycles: CycleManager, planner: Planner, clock: ManualClock
 ) -> None:

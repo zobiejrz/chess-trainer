@@ -18,6 +18,7 @@ from pathlib import Path
 import zstandard
 
 from chess_trainer import chesscore
+from chess_trainer.fileio import temp_prefix
 from chess_trainer.setfile.binary import MAX_VARINT, Reader, check_str, write_str, write_varint
 from chess_trainer.setfile.errors import SetFileError
 from chess_trainer.setfile.model import Puzzle, PuzzleSet, Section
@@ -386,7 +387,7 @@ def write_set(path: Path, pset: PuzzleSet) -> bytes:
     """
     payload = encode_payload(pset)
     data = compress(payload)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=temp_prefix(path), suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)

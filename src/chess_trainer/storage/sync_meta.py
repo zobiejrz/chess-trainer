@@ -26,7 +26,8 @@ FALLBACK_DEVICE_NAME = "This computer"
 
 
 class DeviceNameError(ValueError):
-    """Not a valid device name: 1 to 64 characters after trimming, no control character."""
+    """Not a valid device name: 1 to 64 characters after trimming, no control character or lone
+    surrogate."""
 
 
 def _get(conn: sqlite3.Connection, key: str) -> object:
@@ -82,6 +83,9 @@ def check_device_name(name: str) -> str:
         raise DeviceNameError(f"a device name has 1 to {DEVICE_NAME_MAX} characters: {name!r}")
     if any(unicodedata.category(char) == "Cc" for char in trimmed):
         raise DeviceNameError(f"a device name has no control character: {name!r}")
+    if any(unicodedata.category(char) == "Cs" for char in trimmed):
+        # not valid Unicode: it could not be written to a save file or a file name (§16.4)
+        raise DeviceNameError(f"a device name has no lone surrogate: {name!r}")
     return trimmed
 
 

@@ -32,6 +32,7 @@ from chess_trainer.savefile import (
     preview_undo,
     undo,
 )
+from chess_trainer.savefile import format as fmt
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.scheduling.cycles import RunStatus
 from chess_trainer.scheduling.plan import Plan
@@ -782,6 +783,37 @@ def test_a_failure_after_the_backup_points_to_undo(
     assert result.failed_after_backup
     assert result.problems[-1].kind is ProblemKind.CANNOT_ACCESS
     assert result.problems[-1].after_backup
+
+
+def test_a_renamed_file_is_cut_to_a_portable_name(
+    devices: Callable[[str], Device], tmp_path: Path
+) -> None:
+    desk, laptop = devices("desk"), devices("laptop")
+    desk.store.device_name = "\U0001f600" * 64  # 256 bytes of UTF-8
+    analysis, long_set = f"{'a' * 200}.pgn", f"{'b' * 249}.wpset"  # 204 and 255 bytes
+    (desk.paths.analysis_dir / analysis).write_text("1. e4 *\n", encoding="utf-8")
+    (laptop.paths.analysis_dir / analysis).write_text("1. d4 *\n", encoding="utf-8")
+    for root, pset in ((desk, tactics()), (laptop, replace(tactics(), set_id=uuid.UUID(int=99)))):
+        short = root.paths.sets_dir / "short.wpset"  # write_set's temporary name would not fit
+        write_set(short, pset)
+        short.rename(root.paths.sets_dir / long_set)
+
+    saved = desk.export(tmp_path)
+    preview = preview_merge(saved, laptop.store, laptop.paths)
+    planned = {f.kind.value: (f.action, f.path.name) for f in preview.files}
+    (renamed_action, renamed), (numbered_action, numbered) = planned["analysis"], planned["set"]
+    assert renamed_action is MergeAction.ADD_RENAMED and numbered_action is MergeAction.ADD
+    for name in (renamed, numbered):
+        assert fmt.is_portable_name(name), name
+    assert renamed.startswith("a" * 100)
+    assert renamed.endswith(f" (from {'\U0001f600' * 25}).pgn")  # the device cut to 100 bytes
+    assert numbered.endswith(" (2).wpset") and numbered.startswith("b" * 200)
+
+    laptop.merge(saved)  # nothing fails after the backup
+    files = files_of(laptop.paths)
+    assert files[f"analysis/{renamed}"] == b"1. e4 *\n"
+    assert files[f"analysis/{analysis}"] == b"1. d4 *\n"
+    assert files[f"sets/{numbered}"] == files_of(desk.paths)[f"sets/{long_set}"]
 
 
 # --- a randomised test: three devices ---------------------------------------------------------

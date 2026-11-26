@@ -453,6 +453,20 @@ class Coverage:
             self.reaches_back_to(start_ms) and end_ms - 1 <= self.covered_to_ms
         )
 
+    def holds_month(self, month: Month) -> bool:
+        """Whether every game of `month` up to `covered_to_ms` is cached: only then can a
+        "not modified" answer for its archive vouch for the cache (§13.5)."""
+        return self.covered_to_ms is not None and self.reaches_back_to(month.start_ms)
+
+    def usable_validators(self) -> dict[Month, MonthValidators]:
+        """The month validators to send with a refetch: those of months the coverage holds.
+        A month fetched only in part (a window starting mid-month) must be fetched whole."""
+        return {
+            month: v
+            for name, v in self.month_validators.items()
+            if (month := Month.parse(name)) is not None and self.holds_month(month)
+        }
+
     def age_ms(self, now_ms: int) -> int | None:
         """Staleness: how long ago the newest fetch ended; `None` if nothing is cached."""
         return None if self.covered_to_ms is None else max(0, now_ms - self.covered_to_ms)
@@ -627,12 +641,17 @@ class GameStore:
 
         validators = dict(updated.month_validators)
         validators.update((str(m), v) for m, v in (month_validators or {}).items())
+        # keep validators only for months the coverage holds whole: a month fetched in part
+        # answering "not modified" later would vouch for games never downloaded
+        start_reached = coverage.account_start_reached or account_start_reached
+        held = replace(updated, account_start_reached=start_reached, month_validators=validators)
+        validators = {str(m): v for m, v in held.usable_validators().items()}
         self._save_coverage(
             account,
             replace(
                 updated,
                 high_water_ms=high_water,
-                account_start_reached=coverage.account_start_reached or account_start_reached,
+                account_start_reached=start_reached,
                 month_validators=validators,
                 cached_counts={tc: n for tc, n in counts.items() if n > 0},
                 probe_count=updated.probe_count if probe_count is None else probe_count,
@@ -697,17 +716,31 @@ class GameStore:
         time_class: TimeClass | None = None,
         rated_only: bool = False,
     ) -> tuple[Game, ...]:
-        """The `n` most recent matching cached games (fewer if the cache has fewer), oldest
-        first. Reads months newest first and stops once it has enough."""
+        """The `n` most recent matching games inside the coverage (fewer if it holds fewer),
+        oldest first. Reads months newest first and stops once it has enough.
+
+        Games outside the coverage (left from before a reset, §13.5) are skipped: below a gap
+        they are not the most recent ones.
+        """
+        bounds = self._covered_bounds(account)
+        if bounds is None or n <= 0:
+            return ()
+        start_ms, end_ms = bounds
         found: list[Game] = []
         for month in reversed(self.months(account)):
+            if month.start_ms >= end_ms:
+                continue
             matching = [
-                g for g in self._month_games(account, month) if _matches(g, time_class, rated_only)
+                g
+                for g in self._month_games(account, month)
+                if _matches(g, time_class, rated_only)
+                and (start_ms is None or g.end_time >= start_ms)
+                and g.end_time < end_ms
             ]
             found = matching + found
-            if len(found) >= n:
+            if len(found) >= n or (start_ms is not None and month.start_ms <= start_ms):
                 break
-        return tuple(found[-n:]) if n > 0 else ()
+        return tuple(found[-n:])
 
     def newest_heads(
         self,
@@ -782,10 +815,25 @@ class GameStore:
         time_class: TimeClass | None = None,
         rated_only: bool = False,
     ) -> int:
-        """`len(last_games(...))`, from the records' heads (see `count_games`)."""
-        if n <= 0:
+        """`len(last_games(...))`, from the records' heads (see `count_games`): only games
+        inside the coverage count."""
+        bounds = self._covered_bounds(account)
+        if bounds is None or n <= 0:
             return 0
-        return min(n, self.count_games(account, time_class=time_class, rated_only=rated_only))
+        start_ms, end_ms = bounds
+        count = self.count_games(
+            account, time_class=time_class, rated_only=rated_only, start_ms=start_ms, end_ms=end_ms
+        )
+        return min(n, count)
+
+    def _covered_bounds(self, account: Account) -> tuple[int | None, int] | None:
+        """The coverage as `[start_ms, end_ms)` for `games` / `count_games` (`start_ms` `None`
+        back to the account's start); `None` when nothing is covered."""
+        coverage = self.coverage(account)
+        if coverage.covered_from_ms is None or coverage.covered_to_ms is None:
+            return None
+        start = None if coverage.account_start_reached else coverage.covered_from_ms
+        return start, coverage.covered_to_ms + 1
 
     def satisfies(self, criteria: ReportCriteria, now: Instant, rollover_hour: int) -> bool:
         """Whether the cache alone can build a report for `criteria` (§13.5).

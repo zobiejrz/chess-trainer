@@ -36,6 +36,8 @@ from chess_trainer.tablebase.manifest import TableFile, load_bundled_manifest
 _WDL_SUFFIX = ".rtbw"
 _DTZ_SUFFIX = ".rtbz"
 _FIFTY_MOVE_PLIES = 100
+_MAX_PIECES = 7
+"""The most pieces a Syzygy table holds."""
 _CHUNK = 1 << 20
 
 
@@ -204,7 +206,10 @@ class TablebaseService:
             return Unsupported(UnsupportedReason.CASTLING_RIGHTS)
         if board.is_insufficient_material():
             return None  # a draw whatever the tables hold
-        missing = _required_tables(syzygy.calc_key(board)) - self._available
+        key = syzygy.calc_key(board)
+        if len(key) - 1 > _MAX_PIECES:  # no such table, and its closure would take ages
+            return Unsupported(UnsupportedReason.MISSING_TABLES, key)
+        missing = _required_tables(key) - self._available
         if missing:
             return Unsupported(UnsupportedReason.MISSING_TABLES, ", ".join(sorted(missing)))
         return None

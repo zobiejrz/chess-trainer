@@ -279,10 +279,9 @@ def test_missing_tables_block_the_whole_page_and_show_progress(harness: Harness)
     cards = view.pure_section.cards
     assert cards and not any(card.play_button.isEnabled() for card in cards)
     assert cards[0].play_button.toolTip().startswith("Needs the downloads")
-    # the download finishes while the page is open (the Engines tab): seen on the next show
+    # the download finishes in the Engines tab while the page stays shown behind the dialog
     harness.checks.tables = TablebaseStatus(Path("/tb"), 290, 290)
-    view.hide()
-    view.show()
+    view.recount_tables()
     assert not visible(view.notice)
     assert view.play_button.isEnabled()
     assert all(card.play_button.isEnabled() for card in cards)

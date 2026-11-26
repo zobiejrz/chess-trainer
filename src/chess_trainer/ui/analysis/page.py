@@ -650,6 +650,7 @@ class AnalysisPage(QWidget):
 
     def _show_move_menu(self, path: NodePath, where: QPoint) -> None:
         menu = QMenu(self)
+        menu.aboutToHide.connect(menu.deleteLater)  # one per right-click: freed once used
         entries = (
             (tr("analysis.promote"), lambda: self.promote(path), any(path)),
             (tr("analysis.make_main_line"), lambda: self.make_main_line(path), any(path)),

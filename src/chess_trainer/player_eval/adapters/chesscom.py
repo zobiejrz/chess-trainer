@@ -24,10 +24,12 @@ from chess_trainer.player_eval.adapters.base import (
     ProfileStats,
     TimeClassStats,
     bad_response,
+    ended_in,
     integer,
     obj,
     opt_int,
     opt_text,
+    opt_time_ms,
     text,
     track,
 )
@@ -143,13 +145,12 @@ class ChessComAdapter:
             profile, stats = obj(profile), obj(stats)
             per_class = {tc: _class_stats(stats.get(key)) for key, tc in STATS_KEYS.items()}
             country = opt_text(profile.get("country"))
-            joined, seen = opt_int(profile.get("joined")), opt_int(profile.get("last_online"))
             return ProfileStats(
                 account,
                 real_name=opt_text(profile.get("name")),
                 avatar_url=opt_text(profile.get("avatar")),
-                joined_ms=None if joined is None else joined * 1000,
-                last_online_ms=None if seen is None else seen * 1000,
+                joined_ms=opt_time_ms(profile.get("joined"), unit_ms=1000),
+                last_online_ms=opt_time_ms(profile.get("last_online"), unit_ms=1000),
                 country=country.rstrip("/").rsplit("/", 1)[-1] if country else None,
                 per_class={tc: s for tc, s in per_class.items() if s is not None},
             )
@@ -216,12 +217,8 @@ class ChessComAdapter:
         except Malformed, KeyError:
             raise bad_response(url) from None
         parsed = [parse_game(raw, account) for raw in games]
-        in_range = [
-            item
-            for item in parsed
-            if not isinstance(item, Game) or since_ms <= item.end_time <= until_ms
-        ]
-        in_range.sort(key=lambda i: i.end_time if isinstance(i, Game) else 0, reverse=True)
+        in_range = [item for item in parsed if ended_in(item, since_ms, until_ms)]
+        in_range.sort(key=lambda i: i.end_time or 0, reverse=True)
         for item in in_range:
             ctx.check_cancel()
             yield track(item, ctx)
@@ -263,9 +260,15 @@ def parse_game(raw: Any, account: Account) -> Game | Excluded:
     try:
         return _parse(obj(raw), account, game_id)
     except _Exclude as exc:
-        return Excluded(exc.reason, game_id)
+        return Excluded(exc.reason, game_id, _end_ms(raw))
     except Malformed, KeyError, TypeError, ValueError:
-        return Excluded(ExclusionReason.MALFORMED, game_id)
+        return Excluded(ExclusionReason.MALFORMED, game_id, _end_ms(raw))
+
+
+def _end_ms(raw: Any) -> int | None:
+    """An excluded game's end time (UTC ms), if its `end_time` (seconds) is usable."""
+    seconds = opt_int(raw.get("end_time")) if isinstance(raw, Mapping) else None
+    return None if seconds is None else seconds * 1000
 
 
 class _Exclude(Exception):

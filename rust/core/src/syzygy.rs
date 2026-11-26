@@ -151,6 +151,10 @@ pub struct NameError(pub String);
 
 /// Every table a probe of these materials may read (python-chess's `all_dependencies`), sorted:
 /// their own tables and those reachable by captures and promotions, KvK left out.
+///
+/// A material of more than `MAX_PIECES` pieces is an error, where python-chess computes the
+/// closure: no such table exists, and the closure grows combinatorially with the pieces (a
+/// 26-piece key took 90 s and gigabytes; 32 pieces would never finish).
 pub fn dependencies<S: AsRef<str>>(targets: &[S]) -> Result<Vec<String>, NameError> {
     let mut pending = Vec::new();
     for target in targets {
@@ -164,6 +168,12 @@ pub fn dependencies<S: AsRef<str>>(targets: &[S]) -> Result<Vec<String>, NameErr
             .all(|c| rank(c).is_some())
         {
             return Err(NameError(format!("not a material key: {target:?}")));
+        }
+        let count = white.chars().count() + black.chars().count();
+        if count > MAX_PIECES as usize {
+            return Err(NameError(format!(
+                "syzygy tables support up to {MAX_PIECES} pieces, not {count}: {target:?}"
+            )));
         }
         pending.push((white.to_owned(), black.to_owned()));
     }
@@ -573,6 +583,24 @@ mod tests {
         assert!(dependencies(&["KvK"]).unwrap().is_empty());
         assert!(dependencies(&["xyz"]).is_err());
         assert!(dependencies(&["KAvK"]).is_err());
+    }
+
+    #[test]
+    fn dependencies_refuse_more_than_seven_pieces() {
+        // seven pieces is the largest table: its closure is computed
+        assert!(
+            dependencies(&["KQRPvKQR"])
+                .unwrap()
+                .contains(&"KQRPvKQR".to_owned())
+        );
+        let refused = dependencies(&["KQRPvKQRP"]).unwrap_err();
+        assert_eq!(
+            refused.0,
+            "syzygy tables support up to 7 pieces, not 8: \"KQRPvKQRP\""
+        );
+        // the full board answers at once instead of computing millions of tables
+        assert!(dependencies(&["KQRRBBNNPPPPPPPPvKQRRBBNNPPPPPPPP"]).is_err());
+        assert!(dependencies(&["KQvK", "KQRPvKQRPP"]).is_err());
     }
 
     #[test]

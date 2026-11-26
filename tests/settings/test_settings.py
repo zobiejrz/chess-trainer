@@ -86,6 +86,55 @@ def test_unreadable_file_means_defaults(tmp_path: Path, text: str) -> None:
     assert load_settings(path) == Settings()
 
 
+def test_deeply_nested_file_means_defaults(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text("[" * 100_000 + "]" * 100_000, encoding="utf-8")
+    assert load_settings(path) == Settings()
+
+
+def test_text_that_cannot_be_written_back_is_dropped(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """JSON's `\\ud800` escapes decode to lone surrogates, which UTF-8 cannot hold: such values
+    fall back or are dropped on load, so every later save still works (§9.1)."""
+    path = tmp_path / "settings.json"
+    path.write_text(
+        json.dumps(
+            {
+                "rollover_hour": 7,
+                "engines": {"stockfish_path": "/x/\ud800"},
+                "user_agent": {"username": "me\udcff"},
+                "player_eval": {"players": [{"name": "a"}, {"name": "b\ud800"}], "x": 1},
+                "custom\ud800": 1,
+                "window": {"geometry": "\udfff"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    with caplog.at_level(logging.WARNING):
+        store = SettingsStore(path)
+    assert store.current.rollover_hour == 7
+    assert store.current.stockfish_path is None
+    assert store.current.user_agent_username == Settings().user_agent_username
+    assert store.current.extra["player_eval"] == {"players": [{"name": "a"}, {}], "x": 1}
+    assert "custom\ud800" not in store.current.extra
+    assert store.current.extra["window"] == {}
+    store.update(sound_enabled=False)
+    assert "cannot save" not in caplog.text
+    assert load_settings(path).sound_enabled is False
+
+
+def test_a_save_that_cannot_encode_is_logged_not_raised(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = SettingsStore(tmp_path / "settings.json", Settings(extra={"note": "\ud800"}))
+    with caplog.at_level(logging.WARNING):
+        store.update(sound_enabled=False)
+    assert store.current.sound_enabled is False
+    assert "cannot save" in caplog.text
+    assert not list(tmp_path.glob("*.tmp"))  # the temporary file is removed
+
+
 def test_byte_order_mark_keeps_the_settings(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     path.write_bytes(b"\xef\xbb\xbf" + b'{"rollover_hour": 7, "animation_ms": 0}')

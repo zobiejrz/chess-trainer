@@ -5,8 +5,8 @@
 //! (`tests/savefile/test_native_events.py`) hold the fast path against Python's line reader.
 
 use chesscore::wpsave::{
-    ErrorKind, Event, EventKind, EventsError, EventsTable, MAX_LINE_BYTES, Member, Pending,
-    Tallies, Uci, View, encode_events, frame, parse_line,
+    ErrorKind, Event, EventKind, EventsError, EventsTable, MAX_LINE_BYTES, MAX_TS_MS, Member,
+    Pending, Tallies, Uci, View, encode_events, frame, parse_line,
 };
 
 const O1: u128 = 0x0011_2233_4455_6677_8899_aabb_ccdd_eeff;
@@ -265,6 +265,8 @@ fn the_fast_path_leaves_everything_unusual_to_python() {
         edit(r#""s":3"#, r#""s":9007199254740992"#),
         edit(r#""c":1"#, r#""c":0"#),
         edit(r#""ord":1793836805123"#, r#""ord":1793836805122"#),
+        edit(r#""ord":1793836805123"#, r#""ord":32503680000000"#),
+        edit(r#""ord":1793836805123"#, r#""ord":9007199254740991"#),
         edit(r#""sh":2"#, r#""sh":0"#),
         edit(r#""m":"e2e4""#, r#""m":"E2E4""#),
         edit(r#""m":"e2e4""#, r#""m":"e7e8k""#),
@@ -301,7 +303,7 @@ fn the_record_bounds_hold_on_the_fast_path() {
         edit(r#""off":3600"#, r#""off":86399"#),
         edit(r#""off":3600"#, r#""off":-86399"#),
         edit(r#""s":3"#, r#""s":9007199254740991"#),
-        edit(r#""ord":1793836805123"#, r#""ord":9007199254740991"#),
+        edit(r#""ord":1793836805123"#, r#""ord":32503679999999"#),
         edit(r#""sh":2"#, r#""sh":9007199254740991"#),
         edit(r#""m":"e2e4""#, r#""m":"a7a8n""#),
     ];
@@ -589,15 +591,16 @@ fn random_events_written_read_back_the_same() {
         EventKind::PuzzleSolved,
     ];
     let max = (1i64 << 53) - 1;
+    let max_ts = MAX_TS_MS; // `ts` and `ord` end before the year 3000 (§16.4)
     for _ in 0..20_000 {
         let kind = *rng.pick(&kinds);
         let random = [rng.next(), rng.next(), rng.next()];
-        let ts = *rng.pick(&[0, 1, max, (random[0] % (max as u64)) as i64]);
+        let ts = *rng.pick(&[0, 1, max_ts, (random[0] % (max_ts as u64)) as i64]);
         let uci: &[&[u8]] = &[b"a1h8", b"e7e8q", b"h2h1n", b"b7b8r", b"c2c1b"];
         let event = Event {
             origin: u128::from(rng.next()) << 64 | u128::from(rng.next()),
             seq: *rng.pick(&[1, max, (random[1] % (max as u64)).max(1) as i64]),
-            ord: *rng.pick(&[ts, max]),
+            ord: *rng.pick(&[ts, max_ts]),
             kind,
             ts,
             off: *rng.pick(&[0, 86_399, -86_399, -18_000]),

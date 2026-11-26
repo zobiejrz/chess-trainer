@@ -18,13 +18,16 @@ from chess_trainer.pure_endgames.play import (
     Attempt,
     AttemptError,
     Ending,
+    Failure,
     Mistake,
     Phase,
     TablesError,
+    TurnResult,
     best_move,
     choose_reply,
     options,
     prepare,
+    trainee_options,
     turn,
 )
 from chess_trainer.tablebase.service import (
@@ -41,6 +44,8 @@ KRK = "7k/8/6K1/8/8/8/8/R7 w - - 0 1"
 KQK_STALEMATE = "7k/4Q3/6K1/8/8/8/8/8 w - - 0 1"
 """Qf7 stalemates, Qe8# mates."""
 KR_OPEN = "8/8/8/3k4/8/8/8/K1R5 w - - 0 1"
+KR_OPEN_LATE = "8/8/8/3k4/8/8/8/K1R5 w - - 98 50"
+"""KR_OPEN two plies before the 50-move rule."""
 LUCENA = "1K6/1P1k4/8/8/8/8/r7/2R5 w - - 0 1"
 """White promotes on b8 once the king steps aside."""
 
@@ -163,11 +168,81 @@ def test_a_win_lost_to_the_fifty_move_rule_is_named() -> None:
     assert attempt.judge(M("c1c3")) is Mistake.LOST_WIN
 
 
+def test_no_winning_move_left_is_a_failed_draw_by_repetition() -> None:
+    """Slow moves bring the position back twice; the only winning move would let the opponent
+    repeat it a third time, so the game is a draw and the attempt fails (it never waits for a
+    move that cannot come)."""
+    attempt = Attempt(card(KR_OPEN), card(KR_OPEN).positions[0])
+    for uci in ("c1c2", "d5d4", "c2c1", "d4d5"):
+        attempt.board.push(M(uci))
+    attempt.ready(prepare(FakeTables(), attempt.board))
+    request = attempt.play(M("c1c2"))  # its position comes a second time
+    assert request is not None
+    request.push(M("d5d4"))  # and so does the reply's
+    only_c2c1 = FakeTables(white=Result.DRAW, moves={"c2c1": (Result.WIN, 10)})
+    attempt.apply(TurnResult(M("d5d4"), prepare(only_c2c1, request)))
+    assert phase(attempt) is Phase.FAILED
+    assert attempt.failure is Failure.REPETITION and attempt.ending is None
+    assert attempt.options == () and attempt.hint() is None
+    with pytest.raises(AttemptError):
+        attempt.judge(M("c2c1"))
+
+
+def test_no_move_keeping_the_win_fails_with_its_reason() -> None:
+    fifty = FakeTables(white=Result.DRAW, moves={"c1c2": (Result.DRAW, 30)})
+    attempt = ready(fifty, card(KR_OPEN))
+    assert phase(attempt) is Phase.FAILED and attempt.failure is Failure.FIFTY_MOVES
+    attempt = ready(FakeTables(white=Result.DRAW), card(KR_OPEN))
+    assert phase(attempt) is Phase.FAILED and attempt.failure is Failure.NO_WIN
+
+
+def test_a_draw_card_never_fails() -> None:
+    draw = card("8/8/8/8/8/3k4/4P3/4K3 b - - 0 1", Task.DRAW, chesscore.BLACK, "KPvK")
+    attempt = ready(FakeTables(white=Result.DRAW, black=Result.LOSS), draw)
+    assert phase(attempt) is Phase.YOUR_MOVE and attempt.failure is None
+
+
+def test_a_win_on_the_fifty_move_boundary_is_checked_by_looking_ahead() -> None:
+    """Rc2 is a win in 10 by the (fake) tables, but two plies before the 50-move rule the
+    opponent's reply reaches it: too slow. A mate stays a win."""
+    board = chesscore.Board(KR_OPEN_LATE)
+    judged = {e.move.uci(): e for e in trainee_options(FakeTables(), board)}
+    assert judged["c1c2"] == MoveEval(M("c1c2"), Result.DRAW, 10)  # the DTZ is kept
+    attempt = ready(FakeTables(), card(KR_OPEN_LATE))
+    assert phase(attempt) is Phase.FAILED and attempt.failure is Failure.FIFTY_MOVES
+    mate = chesscore.Board("7k/8/6K1/8/8/8/8/R7 w - - 98 50")
+    assert {e.move.uci(): e.result for e in trainee_options(FakeTables(), mate)}["a1a8"] is (
+        Result.WIN
+    )
+
+
+def test_the_hint_is_never_a_mistake() -> None:
+    # c1c2 d5d4 c2c1 d4d5 c1c2 d5d4: c2c1 is the fastest win by these tables, but it would let
+    # the opponent repeat the start a third time
+    attempt = Attempt(card(KR_OPEN), card(KR_OPEN).positions[0])
+    for uci in ("c1c2", "d5d4", "c2c1", "d4d5", "c1c2", "d5d4"):
+        attempt.board.push(M(uci))
+    attempt.ready(prepare(FakeTables(moves={"c2c1": (Result.WIN, 2)}), attempt.board))
+    assert best_move(attempt.options) == M("c2c1")
+    hint = attempt.hint()
+    assert hint is not None and hint != M("c2c1") and attempt.judge(hint) is None
+
+
+def test_the_attacker_never_prefers_a_draw_lost_on_the_board() -> None:
+    """On a draw card the attacker picks among drawing moves; a draw that only the 50-move rule
+    saves (a negative DTZ: lost on the board) comes after any other, traps or not."""
+    board = chesscore.Board("8/8/8/8/8/3k4/4P3/4K3 b - - 0 1")
+    blessed = {m.uci(): (Result.DRAW, -40) for m in board.legal_moves if m.uci() != "d3e4"}
+    tables = FakeTables(white=Result.DRAW, black=Result.DRAW, moves=blessed)
+    for seed in range(5):
+        assert choose_reply(tables, board, random.Random(seed)) == M("d3e4")
+
+
 def test_slower_winning_moves_are_fine() -> None:
     tables = FakeTables(moves={"c1c2": (Result.WIN, 40), "c1c8": (Result.WIN, 8)})
     attempt = ready(tables, card(KR_OPEN))
     assert attempt.judge(M("c1c2")) is None
-    assert best_move(attempt.options) == M("c1c8")  # the hint is the fastest
+    assert attempt.hint() == M("c1c8")  # the hint is the fastest
 
 
 def test_the_opponent_resists_longest() -> None:
@@ -254,7 +329,9 @@ def test_best_moves_win_against_perfect_defence(tb: TablebaseService) -> None:
     attempt.ready(prepare(tb, attempt.board))
     rng = random.Random(1)
     while phase(attempt) is Phase.YOUR_MOVE:
-        request = attempt.play(best_move(attempt.options))
+        hint = attempt.hint()
+        assert hint is not None
+        request = attempt.play(hint)
         if request is not None:
             attempt.apply(turn(tb, request, rng))
         assert attempt.trainee_moves <= 20  # K+Q v K mates in at most 10
@@ -278,3 +355,48 @@ def test_shuffling_is_stopped_before_the_opponent_can_repeat(tb: TablebaseServic
         assert request is not None
         attempt.apply(turn(tb, request, rng))
     pytest.fail("the shuffle was never stopped")
+
+
+def test_a_rounded_dtz_on_the_boundary_is_too_slow(tb: TablebaseService) -> None:
+    """KBBvK stores its DTZ rounded: Bd6 reads as a win with DTZ 4 at clock 96, but the mate
+    comes a ply too late. Looking ahead names it too slow instead of accepting it."""
+    c = card("8/8/8/1B2B3/8/k7/2K5/8 w - - 96 49", material="KBBvK")
+    attempt = Attempt(c, c.positions[0])
+    attempt.ready(prepare(tb, attempt.board))
+    if phase(attempt) is Phase.YOUR_MOVE:
+        assert attempt.judge(M("e5d6")) is Mistake.FIFTY_MOVES
+    else:
+        assert attempt.failure is Failure.FIFTY_MOVES
+    late = card("8/6B1/6B1/8/5K2/7k/8/8 w - - 88 45", material="KBBvK")
+    attempt = ready(tb, late)  # type: ignore[arg-type]
+    assert phase(attempt) is Phase.FAILED and attempt.failure is Failure.FIFTY_MOVES
+
+
+def test_an_exact_win_on_the_boundary_stands(tb: TablebaseService) -> None:
+    """Qb7+ wins exactly on the 50-move boundary (Kxb7 is forced, and the capture starts the
+    clock again): the look-ahead keeps it, so the trainee is not stuck."""
+    c = card("8/K7/8/8/1qr5/8/6k1/8 b - - 98 50", Task.WIN, chesscore.BLACK, "KQRvK")
+    attempt = ready(tb, c)  # type: ignore[arg-type]
+    assert phase(attempt) is Phase.YOUR_MOVE
+    assert attempt.judge(M("b4b7")) is None
+
+
+def test_play_on_the_real_tables_never_gets_stuck(tb: TablebaseService) -> None:
+    """Random sound moves on every win card: each attempt ends in success or a failed draw,
+    and the hint is always a move the judge accepts."""
+    rng = random.Random(3)
+    for c in load_positions().cards:
+        if c.task is not Task.WIN:
+            continue
+        attempt = Attempt(c, rng.choice(c.positions))
+        attempt.ready(prepare(tb, attempt.board))
+        for _ in range(150):
+            if phase(attempt) is not Phase.YOUR_MOVE:
+                break
+            hint = attempt.hint()
+            assert hint is not None and attempt.judge(hint) is None
+            sound = [e.move for e in attempt.options if attempt.judge(e.move) is None]
+            request = attempt.play(rng.choice(sound))
+            if request is not None:
+                attempt.apply(turn(tb, request, rng))
+        assert phase(attempt) in (Phase.SUCCESS, Phase.FAILED), (c.id, attempt.board.fen())

@@ -99,11 +99,16 @@ pub fn syzygy_key(board: PyRef<'_, Board>) -> String {
     syzygy::material_key(board.position())
 }
 
-/// python-chess's `all_dependencies(targets)`, sorted (`ValueError` for a malformed key).
+/// python-chess's `all_dependencies(targets)`, sorted (`ValueError` for a malformed key or one
+/// of more than 7 pieces). The closure is computed with the GIL released (invariant 6).
 #[pyfunction]
-pub fn syzygy_dependencies(targets: Vec<Bound<'_, PyString>>) -> PyResult<Vec<String>> {
+pub fn syzygy_dependencies(
+    py: Python<'_>,
+    targets: Vec<Bound<'_, PyString>>,
+) -> PyResult<Vec<String>> {
     let targets: Vec<String> = targets.iter().map(|t| text(t).into_owned()).collect();
-    syzygy::dependencies(&targets).map_err(|e| PyValueError::new_err(e.0))
+    py.detach(|| syzygy::dependencies(&targets))
+        .map_err(|e| PyValueError::new_err(e.0))
 }
 
 /// python-chess's `is_tablename(name, one_king=…, piece_count=…, normalized=…)`.

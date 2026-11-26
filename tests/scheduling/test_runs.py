@@ -309,6 +309,7 @@ def test_editing_the_plan_recomputes_todays_quota(
     manager.start_run(set_id, Plan(HalvingStrategy(), OCT_3))
     assert manager.daily_quota(set_id).quota == 1  # 10 over 28 days
     state = manager.change_schedule(set_id, CustomStrategy((2, 1)))
+    assert state is not None
     assert state.length_days == 2 and state.start_day == OCT_3  # the start stays planned
     assert manager.daily_quota(set_id).quota == 5
     [event] = store.events(set_id, types=(EventType.SCHEDULE_CHANGED,))

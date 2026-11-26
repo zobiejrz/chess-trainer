@@ -18,6 +18,7 @@ import functools
 import json
 import logging
 import os
+import unicodedata
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -294,12 +295,23 @@ def _loaded(folder: Path, names: Mapping[str, str], opening: bool) -> dict[uuid.
 
 def _numbered(names: Mapping[str, str], stem: str, suffix: str) -> str:
     """`{stem}{suffix}`, or `{stem} (n){suffix}` with the first n ≥ 2 whose name is free (§4.2
-    *Add*)."""
-    candidate, n = f"{stem}{suffix}", 1
+    *Add*), the stem cut to keep the name portable (§16.12)."""
+    candidate, n = _fitted(stem, suffix), 1
     while fmt.same_name_key(candidate) in names:
         n += 1
-        candidate = f"{stem} ({n}){suffix}"
+        candidate = _fitted(stem, f" ({n}){suffix}")
     return candidate
+
+
+def _fitted(stem: str, tail: str) -> str:
+    """`stem + tail` in NFC, `stem` cut a character at a time until the name fits in 255 bytes
+    of UTF-8 (§16.4 *Portable file names*); `tail` is kept whole, so names that differ in it stay
+    different."""
+    while True:
+        name = unicodedata.normalize("NFC", stem + tail)
+        if len(stem) <= 1 or len(name.encode("utf-8")) <= fmt.MAX_FILE_NAME_BYTES:
+            return name
+        stem = stem[:-1]
 
 
 def _stem(name: str, suffix: str) -> str:
@@ -398,11 +410,11 @@ def _plan_analysis(
     if _read(folder / local) == entry.data:
         plan.add(entry, folder / local, MergeAction.SAME)
         return
-    stem = FROM_DEVICE.format(stem=_stem(entry.name, ".pgn"), device=_portable(device))
-    stem = stem[: -len(".pgn")]
+    stem = _stem(entry.name, ".pgn")
+    tail = FROM_DEVICE.format(stem="", device=_portable(device))  # " (from …).pgn"
     n = 1
     while True:
-        candidate = f"{stem}.pgn" if n == 1 else f"{stem} ({n}).pgn"
+        candidate = _fitted(stem, tail if n == 1 else f"{tail[: -len('.pgn')]} ({n}).pgn")
         existing = names.get(fmt.same_name_key(candidate))
         if existing is None:
             names[fmt.same_name_key(candidate)] = candidate
@@ -414,9 +426,18 @@ def _plan_analysis(
         n += 1
 
 
+DEVICE_LABEL_BYTES = 100
+"""The most UTF-8 bytes of a device name in a renamed analysis, so the analysis's own name keeps
+room (§16.12)."""
+
+
 def _portable(device: str) -> str:
-    """The device name with each character not allowed in a portable name replaced by `_`."""
-    return "".join("_" if c in fmt.NOT_PORTABLE_CHARACTERS else c for c in device)
+    """The device name with each character not allowed in a portable name replaced by `_`, cut
+    to `DEVICE_LABEL_BYTES`."""
+    label = "".join("_" if c in fmt.NOT_PORTABLE_CHARACTERS else c for c in device)
+    while len(label.encode("utf-8")) > DEVICE_LABEL_BYTES:
+        label = label[:-1]
+    return label
 
 
 def _plan_files(

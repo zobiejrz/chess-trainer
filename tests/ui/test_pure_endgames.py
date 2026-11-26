@@ -9,7 +9,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QEvent, QPointF, Qt
+import shiboken6
+from PySide6.QtCore import QEvent, QObject, QPointF, Qt, QThread
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QPushButton
 from pytestqt.qtbot import QtBot
@@ -24,7 +25,7 @@ from chess_trainer.pure_endgames import (
     Task,
     load_positions,
 )
-from chess_trainer.pure_endgames.play import Ending, Mistake, Phase
+from chess_trainer.pure_endgames.play import Ending, Failure, Mistake, Phase
 from chess_trainer.settings import Settings, SettingsStore
 from chess_trainer.tablebase.service import MoveEval, Result
 from chess_trainer.ui.pure_endgame_help import HELP, PureEndgameHelpDialog
@@ -257,6 +258,28 @@ def test_a_lost_win_is_named(qtbot: QtBot, make_view: object) -> None:
     assert view.status()[0] == "That move gives up the win: try again"
 
 
+def test_a_position_with_no_winning_move_left_is_a_failed_draw(
+    qtbot: QtBot, make_view: object
+) -> None:
+    """Two plies before the 50-move rule no move can win in time (the fake tables count every
+    rook move a win in 10): the game is a draw and the position failed; the board takes no
+    moves, nothing advances by itself, and Retry plays it again."""
+    view = make_view("8/8/8/3k4/8/8/8/K1R5 w - - 98 50")  # type: ignore[operator]
+    view.start("krk")
+    qtbot.waitUntil(lambda: view.attempt is not None and view.attempt.phase is Phase.FAILED)
+    assert view.attempt.failure is Failure.FIFTY_MOVES
+    assert view.status() == (
+        "Draw by the 50-move rule: the win can no longer be completed in time. Position failed",
+        Tone.BAD,
+    )
+    assert Sound.WRONG in view.recorder.played
+    assert not view.board.is_interactive() and not view.hint_button.isEnabled()
+    assert view.retry_button.isEnabled() and view.next_button.isEnabled()
+    first = view.attempt
+    view.retry()
+    assert view.attempt is not first and view.attempt.phase is Phase.FAILED
+
+
 def test_the_opponent_replies_on_the_worker(qtbot: QtBot, make_view: object) -> None:
     view = make_view(KR_OPEN)  # type: ignore[operator]
     view.start("krk")
@@ -303,6 +326,22 @@ def test_leaving_stops_the_worker(qtbot: QtBot, make_view: object) -> None:
         view.back_button.click()
     assert view.attempt is None
     assert view._thread is None
+
+
+def test_each_card_played_frees_its_worker(qtbot: QtBot, make_view: object) -> None:
+    """A stopped worker thread, its worker and its request signals are freed: playing card
+    after card leaves nothing behind on the view."""
+    view = make_view(KRK)  # type: ignore[operator]
+    workers: list[QObject] = []
+    for _ in range(3):
+        view.start("krk")
+        ready(qtbot, view)
+        assert view._thread is not None
+        workers.append(view._thread.worker)
+        view.shutdown()
+    qtbot.waitUntil(lambda: not view.findChildren(QThread))
+    assert not [child for child in view.children() if type(child).__name__ == "_Requests"]
+    assert not any(shiboken6.isValid(worker) for worker in workers)
 
 
 def test_an_unknown_card_or_missing_tables_show_a_message(qtbot: QtBot, make_view: object) -> None:

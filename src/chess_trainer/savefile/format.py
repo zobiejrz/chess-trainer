@@ -45,6 +45,7 @@ from typing import Any, BinaryIO, ClassVar, NoReturn
 import zstandard
 
 from chess_trainer import chesscore
+from chess_trainer.clock import MAX_TS_MS
 from chess_trainer.scheduling.strategies import strategy_from_config
 from chess_trainer.settings.synced import (
     DEVICE_LOCAL_PLAYER_EVAL_SETTINGS,
@@ -633,8 +634,8 @@ def _check_event(
 ) -> None:
     """An `EventRecord`'s checks on its field values, so `verify` makes none (§16.5)."""
     _check_int('"s"', origin_seq, 1)
-    _check_int('"ts"', ts_ms, 0)
-    _check_int('"ord"', ord_, ts_ms)
+    _check_int('"ts"', ts_ms, 0, MAX_TS_MS)
+    _check_int('"ord"', ord_, ts_ms, MAX_TS_MS)
     _check_offset('"off"', utc_offset_s)
     _check_int('"c"', cycle, 1)
     if not isinstance(type_, EventType):
@@ -742,7 +743,7 @@ class KnownSetRecord:
                 raise _Invalid('"lines_digest" must be 32 bytes')
             _check_str('"name"', self.name)
             _check_int('"puzzle_count"', self.puzzle_count, 1, MAX_PUZZLE_COUNT)
-            _check_int('"first_seen_ms"', self.first_seen_ms, 0)
+            _check_int('"first_seen_ms"', self.first_seen_ms, 0, MAX_TS_MS)
         except _Invalid as exc:
             raise RecordError(str(exc)) from None
 
@@ -761,7 +762,7 @@ class TombstoneRecord:
     def __post_init__(self) -> None:
         try:
             _check_int('"s"', self.origin_seq, 1)
-            _check_int('"ord"', self.ord)
+            _check_int('"ord"', self.ord, 0, MAX_TS_MS)
             if not isinstance(self.kind, TombstoneKind):
                 raise _Invalid(f'"kind" is not a tombstone kind: {self.kind!r}')
             if self.kind is TombstoneKind.ERASE_ALL:
@@ -797,8 +798,8 @@ class EndgameAttemptRecord:
         a = self.attempt
         try:
             _check_int('"s"', a.origin_seq, 1)
-            _check_int('"ts"', a.ts_ms, 0)
-            _check_int('"ord"', a.ord, a.ts_ms)
+            _check_int('"ts"', a.ts_ms, 0, MAX_TS_MS)
+            _check_int('"ord"', a.ord, a.ts_ms, MAX_TS_MS)
             _check_offset('"off"', a.utc_offset_s)
         except _Invalid as exc:
             raise RecordError(str(exc)) from None
@@ -828,8 +829,8 @@ class PuzzleAttemptRecord:
         a = self.attempt
         try:
             _check_int('"s"', a.origin_seq, 1)
-            _check_int('"ts"', a.ts_ms, 0)
-            _check_int('"ord"', a.ord, a.ts_ms)
+            _check_int('"ts"', a.ts_ms, 0, MAX_TS_MS)
+            _check_int('"ord"', a.ord, a.ts_ms, MAX_TS_MS)
             _check_offset('"off"', a.utc_offset_s)
         except _Invalid as exc:
             raise RecordError(str(exc)) from None
@@ -892,7 +893,7 @@ class OpeningsDoc:
 
     def __post_init__(self) -> None:
         try:
-            _check_int('"modified_ms"', self.modified_ms, 0)
+            _check_int('"modified_ms"', self.modified_ms, 0, MAX_TS_MS)
             _check_json(self.document, '"document"')
         except _Invalid as exc:
             raise RecordError(str(exc)) from None
@@ -987,7 +988,7 @@ class Manifest:
         if not isinstance(version, str) or len(version) > MAX_APP_VERSION_CHARS:
             raise _Invalid(f'"app_version" must be a string of at most 100 characters: {version!r}')
         _utf8_size(version, '"app_version"')
-        _check_int('"created_ms"', self.created_ms, 0)
+        _check_int('"created_ms"', self.created_ms, 0, MAX_TS_MS)
         _check_offset('"utc_offset_s"', self.utc_offset_s)
         try:
             if check_device_name(self.device.name) != self.device.name:
