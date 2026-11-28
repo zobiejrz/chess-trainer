@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer import APP_ID, APP_NAME, __version__, chesscore
+from chess_trainer import APP_ID, APP_NAME, RELEASES_URL, __version__, chesscore
 from chess_trainer.audio import BackgroundPlayer
 from chess_trainer.audio.loader import Player
 from chess_trainer.clock import Clock, SystemClock
@@ -92,6 +92,8 @@ from chess_trainer.ui.sidebar import Page, Sidebar
 from chess_trainer.ui.solving_view import SolvingView
 from chess_trainer.ui.sound import SoundBackend, SoundService
 from chess_trainer.ui.threads import lingering, wait_for_lingering
+from chess_trainer.ui.updates import UpdateMonitor, ask_about_updates_on_first_launch
+from chess_trainer.updates import Fetch
 
 if TYPE_CHECKING:  # the pages built on first use, and what only they need (see the module)
     from chess_trainer.analysis import Opened
@@ -234,6 +236,7 @@ class MainWindow(QMainWindow):
         openings: OpeningLibrary | None = None,
         folders: FolderStore | None = None,
         show_info: InfoViewer | None = None,
+        updates: UpdateMonitor | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`pieces_dir` is the user piece-set folder (§9.2); `None` lists bundled sets only.
@@ -245,7 +248,9 @@ class MainWindow(QMainWindow):
         opening files and folders whose About the solving view's "i" shows (§14.10); `show_info`
         shows an About (default: the modal dialog; the attribute of that name, for tests).
         `players` is the shared player list (§13.3): pages that show players connect to its
-        `changed` signal. `piece_sets` is the scan the views were built with."""
+        `changed` signal. `piece_sets` is the scan the views were built with. `updates` checks
+        for a newer release (§18): it starts when the window first shows and marks the
+        sidebar's settings button when one is found; without it there is no update check."""
         super().__init__(parent)
         self._dialogs: Dialogs = dialogs or QtDialogs(self)
         self.home = home
@@ -287,6 +292,10 @@ class MainWindow(QMainWindow):
         self._offer_dialogs: SaveDialogs | None = None
         self._shown = False
         """The window has shown once (the transfer folder's offers are planned then)."""
+        self._updates = updates
+        if updates is not None:
+            updates.setParent(self)
+            updates.changed.connect(self._on_updates_changed)
         self._quitting = False
         self._stats_name = ""
         """The name of the set shown in the statistics view."""
@@ -310,6 +319,7 @@ class MainWindow(QMainWindow):
         self.sidebar.page_requested.connect(self.show_page)
         self.sidebar.settings_requested.connect(self.open_settings)
         self.sidebar.about_requested.connect(self.open_about)
+        self._on_updates_changed()
         home.open_requested.connect(self.open_set)
         home.play_requested.connect(self.open_free_play)
         home.rated_requested.connect(self.open_rated_play)
@@ -575,6 +585,7 @@ class MainWindow(QMainWindow):
                 delete_player_data=self._delete_player_data,
                 preview_sound=self._sounds.preview if self._sounds else None,
                 tablebases_dir=None if self._paths is None else self._paths.tablebases_dir,
+                updates=self._updates,
                 parent=self,
             )
             self._settings_dialog.tables_changed.connect(self._on_tables_changed)
@@ -664,6 +675,14 @@ class MainWindow(QMainWindow):
         if not self._shown:
             self._shown = True
             QTimer.singleShot(0, self.start_transfer_offers)  # once the window shows
+            if self._updates is not None:
+                QTimer.singleShot(0, self._updates.start)
+
+    @Slot()
+    def _on_updates_changed(self) -> None:
+        """A newer release marks the settings button (§18); nothing pops up."""
+        available = self._updates is not None and self._updates.update_available
+        self.sidebar.settings_button.set_badge(tr_key("updates.badge") if available else None)
 
     @Slot(object, object)
     def _on_save_file_started(self, operation: object, _path: object) -> None:
@@ -1229,6 +1248,8 @@ class MainWindow(QMainWindow):
                 dialog.close()
         self.solving.shutdown()
         self.home.rated.shutdown()  # a pool check still reading
+        if self._updates is not None:
+            self._updates.shutdown()  # a check still waiting for GitHub
         for name in ("endgames", "endgame_session", "pure_endgame", "player_eval", "analysis"):
             page = self.built(name)
             if page is not None:  # a page never built has nothing running
@@ -1297,12 +1318,16 @@ def create_main_window(
     goal_popup: GoalPopup | None = None,
     plan: PlanChooser | None = None,
     save_dialogs: SaveDialogs | None = None,
+    releases_url: str = "",
+    update_fetch: Fetch | None = None,
 ) -> MainWindow:
     """Open the user's data (or the data under `paths`) and build the main window.
 
     `settings` defaults to the settings file under `paths`; its language is applied first.
     `goal_popup`, `plan` and `save_dialogs` replace the daily-goal popup, the plan dialog and
-    the Data tab's file dialogs and preview (tests).
+    the Data tab's file dialogs and preview (tests). `releases_url` is the repository the
+    update check asks (§18; `main` passes `RELEASES_URL`); empty, there is no update check.
+    `update_fetch` replaces its network access (tests).
     """
     paths = paths or AppPaths.default()
     paths.create()
@@ -1413,6 +1438,11 @@ def create_main_window(
             endgame_pool=endgame_pool,
             openings=opening_library,
             folders=folder_store,
+            updates=(
+                UpdateMonitor(settings, store.clock, releases_url, fetch=update_fetch)
+                if releases_url
+                else None
+            ),
         )
     except BaseException:
         store.close()
@@ -1732,7 +1762,9 @@ def main(argv: list[str] | None = None) -> int:
     # before the window: styling widgets that already exist would polish every one again
     Appearance(app, settings)
     try:
-        window = create_main_window(paths, sound_backend=player, settings=settings)
+        window = create_main_window(
+            paths, sound_backend=player, settings=settings, releases_url=RELEASES_URL
+        )
     except Exception as exc:
         _log.exception("startup failed")
         box = QMessageBox(QMessageBox.Icon.Critical, APP_NAME, startup_error_message(exc, paths))
@@ -1740,6 +1772,8 @@ def main(argv: list[str] | None = None) -> int:
         box.exec()
         return 1
     pick_language_on_first_launch(window.settings)
+    if RELEASES_URL:  # asked in the language just picked, before anything is checked (§18)
+        ask_about_updates_on_first_launch(window.settings)
     window.show()
     code = app.exec()
     return finish_workers(code)

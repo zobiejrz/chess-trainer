@@ -6,14 +6,15 @@ training pages above it; the settings gear and the question mark (About)
 sit at the bottom. The sidebar collapses to its icons (labels move to the tooltips) while a
 puzzle is on the board. Tab reaches the items, the arrow keys move between them and Space,
 Return or Enter activate one; activating a page only asks for it (`page_requested`), the
-window decides what shows and calls `set_current`.
+window decides what shows and calls `set_current`. A dot on the settings button marks a newer
+release of the app (§18); its tooltip says so.
 """
 
 from __future__ import annotations
 
 from enum import Enum
 
-from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation, Signal
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QFocusEvent, QFont, QKeyEvent, QPainter, QPaintEvent, QPalette, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -89,6 +90,8 @@ class SidebarButton(QAbstractButton):
         self._show_label = labelled
         self._focus_ring = False
         """The focus came from the keyboard, so it is shown."""
+        self._badge_key: str | None = None
+        """The dot's message (tooltip and accessible description); `None`: no dot."""
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_Hover)
@@ -111,9 +114,23 @@ class SidebarButton(QAbstractButton):
     def label_shown(self) -> bool:
         return self._show_label
 
+    def set_badge(self, key: str | None) -> None:
+        """Show a dot on the icon that the message `key` explains, or none (`None`)."""
+        if key != self._badge_key:
+            self._badge_key = key
+            self.retranslate()
+            self.update()
+
+    @property
+    def badge(self) -> str | None:
+        return self._badge_key
+
     def retranslate(self) -> None:
         self.setAccessibleName(self.label())
-        self.setToolTip("" if self._show_label else self.label())
+        badge = "" if self._badge_key is None else tr(self._badge_key)
+        self.setAccessibleDescription(badge)
+        tip = "" if self._show_label else self.label()
+        self.setToolTip("\n".join(part for part in (tip, badge) if part))
 
     def sizeHint(self) -> QSize:
         if not self.labelled:
@@ -165,6 +182,12 @@ class SidebarButton(QAbstractButton):
         centre_y = rect.center().y()
         icon_rect = QRectF((self.ICON_BOX - side) / 2, centre_y - side / 2, side, side)
         draw_sidebar_icon(painter, self.icon_kind, icon_rect, colour)
+        if self._badge_key is not None:
+            radius = 3.5
+            centre = QPointF(icon_rect.right() - radius + 2, icon_rect.top() + radius - 2)
+            painter.setPen(QPen(palette.color(QPalette.ColorRole.Window), 1.5))
+            painter.setBrush(accent)
+            painter.drawEllipse(centre, radius, radius)
 
         room = self.width() - self.ICON_BOX - 8
         if self._show_label and room >= self.MIN_LABEL_WIDTH:

@@ -12,7 +12,8 @@ rated-endgames completion threshold (§12.10). The Players tab (`settings_player
 user's accounts (edited at once, outside Apply) and the download policy (§13.3, §13.11); the
 Engines tab (`settings_engines`) Stockfish, Maia-3 and the Syzygy tables (§12.5). The General
 tab's User Agent section edits the username and email sent with every request to Chess.com and
-Lichess (§13.7). The Data tab (`settings_data`) names this computer, exports, restores and
+Lichess (§13.7), and its Updates section (with a releases repository) the automatic update checks
+(§18). The Data tab (`settings_data`) names this computer, exports, restores and
 undoes save files (§16) and, in its danger zone, erases all training history after a
 confirmation; its actions are not pending edits.
 """
@@ -102,6 +103,7 @@ from chess_trainer.ui.settings_engines import (
 )
 from chess_trainer.ui.settings_players import PlayersTab
 from chess_trainer.ui.theme import board_theme
+from chess_trainer.ui.updates import UpdateMonitor, UpdatesSection
 from chess_trainer.ui.widgets import ComboBox, Toggle
 
 ColourChooser = Callable[[str, str], str | None]
@@ -588,6 +590,7 @@ class SettingsDialog(QDialog):
         check_stockfish: StockfishCheck | None = None,
         check_maia: MaiaCheck | None = None,
         tablebases: Callable[[Path], TablebaseSource | None] | None = None,
+        updates: UpdateMonitor | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`piece_sets` rescans the installed piece sets; `pieces_dir` is the user folder;
@@ -598,7 +601,8 @@ class SettingsDialog(QDialog):
         a sound at the volume (percent) the slider was set to. `tablebases_dir` is the app's
         Syzygy download folder (no Syzygy section without it); `check_stockfish` and
         `check_maia` replace the Engines tab's engine checks, `tablebases` its store of the
-        download folder (tests)."""
+        download folder (tests). `updates` is the window's update check (no Updates section
+        without it, §18)."""
         super().__init__(parent)
         self._texts = Texts()
         self._texts.bind(self.setWindowTitle, "common.settings")
@@ -628,6 +632,12 @@ class SettingsDialog(QDialog):
         general.addLayout(self._build_sound())
         general.addWidget(self._rule())
         general.addLayout(self._build_user_agent())
+        self.updates_section: UpdatesSection | None = None
+        if updates is not None:
+            self.updates_section = UpdatesSection(updates, edit=self._edit)
+            general.addWidget(self._rule())
+            general.addWidget(_section(self._texts, tr_key("updates.section")))
+            general.addWidget(self.updates_section)
 
         self.data_tab = DataTab(data, erase_data=erase_data, confirm=self._confirm, edit=self._edit)
         self.erase_button = self.data_tab.erase_button
@@ -1142,6 +1152,8 @@ class SettingsDialog(QDialog):
             self.players_tab.show_values(values)
             self.engines_tab.show_values(values)
             self.data_tab.show_transfer(values, self._draft.saved)
+            if self.updates_section is not None:
+                self.updates_section.show_values(values)
         finally:
             self._syncing = False
         self.apply_button.setEnabled(self._draft.pending)

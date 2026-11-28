@@ -47,6 +47,7 @@ DIALOG_FIELDS = (
     "user_agent_email",
     "transfer_folder",
     "transfer_export_on_quit",
+    "update_check",
 )
 """The settings the dialog edits (the player list acts at once, outside the draft, §13.3)."""
 _KEPT_ON_RESET = (
@@ -59,10 +60,12 @@ _KEPT_ON_RESET = (
     "stockfish_path",
     "maia_path",
     "syzygy_path",
+    "update_check",
 )
 RESET_FIELDS = tuple(f for f in DIALOG_FIELDS if f not in _KEPT_ON_RESET)
 """What Reset restores: everything but the language, the remembered custom colours, the
-User-Agent's username and email, the transfer folder settings and the engine paths (§8)."""
+User-Agent's username and email, the transfer folder settings, the engine paths and the
+user's answer about update checks (§8, §18)."""
 
 
 class SettingsDraft:

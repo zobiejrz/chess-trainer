@@ -93,6 +93,9 @@ src/chess_trainer/
   scheduling/  cycles, runs, plans, strategies, quota (SPEC §6)
   audio/       sound effects: bundled files, mixer, miniaudio player (SPEC §8)
   clock.py     injectable Clock, Instant, local days (SPEC §5.2, §6.1)
+  updates.py   update check: latest GitHub release vs __version__ (RELEASES_URL in
+               __init__.py; the UI side is ui/updates.py) (SPEC §18)
+  fileio.py    shared file helpers (temporary names for atomic writes)
   i18n/        tr(), language files, translator (SPEC §8.1)
   solving/     puzzle state machine            (SPEC §7)
   stats/       statistics report for the stats view (SPEC §5.5, §8)

@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from chess_trainer.settings.model import ENDGAMES, ENGINES, PLAYER_EVAL, TRANSFER
+from chess_trainer.settings.model import ENDGAMES, ENGINES, PLAYER_EVAL, TRANSFER, UPDATES
 
-DEVICE_LOCAL_SETTINGS = frozenset({"window", "language_picker_shown", TRANSFER, ENGINES})
+DEVICE_LOCAL_SETTINGS = frozenset({"window", "language_picker_shown", TRANSFER, ENGINES, UPDATES})
 """Top-level keys that describe this computer: never written to a save file nor replaced from
 one (§9.1)."""
 DEVICE_LOCAL_PLAYER_EVAL_SETTINGS = frozenset({"engine_path", "engine_count", "engine_threads"})

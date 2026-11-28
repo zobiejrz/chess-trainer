@@ -19,9 +19,10 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR
+from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR, MAX_TS_MS
 from chess_trainer.i18n import DEFAULT_LANGUAGE, is_valid_code
 from chess_trainer.pieceset import DEFAULT_PIECE_SET, is_valid_id
+from chess_trainer.updates import parse_version
 
 SCHEMA_VERSION = 1
 SETTINGS_ENCODING = "utf-8-sig"
@@ -147,6 +148,16 @@ class Settings:
     """`engines.judge_*`: the rated-endgames judge's threads, hash and nodes per check."""
     endgame_threshold: int = 85
     """`endgames.threshold`: the chance (percent) that completes an attempt (§12.10)."""
+    update_check: bool = False
+    """`updates.check`: check for a newer release automatically, at most daily (§18); off until
+    the user says yes. Device-local, like every `updates` key (§9.1)."""
+    update_prompt_shown: bool = False
+    """`updates.prompt_shown`: whether the first-launch question about update checks was asked."""
+    update_last_check_ms: int | None = None
+    """`updates.last_check_ms`: when the last check got an answer; `None`: never."""
+    update_latest_tag: str | None = None
+    """`updates.latest_tag`: the newest release's tag the last check found, so a newer version
+    is announced without asking again; `None`: none known."""
     extra: Mapping[str, object] = field(default_factory=dict, compare=False)
     """Keys this version does not model, preserved on save."""
 
@@ -283,6 +294,22 @@ def _user_agent_field(value: object) -> object:
     return value if ok else _INVALID
 
 
+def _time_ms(value: object) -> object:
+    """An epoch time in ms before the year 3000, or `None`."""
+    if value is None:
+        return None
+    ok = isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_TS_MS
+    return value if ok else _INVALID
+
+
+def _release_tag(value: object) -> object:
+    """A release tag that names a version (`v0.18.0`), or `None` (§18)."""
+    if value is None:
+        return None
+    ok = isinstance(value, str) and parse_version(value) is not None
+    return value if ok else _INVALID
+
+
 def _int_in(low: int, high: int) -> Callable[[object], object]:
     def parse(value: object) -> object:
         ok = isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
@@ -337,6 +364,10 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "judge_hash_mb": _int_in(*JUDGE_HASH_MB_RANGE),
     "judge_nodes": _int_in(*JUDGE_NODES_RANGE),
     "endgame_threshold": _int_in(*ENDGAME_THRESHOLD_RANGE),
+    "update_check": _bool,
+    "update_prompt_shown": _bool,
+    "update_last_check_ms": _time_ms,
+    "update_latest_tag": _release_tag,
 }
 
 PLAYER_EVAL = "player_eval"
@@ -345,6 +376,7 @@ USER_AGENT = "user_agent"
 TRANSFER = "transfer"
 ENGINES = "engines"
 ENDGAMES = "endgames"
+UPDATES = "updates"
 _NESTED: dict[str, tuple[str, str]] = {
     "player_eval_download": (PLAYER_EVAL, "download"),
     "engine_count": (PLAYER_EVAL, "engine_count"),
@@ -365,6 +397,10 @@ _NESTED: dict[str, tuple[str, str]] = {
     "judge_hash_mb": (ENGINES, "judge_hash_mb"),
     "judge_nodes": (ENGINES, "judge_nodes"),
     "endgame_threshold": (ENDGAMES, "threshold"),
+    "update_check": (UPDATES, "check"),
+    "update_prompt_shown": (UPDATES, "prompt_shown"),
+    "update_last_check_ms": (UPDATES, "last_check_ms"),
+    "update_latest_tag": (UPDATES, "latest_tag"),
 }
 """Settings stored inside an object of the file (`{"player_eval": {"download": …}}`); the
 object's other keys (the players list, §13.3) stay in `extra`."""

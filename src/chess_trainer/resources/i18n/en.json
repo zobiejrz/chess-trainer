@@ -649,6 +649,25 @@
         "note": "Your own Chess.com and Lichess accounts, for player evaluation. Players are saved at once; the download choice when you apply it."
       }
     },
+    "updates": {
+      "section": "Updates",
+      "ask_title": "Check for updates?",
+      "ask_text": "{app} can check once a day whether a newer version has been released. The check asks GitHub, where the releases are published, and sends only the app's name and version.\n\nYou can change this at any time in Settings > General.",
+      "ask_yes": "Check automatically",
+      "ask_no": "Don't check",
+      "auto": "Check for updates automatically",
+      "auto_tip": "Once a day, ask GitHub whether a newer version has been released. Only the app's name and version are sent.",
+      "check_now": "Check now",
+      "download": "Download…",
+      "checking": "Checking for updates…",
+      "current": "{app} {version}",
+      "up_to_date": "{app} {version} is the latest version.",
+      "available": "{app} {latest} is available. You have {version}.",
+      "badge": "A new version is available: see Settings > General",
+      "failed_connection": "Could not reach GitHub to check for updates. Try again later.",
+      "failed_rate_limited": "GitHub asked to wait before checking again. Try again later.",
+      "failed_bad_response": "GitHub's answer could not be read as a release."
+    },
     "engines": {
       "tab": "Engines",
       "program": "Program",

@@ -1,4 +1,5 @@
 import ast
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,7 @@ CORE_PACKAGES = [
     "chess_trainer.chesscore.engine",
     "chess_trainer.clock",
     "chess_trainer.fileio",
+    "chess_trainer.updates",
     "chess_trainer.endgames",
     "chess_trainer.rated_puzzles",
     "chess_trainer.pure_endgames",
@@ -67,9 +69,10 @@ def test_core_does_not_import_qt(module: str) -> None:
 NETWORK_MODULES = {"urllib.request", "http.client", "socket", "ssl", "requests", "httpx"}
 
 
-NETWORK_MODULE_OWNERS = {"tablebase/store.py", "player_eval/http.py"}
-"""The app modules that may touch the network: the user-started tablebase download (§12.10)
-and the player-evaluation HTTP client (§13.7), which every adapter goes through."""
+NETWORK_MODULE_OWNERS = {"tablebase/store.py", "player_eval/http.py", "updates.py"}
+"""The app modules that may touch the network: the user-started tablebase download (§12.10),
+the player-evaluation HTTP client (§13.7), which every adapter goes through, and the update
+check the user agreed to (§18)."""
 
 
 def test_only_the_network_owners_import_network_code() -> None:
@@ -129,6 +132,18 @@ def test_the_ui_reaches_the_network_only_through_the_store() -> None:
         if "tablebase.store" in p.read_text(encoding="utf-8") and "tablebase/" not in p.as_posix()
     ]
     assert sorted(users) == ["ui/settings_engines.py"]  # only the Engines tab downloads
+
+
+def test_only_the_update_monitor_runs_update_checks() -> None:
+    """The check runs only through `ui/updates.py`, which asks first and is off until the user
+    agrees (§18)."""
+    root = Path(chess_trainer.__file__).parent
+    callers = [
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*.py")
+        if re.search(r"\b(check_latest|http_get)\(", p.read_text(encoding="utf-8"))
+    ]
+    assert sorted(callers) == ["ui/updates.py", "updates.py"]
 
 
 NATIVE_MODULE = "chess_trainer._chesscore"

@@ -40,8 +40,9 @@ freely, in random order and without recording anything (§7.3).
 - Accepting alternative solutions (including alternative mates).
 - Chess960 / variants.
 - Online accounts, a sync service, or network access of any kind, except the optional,
-  user-started download of the Syzygy tablebases (§12.13) and player evaluation's downloads
-  (§13.7). Devices exchange progress only through save files the user moves (§16).
+  user-started download of the Syzygy tablebases (§12.13), player evaluation's downloads
+  (§13.7) and the update check the user agreed to (§18). Devices exchange progress only through
+  save files the user moves (§16).
 - Editing puzzle sets inside the app (sets are built by a separate tool).
 
 ---
@@ -1160,7 +1161,9 @@ included; it is disabled otherwise. Rated endgames have no pause.
   analysis and shown position, §15.3); leaving the solving view
   this way leaves the puzzle unfinished and ends a review. At the bottom,
   two icon buttons with tooltips: the settings gear ("Settings") and a
-  question mark ("About"). The sidebar is always shown; while the solving
+  question mark ("About"). While a newer release is known (§18) the gear carries a small dot in
+  the accent colour, and its tooltip and accessible description add "A new version is available:
+  see Settings > General"; nothing pops up. The sidebar is always shown; while the solving
   view and the endgame session view show (training, review, or an endgame session) it collapses
   to its icons, animated, with the page labels moved to tooltips and the
   bottom buttons stacked. Keyboard: Tab reaches the items after the current
@@ -1436,7 +1439,7 @@ included; it is disabled otherwise. Rated endgames have no pause.
   written in code and drawn in the palette's button-text colour, so they
   follow the light and dark looks.
 - **Settings dialog**: a non-modal window with tabs along the top, left to
-  right: **General** (*Appearance*, *Sound*, *User Agent*), **Board** (with a
+  right: **General** (*Appearance*, *Sound*, *User Agent*, *Updates*), **Board** (with a
   preview board), **Moves** (with *Rated endgames*), **Players**, **Engines** and **Data**
   (*This computer*, *Save file*, *Transfer folder*, *Danger zone*). A tab that is too tall scrolls
   down. The dialog keeps its tab while the app runs.
@@ -1497,6 +1500,13 @@ included; it is disabled otherwise. Rated endgames have no pause.
     a field has a character the User-Agent cannot carry, the problem in red, and a note that
     the line is sent with every request to Chess.com and Lichess and that player evaluation
     downloads nothing until both are filled in. Reset keeps both fields.
+  - *Updates* (§18; only when the app has a releases repository): the toggle **Check for
+    updates automatically** (`updates.check`, a pending edit; Reset keeps it), a line with the
+    check's state ("Chess Trainer {version}", "Checking for updates…", "… is the latest
+    version.", "Chess Trainer {latest} is available. You have {version}.", or why the last
+    check got no answer), **Check now** (at once, whatever the toggle; disabled while a check
+    runs) and, while a newer release is known, **Download…**, which opens its release page in
+    the browser.
   - *Players* (§13; the tab was called *Evaluation*):
     - *Players*: the user's accounts (§13.3), each with a platform badge (a
       coloured square with a pawn, drawn in code; not the sites' logos), the
@@ -1708,6 +1718,7 @@ warning too: the change still applies until the app quits.
   "endgames": {"threshold": 85},
   "user_agent": {"username": "", "email": ""},
   "transfer": {"folder": null, "export_on_quit": true},
+  "updates": {"check": false, "prompt_shown": true, "last_check_ms": null, "latest_tag": null},
   "window": {"geometry": "<base64 QByteArray>", "state": "<base64>"}
 }
 ```
@@ -1757,13 +1768,19 @@ at most 4096 characters or `null`; `judge_threads` 1–64 (default 2), `judge_ha
 budget per check. `endgames` is an object, handled the same way: `threshold`, an integer
 percentage in `[50, 99]` (default `85`), the chance at which a rated-endgames attempt is
 complete (§12.10).
+`updates` is an object (§18), handled like `player_eval`: `check` (default `false`), whether
+the app checks for a newer release automatically; `prompt_shown` (default `false`), whether the
+first-launch question about it has been asked; `last_check_ms`, when a check last got an answer
+(epoch ms before the year 3000, or `null`, the default: never); `latest_tag`, the tag of the newer
+release that check found (a tag naming a version, §18, or `null`, the default: none known).
 
 **Synced and device-local settings** (§16.5). Save files carry the *synced* settings: every key
 of the file, unknown keys included, except the *device-local* ones, which describe this
 computer rather than the user's preferences and are never written to a save file nor replaced
 from one:
 
-- device-local: `window`, `language_picker_shown`, `transfer`, `engines` (every key), and
+- device-local: `window`, `language_picker_shown`, `transfer`, `engines` and `updates` (every
+  key of both), and
   inside `player_eval` `engine_count` and `engine_threads` (and the former `engine_path`);
 - synced: everything else — `schema_version`, `active_set_id`, the board, move and sound
   settings, `rollover_hour`, `app_theme`, `language`, `streamer_mode`, the rest of
@@ -5331,3 +5348,69 @@ its pool (§12.14). Until it has read, both play buttons are disabled and the se
 the puzzles…"; a pool that does not read keeps them disabled and shows "Rated puzzles are
 unavailable", the reason and a request to reinstall the app. Closing the window waits briefly
 for a read still going.
+
+---
+
+## 18. Update check
+
+The app can tell the user that a newer version has been released. It never downloads or installs
+anything: the user downloads the new build from the release page, as they installed this one.
+
+### 18.1 Releases
+
+Releases are published on one GitHub repository, `chess_trainer.RELEASES_URL`
+(`https://github.com/<owner>/<repository>`, set in code; a trailing `/` or `.git` is ignored).
+Each release is tagged with the version it ships, `__version__` with or without a leading `v`
+(`v0.18.0`, `0.18.0`); its assets are the builds of §11. An empty `RELEASES_URL` means no update
+check at all: no question, no *Updates* section, no request.
+
+### 18.2 A check
+
+A check is one `GET https://api.github.com/repos/<owner>/<repository>/releases/latest` (GitHub's
+latest published release: never a draft or a pre-release), with the User-Agent
+`chess-trainer/{version}`, `Accept: application/vnd.github+json` and a 15 s timeout. It sends
+nothing about the user (no username, no email, no settings). The answer is untrusted (§4.2):
+
+- a release whose `tag_name` is a version (one to four numbers separated by dots, optionally
+  after a `v`; anything else, a suffix such as `-rc1` included, is not) is the latest release;
+- 404 (no release yet) and a draft or pre-release answer count as "no release": an answer;
+- 403 and 429 are *rate limited*; no answer (offline, DNS, timeout, TLS, any other HTTP status)
+  is a *connection* failure; an answer over 1 MiB, not JSON, or without a version tag is a
+  *bad response*. Each is logged and shown in the *Updates* section; none is an exception.
+
+A release is newer when its numbers, padded with zeros to four, compare greater than
+`__version__`'s (`0.18` and `0.18.0` are the same version).
+
+Only `updates.py` (the check, Qt-free) and `ui/updates.py` (the monitor) reach this code, and
+`urllib` is imported only when a check runs (a test enforces the first).
+
+### 18.3 When the app checks
+
+- **First launch**: when the app has a releases repository and `updates.prompt_shown` is false,
+  after the language picker (§8.1) and before the window shows, a question: "Check for updates?"
+  — the app can check once a day whether a newer version has been released, asking GitHub with
+  only its name and version — with **Check automatically** (the default button) and **Don't
+  check** (also Escape and closing the box). The answer is `updates.check`; `prompt_shown`
+  becomes true either way, so it is asked once per device (also once after updating from a
+  version without update checks).
+- **Automatically**, only while `updates.check` is true: when the window first shows and then
+  every hour while it is open, a check runs if none got an answer in the last 24 hours
+  (`last_check_ms`; a clock that went back also counts as due). Turning the toggle on (Apply)
+  checks at once if one is due. A check that got no answer does not count: the next one tries
+  again.
+- **Check now** in Settings > General > *Updates* checks at once, also with automatic checks
+  off.
+
+One check runs at a time, in a worker thread; its result reaches the window through a slot.
+Closing the window stops further checks and leaves one still waiting for GitHub to end on its
+own (§8, Quitting).
+
+### 18.4 The result
+
+An answer is recorded: `last_check_ms` becomes now and `latest_tag` the release's tag when it is
+newer than this version, else `null`. A failure records nothing and keeps what was known. While a
+newer release is known — from this session's check, or `latest_tag` at start when it is still
+newer than the running version (after the user installs it, it no longer is, and it is
+forgotten at the next answer) — the sidebar's gear carries its dot (§8) and Settings > General >
+*Updates* names the version and offers **Download…**, which opens
+`<RELEASES_URL>/releases/tag/<tag>`. Nothing pops up.
