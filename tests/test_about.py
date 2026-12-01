@@ -9,7 +9,7 @@ from typing import Any
 
 import platformdirs
 
-from chess_trainer import chesscore
+from chess_trainer import COPYRIGHT, LICENSE, chesscore
 from chess_trainer.about import (
     CRATES,
     ENGINES,
@@ -268,6 +268,37 @@ def test_the_notices_credit_nuitkas_runtime_at_the_pinned_version() -> None:
     assert f"nuitka=={version}" in pins
     assert licence == "AGPL-3.0-or-later WITH Nuitka-Runtime-Library-Exception-1.0"
     assert "licenses/nuitka/LICENSE-RUNTIME.txt" in text
+
+
+def test_the_apps_own_licence_is_declared_everywhere() -> None:
+    """The app is GPL-3.0-or-later (SPEC §9.3): `LICENSE` is the GPL-3.0 text the builds ship,
+    and pyproject.toml, rust/Cargo.toml and the notices name the same licence and copyright."""
+    assert (ROOT / "LICENSE").read_bytes() == (LICENCE_TEXTS / "GPL-3.0.txt").read_bytes()
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["license"] == LICENSE and project["license-files"] == ["LICENSE"]
+    cargo = tomllib.loads((ROOT / "rust" / "Cargo.toml").read_text(encoding="utf-8"))
+    assert cargo["workspace"]["package"]["license"] == LICENSE
+    for crate in ("core", "py"):
+        manifest = (ROOT / "rust" / crate / "Cargo.toml").read_text(encoding="utf-8")
+        assert tomllib.loads(manifest)["package"]["license"] == {"workspace": True}, crate
+    intro = NOTICES.read_text(encoding="utf-8").split("\n## ")[0]
+    assert COPYRIGHT in intro and f"`{LICENSE}`" in intro
+
+
+def test_the_qt_source_archives_are_the_pinned_version() -> None:
+    """The notices link the source of the Qt and PySide6 the builds bundle (LGPL-3.0, SPEC §11):
+    every archive is of the version the build pins."""
+    pins = BUILD_PINS.read_text(encoding="utf-8").splitlines()
+    [version] = [line.split("==")[1] for line in pins if line.startswith("pyside6-essentials==")]
+    assert f"shiboken6=={version}" in pins
+    text = NOTICES.read_text(encoding="utf-8")
+    section = text[text.index("## Source code") :].split("\n## ")[0]
+    rows = [line for line in section.splitlines() if line.startswith("| ") and "https://" in line]
+    assert len(rows) == 5
+    for row in rows:
+        _, listed, url = (cell.strip() for cell in row.strip("|").split("|"))
+        assert listed == version and url.endswith(f"-everywhere-src-{version}.tar.xz"), row
+        assert f"/{version}/" in url or f"PySide6-{version}-src/" in url, row
 
 
 NATIVE_MODULE_CRATE = "chesscore-py"

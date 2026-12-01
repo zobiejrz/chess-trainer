@@ -10,6 +10,7 @@ resolver = "3"
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
+license = "GPL-3.0-or-later"  # the app's own licence (LICENSE at the repo root)
 publish = false
 
 [profile.release]

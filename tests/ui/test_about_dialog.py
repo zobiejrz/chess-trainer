@@ -2,9 +2,9 @@ from pathlib import Path
 
 from pytestqt.qtbot import QtBot
 
-from chess_trainer import WINDOWS_ICON_SCALE
+from chess_trainer import COPYRIGHT, LICENSE_URL, WINDOWS_ICON_SCALE
 from chess_trainer.about import Credit
-from chess_trainer.ui.about_dialog import AboutDialog, credits_html
+from chess_trainer.ui.about_dialog import AboutDialog, credits_html, legal_html
 from chess_trainer.ui.icons import app_icon, app_icon_data, window_icon
 
 ASSET = Credit("Pieces: <Mine>", "Piece set", "CC0-1.0", "A & B", ("https://example.org/x",))
@@ -27,6 +27,22 @@ def test_credits_html_lists_what_is_not_shipped_last() -> None:
     assert html.index("Libraries") < html.index("lib") < heading < html.index("Engine")
 
 
+def test_the_legal_notice_names_copyright_licence_warranty_and_source() -> None:
+    """GPL-3.0 §5(d): the copyright, that the program is under the GPL (with a link to the
+    text), that there is no warranty, and where its source is (SPEC §8)."""
+    html = legal_html("https://example.org/source")
+    assert html.startswith("Copyright © 2026 zobiejrz<br>") and COPYRIGHT in html
+    assert "GNU General Public License, version 3 or (at your option) any later" in html
+    assert "ABSOLUTELY NO WARRANTY" in html
+    assert f'<a href="{LICENSE_URL}">GNU General Public License</a>' in html
+    assert '<a href="https://example.org/source">Source code</a>' in html
+
+
+def test_the_legal_notice_has_no_source_link_until_the_source_is_published() -> None:
+    html = legal_html("")
+    assert LICENSE_URL in html and "Source code" not in html
+
+
 def test_dialog_shows_credits_and_folders(qtbot: QtBot, tmp_path: Path) -> None:
     folder = tmp_path / "sets"
     dialog = AboutDialog([ASSET], [LIBRARY], [("Puzzle sets folder", folder)], [ENGINE])
@@ -36,6 +52,7 @@ def test_dialog_shows_credits_and_folders(qtbot: QtBot, tmp_path: Path) -> None:
     assert "Engine" in text and "Licence: GPL-3.0-or-later" in text
     assert str(folder) in dialog.folders_label.text()
     assert dialog.folders_label.isVisibleTo(dialog)
+    assert COPYRIGHT in dialog.legal_label.text() and dialog.legal_label.openExternalLinks()
 
 
 def test_app_icon_is_a_square_png() -> None:

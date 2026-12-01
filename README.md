@@ -12,6 +12,8 @@ macOS, Windows and Linux (Python 3.14, PySide6 and its own chess core in Rust) a
 
 - [SPEC.md](SPEC.md) is the design and file-format specification.
 - [CLAUDE.md](CLAUDE.md) has the development commands and code conventions.
+- The code is free software under the GNU GPL, version 3 or later: see
+  [Licence](#licence).
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every bundled asset
   and library with its licence, and the engines the app runs without shipping
   them; the app's **About** dialog shows the same.
@@ -260,7 +262,8 @@ libraries on every OS. Leave it out and pip installs the newest releases,
 which may not build. To update the pinned versions, see
 [Updating the pinned versions](#updating-the-pinned-versions).
 
-Each output carries `THIRD_PARTY_NOTICES.md` and a `licenses/` folder next to
+Each output carries `LICENSE` (the app's own, GPL-3.0),
+`THIRD_PARTY_NOTICES.md` and a `licenses/` folder next to
 the executable; keep them with it when you share it. `licenses/` has the GPL
 and LGPL texts (version 3, from [`packaging/licenses/`](packaging/licenses)),
 the licence exception for the Nuitka runtime code compiled into the
@@ -425,6 +428,19 @@ the test's `NOT_LINKED` list. The Rust toolchain itself is pinned in
 `rust-toolchain.toml`; a new version there also changes the "Rust standard
 library" row.
 
+### Making a release build
+
+The GPL asks that everyone who gets a build can get its exact source. A build
+is a release build when it comes from a clean checkout of the version's tag
+(`v<version>`, the version in `src/chess_trainer/__init__.py`) and
+`SOURCE_URL` there names the public repository; the build script warns about
+each of these it finds missing, and still builds (fine for a build you only
+try yourself). Publish the release on that tag: GitHub attaches the tag's
+source archives to it. Qt and PySide6 ship as binaries, so
+`THIRD_PARTY_NOTICES.md` links their source archives ("Source code"); when
+you change the pinned PySide6 version, update those links (the About test
+checks they match the pin).
+
 ### Changing the icon
 
 The app icon is `src/chess_trainer/resources/icons/app.png`, rendered from the
@@ -436,3 +452,20 @@ and Windows executables all use it: `packaging/build.py` converts it to
 `.icns` and `.ico` with Pillow, and copies it next to the Linux executable for
 `install.sh`. Record the new icon's licence in
 `resources/icons/LICENSE.md` and `THIRD_PARTY_NOTICES.md`.
+
+## Licence
+
+Copyright © 2026 zobiejrz.
+
+chess-trainer is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version. It is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See [`LICENSE`](LICENSE) for the full text.
+
+The bundled assets (puzzles, pieces, sounds, fonts) and the libraries in the
+builds keep their own licences, listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the assets original to this
+project are CC0-1.0. Stockfish and Maia-3 are separate programs you install
+yourself, under their own licences.

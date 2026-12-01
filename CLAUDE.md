@@ -276,6 +276,10 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
 
 ## Assets and licensing
 
+- The project's own code is GPL-3.0-or-later, Copyright © 2026 zobiejrz (`LICENSE`; SPEC §9.3).
+  The About dialog shows the GPL notice and the source link (`SOURCE_URL`, empty until the public
+  repository exists); a release is built from a clean checkout of its tag (SPEC §11). The rules
+  below are about third-party code and assets, which keep their own licences.
 - Only commit assets (pieces, sounds, fonts, puzzle data) with a verified open
   licence that allows redistribution. Record it in the asset's manifest /
   set metadata **and** in `THIRD_PARTY_NOTICES.md`.

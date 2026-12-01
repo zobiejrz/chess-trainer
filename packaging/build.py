@@ -13,13 +13,16 @@ builds its own. Nuitka's work folders go to `build/nuitka/`; the output to `dist
     macOS    dist/Chess Trainer.app
     all      dist/wpset/            wpset (wpset.exe on Windows), one file
 
-Each output carries `THIRD_PARTY_NOTICES.md` and `licenses/` at its root (`Contents/MacOS` in the
-app bundle): the GPL-3.0 and LGPL-3.0 texts, the Nuitka Runtime Library Exception, Fathom's
-licence and the bundled libraries' own licence files; the bundled assets' `LICENSE.md` files are
-in the app's `chess_trainer/resources/`. Qt and PySide6 stay shared libraries, and fpdf2
-(LGPL-3.0) ships as its plain `.py` files in the app folder's `fpdf/`, which a user can replace
-(SPEC §11). Build from a fresh virtual environment: the script warns about packages the pins
-do not name, and never bundles a module that is not the standard library's or a dependency's.
+Each output carries the app's own `LICENSE` (GPL-3.0-or-later), `THIRD_PARTY_NOTICES.md` and
+`licenses/` at its root (`Contents/MacOS` in the app bundle): the GPL-3.0 and LGPL-3.0 texts,
+the Nuitka Runtime Library Exception, Fathom's licence and the bundled libraries' own licence
+files; the bundled assets' `LICENSE.md` files are in the app's `chess_trainer/resources/`.
+Qt and PySide6 stay shared libraries, and fpdf2 (LGPL-3.0) ships as its plain `.py` files in
+the app folder's `fpdf/`, which a user can replace (SPEC §11). Build from a fresh virtual
+environment: the script warns about packages the pins do not name, and never bundles a module
+that is not the standard library's or a dependency's. It also warns when the build is not a
+release build: one whose source is published, from a clean checkout of the version's tag
+(GPL-3.0 §6, SPEC §11).
 """
 
 from __future__ import annotations
@@ -51,6 +54,8 @@ WORK = ROOT / "build" / "nuitka"
 DIST = ROOT / "dist"
 ICON = PACKAGE / "resources" / "icons" / "app.png"
 NOTICES = ROOT / "THIRD_PARTY_NOTICES.md"
+APP_LICENCE = ROOT / "LICENSE"
+"""The app's own licence text (GPL-3.0), shipped as `LICENSE` next to the executable."""
 PINS = ROOT / "packaging" / "requirements-build.txt"
 LICENCES = {
     "GPL-3.0.txt": ROOT / "packaging" / "licenses" / "GPL-3.0.txt",
@@ -64,7 +69,14 @@ BUNDLE_ID = "org.chesstrainer.ChessTrainer"  # use your own reverse-DNS id
 MACOS_CATEGORY = "public.app-category.board-games"
 
 sys.path.insert(0, str(SRC))
-from chess_trainer import APP_ID, APP_NAME, WINDOWS_ICON_SCALE, __version__  # noqa: E402  (the source tree's)
+from chess_trainer import (  # noqa: E402  (the source tree's)
+    APP_ID,
+    APP_NAME,
+    COPYRIGHT,
+    SOURCE_URL,
+    WINDOWS_ICON_SCALE,
+    __version__,
+)
 from chess_trainer.about import LIBRARIES  # noqa: E402
 
 LEFT_OUT = (
@@ -118,11 +130,38 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
             flush=True,
         )
+    for problem in release_problems():
+        print(f"build.py: warning: not a release build: {problem}", file=sys.stderr, flush=True)
     for target in args.targets or ["app", "wpset"]:
         started = time.monotonic()
         output = build_app(args.jobs) if target == "app" else build_wpset(args.jobs)
         print(f"build.py: {output} in {time.monotonic() - started:.0f} s", flush=True)
     return 0
+
+
+def release_problems() -> list[str]:
+    """Why a build made now could not be released as is (SPEC §11): GPL-3.0 §6 asks that its
+    exact source be published, which is the repository at `SOURCE_URL` at the version's tag
+    (`v<version>` or `<version>`, as §18 reads them). Empty when it can be."""
+    problems = []
+    if not SOURCE_URL:
+        problems.append("chess_trainer.SOURCE_URL is empty, so no published source is named")
+    try:
+        changes = _git("status", "--porcelain")
+        tags = _git("tag", "--points-at", "HEAD").split()
+    except OSError, subprocess.CalledProcessError:
+        return [*problems, "this is not a git checkout, so its source is no tagged commit"]
+    if changes.strip():
+        problems.append("the working tree has changes or untracked files that no commit holds")
+    if not {f"v{__version__}", __version__} & set(tags):
+        problems.append(f"HEAD is not tagged v{__version__}, the version being built")
+    return problems
+
+
+def _git(*arguments: str) -> str:
+    return subprocess.run(
+        ["git", *arguments], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
 
 
 def build_app(jobs: int | None) -> Path:
@@ -181,6 +220,7 @@ def app_options(icons: Path) -> list[str]:
             f"--file-description={APP_NAME}",
             f"--product-version={__version__}",
             f"--file-version={__version__}",
+            f"--copyright={COPYRIGHT}",
         ]
     if sys.platform == "darwin":
         options += [
@@ -377,10 +417,11 @@ def nuitka_runtime_licence() -> Path:
 
 
 def _copy_licences(folder: Path, report: Path) -> None:
-    """`THIRD_PARTY_NOTICES.md`, the `LICENCES`, Nuitka's runtime exception and the licence files
-    (`*.dist-info/licenses/`) of every distribution with a module in the build (Nuitka's
-    `report`) into `folder`: Nuitka keeps the metadata it includes inside the executable,
-    licence files left out."""
+    """The app's `LICENSE`, `THIRD_PARTY_NOTICES.md`, the `LICENCES`, Nuitka's runtime exception
+    and the licence files (`*.dist-info/licenses/`) of every distribution with a module in the
+    build (Nuitka's `report`) into `folder`: Nuitka keeps the metadata it includes inside the
+    executable, licence files left out."""
+    shutil.copy(APP_LICENCE, folder / APP_LICENCE.name)
     shutil.copy(NOTICES, folder / NOTICES.name)
     files = {**LICENCES, "nuitka/LICENSE-RUNTIME.txt": nuitka_runtime_licence()}
     modules = {node.get("name", "") for node in ElementTree.parse(report).getroot().iter("module")}
@@ -503,12 +544,13 @@ def _set_utf8_code_page(executable: Path) -> None:
 
 def _finish_bundle(bundle: Path) -> None:
     """Nuitka writes the bundle's Info.plist (name, id, version, category, high resolution);
-    the app also follows dark mode (SPEC §8). Changing the bundle breaks Nuitka's ad-hoc
-    signature, so it is signed again the same way."""
+    the app also follows dark mode (SPEC §8) and names its copyright (§9.3). Changing the
+    bundle breaks Nuitka's ad-hoc signature, so it is signed again the same way."""
     info = bundle / "Contents" / "Info.plist"
     with info.open("rb") as file:
         plist = plistlib.load(file)
     plist["NSRequiresAquaSystemAppearance"] = False
+    plist["NSHumanReadableCopyright"] = COPYRIGHT
     with info.open("wb") as file:
         plistlib.dump(plist, file)
     subprocess.run(

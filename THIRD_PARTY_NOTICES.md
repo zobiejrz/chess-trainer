@@ -3,6 +3,11 @@
 Assets bundled with chess-trainer, with their sources and licences
 (SPEC §9.3), and the engines and data it uses without shipping them (SPEC §8).
 
+chess-trainer itself is Copyright © 2026 zobiejrz, free software under the GNU General Public
+License, version 3 or (at your option) any later version (`GPL-3.0-or-later`; the text is
+`LICENSE`), with ABSOLUTELY NO WARRANTY. The assets and libraries below keep their own licences;
+the ones original to this project are CC0-1.0.
+
 ## Lichess puzzle database
 
 - **Files**: `src/chess_trainer/resources/sets/default.wpset`,
@@ -162,12 +167,34 @@ accompany the app. They are in `packaging/licenses/` (the Free Software Foundati
 unmodified, as Debian's `base-files` package ships them in `/usr/share/common-licenses/`), and
 every build copies them into its `licenses/` folder. The app folder holds Qt and PySide6 as
 separate shared libraries and fpdf2 as its Python source files, which users may replace (SPEC
-§11 says how).
+§11 says how). The GPL-3.0 text is also the app's own licence, which every
+build ships again as `LICENSE` next to the executable.
 
 | File | SHA-256 |
 |---|---|
 | `GPL-3.0.txt` | `3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986` |
 | `LGPL-3.0.txt` | `e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118` |
+
+## Source code
+
+GPL-3.0 §6 and LGPL-3.0 §4 ask that whoever receives a build can get its source (SPEC §11).
+
+- **chess-trainer**: every release is built from a clean checkout of the release's tag
+  (`v<version>`) of the repository the About dialog links to (`chess_trainer.SOURCE_URL`); the release page
+  carries that tag's source archives. The source includes the build script
+  (`packaging/build.py`) and the pinned versions it installs (`packaging/requirements-build.txt`).
+- **fpdf2**: shipped as its source, the `.py` files in the app folder's `fpdf/`.
+- **Qt and Qt for Python**: the builds bundle the binaries of the PySide6-Essentials wheels
+  pinned in `packaging/requirements-build.txt`, unmodified. Their source is the Qt Project's
+  archives of the same version:
+
+| Code | Version | Source archive |
+|---|---|---|
+| Qt for Python (PySide6, shiboken6) | 6.12.0 | https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.0-src/pyside-setup-everywhere-src-6.12.0.tar.xz |
+| Qt Base (Core, Gui, Widgets, DBus, Network, OpenGL, platform plugins) | 6.12.0 | https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtbase-everywhere-src-6.12.0.tar.xz |
+| Qt SVG | 6.12.0 | https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtsvg-everywhere-src-6.12.0.tar.xz |
+| Qt Wayland (Linux) | 6.12.0 | https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtwayland-everywhere-src-6.12.0.tar.xz |
+| Qt Image Formats | 6.12.0 | https://download.qt.io/archive/qt/6.12/6.12.0/submodules/qtimageformats-everywhere-src-6.12.0.tar.xz |
 
 ## Nuitka runtime library
 

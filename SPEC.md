@@ -1584,6 +1584,11 @@ included; it is disabled otherwise. Rated endgames have no pause.
     `rollover_hour`, `wrong_move_display_ms`, `language_picker_shown`,
     `player_eval.engine_multipv` and `window`.
 - **About dialog**: the app icon, name, version and a one-line description;
+  the app's legal notice (GPL-3.0 §5(d), §9.3): its copyright (`chess_trainer.COPYRIGHT`,
+  "Copyright © 2026 zobiejrz", untranslated), that it is free software under the GNU GPL,
+  version 3 or any later version, with ABSOLUTELY NO WARRANTY, a link to the licence text
+  (`LICENSE_URL`, gnu.org's GPL-3.0 page) and a "Source code" link to `SOURCE_URL` (§11),
+  left out while that is empty;
   links to the user puzzle-set and piece-set folders (§4.1); and every bundled
   asset and library with its author, licence (SPDX) and source (§9.3). Asset
   credits are read from the assets' own metadata where they have it (the
@@ -1836,6 +1841,12 @@ One folder per piece set. The folder name is the piece-set **id**
 
 ### 9.3 Asset licensing
 
+- The app's own code (Python, Rust, the build scripts and the tests) is GPL-3.0-or-later,
+  Copyright © 2026 zobiejrz: the text is `LICENSE` at the repository root, the same file as
+  `packaging/licenses/GPL-3.0.txt`, and `pyproject.toml` (`license`, `license-files`) and
+  `rust/Cargo.toml` (`workspace.package.license`) name it, as `chess_trainer.LICENSE` does.
+  The bundled assets and libraries keep their own licences, below; the assets original to the
+  project are CC0-1.0. `THIRD_PARTY_NOTICES.md` opens with the app's licence and copyright.
 - Every bundled asset MUST have a known open licence permitting
   redistribution, recorded in its manifest/metadata *and* in
   `THIRD_PARTY_NOTICES.md` (author, source URL, licence, files).
@@ -2039,8 +2050,8 @@ are written but **unverified**.
     (`fpdf2-<version>.dist-info`); the modules its sources import, where they are the standard
     library's or a dependency's, are built in so that it finds them (an optional import of
     anything else, such as NumPy, is not);
-  - `THIRD_PARTY_NOTICES.md` and `licenses/` next to the executable. `licenses/` holds the
-    GPL-3.0 and LGPL-3.0 texts (`GPL-3.0.txt`, `LGPL-3.0.txt`, copied from
+  - `LICENSE` (the app's own licence, GPL-3.0, §9.3), `THIRD_PARTY_NOTICES.md` and
+    `licenses/` next to the executable. `licenses/` holds the GPL-3.0 and LGPL-3.0 texts (`GPL-3.0.txt`, `LGPL-3.0.txt`, copied from
     `packaging/licenses/`), which LGPL-3.0 §4(b) asks to accompany Qt, PySide6 and fpdf2; the
     Nuitka Runtime Library Exception (`nuitka/LICENSE-RUNTIME.txt`, from the Nuitka that built
     it), under which Nuitka's runtime library, compiled into the executable, is conveyed;
@@ -2055,6 +2066,18 @@ are written but **unverified**.
   for that version's ABI) by overwriting those files. fpdf2 (LGPL-3.0) is imported from the
   plain Python files in `fpdf/` the first time a PDF is written; a user replaces any of them,
   or the whole folder, with a modified fpdf2 for Python 3.14, without recompiling anything.
+- **Source.** GPL-3.0 §6 and LGPL-3.0 §4 ask that whoever receives a build can get its source.
+  A release is built from a clean checkout of the commit tagged with its version (`v<version>`
+  or `<version>`, §18) of the public repository `chess_trainer.SOURCE_URL` names; the release
+  is published on that tag, whose source archives GitHub attaches. `build.py` warns, once per
+  run and without stopping, about each of these a build lacks (`SOURCE_URL` empty, a working
+  tree with changes or untracked files, `HEAD` without the version's tag, no git checkout):
+  such a build is for trying, not for release. fpdf2 ships as its source. Qt and PySide6 ship
+  as the unmodified binaries of the pinned PySide6-Essentials wheels: the "Source code"
+  section of `THIRD_PARTY_NOTICES.md` links the Qt Project's source archives of the pinned
+  version (pyside-setup, and the Qt modules the build bundles: qtbase, qtsvg, qtwayland,
+  qtimageformats), long-lived URLs under `download.qt.io` (`archive/qt/…`); a test checks that
+  their version is the pin's.
 - **Engines in a build.** Every engine process (§12.5, §13.10, §15.4) starts without the
   build's folder in its search paths, so a user's engine (Maia-3's torch above all) loads its
   own libraries: a build is recognised by Nuitka's `__compiled__` (a standalone build), and
@@ -2078,19 +2101,19 @@ are written but **unverified**.
   patchelf (the `build` extra) and a C compiler.
 - **Windows** (unverified): the `.ico` icon, made from `resources/icons/app.png` with Pillow
   within the Windows margin of §4.1;
-  version information (product name, version); and a manifest with a UTF-8 active code page
+  version information (product name, version, the copyright of §9.3); and a manifest with a UTF-8 active code page
   (Windows 10 1903 or later), so that Fathom, which opens the Syzygy tables with the ANSI file
   API, finds a folder whose path has non-ASCII characters. Nuitka and the native module need
   the Visual Studio 2022 Build Tools, 17.5 or later (C11 atomics for Fathom).
 - **macOS** (unverified): the bundle has the id `org.chesstrainer.ChessTrainer`, the version
   `__version__`, the `.icns` icon made with Pillow, and the Info.plist keys
   `CFBundleDisplayName`, `CFBundleShortVersionString`, `CFBundleVersion`,
-  `NSHighResolutionCapable`, `LSApplicationCategoryType` (`public.app-category.board-games`)
-  and `NSRequiresAquaSystemAppearance: false` (dark mode, §8); `build.py` adds the last after
-  Nuitka and signs the bundle again ad hoc, as Nuitka did. Needs the Xcode Command Line Tools.
+  `NSHighResolutionCapable`, `LSApplicationCategoryType` (`public.app-category.board-games`),
+  `NSRequiresAquaSystemAppearance: false` (dark mode, §8) and `NSHumanReadableCopyright`
+  (§9.3); `build.py` adds the last two after Nuitka and signs the bundle again ad hoc, as Nuitka did. Needs the Xcode Command Line Tools.
 - **wpset** (`build.py wpset`): the `wpset` CLI (§10) as one console executable,
   `dist/wpset/wpset` (`wpset.exe`), with the native module and without Qt and miniaudio;
-  `THIRD_PARTY_NOTICES.md` and `licenses/` (the same texts and exception, Fathom's licence and
+  `LICENSE`, `THIRD_PARTY_NOTICES.md` and `licenses/` (the same texts and exception, Fathom's licence and
   its libraries' licence files) are next to it. It bundles no resources. Each run
   unpacks it into a temporary folder that it deletes on exit.
 - Build-only dependencies are the `build` extra: `nuitka`, `patchelf` (Linux) and `pillow`

@@ -63,6 +63,7 @@ def test_every_build_ships_the_licences(
     build._copy_licences(folder, report)
     shipped = {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
     assert shipped == {
+        "LICENSE",
         "THIRD_PARTY_NOTICES.md",
         "licenses/GPL-3.0.txt",
         "licenses/LGPL-3.0.txt",
@@ -77,6 +78,38 @@ def test_every_build_ships_the_licences(
     assert (folder / "licenses" / "nuitka" / "LICENSE-RUNTIME.txt").read_bytes() == (
         runtime.read_bytes()
     )
+    assert (folder / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
+
+
+def test_a_release_build_has_published_source_at_a_clean_tag(
+    build: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GPL-3.0 §6 (SPEC §11): the build warns unless its exact source is published."""
+    outputs = {"status": "", "tag": f"v0.9.0\nv{build.__version__}\n"}
+    monkeypatch.setattr(build, "_git", lambda command, *_: outputs[command])
+    monkeypatch.setattr(build, "SOURCE_URL", "https://example.org/source")
+    assert build.release_problems() == []
+    outputs["tag"] = build.__version__  # the other tag form of SPEC §18
+    assert build.release_problems() == []
+    monkeypatch.setattr(build, "SOURCE_URL", "")
+    outputs.update(status="?? notes.txt\n", tag="v0.9.0\n")
+    problems = build.release_problems()
+    assert len(problems) == 3
+    assert "SOURCE_URL" in problems[0] and "untracked" in problems[1]
+    assert f"v{build.__version__}" in problems[2]
+
+
+def test_a_build_outside_git_is_not_a_release_build(
+    build: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_git(*_: str) -> str:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(build, "_git", no_git)
+    monkeypatch.setattr(build, "SOURCE_URL", "https://example.org/source")
+    assert build.release_problems() == [
+        "this is not a git checkout, so its source is no tagged commit"
+    ]
 
 
 def test_fpdf2s_imports_are_the_standard_library_and_dependencies(build: ModuleType) -> None:

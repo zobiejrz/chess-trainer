@@ -34,6 +34,8 @@ Nothing users see may change. The refactor serves four goals:
   counts verified in §5.1). At the end no GPL, LGPL or AGPL code is left in the repo. The one
   exception is fpdf2 (LGPL), which stays, together with Pillow and fontTools, and must ship as
   replaceable files.
+  This is about third-party code: the project's own code has been GPL-3.0-or-later since
+  2026-11-28 (SPEC §9.3), which changes neither this nor the clean-room rule (invariant 4).
 - **No Qt PDF writer**: fpdf2 keeps producing the PDF.
 - **mpchess piece set**: removed. A setting that names it falls back to the default set.
 - **Packaging**: Nuitka replaces PyInstaller for both the app and the wpset CLI.

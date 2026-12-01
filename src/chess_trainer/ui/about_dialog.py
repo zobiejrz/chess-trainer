@@ -1,5 +1,5 @@
-"""The About dialog: version, data folders, every bundled asset and library with its licence, and
-the engines and data the app uses but does not ship.
+"""The About dialog: version, the app's copyright and licence notice, data folders, every bundled
+asset and library with its licence, and the engines and data the app uses but does not ship.
 
 See SPEC.md §8 (About) and §9.3. The credits come from the Qt-free `about` module; this dialog
 only lays them out. It is built in the current language; the main window reopens it after a
@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from chess_trainer import APP_NAME, __version__
+from chess_trainer import APP_NAME, COPYRIGHT, LICENSE_URL, SOURCE_URL, __version__
 from chess_trainer.about import Credit
 from chess_trainer.i18n import tr
 from chess_trainer.ui.icons import app_icon
@@ -37,6 +37,15 @@ def _link(target: str) -> str:
     if target.startswith(("https://", "http://")):
         return f'<a href="{text}">{text}</a>'
     return text
+
+
+def legal_html(source_url: str = SOURCE_URL) -> str:
+    """The app's own legal notice (GPL-3.0 §5(d), SPEC §8): copyright, the licence with a link to
+    its text, no warranty, and a link to the source code unless `source_url` is empty."""
+    links = [f'<a href="{escape(LICENSE_URL)}">{escape(tr("about.licence_link"))}</a>']
+    if source_url:
+        links.append(f'<a href="{escape(source_url)}">{escape(tr("about.source_code_link"))}</a>')
+    return "<br>".join((escape(COPYRIGHT), escape(tr("about.gpl_notice")), " · ".join(links)))
 
 
 def credits_html(
@@ -68,7 +77,8 @@ def credits_html(
 
 
 class AboutDialog(QDialog):
-    """Application name, version and description; the data folders; the credits."""
+    """Application name, version and description; the legal notice; the data folders; the
+    credits."""
 
     def __init__(
         self,
@@ -101,6 +111,11 @@ class AboutDialog(QDialog):
 
         description = QLabel(tr("about.description"))
         description.setWordWrap(True)
+        self.legal_label = QLabel(legal_html())
+        self.legal_label.setObjectName("muted")
+        self.legal_label.setWordWrap(True)
+        self.legal_label.setOpenExternalLinks(True)
+        self.legal_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
         self.folders_label = QLabel(
             "<br>".join(
                 f'{escape(label)}: <a href="{escape(QUrl.fromLocalFile(str(path)).toString())}">'
@@ -127,6 +142,7 @@ class AboutDialog(QDialog):
         layout.setSpacing(12)
         layout.addLayout(top)
         layout.addWidget(description)
+        layout.addWidget(self.legal_label)
         layout.addWidget(self.folders_label)
         layout.addWidget(self.credits, 1)
         layout.addWidget(buttons)
