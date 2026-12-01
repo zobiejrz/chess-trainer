@@ -31,7 +31,8 @@ NEWER = "v99.0.0"
 
 
 class FakeGitHub:
-    """Answers the latest-release request with `tag`, or raises `error`; counts requests."""
+    """Answers the releases request with one release tagged `tag`, or raises `error`; counts
+    requests."""
 
     def __init__(self, tag: str = NEWER) -> None:
         self.tag = tag
@@ -42,7 +43,7 @@ class FakeGitHub:
         self.requests += 1
         if self.error is not None:
             raise self.error
-        return json.dumps({"tag_name": self.tag, "draft": False, "prerelease": False}).encode()
+        return json.dumps([{"tag_name": self.tag, "draft": False, "prerelease": False}]).encode()
 
 
 def monitor_for(

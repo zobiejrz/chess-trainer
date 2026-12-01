@@ -78,6 +78,17 @@ from chess_trainer import (  # noqa: E402  (the source tree's)
     __version__,
 )
 from chess_trainer.about import LIBRARIES  # noqa: E402
+from chess_trainer.updates import parse_version  # noqa: E402
+
+
+def _numeric_version(version: str) -> str:
+    """`version` without its pre-release stage (`0.19.0-beta` → `0.19.0`): Windows' version
+    information and the bundle's Info.plist take only numbers (SPEC §11)."""
+    parsed = parse_version(version)
+    if parsed is None:
+        raise SystemExit(f"build.py: __version__ {version!r} is not a version (SPEC §18.1)")
+    return ".".join(str(part) for part in parsed.numbers)
+
 
 LEFT_OUT = (
     "tkinter",
@@ -218,15 +229,15 @@ def app_options(icons: Path) -> list[str]:
             "--windows-console-mode=disable",
             f"--product-name={APP_NAME}",
             f"--file-description={APP_NAME}",
-            f"--product-version={__version__}",
-            f"--file-version={__version__}",
+            f"--product-version={_numeric_version(__version__)}",
+            f"--file-version={_numeric_version(__version__)}",
             f"--copyright={COPYRIGHT}",
         ]
     if sys.platform == "darwin":
         options += [
             f"--macos-app-name={APP_NAME}",
             f"--macos-signed-app-name={BUNDLE_ID}",
-            f"--macos-app-version={__version__}",
+            f"--macos-app-version={_numeric_version(__version__)}",
             f"--macos-app-category-type={MACOS_CATEGORY}",
         ]
     return options

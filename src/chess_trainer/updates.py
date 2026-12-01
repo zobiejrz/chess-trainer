@@ -1,8 +1,10 @@
 """Checking for a newer release of the app. See SPEC.md §18.
 
 The app's releases are published on a GitHub repository (`chess_trainer.RELEASES_URL`). A check
-asks the GitHub API for that repository's latest release (drafts and pre-releases are never
-"latest") and compares its tag (`v0.18.0` or `0.18.0`) with `__version__`. The request carries
+asks the GitHub API for that repository's most recent releases, takes the highest version among
+the published ones (pre-releases too while `INCLUDE_PRERELEASES` is on) and compares it with
+`__version__`. A tag is a version (`v0.18.0`, `0.18.0`), optionally with a pre-release stage
+(`v0.19.0-beta`, `v0.19.0-rc.2`), which comes before the version itself. The request carries
 only the User-Agent `chess-trainer/<version>`; nothing about the user. The answer is untrusted:
 every failure, a malformed answer included, is a `CheckFailure`, never an exception.
 
@@ -27,12 +29,22 @@ TIMEOUT_S = 15.0
 MAX_RESPONSE_BYTES = 1 << 20
 """A larger answer is malformed (a release's JSON is a few KiB, its notes included)."""
 MAX_TAG_CHARS = 100
+RELEASES_PER_CHECK = 10
+"""A check reads this many of the repository's most recent releases (GitHub lists them newest
+first)."""
+INCLUDE_PRERELEASES = True
+"""Whether pre-releases (flagged so on GitHub, or tagged with a stage such as `-beta`) count as
+releases: on while the app is tested with beta builds (§18)."""
 
 _REPOSITORY = re.compile(
     r"https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})"
 )
-_VERSION = re.compile(r"v?(\d{1,9}(?:\.\d{1,9}){0,3})")
+_VERSION = re.compile(
+    r"v?(?P<numbers>\d{1,9}(?:\.\d{1,9}){0,3})(?:-(?P<stage>alpha|beta|rc)(?:\.?(?P<n>\d{1,9}))?)?"
+)
 _VERSION_PARTS = 4
+_STAGES = ("alpha", "beta", "rc")
+"""Pre-release stages in order; every one comes before the version without a stage."""
 
 
 class FailureKind(enum.StrEnum):
@@ -68,11 +80,41 @@ Fetch = Callable[[str], bytes]
 
 
 @dataclass(frozen=True, slots=True)
+class Version:
+    """A version: one to four numbers and, for a pre-release, its stage (`alpha`, `beta`, `rc`)
+    and that stage's optional number (`beta.2`)."""
+
+    numbers: tuple[int, ...]
+    stage: str | None = None
+    stage_number: int | None = None
+
+    @property
+    def prerelease(self) -> bool:
+        return self.stage is not None
+
+    @property
+    def key(self) -> tuple[tuple[int, ...], int, int]:
+        """Orders versions: `0.18` and `0.18.0` are the same; `0.19.0-alpha` < `0.19.0-beta` =
+        `0.19.0-beta.0` < `0.19.0-beta.2` < `0.19.0-rc` < `0.19.0`."""
+        padded = self.numbers + (0,) * (_VERSION_PARTS - len(self.numbers))
+        stage = len(_STAGES) if self.stage is None else _STAGES.index(self.stage)
+        return padded, stage, self.stage_number or 0
+
+    def __str__(self) -> str:
+        text = ".".join(str(part) for part in self.numbers)
+        if self.stage is not None:
+            text += f"-{self.stage}"
+            if self.stage_number is not None:
+                text += f".{self.stage_number}"
+        return text
+
+
+@dataclass(frozen=True, slots=True)
 class Release:
     """A published release: its tag as written and the version it names."""
 
     tag: str
-    version: tuple[int, ...]
+    version: Version
 
     def page_url(self, repository_url: str) -> str:
         """The release's page on GitHub, where its downloads are."""
@@ -80,27 +122,29 @@ class Release:
 
     @property
     def version_text(self) -> str:
-        return ".".join(str(part) for part in self.version)
+        return str(self.version)
 
 
-def parse_version(text: str) -> tuple[int, ...] | None:
-    """`0.18.0` or `v0.18.0` (one to four numbers) as a tuple of ints; `None` for anything else
-    (a pre-release suffix such as `-rc1` included)."""
+def parse_version(text: str) -> Version | None:
+    """`0.18.0` or `v0.18.0` (one to four numbers), optionally with a pre-release stage
+    (`-alpha`, `-beta`, `-rc`, each optionally numbered: `-beta.2`, `-rc1`); `None` for anything
+    else."""
     match = _VERSION.fullmatch(text)
     if match is None:
         return None
-    return tuple(int(part) for part in match.group(1).split("."))
+    n = match.group("n")
+    return Version(
+        tuple(int(part) for part in match.group("numbers").split(".")),
+        match.group("stage"),
+        None if n is None else int(n),
+    )
 
 
-def _padded(version: tuple[int, ...]) -> tuple[int, ...]:
-    return version + (0,) * (_VERSION_PARTS - len(version))
-
-
-def is_newer(version: tuple[int, ...], than: str = __version__) -> bool:
-    """Whether `version` is later than the version `than` (default: this app's); `0.18` and
-    `0.18.0` are the same version. A `than` that is not a version counts as older."""
+def is_newer(version: Version, than: str = __version__) -> bool:
+    """Whether `version` is later than the version `than` (default: this app's). A `than` that
+    is not a version counts as older."""
     current = parse_version(than)
-    return current is None or _padded(version) > _padded(current)
+    return current is None or version.key > current.key
 
 
 def release_from_tag(tag: str) -> Release | None:
@@ -117,14 +161,14 @@ def normalized_repository(url: str) -> str:
     return url.removesuffix(".git")
 
 
-def latest_release_api(repository_url: str) -> str:
-    """The GitHub API URL of the repository's latest release; `ValueError` for a URL that is not
-    `https://github.com/<owner>/<repository>`."""
+def releases_api(repository_url: str) -> str:
+    """The GitHub API URL of the repository's most recent releases; `ValueError` for a URL that
+    is not `https://github.com/<owner>/<repository>`."""
     match = _REPOSITORY.fullmatch(normalized_repository(repository_url))
     if match is None:
         raise ValueError(f"not a GitHub repository URL: {repository_url!r}")
     owner, name = match.groups()
-    return f"https://api.github.com/repos/{owner}/{name}/releases/latest"
+    return f"https://api.github.com/repos/{owner}/{name}/releases?per_page={RELEASES_PER_CHECK}"
 
 
 def check_due(last_check_ms: int | None, now_ms: int) -> bool:
@@ -133,37 +177,54 @@ def check_due(last_check_ms: int | None, now_ms: int) -> bool:
     return last_check_ms is None or not 0 <= now_ms - last_check_ms < CHECK_INTERVAL_MS
 
 
-def check_latest(repository_url: str, fetch: Fetch | None = None) -> Release | CheckFailure:
-    """The repository's latest release, or why there is none. Never raises."""
+def check_latest(
+    repository_url: str,
+    fetch: Fetch | None = None,
+    *,
+    include_prereleases: bool = INCLUDE_PRERELEASES,
+) -> Release | CheckFailure:
+    """The repository's latest release (the highest version among its most recent published
+    releases), or why there is none. Never raises."""
     try:
-        api = latest_release_api(repository_url)
+        api = releases_api(repository_url)
     except ValueError as exc:
         return CheckFailure(FailureKind.BAD_RESPONSE, str(exc))
     try:
         body = (fetch or http_get)(api)
     except FetchError as exc:
         return CheckFailure(exc.kind, exc.detail)
-    return _release_from_answer(body)
+    return _latest_from_answer(body, include_prereleases)
 
 
-def _release_from_answer(body: bytes) -> Release | CheckFailure:
+def _latest_from_answer(body: bytes, include_prereleases: bool) -> Release | CheckFailure:
     if len(body) > MAX_RESPONSE_BYTES:
         return CheckFailure(FailureKind.BAD_RESPONSE, "the answer is too large")
     try:
         answer = json.loads(body)
     except (ValueError, RecursionError) as exc:  # not UTF-8 / JSON, or nested too deeply
         return CheckFailure(FailureKind.BAD_RESPONSE, f"not JSON: {exc}")
-    if not isinstance(answer, dict):
-        return CheckFailure(FailureKind.BAD_RESPONSE, "not a release")
-    tag = answer.get("tag_name")
-    if not isinstance(tag, str):
-        return CheckFailure(FailureKind.BAD_RESPONSE, "the release has no tag")
-    if answer.get("draft") is True or answer.get("prerelease") is True:
-        return CheckFailure(FailureKind.NO_RELEASE, f"{tag} is not a published release")
-    release = release_from_tag(tag)
-    if release is None:
-        return CheckFailure(FailureKind.BAD_RESPONSE, f"the tag is not a version: {tag[:40]!r}")
-    return release
+    if not isinstance(answer, list):
+        return CheckFailure(FailureKind.BAD_RESPONSE, "not a list of releases")
+    latest: Release | None = None
+    skipped = 0  # entries that are not a release with a version tag
+    for entry in answer:
+        tag = entry.get("tag_name") if isinstance(entry, dict) else None
+        release = release_from_tag(tag) if isinstance(tag, str) else None
+        if release is None:
+            skipped += 1
+            continue
+        if entry.get("draft") is True:
+            continue
+        prerelease = entry.get("prerelease") is True or release.version.prerelease
+        if prerelease and not include_prereleases:
+            continue
+        if latest is None or release.version.key > latest.version.key:
+            latest = release
+    if latest is not None:
+        return latest
+    if skipped:
+        return CheckFailure(FailureKind.BAD_RESPONSE, "no release is tagged with a version")
+    return CheckFailure(FailureKind.NO_RELEASE, "no published release")
 
 
 def http_get(url: str) -> bytes:

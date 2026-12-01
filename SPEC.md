@@ -2106,7 +2106,7 @@ are written but **unverified**.
   API, finds a folder whose path has non-ASCII characters. Nuitka and the native module need
   the Visual Studio 2022 Build Tools, 17.5 or later (C11 atomics for Fathom).
 - **macOS** (unverified): the bundle has the id `org.chesstrainer.ChessTrainer`, the version
-  `__version__`, the `.icns` icon made with Pillow, and the Info.plist keys
+  `__version__` without its pre-release stage (§18.1; Windows' version information likewise), the `.icns` icon made with Pillow, and the Info.plist keys
   `CFBundleDisplayName`, `CFBundleShortVersionString`, `CFBundleVersion`,
   `NSHighResolutionCapable`, `LSApplicationCategoryType` (`public.app-category.board-games`),
   `NSRequiresAquaSystemAppearance: false` (dark mode, §8) and `NSHumanReadableCopyright`
@@ -5387,22 +5387,33 @@ Each release is tagged with the version it ships, `__version__` with or without 
 (`v0.18.0`, `0.18.0`); its assets are the builds of §11. An empty `RELEASES_URL` means no update
 check at all: no question, no *Updates* section, no request.
 
+A **version** is one to four numbers separated by dots, optionally followed by a pre-release
+stage: `-alpha`, `-beta` or `-rc`, each optionally numbered (`-beta.2`, `-rc1`; no number is 0).
+`__version__` is one too (`0.19.0`, `0.20.0-beta`). Versions compare by their numbers, padded with
+zeros to four (`0.18` and `0.18.0` are the same), then by stage: `alpha` < `beta` < `rc` < no
+stage, then by the stage's number. So `0.19.0-beta` < `0.19.0-beta.2` < `0.19.0-rc1` <
+`0.19.0` < `0.19.1-beta`. A **pre-release** is a release GitHub flags as one or whose tag has a
+stage. While the app is tested with beta builds, `updates.INCLUDE_PRERELEASES` is true and
+pre-releases are offered like any release; turning it off ignores them.
+
 ### 18.2 A check
 
-A check is one `GET https://api.github.com/repos/<owner>/<repository>/releases/latest` (GitHub's
-latest published release: never a draft or a pre-release), with the User-Agent
+A check is one `GET https://api.github.com/repos/<owner>/<repository>/releases?per_page=10`
+(the repository's ten most recent releases, newest first), with the User-Agent
 `chess-trainer/{version}`, `Accept: application/vnd.github+json` and a 15 s timeout. It sends
 nothing about the user (no username, no email, no settings). The answer is untrusted (§4.2):
 
-- a release whose `tag_name` is a version (one to four numbers separated by dots, optionally
-  after a `v`; anything else, a suffix such as `-rc1` included, is not) is the latest release;
-- 404 (no release yet) and a draft or pre-release answer count as "no release": an answer;
+- the latest release is the highest version (§18.1) among the listed releases whose `tag_name`
+  is a version (optionally after a `v`), leaving out drafts, and pre-releases unless
+  `INCLUDE_PRERELEASES`; an entry that is not a release with a version tag is skipped;
+- an empty list, 404 (no such repository) and a list of only drafts or left-out pre-releases
+  count as "no release": an answer;
 - 403 and 429 are *rate limited*; no answer (offline, DNS, timeout, TLS, any other HTTP status)
-  is a *connection* failure; an answer over 1 MiB, not JSON, or without a version tag is a
-  *bad response*. Each is logged and shown in the *Updates* section; none is an exception.
+  is a *connection* failure; an answer over 1 MiB, not JSON, not a list, or with no release
+  tagged with a version (and some entry that is not) is a *bad response*. Each is logged and
+  shown in the *Updates* section; none is an exception.
 
-A release is newer when its numbers, padded with zeros to four, compare greater than
-`__version__`'s (`0.18` and `0.18.0` are the same version).
+A release is newer when its version compares greater than `__version__`'s (§18.1).
 
 Only `updates.py` (the check, Qt-free) and `ui/updates.py` (the monitor) reach this code, and
 `urllib` is imported only when a check runs (a test enforces the first).

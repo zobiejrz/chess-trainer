@@ -160,3 +160,12 @@ def test_the_windows_icon_is_shrunk_onto_a_transparent_margin(build: ModuleType)
     assert padded.getbbox() == (10, 10, 90, 90)
     assert padded.getpixel((50, 50)) == (30, 90, 200, 255)
     assert padded.getpixel((5, 50))[3] == 0
+
+
+def test_platform_version_fields_take_only_numbers(build: ModuleType) -> None:
+    """Windows' version information and the Info.plist get `__version__` without its
+    pre-release stage (§11, §18.1)."""
+    assert build._numeric_version("0.19.0") == "0.19.0"
+    assert build._numeric_version("0.19.0-beta.2") == "0.19.0"
+    with pytest.raises(SystemExit):
+        build._numeric_version("nightly")

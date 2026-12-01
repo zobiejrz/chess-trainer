@@ -6,7 +6,8 @@ __version__ = "0.19.0"
 RELEASES_URL = "https://github.com/zobiejrz/chess-trainer"
 """The GitHub repository the app's releases are published on, as
 `https://github.com/<owner>/<repository>` (SPEC §18). Each release is tagged with the version it
-ships (`v0.18.0` or `0.18.0`). Empty: the app has no update check (no setting, no prompt)."""
+ships (`v0.18.0`, `0.18.0`, or `v0.19.0-beta` for a pre-release). Empty: the app has no update
+check (no setting, no prompt)."""
 
 SOURCE_URL = "https://github.com/zobiejrz/chess-trainer"
 """Where the app's source code is published, as `https://…` (SPEC §8, §11): the About dialog
