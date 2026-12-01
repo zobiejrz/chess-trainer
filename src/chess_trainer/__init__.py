@@ -1,6 +1,6 @@
 """Desktop chess trainer: Woodpecker-method puzzles, endgames, openings, game reports."""
 
-__version__ = "0.17.0"
+__version__ = "0.19.0"
 """The app's version: the only place it is set (pyproject.toml reads it via hatch)."""
 
 RELEASES_URL = "https://github.com/zobiejrz/chess-trainer"
