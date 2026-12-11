@@ -3,11 +3,12 @@
 See SPEC.md §4.2, §8 and §17.6. "Training cycles" has a card for each set with an active run
 (Woodpecker training): its current cycle, the day of the cycle, today's quota and progress, its
 training streak (§5.5), a start/continue button, and a menu to edit the plan or delete the run; the
-section is hidden while no set has an active run. "Rated puzzles" (`RatedPuzzlesSection`) always
-follows it. "Puzzle sets" lists every loadable set as a row with a play button (free play, §7.3) and
-a menu to plan a training cycle or remove the set (which ends its run); "History" beside its title
-opens the ended runs. Both menus end with "About", the set's About dialog. Sets are imported and
-removed here; the sets folder is watched so files dropped in or deleted by hand show up at once.
+section is always shown, with a hint in place of the cards while no set has an active run, and
+"History" beside its title opens the ended runs. "Rated puzzles" (`RatedPuzzlesSection`) follows
+it. "Puzzle sets" lists every loadable set as a row with a play button (free play, §7.3) and a menu
+to plan a training cycle or remove the set (which ends its run). Both menus end with "About", the
+set's About dialog. Sets are imported and removed here; the sets folder is watched so files dropped
+in or deleted by hand show up at once.
 Cycle and quota figures come from the Qt-free `Trainer`; files go through `SetLibrary`."""
 
 from __future__ import annotations
@@ -377,6 +378,11 @@ class HomeView(QWidget):
         self._texts.bind(self.history_button.setText, "home.history")
         self._texts.bind(self.history_button.setToolTip, "home.history_tip")
         self.history_button.clicked.connect(lambda: self.history_requested.emit())
+        cycles_header = QHBoxLayout()
+        cycles_header.addWidget(self.cycles_title, 1)
+        cycles_header.addWidget(self.history_button)
+        self.cycles_empty = _label(name="muted")
+        self._texts.bind(self.cycles_empty.setText, "home.cycles_empty")
         self.rated = RatedPuzzlesSection(
             puzzle_rating or glicko.Rating, puzzle_pool_check, streak_source=puzzle_streak
         )
@@ -390,7 +396,6 @@ class HomeView(QWidget):
         self.import_button.clicked.connect(self.import_set)
         header = QHBoxLayout()
         header.addWidget(self.sets_title, 1)
-        header.addWidget(self.history_button)
         header.addWidget(self.import_button)
 
         self._list = QVBoxLayout()
@@ -415,8 +420,9 @@ class HomeView(QWidget):
         cycles = QVBoxLayout(self.cycles_section)
         cycles.setContentsMargins(0, 0, 0, 24)
         cycles.setSpacing(12)
-        cycles.addWidget(self.cycles_title)
+        cycles.addLayout(cycles_header)
         cycles.addSpacing(4)
+        cycles.addWidget(self.cycles_empty)
         cycles.addLayout(self._list)
         column_layout.addWidget(self.cycles_section)
         column_layout.addWidget(self.rated)
@@ -499,7 +505,7 @@ class HomeView(QWidget):
         ]
         for card in self._cards:
             self._list.addWidget(card)
-        self.cycles_section.setVisible(bool(self._cards))
+        self.cycles_empty.setVisible(not self._cards)
         self.rated.refresh()
         self._set_rows = [
             self._make_row(entry, status, first=number == 0)

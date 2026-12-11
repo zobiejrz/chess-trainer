@@ -535,6 +535,7 @@
       "end_run_text": "Cycle {cycle} of “{set}” is complete and is the last cycle of the new plan.\n\nSaving it completes this training cycle: the run moves to the History with its statistics and cannot be continued.",
       "end_run_confirm": "Save and complete",
       "cycles_title": "Training cycles",
+      "cycles_empty": "Start a training cycle from the “⋯” menu of a puzzle set below.",
       "play_tip": "Play the puzzles in random order. Nothing is recorded.",
       "play_name": "Play {set}",
       "train_action": "Plan training cycle…",

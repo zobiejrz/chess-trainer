@@ -197,7 +197,11 @@ def solve_next(store: EventStore, cycles: CycleManager, set_id: uuid.UUID) -> No
 
 def test_lists_the_default_set_without_a_run(home: HomeView) -> None:
     assert home.cycles_title.text() == "Training cycles"
-    assert home.cards() == [] and home.cycles_section.isHidden()  # no run: no section (§8)
+    assert home.cards() == [] and not home.cycles_section.isHidden()  # always shown (§8)
+    assert not home.cycles_empty.isHidden()  # no run: the hint instead of cards
+    assert home.cycles_empty.text() == (
+        "Start a training cycle from the “⋯” menu of a puzzle set below."
+    )
     assert not home.rated.isHidden() and home.rated.title.text() == "Rated puzzles"
     assert home.sets_title.text() == "Puzzle sets"
     [only] = home.rows()
@@ -227,7 +231,7 @@ def test_every_set_has_a_row_and_only_trained_sets_a_card(
     assert [r.entry.set_id for r in home.rows()] == [DEFAULT_ID, USER_ID]
     assert [r.property("first") for r in home.rows()] == [True, False]
     assert [c.entry.set_id for c in home.cards()] == [USER_ID]
-    assert not home.cycles_section.isHidden()
+    assert not home.cycles_section.isHidden() and home.cycles_empty.isHidden()
     assert row(home, DEFAULT_ID).train_action.isVisible()
     assert not row(home, USER_ID).train_action.isVisible()  # already training
 
@@ -438,7 +442,8 @@ def test_delete_training_cycle_needs_confirmation(
     dialogs.answers = [True]
     card(home, DEFAULT_ID).delete_action.trigger()
     assert cycles.state(DEFAULT_ID) is None
-    assert home.cards() == [] and home.cycles_section.isHidden()
+    assert home.cards() == [] and not home.cycles_section.isHidden()
+    assert not home.cycles_empty.isHidden()  # the hint is back
     assert row(home, DEFAULT_ID).train_action.isVisible()  # the set stays; plan a new one
     [run] = cycles.runs(DEFAULT_ID)
     assert run.status is RunStatus.DELETED
@@ -472,12 +477,14 @@ def test_a_completed_plan_leaves_the_training_cycles(
         solve_next(store, cycles, DEFAULT_ID)
     home.refresh()
     assert home.cards() == [] and row(home, DEFAULT_ID).train_action.isVisible()
+    assert not home.cycles_empty.isHidden()
     [run] = cycles.runs(DEFAULT_ID)
     assert run.status is RunStatus.COMPLETED
 
 
 def test_history_button(qtbot: QtBot, home: HomeView) -> None:
     assert home.history_button.text() == "History"
+    assert home.cycles_section.isAncestorOf(home.history_button)  # beside its title (§8)
     with qtbot.waitSignal(home.history_requested):
         home.history_button.click()
 

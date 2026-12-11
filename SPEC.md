@@ -1209,11 +1209,12 @@ included; it is disabled otherwise. Rated endgames have no pause.
   sets in the same order (the bundled sets first, in §4.2 order, then user sets in
   file-name order).
 
-  **Training cycles** (top): one card per loadable set with an active run (§5.4).
+  **Training cycles** (top, always shown, with **History** beside its title; History opens the
+  History page, below): one card per loadable set with an active run (§5.4).
   A run that has ended (completed, deleted, or its set removed) has no card;
   it is in the History. Without any card (no set is in use, whether between cycles of
-  an ended run or never trained) the whole section, title included, is hidden, and
-  Rated puzzles comes first. Each card shows the set
+  an ended run or never trained) the section shows, in place of the cards, the muted line
+  "Start a training cycle from the “⋯” menu of a puzzle set below." Each card shows the set
   name, puzzle count and source (built-in or file name); the current cycle
   ("Cycle *n* of *planned*", numbered within the run, §6.2) and puzzles solved
   in it; the cycle day ("Day *d* of *length*", day 1 being the cycle's start
@@ -1245,8 +1246,7 @@ included; it is disabled otherwise. Rated endgames have no pause.
 
   **Rated puzzles** (always shown, below Training cycles): the card of §17.6.
 
-  **Puzzle sets** (below, with **History** and "Import set…" beside its title; History opens the
-  History page, below): a table with
+  **Puzzle sets** (below, with "Import set…" beside its title): a table with
   one row per loadable set, trained or not: the set name (its puzzle count
   and source as the tooltip), a round green play button that starts free play
   (§7.3; tooltip "Play the puzzles in random order. Nothing is recorded.",
