@@ -5,9 +5,10 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
 from PySide6.QtGui import QKeyEvent, QKeySequence, QMouseEvent
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
@@ -88,12 +89,36 @@ def popup() -> Popup:
     return Popup()
 
 
+class Confirmer:
+    """Stands in for `Dialogs.confirm`: records each question and gives `answer`."""
+
+    def __init__(self) -> None:
+        self.answer = True
+        self.asked: list[tuple[str, str, str]] = []
+
+    def __call__(self, title: str, text: str, action: str) -> bool:
+        self.asked.append((title, text, action))
+        return self.answer
+
+
+@pytest.fixture
+def confirm() -> Confirmer:
+    return Confirmer()
+
+
 @pytest.fixture
 def view(
-    qtbot: QtBot, trainer: Trainer, settings: SettingsStore, sounds: Recorder, popup: Popup
+    qtbot: QtBot,
+    trainer: Trainer,
+    settings: SettingsStore,
+    sounds: Recorder,
+    popup: Popup,
+    confirm: Confirmer,
 ) -> SolvingView:
     service = SoundService(lambda: settings.current, sounds)
-    widget = SolvingView(trainer, settings, service, scan_piece_sets(None), goal_popup=popup)
+    widget = SolvingView(
+        trainer, settings, service, scan_piece_sets(None), goal_popup=popup, confirm=confirm
+    )
     qtbot.addWidget(widget)
     widget.resize(900, 600)
     widget.show()
@@ -149,6 +174,16 @@ def start(view: SolvingView) -> None:
     view.load_next()
 
 
+def solve_cycle(view: SolvingView) -> None:
+    """Solve the rest of the current cycle, pressing Next between puzzles."""
+    while (solver := view.solver) is not None:
+        for uci in SOLUTIONS[solver.puzzle_index]:
+            play(view, uci)
+        if not view.next_button.isEnabled():
+            break
+        view.next_button.click()
+
+
 def test_without_a_run_points_to_the_plan(view: SolvingView) -> None:
     assert view.solver is None
     assert view.status_text() == "Plan your cycles on the home screen to begin"
@@ -183,6 +218,59 @@ def test_the_last_planned_cycle_ends_the_run(view: SolvingView, popup: Popup) ->
     assert popup.shown == []  # the run has ended: no daily goal any more
     view.load_next()  # coming back to it: nothing to solve
     assert view.solver is None and view.status_text() == "Training cycle complete!"
+
+
+def test_starting_the_next_cycle_asks_first(view: SolvingView, confirm: Confirmer) -> None:
+    """A started cycle cannot be undone, so "Start cycle n" asks first; Cancel changes nothing
+    (§8)."""
+    start(view)
+    solve_cycle(view)
+    assert view.status_text() == "Cycle 1 complete!"
+    confirm.answer = False
+    view.start_cycle_button.click()
+    assert confirm.asked == [
+        (
+            "Start cycle 2",
+            "Start cycle 2 of “Three puzzles” now?\n\nYou will have 14 days, starting today, to"
+            " solve every puzzle again. A started cycle cannot be undone.",
+            "Start cycle 2",
+        )
+    ]
+    cycle = view.trainer.status().cycle
+    assert cycle is not None and cycle.program_cycle == 1 and cycle.complete
+    assert view.status_text() == "Cycle 1 complete!" and view.start_cycle_button.isVisible()
+    confirm.answer = True
+    view.start_cycle_button.click()
+    cycle = view.trainer.status().cycle
+    assert cycle is not None and cycle.program_cycle == 2
+    assert view.solver is not None and view.solver.puzzle_index == 0
+    assert not view.start_cycle_button.isVisible()
+
+
+def test_the_next_cycle_question_cancels_on_enter(
+    qtbot: QtBot, trainer: Trainer, settings: SettingsStore, sounds: Recorder, popup: Popup
+) -> None:
+    """The real question box: Cancel is its default button, so Enter starts nothing (§8)."""
+    service = SoundService(lambda: settings.current, sounds)
+    view = SolvingView(trainer, settings, service, scan_piece_sets(None), goal_popup=popup)
+    qtbot.addWidget(view)
+    view.show()
+    start(view)
+    solve_cycle(view)
+    seen: list[str] = []
+
+    def answer() -> None:
+        box = QApplication.activeModalWidget()
+        assert isinstance(box, QMessageBox)
+        seen.extend((box.windowTitle(), box.defaultButton().text()))
+        QTest.keyClick(box, Qt.Key.Key_Return)
+
+    QTimer.singleShot(0, answer)
+    view.start_cycle_button.click()
+    assert seen == ["Start cycle 2", "Cancel"]
+    cycle = trainer.status().cycle
+    assert cycle is not None and cycle.program_cycle == 1 and cycle.complete
+    assert view.start_cycle_button.isVisible()
 
 
 def test_start_cycle_presents_first_puzzle(

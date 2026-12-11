@@ -5,6 +5,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
@@ -337,7 +339,7 @@ def test_days_elapsed_and_overdue(home: HomeView, clock: ManualClock, cycles: Cy
 
 
 def test_complete_cycle_offers_the_next(
-    qtbot: QtBot, home: HomeView, store: EventStore, cycles: CycleManager
+    qtbot: QtBot, home: HomeView, store: EventStore, cycles: CycleManager, dialogs: FakeDialogs
 ) -> None:
     cycles.start_cycle(DEFAULT_ID)
     for _ in range(3):
@@ -347,10 +349,39 @@ def test_complete_cycle_offers_the_next(
     assert done.day_label.text() == "Cycle 1 complete"
     assert done.today_label.isHidden()
     assert done.primary_button.text() == "Start cycle 2"
+    dialogs.answers = [True]
     with qtbot.waitSignal(home.open_requested):
         done.primary_button.click()
+    assert dialogs.questions == [
+        "Start cycle 2 of “Default” now?\n\nYou will have 14 days, starting today, to solve"
+        " every puzzle again. A started cycle cannot be undone."
+    ]
     state = cycles.state(DEFAULT_ID)
     assert state is not None and (state.cycle, state.program_cycle) == (2, 2)
+
+
+def test_starting_the_next_cycle_needs_confirmation(
+    qtbot: QtBot, home: HomeView, store: EventStore, cycles: CycleManager, dialogs: FakeDialogs
+) -> None:
+    """A stray click on "Start cycle n", or Enter on it (it has the focus when the screen
+    opens), only asks; Cancel starts nothing and opens nothing (§8)."""
+    cycles.start_cycle(DEFAULT_ID)
+    for _ in range(3):
+        solve_next(store, cycles, DEFAULT_ID)
+    home.refresh()
+    opened: list[SetEntry] = []
+    home.open_requested.connect(opened.append)
+    done = card(home, DEFAULT_ID)
+    assert done.primary_button.hasFocus()
+    dialogs.answers = [False, False]
+    done.primary_button.click()
+    QTest.keyClick(done.primary_button, Qt.Key.Key_Return)
+    assert len(dialogs.questions) == 2 and dialogs.answers == []
+    assert opened == []
+    assert len(store.events(DEFAULT_ID, types=(EventType.CYCLE_STARTED,))) == 1
+    state = cycles.state(DEFAULT_ID)
+    assert state is not None and state.program_cycle == 1 and state.complete
+    assert card(home, DEFAULT_ID).primary_button.text() == "Start cycle 2"
 
 
 def test_delete_training_cycle_needs_confirmation(

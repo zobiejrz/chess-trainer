@@ -897,7 +897,8 @@ A set has no cycle until the user plans a run (§8): the plan is a strategy
 the run (`cycle_started` with `program_cycle = 1` and `start_day`). Puzzles
 may be solved before the start day ("start early"); they count toward cycle 1.
 When a cycle is complete the app offers to start the next one of the run; it
-never starts one automatically (the user may want rest days). A new cycle uses
+never starts one automatically (the user may want rest days), and it asks before
+starting one (§8), since a started cycle is never undone (§5.1). A new cycle uses
 the current strategy (including plan edits). Editing the plan of the active
 run records `schedule_changed` with the new strategy, which applies to the
 current and the remaining cycles. **Every run ends**: when its last planned
@@ -1189,7 +1190,13 @@ included; it is disabled otherwise. Rated endgames have no pause.
     planned start day; its tooltip says when the run starts) or "Continue":
     opens the set.
   - "Start cycle *n*" when the cycle is complete (and the plan has more):
-    starts the run's next cycle and opens the set.
+    asks first, then starts the run's next cycle and opens the set. The
+    question ("Start cycle *n* of *set* now?") says how many days the cycle
+    has, counted from today, and that a started cycle cannot be undone; its
+    buttons are "Start cycle *n*" and "Cancel", the default and Escape button,
+    so a stray click or Enter (the card's button has keyboard focus when the
+    home screen opens) only shows the question. Until then the card stays as
+    it is and the set is not opened.
 
   A "Statistics" button opens the statistics view on the active run. The card
   menu ("⋯") offers "Edit plan…" (the plan dialog for the run's current and
@@ -1328,8 +1335,9 @@ included; it is disabled otherwise. Rated endgames have no pause.
   elapsed-time display; a centred row of four arrow buttons painted in code
   (first, previous, next, live; §7.2; keys Home, ←, →, End) directly above
   the controls; controls (Hint, §7 rule 9; Next, start the next cycle of the
-  run once complete). The solving view never starts a run: without one it says to plan
-  the cycles on the home screen. Solving the last puzzle of the run's last
+  run once complete, which asks first as the home screen card does). The
+  solving view never starts a run: without one it says to plan the cycles on
+  the home screen. Solving the last puzzle of the run's last
   planned cycle ends the run (§6.2): the status line says "Training cycle
   complete!", the cycle line that it is in the History, and there is no Next
   (and no daily-goal popup). In review (§7.1) the panel instead shows a

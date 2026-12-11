@@ -28,6 +28,18 @@ def cycle_name(cycle: CycleState) -> str:
     return tr("cycle.number", cycle=number)
 
 
+def next_cycle_question(set_name: str, cycle: CycleState) -> tuple[str, str, str]:
+    """`(title, text, action)` for `Dialogs.confirm` before the run's cycle after the complete
+    `cycle` starts (§8): a started cycle cannot be undone, so a stray click must not start it."""
+    number = cycle.program_cycle + 1
+    days = cycle.strategy.cycle_length_days(number, cycle.puzzle_count)
+    return (
+        tr("cycle.start_title", cycle=number),
+        tr("cycle.start_text", count=days, cycle=number, set=set_name),
+        tr("cycle.start", cycle=number),
+    )
+
+
 def format_score(ratio: float) -> str:
     """A whole percent, but 100% only for exactly 1.0: a score that is not perfect is never
     rounded up to it (§12.12)."""

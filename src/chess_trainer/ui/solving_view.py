@@ -110,8 +110,14 @@ from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.back import BackLabel
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
+from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.dual_progress import DualProgressBar
-from chess_trainer.ui.formatting import cycle_name, format_elapsed, format_score
+from chess_trainer.ui.formatting import (
+    cycle_name,
+    format_elapsed,
+    format_score,
+    next_cycle_question,
+)
 from chess_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import AnalysisButton, InfoButton, NavButton, NavIcon, PauseButton
@@ -218,8 +224,10 @@ class SolvingView(QWidget):
         parent: QWidget | None = None,
         *,
         goal_popup: GoalPopup | None = None,
+        confirm: Callable[[str, str, str], bool] | None = None,
     ) -> None:
-        """`goal_popup` shows the daily-goal popup (default: the modal `GoalDialog`)."""
+        """`goal_popup` shows the daily-goal popup (default: the modal `GoalDialog`); `confirm`
+        asks before the next cycle starts (`Dialogs.confirm`; default: a Qt message box)."""
         super().__init__(parent)
         self._trainer = trainer
         self._opening: OpeningTrainer | None = None
@@ -235,6 +243,7 @@ class SolvingView(QWidget):
         self._back = BACK_HOME
         """The back button's text and tooltip while training."""
         self._goal_popup = goal_popup or qt_goal_popup(self)
+        self._confirm = confirm or QtDialogs(self).confirm
         self._pending_goal: DailyGoal | None = None
         self._settings = settings
         self._sounds = sounds
@@ -1066,6 +1075,11 @@ class SolvingView(QWidget):
             self._auto_advance()
 
     def _start_cycle(self) -> None:
+        cycle = self._trainer.status().cycle
+        if cycle is not None and not self._confirm(
+            *next_cycle_question(self._trainer.puzzle_set.name, cycle)
+        ):
+            return
         try:
             self._trainer.start_cycle()
         except (sqlite3.Error, StorageError, CycleInProgressError) as exc:

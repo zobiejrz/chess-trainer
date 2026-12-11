@@ -425,6 +425,11 @@
       "number": "Cycle {cycle}",
       "solved": "{solved:,} / {total:,} solved",
       "start": "Start cycle {cycle}",
+      "start_title": "Start cycle {cycle}",
+      "start_text": {
+        "one": "Start cycle {cycle} of “{set}” now?\n\nYou will have {count} day, starting today, to solve every puzzle again. A started cycle cannot be undone.",
+        "other": "Start cycle {cycle} of “{set}” now?\n\nYou will have {count} days, starting today, to solve every puzzle again. A started cycle cannot be undone."
+      },
       "number_of": "Cycle {cycle} of {planned}"
     },
     "rated_puzzles": {

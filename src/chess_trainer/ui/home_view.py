@@ -36,7 +36,12 @@ from PySide6.QtWidgets import (
 
 from chess_trainer.endgames import rating as glicko
 from chess_trainer.i18n import format_day_month, tr, tr_key
-from chess_trainer.scheduling import CycleInProgressError, PlanError, RunInProgressError
+from chess_trainer.scheduling import (
+    CycleInProgressError,
+    CycleState,
+    PlanError,
+    RunInProgressError,
+)
 from chess_trainer.setfile import PuzzleSet, SetFileError
 from chess_trainer.settings import SettingsStore
 from chess_trainer.solving import Trainer, TrainingStatus
@@ -51,7 +56,7 @@ from chess_trainer.storage import (
 )
 from chess_trainer.storage.set_info import set_info
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
-from chess_trainer.ui.formatting import cycle_name
+from chess_trainer.ui.formatting import cycle_name, next_cycle_question
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import PlayButton
 from chess_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
@@ -551,8 +556,9 @@ class HomeView(QWidget):
         return row
 
     def _primary(self, card: SetCard) -> None:
-        if card.status.can_start_cycle:
-            self._start_cycle(card.entry)
+        cycle = card.status.cycle
+        if card.status.can_start_cycle and cycle is not None:
+            self._start_cycle(card.entry, cycle)
         else:
             self.open_requested.emit(card.entry)
 
@@ -634,8 +640,10 @@ class HomeView(QWidget):
         self._focus(entry.set_id)
         return True
 
-    def _start_cycle(self, entry: SetEntry) -> None:
-        """Start the run's next cycle and open the set."""
+    def _start_cycle(self, entry: SetEntry, cycle: CycleState) -> None:
+        """Ask, then start the run's cycle after the complete `cycle` and open the set (§8)."""
+        if not self._dialogs.confirm(*next_cycle_question(entry.name, cycle)):
+            return
         try:
             self._trainer_for(entry.puzzle_set).start_cycle()
         except (sqlite3.Error, StorageError, CycleInProgressError) as exc:
