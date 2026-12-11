@@ -47,7 +47,14 @@ from chess_trainer.setfile import (
     dumps,
     normalize_board,
 )
-from chess_trainer.settings import AppPaths, Settings, SettingsStore, save_settings
+from chess_trainer.settings import (
+    AppPaths,
+    Autoplay,
+    AutoplayKind,
+    Settings,
+    SettingsStore,
+    save_settings,
+)
 from chess_trainer.solving import SolvePhase
 from chess_trainer.stats import PuzzleFilter
 from chess_trainer.storage import (
@@ -870,7 +877,7 @@ def test_a_full_review_session_leaves_the_database_unchanged(
         setup_move_delay_ms=0,
         opponent_reply_delay_ms=0,
         wrong_move_display_ms=0,
-        auto_advance=False,
+        autoplay_puzzles=Autoplay.OFF,
         sound_enabled=False,
     )
     plan_and_start(window, USER_ID)
@@ -926,7 +933,7 @@ def test_free_play_records_nothing(qtbot: QtBot, tmp_path: Path, clock: ManualCl
         setup_move_delay_ms=0,
         opponent_reply_delay_ms=0,
         wrong_move_display_ms=0,
-        auto_advance=False,
+        autoplay_puzzles=Autoplay.OFF,
         sound_enabled=False,
     )
     before = database_dump(paths.database)
@@ -1024,7 +1031,7 @@ def test_an_ended_run_moves_to_the_history(
         setup_move_delay_ms=0,
         opponent_reply_delay_ms=0,
         wrong_move_display_ms=0,
-        auto_advance=False,
+        autoplay_puzzles=Autoplay.OFF,
         sound_enabled=False,
     )
     plan_and_start(window, USER_ID)
@@ -1143,7 +1150,8 @@ def opening_window(
         setup_move_delay_ms=0,
         opponent_reply_delay_ms=0,
         wrong_move_display_ms=0,
-        auto_advance=False,
+        autoplay_puzzles=Autoplay.OFF,
+        autoplay_openings=Autoplay.OFF,
         sound_enabled=False,
     )
     return window
@@ -1209,6 +1217,32 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     assert solving.back_button.text() == "← Puzzle sets" and solving.cycle_label.isVisible()
     assert not solving.opening_box.isVisible() and solving.next_button.text() == "Next puzzle"
     assert window.sidebar.current_page() is Page.PUZZLE_SETS
+    window.close()
+
+
+def test_openings_and_puzzles_have_their_own_autoplay(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    window = opening_window(qtbot, tmp_path, clock)
+    window.settings.update(autoplay_openings=Autoplay.COMPLETION, auto_advance_delay_ms=0)
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    window.openings.cards[0].train_button.click()
+    solving = window.solving
+    box = solving.autoplay_box
+    assert box.isVisible() and box.kind is AutoplayKind.OPENINGS
+    assert box.combo.currentText() == "On completion"
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    assert solving.puzzle_label.text() == "Opening #1 of 2"
+    make_move(window, "e7e5")
+    qtbot.waitUntil(lambda: solving.puzzle_label.text() == "Opening #2 of 2")  # autoplay
+
+    window.sidebar.page_buttons[Page.PUZZLE_SETS].click()
+    [default, *_] = window.home.rows()
+    window.open_set(default.entry)
+    assert (box.kind, box.combo.currentText()) == (AutoplayKind.PUZZLES, "Off")
+    box.combo.activated.emit(1)  # On success: the puzzles' setting only
+    assert window.settings.current.autoplay_puzzles is Autoplay.SUCCESS
+    assert window.settings.current.autoplay_openings is Autoplay.COMPLETION
     window.close()
 
 

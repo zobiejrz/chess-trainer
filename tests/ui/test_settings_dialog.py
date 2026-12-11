@@ -181,7 +181,7 @@ def test_settings_are_grouped_in_tabs(qtbot: QtBot) -> None:
     assert tab_of(dialog.preview) is SettingsTab.BOARD
     assert tab_of(dialog.piece_combo) is SettingsTab.BOARD
     assert tab_of(dialog.animation_slider) is SettingsTab.MOVES
-    assert tab_of(dialog.auto_advance_box) is SettingsTab.MOVES
+    assert tab_of(dialog.advance_slider) is SettingsTab.MOVES
     assert tab_of(dialog.threshold_slider) is SettingsTab.MOVES
     assert tab_of(dialog.download_buttons[DownloadPolicy.ASK]) is SettingsTab.PLAYERS
     assert tab_of(dialog.engine_depth_spin) is SettingsTab.ENGINES
@@ -278,7 +278,7 @@ def test_controls_show_the_current_settings(qtbot: QtBot) -> None:
         show_coordinates=False,
         animation_ms=350,
         opponent_reply_delay_ms=1200,
-        auto_advance=False,
+        auto_advance_delay_ms=2500,
         sound_enabled=False,
     )
     dialog = make_dialog(qtbot, SettingsStore(None, settings))
@@ -290,8 +290,7 @@ def test_controls_show_the_current_settings(qtbot: QtBot) -> None:
     assert dialog.animation_slider.value_ms == 350
     assert dialog.animation_slider.value_label.text() == "350 ms"
     assert dialog.reply_slider.value_label.text() == "1.2 s"
-    assert not dialog.auto_advance_box.isChecked()
-    assert not dialog.advance_slider.isEnabled()
+    assert dialog.advance_slider.value_label.text() == "2.5 s"
     assert not dialog.sound_box.isChecked()
     assert not dialog.open_pieces_button.isEnabled()  # no user folder given
     assert dialog.preview.theme().light == BOARD_PRESETS[2].colours.light
@@ -314,12 +313,10 @@ def test_edits_are_pending_until_applied(dialog: SettingsDialog, store: Settings
     dialog.coordinates_box.click()
     dialog.legal_moves_box.click()
     dialog.last_move_box.click()
-    dialog.auto_advance_box.click()
     dialog.premoves_box.click()
     assert store.current == Settings() and seen == []  # nothing saved yet
     assert dialog.pending and dialog.apply_button.isEnabled()
     assert dialog.preview.theme().dark == BOARD_PRESETS[1].colours.dark  # previewed
-    assert not dialog.advance_slider.isEnabled()
 
     dialog.apply_button.click()
     expected = Settings(
@@ -329,7 +326,6 @@ def test_edits_are_pending_until_applied(dialog: SettingsDialog, store: Settings
         show_coordinates=False,
         show_legal_moves=False,
         highlight_last_move=False,
-        auto_advance=False,
         premoves=False,
     )
     assert store.current == expected

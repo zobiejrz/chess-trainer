@@ -11,8 +11,9 @@ worker hands back the user's options with every position, so a move is judged at
 mistake is shown and taken back as a wrong puzzle move (§7 rule 5), a sound move gets the
 "correct" mark and the opponent's reply after at least the reply delay. While the opponent
 thinks the user can premove (§7 rule 3a); the premove is played once the reply has landed.
-After a success the next position follows by itself with `auto_advance` (§7 rule 6); a failed
-attempt (no move keeps the win: a draw) waits for Retry or Next position. Leaving
+After a success the next position follows by itself as the panel's autoplay says (§7 rule 6:
+"On success" only after a success without a mistake or a hint, the endgames' own setting); a
+failed attempt (no move keeps the win: a draw) waits for Retry or Next position. Leaving
 stops the thread. A position the tables cannot judge ends in a message (logged).
 
 Move navigation (§7.2) as on the puzzle page: four arrow buttons step through the moves played
@@ -61,11 +62,12 @@ from chess_trainer.pure_endgames.play import (
     prepare,
     turn,
 )
-from chess_trainer.settings import Settings, SettingsStore
+from chess_trainer.settings import AutoplayKind, Settings, SettingsStore
 from chess_trainer.solving.navigation import MoveHistory
 from chess_trainer.tablebase.service import MoveEval
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
+from chess_trainer.ui.autoplay import AutoplayBox
 from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -267,6 +269,8 @@ class PureEndgameView(QWidget):
         """The user's last move stood and the reply is pending ("Correct")."""
         self._navigated_solved = False
         """The user navigated after the success: no auto-advance (§7.2 rule 5)."""
+        self._autoplay_due = False
+        """The position is won or held and only autoplay decides whether the next one follows."""
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._pending: Callable[[], None] | None = None
@@ -320,6 +324,8 @@ class PureEndgameView(QWidget):
         self.next_button.setShortcut(QKeySequence(Qt.Key.Key_Return))
         self.hint_button = self._button(tr_key("pure_endgames.session.hint"), self.show_hint)
         self._texts.bind(self.hint_button.setToolTip, "pure_endgames.session.hint_tip")
+        self.autoplay_box = AutoplayBox(self._settings, AutoplayKind.ENDGAMES)
+        self.autoplay_box.chosen.connect(self._autoplay_changed)
         self.first_button = NavButton(NavIcon.FIRST)
         self.first_button.setShortcut(QKeySequence(Qt.Key.Key_Home))
         self.first_button.clicked.connect(self.go_to_first)
@@ -365,6 +371,8 @@ class PureEndgameView(QWidget):
         buttons.addStretch(1)
         buttons.addWidget(self.next_button)
         layout.addLayout(buttons)
+        layout.addSpacing(6)
+        layout.addWidget(self.autoplay_box)
         self._render()
 
     def _nav_buttons(self) -> tuple[NavButton, NavButton, NavButton, NavButton]:
@@ -426,6 +434,7 @@ class PureEndgameView(QWidget):
         self._token += 1
         self._correct = False
         self._navigated_solved = False
+        self._autoplay_due = False
         self.attempt = Attempt(self.card, position)
         return self.attempt
 
@@ -566,15 +575,31 @@ class PureEndgameView(QWidget):
             self.board.execute_premove()  # may be judged at once
 
     def _auto_advance(self) -> None:
+        """The position is won or held: autoplay decides (§7 rule 6)."""
+        self._autoplay_due = True
+        token = self._token
+        self._when_board_idle(lambda: self._autoplay(token))
+
+    def _autoplay(self, token: int) -> None:
+        """Schedule the next position after the delay if autoplay says so for this success."""
+        attempt = self.attempt
+        if token != self._token or attempt is None:
+            return
+        if not self._autoplay_due or self._navigated_solved:
+            return
         settings = self._settings.current
-        if settings.auto_advance and not self._navigated_solved:
-            token = self._token
-            self._when_board_idle(
-                lambda: self._schedule(
-                    settings.auto_advance_delay_ms,
-                    lambda: self.next_position() if token == self._token else None,
-                )
+        if settings.autoplay_endgames.plays_next(perfect=attempt.perfect):
+            self._schedule(
+                settings.auto_advance_delay_ms,
+                lambda: self.next_position() if token == self._token else None,
             )
+
+    def _autoplay_changed(self) -> None:
+        """The user chose another autoplay: a success follows the new choice at once."""
+        if not self._autoplay_due or self.board.is_animating():
+            return  # nothing waits for it, or `_autoplay` runs once the board is idle
+        self._cancel_pending()
+        self._autoplay(self._token)
 
     # --- buttons ------------------------------------------------------------------------------
 
@@ -677,6 +702,7 @@ class PureEndgameView(QWidget):
         self._history = None
         self._hint_level = 0
         self._correct = False
+        self._autoplay_due = False
         self._set_interactive(False)
         thread, requests = self._thread, self._requests
         self._thread = self._requests = None

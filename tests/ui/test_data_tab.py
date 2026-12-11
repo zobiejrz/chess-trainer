@@ -62,7 +62,7 @@ from chess_trainer.savefile import (
 from chess_trainer.savefile import Device as SaveDevice
 from chess_trainer.scheduling import HalvingStrategy, Plan
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_board
-from chess_trainer.settings import AppPaths, SettingsStore
+from chess_trainer.settings import AppPaths, Autoplay, SettingsStore
 from chess_trainer.storage import (
     AttemptResult,
     EventStore,
@@ -314,7 +314,7 @@ def train(device: Device, *, mistake: bool = False, set_id: uuid.UUID = USER_ID)
         setup_move_delay_ms=0,
         opponent_reply_delay_ms=0,
         wrong_move_display_ms=0,
-        auto_advance=False,
+        autoplay_puzzles=Autoplay.OFF,
         sound_enabled=False,
     )
     window.show_home()

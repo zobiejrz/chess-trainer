@@ -25,8 +25,13 @@ loads another puzzle nor checks the daily goal. "Show solution" plays the rest o
 
 Free play (§7.3): `set_free_play` plays a set's puzzles in random order through a `FreePlay`.
 Nothing is recorded: the panel hides the cycle and today's progress, shows how far the round has
-got, and offers "Show solution" and the analysis board as in review; a solve auto-advances (not
-after the solution was shown) and never checks the daily goal.
+got, and offers "Show solution" and the analysis board as in review; a solve is followed by
+autoplay (not after the solution was shown) and never checks the daily goal.
+
+Autoplay (§7 rule 6): the panel's `AutoplayBox` sets when a completed puzzle or line is followed by
+the next one, after the autoplay delay: "On completion" always, "On success" only when it was done
+without a wrong move or a hint, "Off" never ("Next" does). Puzzles and openings each have their
+own setting; a change applies to the puzzle on the board at once.
 
 Openings (§14.5): `set_opening` trains an opening instead of a puzzle set: the panel swaps the
 cycle and today's progress for a Learn / Practice toggle, the opening's two-layer progress bar
@@ -93,7 +98,7 @@ from chess_trainer.openings import (
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.rated_puzzles import Decision, RatedPlay
 from chess_trainer.scheduling import CycleInProgressError
-from chess_trainer.settings import Settings, SettingsStore
+from chess_trainer.settings import AutoplayKind, Settings, SettingsStore
 from chess_trainer.solving import (
     DailyGoal,
     FreePlay,
@@ -108,6 +113,7 @@ from chess_trainer.solving import (
 from chess_trainer.storage import StorageError
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
+from chess_trainer.ui.autoplay import AutoplayBox
 from chess_trainer.ui.back import BackLabel
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.dialogs import QtDialogs
@@ -263,6 +269,8 @@ class SolvingView(QWidget):
         """Whether the board takes moves at the live position (it never does elsewhere)."""
         self._navigated_solved = False
         """The user stepped through the solved puzzle: no auto-advance from it (§7.2)."""
+        self._autoplay_due = False
+        """The puzzle is done and only autoplay decides whether the next one follows."""
         self._after_animation: Callable[[], None] | None = None
         self._paused = False
         """The board is hidden and the time stopped (§7.4)."""
@@ -410,6 +418,8 @@ class SolvingView(QWidget):
         self.stats_button.setObjectName("primaryButton")
         self.stats_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.stats_button.clicked.connect(lambda: self.stats_requested.emit())
+        self.autoplay_box = AutoplayBox(self._settings, AutoplayKind.PUZZLES)
+        self.autoplay_box.chosen.connect(self._autoplay_changed)
         self.first_button = NavButton(NavIcon.FIRST)
         self.first_button.setShortcut(QKeySequence(Qt.Key.Key_Home))
         self.first_button.clicked.connect(self.go_to_first)
@@ -490,6 +500,8 @@ class SolvingView(QWidget):
         layout.addWidget(self.show_solution_button)
         layout.addWidget(self.reset_button)
         layout.addWidget(self.stats_button)
+        layout.addSpacing(6)
+        layout.addWidget(self.autoplay_box)
         self._today = today
         self._update_pause()
         self._apply_mode()
@@ -1054,11 +1066,32 @@ class SolvingView(QWidget):
             self._auto_advance()
 
     def _auto_advance(self) -> None:
+        """The puzzle is done and nothing else holds it: autoplay decides (§7 rule 6)."""
+        self._autoplay_due = True
+        self._when_board_idle(self._autoplay)
+
+    def _autoplay(self) -> None:
+        """Schedule the next puzzle after the delay if autoplay says so for this one."""
+        solver = self._solver
+        if not self._autoplay_due or self._navigated_solved or solver is None:
+            return
         settings = self._settings.current
-        if settings.auto_advance and not self._navigated_solved:
-            self._when_board_idle(
-                lambda: self._schedule(settings.auto_advance_delay_ms, self.load_next)
-            )
+        perfect = solver.wrong_attempts == 0 and solver.hints_used == 0
+        if settings.autoplay(self._autoplay_kind()).plays_next(perfect=perfect):
+            self._schedule(settings.auto_advance_delay_ms, self.load_next)
+
+    def _autoplay_changed(self) -> None:
+        """The user chose another autoplay: a done puzzle follows the new choice at once."""
+        if not self._autoplay_due or self.board.is_animating():
+            return  # nothing waits for it, or `_autoplay` runs once the board is idle
+        self._step.stop()
+        self._step_action = None
+        self._autoplay()
+
+    def _autoplay_kind(self) -> AutoplayKind:
+        """Openings and repertoire practice have their own autoplay (§14.5, §14.8)."""
+        opening = self._opening is not None or self._practice is not None
+        return AutoplayKind.OPENINGS if opening else AutoplayKind.PUZZLES
 
     def _celebrate(self) -> None:
         """Today's quota was just met: the goal sound and popup (§8)."""
@@ -1154,6 +1187,8 @@ class SolvingView(QWidget):
         self.section_label.setVisible(not opening and not rated)
         self.info_button.setVisible(not rated)
         self.reset_button.setVisible(reviewing)
+        self.autoplay_box.setVisible(not reviewing)  # a review never moves on (§7.1)
+        self.autoplay_box.set_kind(self._autoplay_kind())
         if not training:
             self.start_cycle_button.hide()
         if not reviewing:
@@ -1409,6 +1444,7 @@ class SolvingView(QWidget):
         self._step.stop()
         self._step_action = None
         self._after_animation = None
+        self._autoplay_due = False
         self._ticker.stop()
         self._goal_timer.stop()
         self._pending_goal = None

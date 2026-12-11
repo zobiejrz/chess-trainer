@@ -71,6 +71,32 @@ class DownloadPolicy(StrEnum):
     NEVER = "never"
 
 
+class Autoplay(StrEnum):
+    """When the next puzzle, opening line or pure endgame position follows by itself (§7 rule 6)."""
+
+    OFF = "off"
+    SUCCESS = "success"
+    """Only after one done perfectly: no wrong move, no hint, no solution shown."""
+    COMPLETION = "completion"
+    """After every one completed."""
+
+    def plays_next(self, *, perfect: bool) -> bool:
+        """Whether the next one follows by itself after one completed `perfect`ly or not."""
+        return self is Autoplay.COMPLETION or (self is Autoplay.SUCCESS and perfect)
+
+
+class AutoplayKind(StrEnum):
+    """The pages that have an autoplay setting of their own; the value is its key in the
+    `autoplay` object (§9.1)."""
+
+    PUZZLES = "puzzles"
+    """Training, free play and rated puzzles (§7, §7.3, §17.3)."""
+    OPENINGS = "openings"
+    """Opening training and repertoire practice (§14.5, §14.8)."""
+    ENDGAMES = "endgames"
+    """Pure Endgames (§12.19)."""
+
+
 class AppTheme(StrEnum):
     """The application's colour scheme; `SYSTEM` follows the operating system."""
 
@@ -98,8 +124,14 @@ class Settings:
     wrong_move_display_ms: int = 600
     premoves: bool = True
     """Whether the user may queue a move during the opponent's turn (§7 rule 3a)."""
-    auto_advance: bool = True
+    autoplay_puzzles: Autoplay = Autoplay.COMPLETION
+    """`autoplay.puzzles`: chosen in the solving page's panel (§7 rule 6)."""
+    autoplay_openings: Autoplay = Autoplay.COMPLETION
+    """`autoplay.openings` (§14.5, §14.8)."""
+    autoplay_endgames: Autoplay = Autoplay.COMPLETION
+    """`autoplay.endgames`: Pure Endgames (§12.19)."""
     auto_advance_delay_ms: int = 800
+    """How long a completed one stays on the board before autoplay moves on."""
     sound_enabled: bool = True
     sound_volume: int = MAX_SOUND_VOLUME
     """Output volume in percent; kept while sound is off (§8)."""
@@ -168,6 +200,21 @@ class Settings:
 
     def replace(self, **changes: Any) -> Settings:
         return dataclasses.replace(self, **changes)
+
+    def autoplay(self, kind: AutoplayKind) -> Autoplay:
+        """The autoplay of `kind`'s pages."""
+        match kind:
+            case AutoplayKind.PUZZLES:
+                return self.autoplay_puzzles
+            case AutoplayKind.OPENINGS:
+                return self.autoplay_openings
+            case AutoplayKind.ENDGAMES:
+                return self.autoplay_endgames
+
+
+def autoplay_field(kind: AutoplayKind) -> str:
+    """The `Settings` field of `kind`'s autoplay, for `SettingsStore.update`."""
+    return f"autoplay_{kind.value}"
 
 
 _INVALID = object()
@@ -253,6 +300,22 @@ def _language(value: object) -> object:
     return value if is_valid_code(value) else _INVALID
 
 
+def _autoplay(value: object) -> object:
+    if not isinstance(value, str):
+        return _INVALID
+    try:
+        return Autoplay(value)
+    except ValueError:
+        return _INVALID
+
+
+def _former_auto_advance(value: object) -> object:
+    """The former `auto_advance` toggle as an autoplay: on is "completion", off is "off"."""
+    if isinstance(value, bool):
+        return (Autoplay.COMPLETION if value else Autoplay.OFF).value
+    return value
+
+
 def _download(value: object) -> object:
     if not isinstance(value, str):
         return _INVALID
@@ -336,7 +399,9 @@ _PARSERS: dict[str, Callable[[object], object]] = {
     "opponent_reply_delay_ms": _ms,
     "wrong_move_display_ms": _ms,
     "premoves": _bool,
-    "auto_advance": _bool,
+    "autoplay_puzzles": _autoplay,
+    "autoplay_openings": _autoplay,
+    "autoplay_endgames": _autoplay,
     "auto_advance_delay_ms": _ms,
     "sound_enabled": _bool,
     "sound_volume": _int_in(0, MAX_SOUND_VOLUME),
@@ -377,6 +442,7 @@ TRANSFER = "transfer"
 ENGINES = "engines"
 ENDGAMES = "endgames"
 UPDATES = "updates"
+AUTOPLAY = "autoplay"
 _NESTED: dict[str, tuple[str, str]] = {
     "player_eval_download": (PLAYER_EVAL, "download"),
     "engine_count": (PLAYER_EVAL, "engine_count"),
@@ -397,6 +463,7 @@ _NESTED: dict[str, tuple[str, str]] = {
     "judge_hash_mb": (ENGINES, "judge_hash_mb"),
     "judge_nodes": (ENGINES, "judge_nodes"),
     "endgame_threshold": (ENDGAMES, "threshold"),
+    **{autoplay_field(kind): (AUTOPLAY, kind.value) for kind in AutoplayKind},
     "update_check": (UPDATES, "check"),
     "update_prompt_shown": (UPDATES, "prompt_shown"),
     "update_last_check_ms": (UPDATES, "last_check_ms"),
@@ -404,8 +471,16 @@ _NESTED: dict[str, tuple[str, str]] = {
 }
 """Settings stored inside an object of the file (`{"player_eval": {"download": …}}`); the
 object's other keys (the players list, §13.3) stay in `extra`."""
-_FORMER: dict[str, tuple[str, str]] = {"stockfish_path": (PLAYER_EVAL, "engine_path")}
-"""Where a setting was stored before: read when the new key is missing, dropped on save."""
+_FORMER: dict[str, tuple[str, ...]] = {
+    "stockfish_path": (PLAYER_EVAL, "engine_path"),
+    **{autoplay_field(kind): ("auto_advance",) for kind in AutoplayKind},
+}
+"""Where a setting was stored before (a top-level key, or an object and its key): read when the
+new key is missing, dropped on save."""
+_FORMER_VALUES: dict[str, Callable[[object], object]] = {
+    autoplay_field(kind): _former_auto_advance for kind in AutoplayKind
+}
+"""How a former value reads as the setting's value, where it was stored differently."""
 
 
 def _parse(name: str, value: object) -> object:
@@ -420,7 +495,7 @@ def _to_json(settings: Settings) -> dict[str, object]:
             value = str(value)
         elif isinstance(value, BoardColours):
             value = {"light": value.light, "dark": value.dark, "accent": value.accent}
-        elif isinstance(value, AppTheme | DownloadPolicy):
+        elif isinstance(value, AppTheme | Autoplay | DownloadPolicy):
             value = value.value
         out[name] = value
     return out
@@ -434,17 +509,25 @@ def settings_from_json(data: object) -> Settings:
     values: dict[str, Any] = {}
     for name in _PARSERS:
         found = _stored(data, _NESTED.get(name, (name,)))
-        if found is None and name in _FORMER:
+        former = found is None and name in _FORMER
+        if former:
             found = _stored(data, _FORMER[name])
         if found is None:
             continue
         label, value = found
+        if former and name in _FORMER_VALUES:
+            value = _FORMER_VALUES[name](value)
         parsed = _parse(name, value)
         if parsed is _INVALID:
             _log.warning("invalid setting %s=%r; using the default", label, value)
         else:
             values[name] = parsed
-    extra = {k: v for k, v in data.items() if k not in _PARSERS and k != "schema_version"}
+    dropped = {where[0] for where in _FORMER.values() if len(where) == 1}
+    extra = {
+        k: v
+        for k, v in data.items()
+        if k not in _PARSERS and k not in dropped and k != "schema_version"
+    }
     for key, value in list(extra.items()):
         try:
             kept = _drop_unwritable(value) if isinstance(key, str) and _encodable(key) else _DROP
@@ -459,7 +542,11 @@ def settings_from_json(data: object) -> Settings:
             extra[key] = kept
     for parent in {parent for parent, _ in _NESTED.values()}:
         if isinstance(extra.get(parent), Mapping):
-            modeled = {key for p, key in [*_NESTED.values(), *_FORMER.values()] if p == parent}
+            modeled = {
+                where[-1]
+                for where in [*_NESTED.values(), *_FORMER.values()]
+                if where[:-1] == (parent,)
+            }
             extra[parent] = {k: v for k, v in extra[parent].items() if k not in modeled}
     return Settings(**values, extra=extra)
 

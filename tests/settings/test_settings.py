@@ -11,6 +11,8 @@ from chess_trainer.settings import (
     BOARD_PRESETS,
     AppPaths,
     AppTheme,
+    Autoplay,
+    AutoplayKind,
     BoardColours,
     Settings,
     SettingsStore,
@@ -36,7 +38,10 @@ def test_defaults_match_spec() -> None:
     assert settings.board_theme == BoardColours("#f6f5f4", "#3584e4")
     assert (settings.animation_ms, settings.setup_move_delay_ms) == (200, 500)
     assert (settings.opponent_reply_delay_ms, settings.wrong_move_display_ms) == (300, 600)
-    assert (settings.auto_advance, settings.auto_advance_delay_ms) == (True, 800)
+    assert settings.auto_advance_delay_ms == 800
+    assert settings.autoplay_puzzles is Autoplay.COMPLETION
+    assert settings.autoplay_openings is Autoplay.COMPLETION
+    assert settings.autoplay_endgames is Autoplay.COMPLETION
     assert (settings.sound_enabled, settings.rollover_hour) == (True, 4)
     assert settings.premoves is True
 
@@ -71,12 +76,13 @@ def test_invalid_values_fall_back_with_warning(caplog: pytest.LogCaptureFixture)
                 "board_theme": {"light": "red", "dark": "#000000"},
                 "sound_enabled": "yes",
                 "sound_volume": 101,
-                "auto_advance": False,
+                "premoves": False,
+                "autoplay": {"puzzles": "never", "openings": True, "endgames": "off"},
             }
         )
     defaults = Settings()
-    assert settings == defaults.replace(auto_advance=False)
-    assert len(caplog.records) == 8
+    assert settings == defaults.replace(premoves=False, autoplay_endgames=Autoplay.OFF)
+    assert len(caplog.records) == 10
 
 
 @pytest.mark.parametrize("text", ["not json", "[1, 2]"])
@@ -202,8 +208,8 @@ def test_unwritable_file_still_applies_and_notifies(
 
 def test_in_memory_store_writes_nothing(tmp_path: Path) -> None:
     store = SettingsStore(None, Settings(animation_ms=0))
-    store.update(auto_advance=False)
-    assert store.current == Settings(animation_ms=0, auto_advance=False)
+    store.update(premoves=False)
+    assert store.current == Settings(animation_ms=0, premoves=False)
     assert list(tmp_path.iterdir()) == []
 
 
@@ -420,6 +426,61 @@ def test_invalid_app_theme_falls_back(value: object, caplog: pytest.LogCaptureFi
     with caplog.at_level(logging.WARNING):
         assert settings_from_json({"app_theme": value}).app_theme is AppTheme.SYSTEM
     assert "app_theme" in caplog.text
+
+
+def test_autoplay_round_trips_in_its_object(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(
+        json.dumps({"autoplay": {"puzzles": "success", "endgames": "off", "future": 1}}),
+        encoding="utf-8",
+    )
+    settings = load_settings(path)
+    assert settings.autoplay(AutoplayKind.PUZZLES) is Autoplay.SUCCESS
+    assert settings.autoplay(AutoplayKind.OPENINGS) is Autoplay.COMPLETION  # missing: default
+    assert settings.autoplay(AutoplayKind.ENDGAMES) is Autoplay.OFF
+    save_settings(path, settings)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["autoplay"] == {
+        "future": 1,  # unknown keys of the object are kept
+        "puzzles": "success",
+        "openings": "completion",
+        "endgames": "off",
+    }
+    assert load_settings(path) == settings
+
+
+@pytest.mark.parametrize(("on", "autoplay"), [(True, Autoplay.COMPLETION), (False, Autoplay.OFF)])
+def test_the_former_auto_advance_toggle_becomes_every_autoplay(
+    tmp_path: Path, on: bool, autoplay: Autoplay
+) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"auto_advance": on, "auto_advance_delay_ms": 400}), "utf-8")
+    settings = load_settings(path)
+    assert {settings.autoplay(kind) for kind in AutoplayKind} == {autoplay}
+    assert settings.auto_advance_delay_ms == 400
+    save_settings(path, settings)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert "auto_advance" not in data  # dropped on save
+    assert set(data["autoplay"].values()) == {autoplay.value}
+
+
+def test_the_autoplay_object_wins_over_the_former_toggle() -> None:
+    settings = settings_from_json({"auto_advance": False, "autoplay": {"puzzles": "success"}})
+    assert settings.autoplay_puzzles is Autoplay.SUCCESS
+    assert settings.autoplay_openings is Autoplay.OFF  # missing here: the former toggle
+    assert "auto_advance" not in settings.extra
+
+
+def test_an_invalid_former_toggle_falls_back(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        settings = settings_from_json({"auto_advance": "yes"})
+    assert settings == Settings()
+    assert "auto_advance" in caplog.text
+
+
+def test_when_autoplay_plays_the_next_one() -> None:
+    assert [mode.plays_next(perfect=True) for mode in Autoplay] == [False, True, True]
+    assert [mode.plays_next(perfect=False) for mode in Autoplay] == [False, False, True]
 
 
 def test_board_presets() -> None:

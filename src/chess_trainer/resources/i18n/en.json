@@ -555,6 +555,15 @@
       "nav_last": "Current move (End)",
       "run_finished": "Training cycle complete · see the History"
     },
+    "autoplay": {
+      "caption": "Autoplay",
+      "off": "Off",
+      "success": "On success",
+      "completion": "On completion",
+      "tip_puzzles": "When the next puzzle comes by itself. On success: only after a puzzle solved without a mistake or a hint. On completion: after every solved puzzle. Off: only on Next.",
+      "tip_openings": "When the next line comes by itself. On success: only after a line played without a mistake or a hint. On completion: after every completed line. Off: only on Next.",
+      "tip_endgames": "When the next position comes by itself. On success: only after a position won or held without a mistake or a hint. On completion: after every success. Off: only on Next position."
+    },
     "free_play": {
       "label": "Free play",
       "progress": {
@@ -621,8 +630,8 @@
       "premoves": "Premoves",
       "allow_premoves": "Allow premoves",
       "allow_premoves_tip": "Queue your next move while the opponent is still to move",
-      "after_solving": "After solving",
-      "auto_advance": "Go to the next puzzle automatically",
+      "autoplay_delay": "Autoplay delay",
+      "autoplay_delay_tip": "How long a completed puzzle, line or position stays before autoplay moves on. Autoplay itself is chosen in the panel of each page.",
       "off": "Off",
       "instant": "Instant",
       "sound": "Sound",

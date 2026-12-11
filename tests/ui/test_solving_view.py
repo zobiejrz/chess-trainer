@@ -19,7 +19,7 @@ from chess_trainer.pieceset.folder import bundled_pieces_root
 from chess_trainer.rated_puzzles import Pool, RatedPlay
 from chess_trainer.scheduling import CustomStrategy, CycleManager, Plan
 from chess_trainer.setfile import PuzzleSet, Section
-from chess_trainer.settings import BoardColours, Settings, SettingsStore
+from chess_trainer.settings import Autoplay, AutoplayKind, BoardColours, Settings, SettingsStore
 from chess_trainer.solving import (
     DailyGoal,
     FreePlay,
@@ -49,7 +49,8 @@ INSTANT = Settings(
     setup_move_delay_ms=0,
     opponent_reply_delay_ms=0,
     wrong_move_display_ms=0,
-    auto_advance=False,
+    autoplay_puzzles=Autoplay.OFF,
+    autoplay_openings=Autoplay.OFF,
 )
 """Every step happens synchronously, so tests need no waiting."""
 
@@ -358,13 +359,74 @@ def test_next_loads_the_following_puzzle(view: SolvingView) -> None:
 def test_auto_advance(
     qtbot: QtBot, view: SolvingView, settings: SettingsStore, popup: Popup
 ) -> None:
-    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    settings.update(autoplay_puzzles=Autoplay.COMPLETION, auto_advance_delay_ms=0)
     start(view)
     for uci in ("d7d5", "d8d5"):
         play(view, uci)
     # The first solve meets today's quota of 1: the goal popup comes first, then the advance.
     qtbot.waitUntil(lambda: view.solver is not None and view.solver.puzzle_index == 1)
     assert len(popup.shown) == 1
+
+
+def test_autoplay_on_success_goes_on_after_a_perfect_solve(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore, popup: Popup
+) -> None:
+    settings.update(autoplay_puzzles=Autoplay.SUCCESS, auto_advance_delay_ms=0)
+    solve_first(view)  # the goal popup (keep going), then the advance
+    qtbot.waitUntil(lambda: view.solver is not None and view.solver.puzzle_index == 1)
+    assert len(popup.shown) == 1
+
+
+def test_autoplay_on_success_waits_after_a_wrong_move_until_the_choice_changes(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore, popup: Popup
+) -> None:
+    settings.update(autoplay_puzzles=Autoplay.SUCCESS, auto_advance_delay_ms=0)
+    start(view)
+    for uci in ("e7e5", "d7d5", "d8d5"):  # a wrong move first
+        play(view, uci)
+    qtbot.waitUntil(lambda: bool(popup.shown))
+    qtbot.wait(30)
+    solver = view.solver
+    assert solver is not None and solver.puzzle_index == 0 and view.next_button.isEnabled()
+    view.autoplay_box.choose(Autoplay.COMPLETION)  # applies to the solved puzzle at once
+    qtbot.waitUntil(lambda: view.solver is not solver)
+    assert settings.current.autoplay_puzzles is Autoplay.COMPLETION
+
+
+def test_autoplay_off_waits_for_next(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore, popup: Popup
+) -> None:
+    settings.update(autoplay_puzzles=Autoplay.OFF, auto_advance_delay_ms=0)
+    solve_first(view)
+    qtbot.waitUntil(lambda: bool(popup.shown))
+    qtbot.wait(30)
+    assert view.solver is not None and view.solver.puzzle_index == 0
+
+
+def test_turning_autoplay_off_cancels_the_pending_advance(
+    qtbot: QtBot, view: SolvingView, settings: SettingsStore, popup: Popup
+) -> None:
+    settings.update(autoplay_puzzles=Autoplay.COMPLETION, auto_advance_delay_ms=40)
+    solve_first(view)
+    qtbot.waitUntil(lambda: bool(popup.shown))
+    view.autoplay_box.combo.activated.emit(0)  # Off, before the delay has passed
+    assert settings.current.autoplay_puzzles is Autoplay.OFF
+    qtbot.wait(100)
+    assert view.solver is not None and view.solver.puzzle_index == 0
+
+
+def test_the_autoplay_box_shows_the_puzzles_setting(
+    view: SolvingView, settings: SettingsStore, clock: ManualClock
+) -> None:
+    settings.update(autoplay_puzzles=Autoplay.SUCCESS)
+    start(view)
+    box = view.autoplay_box
+    assert box.isVisible() and box.kind is AutoplayKind.PUZZLES
+    assert box.combo.currentText() == "On success"
+    settings.update(autoplay_puzzles=Autoplay.OFF)  # changed elsewhere (a restore)
+    assert box.combo.currentText() == "Off"
+    review(view, clock)
+    assert not box.isVisible()  # a review never goes on by itself
 
 
 def test_under_promotion_through_picker(view: SolvingView, store: EventStore) -> None:
@@ -560,7 +622,7 @@ def test_done_for_today_goes_home(qtbot: QtBot, view: SolvingView, popup: Popup)
 def test_keep_going_continues_with_auto_advance(
     qtbot: QtBot, view: SolvingView, settings: SettingsStore, popup: Popup
 ) -> None:
-    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    settings.update(autoplay_puzzles=Autoplay.COMPLETION, auto_advance_delay_ms=0)
     home: list[bool] = []
     view.home_requested.connect(lambda: home.append(True))
     solve_first(view)
@@ -980,7 +1042,7 @@ def test_review_records_nothing_and_stays_on_the_puzzle(
     popup: Popup,
     sounds: Recorder,
 ) -> None:
-    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    settings.update(autoplay_puzzles=Autoplay.COMPLETION, auto_advance_delay_ms=0)
     start(view)
     before = all_events(store, puzzle_set)
     review(view, clock)
@@ -1147,7 +1209,7 @@ def test_free_play_goes_round_the_set_and_records_nothing(
     clock: ManualClock,
     popup: Popup,
 ) -> None:
-    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    settings.update(autoplay_puzzles=Autoplay.COMPLETION, auto_advance_delay_ms=0)
     start(view)  # a run with a quota of 1: free play still never meets it
     session = free_play(view, puzzle_set, clock)
     seen: list[int] = []
@@ -1163,6 +1225,30 @@ def test_free_play_goes_round_the_set_and_records_nothing(
     assert attempts(store, puzzle_set) == [] and popup.shown == []
 
 
+def test_free_play_autoplay_on_success_waits_after_a_hint(
+    qtbot: QtBot,
+    view: SolvingView,
+    settings: SettingsStore,
+    puzzle_set: PuzzleSet,
+    clock: ManualClock,
+) -> None:
+    settings.update(autoplay_puzzles=Autoplay.SUCCESS, auto_advance_delay_ms=0)
+    free_play(view, puzzle_set, clock)
+    solver = view.solver
+    assert solver is not None
+    qtbot.waitUntil(lambda: view.hint_button.isEnabled())
+    view.hint_button.click()
+    solve(view)
+    assert solver.phase is SolvePhase.SOLVED
+    qtbot.wait(30)
+    assert view.solver is solver and view.next_button.isEnabled()  # no autoplay
+    view.next_button.click()
+    next_solver = view.solver
+    assert next_solver is not None and next_solver is not solver
+    solve(view)  # perfect: autoplay
+    qtbot.waitUntil(lambda: view.solver is not next_solver)
+
+
 def test_free_play_show_solution_waits_for_next(
     qtbot: QtBot,
     view: SolvingView,
@@ -1170,7 +1256,7 @@ def test_free_play_show_solution_waits_for_next(
     puzzle_set: PuzzleSet,
     clock: ManualClock,
 ) -> None:
-    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    settings.update(autoplay_puzzles=Autoplay.COMPLETION, auto_advance_delay_ms=0)
     free_play(view, puzzle_set, clock)
     solver = view.solver
     assert solver is not None and not view.next_button.isEnabled()
@@ -1255,7 +1341,7 @@ def test_solved_puzzle_can_be_stepped_to_its_end(view: SolvingView) -> None:
 def test_navigating_a_solved_puzzle_stops_the_auto_advance(
     qtbot: QtBot, view: SolvingView, settings: SettingsStore
 ) -> None:
-    settings.update(auto_advance=True, auto_advance_delay_ms=0)
+    settings.update(autoplay_puzzles=Autoplay.COMPLETION, auto_advance_delay_ms=0)
     start(view)
     for uci in ("d7d5", "d8d5"):
         play(view, uci)

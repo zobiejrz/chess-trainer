@@ -26,7 +26,7 @@ from chess_trainer.pure_endgames import (
     load_positions,
 )
 from chess_trainer.pure_endgames.play import Ending, Failure, Mistake, Phase
-from chess_trainer.settings import Settings, SettingsStore
+from chess_trainer.settings import Autoplay, AutoplayKind, Settings, SettingsStore
 from chess_trainer.tablebase.service import MoveEval, Result
 from chess_trainer.ui.pure_endgame_help import HELP, PureEndgameHelpDialog
 from chess_trainer.ui.pure_endgame_view import PureEndgameView
@@ -306,16 +306,75 @@ def test_retry_and_next(qtbot: QtBot, make_view: object) -> None:
     ready(qtbot, view)
 
 
-def test_auto_advance_serves_the_next_position(qtbot: QtBot, make_view: object) -> None:
-    settings = Settings(
-        animation_ms=0, opponent_reply_delay_ms=0, auto_advance=True, auto_advance_delay_ms=0
-    )
-    view = make_view(KRK, KQK, settings=settings)  # type: ignore[operator]
+def autoplay(mode: Autoplay) -> Settings:
+    return INSTANT.replace(autoplay_endgames=mode, auto_advance_delay_ms=0)
+
+
+def test_autoplay_on_completion_serves_the_next_position(qtbot: QtBot, make_view: object) -> None:
+    view = make_view(KRK, KQK, settings=autoplay(Autoplay.COMPLETION))  # type: ignore[operator]
     view.start("krk")
     ready(qtbot, view)
     first = view.attempt.position
+    view.hint_button.click()  # not perfect: on completion it goes on all the same
     move(view, "a1a8" if first.fen == KRK else "e7e8")
     qtbot.waitUntil(lambda: view.attempt.position is not first)
+
+
+def test_autoplay_on_success_serves_the_next_position_after_a_perfect_one(
+    qtbot: QtBot, make_view: object
+) -> None:
+    view = make_view(KRK, settings=autoplay(Autoplay.SUCCESS))  # type: ignore[operator]
+    view.start("krk")
+    ready(qtbot, view)
+    first = view.attempt
+    move(view, "a1a8")
+    qtbot.waitUntil(lambda: view.attempt is not first)
+
+
+@pytest.mark.parametrize("hint", [False, True])
+def test_autoplay_on_success_waits_after_a_mistake_or_a_hint(
+    qtbot: QtBot, make_view: object, hint: bool
+) -> None:
+    view = make_view(KQK, settings=autoplay(Autoplay.SUCCESS))  # type: ignore[operator]
+    view.start("krk")
+    ready(qtbot, view)
+    first = view.attempt
+    if hint:
+        view.hint_button.click()
+    else:
+        move(view, "e7f7")  # stalemates: taken back
+        qtbot.waitUntil(lambda: view.board.is_interactive())
+    move(view, "e7e8")
+    assert first.phase is Phase.SUCCESS and not first.perfect
+    qtbot.wait(30)
+    assert view.attempt is first and view.next_button.isEnabled()
+    view.autoplay_box.choose(Autoplay.COMPLETION)  # a new choice applies at once
+    qtbot.waitUntil(lambda: view.attempt is not first)
+
+
+def test_autoplay_off_waits_for_next_position(qtbot: QtBot, make_view: object) -> None:
+    view = make_view(KRK, settings=autoplay(Autoplay.OFF))  # type: ignore[operator]
+    view.start("krk")
+    ready(qtbot, view)
+    first = view.attempt
+    move(view, "a1a8")
+    qtbot.wait(30)
+    assert view.attempt is first
+    view.next_button.click()
+    assert view.attempt is not first
+
+
+def test_the_autoplay_box_shows_and_saves_the_endgames_setting(
+    qtbot: QtBot, make_view: object
+) -> None:
+    view = make_view(KRK, settings=autoplay(Autoplay.SUCCESS))  # type: ignore[operator]
+    box = view.autoplay_box
+    assert box.kind is AutoplayKind.ENDGAMES and box.value() is Autoplay.SUCCESS
+    texts = [box.combo.itemText(row) for row in range(box.combo.count())]
+    assert texts == ["Off", "On success", "On completion"]
+    assert box.combo.currentText() == "On success"
+    box.combo.activated.emit(0)
+    assert box.value() is Autoplay.OFF
 
 
 def test_leaving_stops_the_worker(qtbot: QtBot, make_view: object) -> None:

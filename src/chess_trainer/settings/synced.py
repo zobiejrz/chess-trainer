@@ -9,7 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from chess_trainer.settings.model import ENDGAMES, ENGINES, PLAYER_EVAL, TRANSFER, UPDATES
+from chess_trainer.settings.model import (
+    AUTOPLAY,
+    ENDGAMES,
+    ENGINES,
+    PLAYER_EVAL,
+    TRANSFER,
+    UPDATES,
+)
 
 DEVICE_LOCAL_SETTINGS = frozenset({"window", "language_picker_shown", TRANSFER, ENGINES, UPDATES})
 """Top-level keys that describe this computer: never written to a save file nor replaced from
@@ -32,7 +39,7 @@ SYNCED_SETTINGS = frozenset(
         "opponent_reply_delay_ms",
         "wrong_move_display_ms",
         "premoves",
-        "auto_advance",
+        AUTOPLAY,
         "auto_advance_delay_ms",
         "sound_enabled",
         "sound_volume",

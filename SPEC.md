@@ -1002,8 +1002,15 @@ quota          = ceil(remaining / remaining_days)        # default
    - **Correct**: record `move_attempted(correct=1)`. If moves remain, animate
      the opponent's reply after `opponent_reply_delay_ms` and continue.
 6. After the final correct move, record `puzzle_solved` (same transaction),
-   show success, then advance to the next puzzle (automatically if
-   `auto_advance`, else on "Next").
+   show success, then advance to the next puzzle on "Next" or by **autoplay**: after
+   `auto_advance_delay_ms`, as the panel's *Autoplay* choice says (§8). "On completion" advances
+   after every solve; "On success" only after a *perfect* one, solved in this presentation
+   without a wrong move (a wrong premove included), a hint or the solution shown; "Off" never.
+   Puzzles (training, free play, rated puzzles), openings (§14.5, §14.8) and Pure Endgames
+   (§12.19) each have their own choice, `autoplay.puzzles`, `autoplay.openings` and
+   `autoplay.endgames` (§9.1). A new choice applies at once to a solved puzzle still on the board
+   (whose autoplay nothing else holds back): it advances after the delay or no longer does. Review
+   (§7.1) and rated endgames (§12.15) have no autoplay.
 7. Puzzles are presented strictly in set order (§5.5 "Next puzzle"; openings: §14.5). There is
    no skip or reveal in v1 (outside review, §7.1, free play, §7.3, and the opening
    modes, §14.5).
@@ -1062,7 +1069,7 @@ display only; nothing is recorded and the solver is not affected.
 4. A move due on the live position (the setup move, an opponent reply, a
    revealed move) first returns the board to the live ply at once, then is
    played as usual. A running animation is completed before navigating.
-5. Navigating within a solved puzzle cancels its auto-advance; "Next"
+5. Navigating within a solved puzzle cancels its autoplay (§7 rule 6); "Next"
    still advances. A new or re-presented puzzle starts navigation afresh.
 
 ### 7.3 Free play
@@ -1080,8 +1087,8 @@ run. It does not change `active_set_id` (§9.1).
    starts a new first round; nothing about the order is kept.
 2. Each puzzle is presented and solved by §7 rules 1–6 (premoves and hints
    included); moves are judged but not recorded.
-3. A solve advances to the next puzzle as in training (`auto_advance`, else
-   "Next"). **Show solution** (while unsolved) plays the rest of the line as in
+3. A solve advances to the next puzzle as in training (autoplay with the puzzles' choice, §7
+   rule 6, else "Next"). **Show solution** (while unsolved) plays the rest of the line as in
    review (§7.1 rule 3); the puzzle then stays until "Next".
 4. Leaving free play (back, the sidebar) simply ends it.
 
@@ -1335,14 +1342,18 @@ included; it is disabled otherwise. Rated endgames have no pause.
   elapsed-time display; a centred row of four arrow buttons painted in code
   (first, previous, next, live; §7.2; keys Home, ←, →, End) directly above
   the controls; controls (Hint, §7 rule 9; Next, start the next cycle of the
-  run once complete, which asks first as the home screen card does). The
+  run once complete, which asks first as the home screen card does); at the foot, the
+  *Autoplay* row (`ui/autoplay.py`): "Autoplay" and a box with "Off", "On success" and "On
+  completion" (§7 rule 6), showing the puzzles' choice or, for an opening or repertoire
+  practice, the openings' choice, with a tooltip that explains the three; a choice is saved at
+  once (§9.1) and kept for the next time. The
   solving view never starts a run: without one it says to plan the cycles on
   the home screen. Solving the last puzzle of the run's last
   planned cycle ends the run (§6.2): the status line says "Training cycle
   complete!", the cycle line that it is in the History, and there is no Next
   (and no daily-goal popup). In review (§7.1) the panel instead shows a
   "Review · #*n* · *set*" label and a note that nothing is recorded, hides
-  the cycle, today's progress and Next, and offers Show solution, Reset and
+  the cycle, today's progress, Next and the Autoplay row, and offers Show solution, Reset and
   (once solved) Back to statistics; its back button reads "← Statistics". In
   free play (§7.3) the panel shows a "Free play" label, the same note, and how
   far the round is ("*n* of *N* puzzles this round") instead of the cycle and
@@ -1357,7 +1368,7 @@ included; it is disabled otherwise. Rated endgames have no pause.
   time (as in §5.5's daily activity); and cycle progress (cycle number,
   solved / puzzle count with a progress bar, "Day *d* of *length*" or that the
   cycle is complete). **Keep going** (the default; also closing the popup)
-  returns to solving — auto-advance resumes — with a note that extra puzzles
+  returns to solving — autoplay resumes (§7 rule 6) — with a note that extra puzzles
   count toward the cycle and lower the coming days' quotas; **Done for today**
   returns to the home screen. So the popup appears at most once per local day
   per set, also across cycles and restarts. Leaving the view before the
@@ -1490,8 +1501,9 @@ included; it is disabled otherwise. Rated endgames have no pause.
     moves.
   - *Moves*: sliders for `animation_ms` (0–1000 ms, 25 ms steps),
     `setup_move_delay_ms` and `opponent_reply_delay_ms` (0–3000 ms, 100 ms
-    steps), `premoves` ("Allow premoves"), and `auto_advance` with
-    `auto_advance_delay_ms` (0–5000 ms, 100 ms steps). A slider edits when released or moved by keyboard, not
+    steps), `premoves` ("Allow premoves"), and "Autoplay delay" for `auto_advance_delay_ms`
+    (0–5000 ms, 100 ms steps; its tooltip says that autoplay itself is chosen in each page's
+    panel, §7 rule 6). A slider edits when released or moved by keyboard, not
     while dragging. A value outside a slider's range (hand-edited file) is
     shown as it is and kept until the slider is moved. Under *Rated endgames* (§12.10), a
     slider "Complete at a chance of" for `endgames.threshold` (70–95 %, steps of 5), with a
@@ -1706,7 +1718,7 @@ warning too: the change still applies until the app quits.
   "opponent_reply_delay_ms": 300,
   "wrong_move_display_ms": 600,
   "premoves": true,
-  "auto_advance": true,
+  "autoplay": {"puzzles": "completion", "openings": "completion", "endgames": "completion"},
   "auto_advance_delay_ms": 800,
   "sound_enabled": true,
   "sound_volume": 100,
@@ -1781,6 +1793,12 @@ at most 4096 characters or `null`; `judge_threads` 1–64 (default 2), `judge_ha
 budget per check. `endgames` is an object, handled the same way: `threshold`, an integer
 percentage in `[50, 99]` (default `85`), the chance at which a rated-endgames attempt is
 complete (§12.10).
+`autoplay` is an object (§7 rule 6), handled like `player_eval`: `puzzles`, `openings` and
+`endgames` (Pure Endgames), each `"off"`, `"success"` or `"completion"` (default), set in the
+panel of those pages (§8). The former top-level `auto_advance` (a boolean, files written before
+these) is read for each of them that is missing, `true` as `"completion"` and `false` as `"off"`,
+and dropped on the next save. `auto_advance_delay_ms` (default `800`) is autoplay's delay for all
+three.
 `updates` is an object (§18), handled like `player_eval`: `check` (default `false`), whether
 the app checks for a newer release automatically; `prompt_shown` (default `false`), whether the
 first-launch question about it has been asked; `last_check_ms`, when a check last got an answer
@@ -1796,7 +1814,7 @@ from one:
   key of both), and
   inside `player_eval` `engine_count` and `engine_threads` (and the former `engine_path`);
 - synced: everything else — `schema_version`, `active_set_id`, the board, move and sound
-  settings, `rollover_hour`, `app_theme`, `language`, `streamer_mode`, the rest of
+  settings, `autoplay`, `rollover_hour`, `app_theme`, `language`, `streamer_mode`, the rest of
   `player_eval` (`players`, `download`, `engine_depth`, `engine_multipv`), `analysis`,
   `endgames` and `user_agent`.
 
@@ -2917,15 +2935,17 @@ and no setting.
   ("Promoted safely"). Draw cards: the game ends drawn (stalemate, insufficient material,
   threefold repetition, 50 moves without a capture or pawn move) or the user has held for 25
   moves ("Held *n* of 25 moves" counts them). The success sound plays and the next position
-  follows after `auto_advance_delay_ms` while `auto_advance` is on (§7 rule 6), unless the user
-  navigates first (§7.2 rule 5); **Next position** (Enter) serves it otherwise. Win cards show
-  the user's moves so far ("3 moves").
+  follows by autoplay (§7 rule 6) with the endgames' choice, `autoplay.endgames`: on completion
+  after every success, on success only after a perfect one (no mistake and no hint since the
+  position was served or retried), unless the user navigates first (§7.2 rule 5); **Next
+  position** (Enter) serves it otherwise. Win cards show the user's moves so far ("3 moves").
 - **Premoves** (§7 rule 3a, while `premoves` is on): while the opponent thinks, the user can
   queue a premove; it is played as soon as the reply has landed and judged like a move made
   then. Retry, Next position and leaving drop it.
 - **Buttons.** **Retry** starts the position again, **Next position** serves another,
   *Open in analysis board* (top right) opens the position as served and the moves played on the
-  analysis board (§15.6, named "Pure endgame: *card name*").
+  analysis board (§15.6, named "Pure endgame: *card name*"). Below them, the *Autoplay* row as
+  on the puzzle page (§8), showing and setting the endgames' choice.
 - **Move navigation** as on the puzzle page (§7.2): four arrow buttons above the hint (first,
   previous, next, live; Home, ←, →, End) step through the moves played in the position, both
   sides. Away from the live position the board takes no moves and no premoves (a queued one is
@@ -4075,7 +4095,9 @@ Opening a card trains the opening in the solving view (§7, §8): the same board
     indented by `3` average characters.
 - The panel shows the opening's name, the mode toggle, the progress bar with "Learned *n* /
   *lines* · Practice *p*%", the line selector, and the line as "Opening #*n* of *lines*" (in place
-  of the puzzle number and section), and "Hint" (§7 rule 9). "Next" and auto-advance present the next line of the mode.
+  of the puzzle number and section), and "Hint" (§7 rule 9). "Next" and autoplay (§7 rule 6, with
+  the openings' choice: "On success" only after a line played without a mistake or a hint)
+  present the next line of the mode.
 - The back button names the page the opening was trained from ("← Opening training", "←
   Openings", "← *folder name*", §14.9) and returns to it (as does the platform Back shortcut).
   Opening an opening does not change `active_set_id`. The sidebar marks
@@ -4247,7 +4269,8 @@ that side as their files are now; if none is loaded any more, the page is refres
   run), so practice never changes a line's learn or practice progress (§14.3) or any statistics.
 - The solving view shows the folder's name, "Repertoire as White · *n* lines" (or Black) and
   "Practice only: nothing is recorded" in place of the mode toggle, progress bar, line selector
-  and line number; "Next line" and auto-advance start a new game. The back button reads "←
+  and line number; "Next line" and autoplay (the openings' choice, §7 rule 6) start a new game.
+  The back button reads "←
   *folder name*" and returns to the folder's page (as does the platform Back shortcut); the
   sidebar marks "Opening training". "Erase data" leaves a game in progress as it is.
 
@@ -5323,7 +5346,8 @@ the section says so (§17.6). A puzzle is identified as `(pool set id, index)`.
 ### 17.3 An attempt
 
 A run of rated puzzles or practice plays on the solving page as free play does (§7.3), one
-puzzle after another (Next, or auto-advance), with the puzzle's rating shown (§8):
+puzzle after another (Next, or autoplay with the puzzles' choice, §7 rule 6), with the puzzle's
+rating shown (§8):
 
 - The **decision** is the first of: a wrong move (failure, `mistake`), a hint (failure, `hint`),
   **Show solution** (failure, `hint`; asked before the setup move has been played, the failure is

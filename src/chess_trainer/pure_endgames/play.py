@@ -24,7 +24,7 @@ legal move judged for the trainee, so that `Attempt.judge` decides a move at onc
   win, or the longest resistance); when drawing (it attacks on draw cards), the drawing move
   that leaves the trainee the largest share of losing replies. Ties are broken by `rng`.
 - A hint (`Attempt.hint`) is the trainee's best option that is not a mistake, by the same
-  order.
+  order. A success without a mistake or a hint is *perfect* (autoplay "On success", §7 rule 6).
 """
 
 from __future__ import annotations
@@ -273,6 +273,8 @@ class Attempt:
         self.mistake: Mistake | None = None
         """The latest move taken back, until the next move stands."""
         self.mistakes = 0
+        self.hints = 0
+        """Hints given (`hint`)."""
         self.trainee_moves = 0
         self._options: dict[chesscore.Move, MoveEval] = {}
 
@@ -283,6 +285,11 @@ class Attempt:
     @property
     def trainee(self) -> chesscore.Color:
         return self.position.trainee
+
+    @property
+    def perfect(self) -> bool:
+        """Succeeded without a mistake or a hint."""
+        return self.phase is Phase.SUCCESS and self.mistakes == 0 and self.hints == 0
 
     @property
     def options(self) -> tuple[MoveEval, ...]:
@@ -330,11 +337,15 @@ class Attempt:
         return self._mistake(move)
 
     def hint(self) -> chesscore.Move | None:
-        """The trainee's best move that `judge` accepts (`None` when it is not their move)."""
+        """The trainee's best move that `judge` accepts (`None` when it is not their move); each
+        one given counts in `hints`."""
         if self.phase is not Phase.YOUR_MOVE:
             return None
         sound = [e for e in self._options.values() if self._mistake(e.move) is None]
-        return best_move(sound) if sound else None
+        if not sound:
+            return None
+        self.hints += 1
+        return best_move(sound)
 
     def _mistake(self, move: chesscore.Move) -> Mistake | None:
         """`judge` without the check of the phase."""

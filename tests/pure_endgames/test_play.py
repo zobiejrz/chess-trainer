@@ -137,6 +137,21 @@ def test_a_move_that_gives_up_the_win_is_taken_back() -> None:
     assert attempt.mistake is None and attempt.trainee_moves == 1
 
 
+def test_a_success_without_a_mistake_or_a_hint_is_perfect() -> None:
+    attempt = ready(FakeTables(), card(KRK))
+    assert not attempt.perfect  # not a success yet
+    play(FakeTables(), attempt, "a1a8")
+    assert attempt.perfect
+    hinted = ready(FakeTables(), card(KRK))
+    assert hinted.hint() == M("a1a8") and hinted.hints == 1
+    play(FakeTables(), hinted, "a1a8")
+    assert phase(hinted) is Phase.SUCCESS and not hinted.perfect
+    mistaken = ready(FakeTables(), card(KQK_STALEMATE))
+    assert play(FakeTables(), mistaken, "e7f7") is Mistake.STALEMATE
+    play(FakeTables(), mistaken, "e7e8")
+    assert phase(mistaken) is Phase.SUCCESS and not mistaken.perfect
+
+
 def test_a_stalemate_is_named() -> None:
     attempt = ready(FakeTables(), card(KQK_STALEMATE))
     assert attempt.judge(M("e7f7")) is Mistake.STALEMATE
