@@ -1,23 +1,24 @@
-"""The opening and folder libraries and the pinned cards: search, sorting, letter headers and
-where a dragged card drops. See SPEC.md §14.9.
+"""The opening and folder libraries and the opening page's sidebar: search, sorting, headers and
+where a dragged pinned row drops. See SPEC.md §14.4 and §14.9.
 
 Pure functions over plain values, so the Qt pages only render what these decide: a library is a
 list of `CatalogItem`s (an opening or a folder with its progress), filtered by a search text
 (case- and accent-insensitive, "grunfeld" finds "Grünfeld"), by side and sorted; sorted by name
-it has a header row before each initial letter. Reordering the pinned cards by drag and drop
-asks `drop_spot` for the insertion index under the cursor (cards flow left to right in lines)
-and `pin_move_index` turns it into the index `FolderStore.move_pin` takes.
+it has a header row before each initial letter. The opening page's sidebar (`sidebar_rows`)
+shows the pinned items, the folders and the openings that reach the board's position, under a
+header each; a pinned row dropped among the others moves its pin to `pin_drop_index`.
 """
 
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Iterable, Sequence
+import uuid
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 from chess_trainer import chesscore
-from chess_trainer.openings.folders import Pin
+from chess_trainer.openings.folders import Pin, PinKind
 
 OTHER_LETTER = "#"
 """The header of names that do not start with a letter."""
@@ -58,7 +59,20 @@ class LetterHeader:
     letter: str
 
 
-CatalogRow = CatalogItem | LetterHeader
+class SidebarGroup(StrEnum):
+    PINNED = "pinned"
+    FOLDERS = "folders"
+    OPENINGS = "openings"
+
+
+@dataclass(frozen=True, slots=True)
+class GroupHeader:
+    """A header row before the sidebar's pinned items, folders or openings."""
+
+    group: SidebarGroup
+
+
+CatalogRow = CatalogItem | LetterHeader | GroupHeader
 
 
 def fold(text: str) -> str:
@@ -121,67 +135,59 @@ def catalog_rows(
     return tuple(rows)
 
 
-# --- dropping a dragged pinned card ----------------------------------------------------------
+# --- the opening page's sidebar (§14.4) -------------------------------------------------------
 
 
-@dataclass(frozen=True, slots=True)
-class Box:
-    """A card's place on the page (top-left corner and size)."""
+def sidebar_rows(
+    items: Iterable[CatalogItem],
+    pins: Sequence[Pin],
+    *,
+    side: chesscore.Color,
+    reaching: Collection[uuid.UUID] | None,
+    folder_openings: Mapping[uuid.UUID, Collection[uuid.UUID]],
+) -> tuple[CatalogRow, ...]:
+    """The opening page's rows: the openings played as `side` that reach the board's position
+    (the set ids in `reaching`; `None` at the initial position, where every opening does) and the
+    folders holding such an opening (`folder_openings`: each folder's loaded openings). The
+    pinned ones come first in the order of `pins`, then the other folders, then the other
+    openings, both by name; a header stands before each group that has an item."""
+    items = list(items)
+    sides = {i.pin.id: i.side for i in items if i.pin.kind is PinKind.OPENING}
 
-    x: float
-    y: float
-    width: float
-    height: float
+    def applies(set_id: uuid.UUID) -> bool:
+        return sides.get(set_id) == side and (reaching is None or set_id in reaching)
 
-
-@dataclass(frozen=True, slots=True)
-class DropSpot:
-    """Where a dropped card goes: before the card at `index` (`len(boxes)`: after the last),
-    and the drop marker, a vertical line centred on `x` from `y` down `height`."""
-
-    index: int
-    x: float
-    y: float
-    height: float
-
-
-def _lines(boxes: Sequence[Box]) -> list[list[int]]:
-    """The cards' indexes line by line: a card on the same top as the one before shares its
-    line (the cards flow left to right and wrap)."""
-    lines: list[list[int]] = []
-    for index, box in enumerate(boxes):
-        if lines and boxes[lines[-1][0]].y == box.y:
-            lines[-1].append(index)
-        else:
-            lines.append([index])
-    return lines
-
-
-def drop_spot(boxes: Sequence[Box], x: float, y: float, gap: float = 0.0) -> DropSpot | None:
-    """Where a card dropped at `(x, y)` goes among the cards at `boxes` (in order, `gap` apart):
-    on the line under the cursor (the nearest one above or below them), before the first card
-    whose middle is right of the cursor, else after the line's last card. `None` without
-    cards."""
-    if not boxes:
-        return None
-    lines = _lines(boxes)
-    chosen = lines[-1]
-    for line in lines[:-1]:
-        bottom = max(boxes[i].y + boxes[i].height for i in line)
-        if y < bottom + gap / 2:
-            chosen = line
-            break
-    top = boxes[chosen[0]].y
-    height = max(boxes[i].height for i in chosen)
-    for index in chosen:
-        box = boxes[index]
-        if x < box.x + box.width / 2:
-            return DropSpot(index, box.x - gap / 2, top, height)
-    last = boxes[chosen[-1]]
-    return DropSpot(chosen[-1] + 1, last.x + last.width + gap / 2, top, height)
+    shown = {
+        item.pin: item
+        for item in items
+        if (
+            applies(item.pin.id)
+            if item.pin.kind is PinKind.OPENING
+            else any(applies(i) for i in folder_openings.get(item.pin.id, ()))
+        )
+    }
+    pinned = [shown[pin] for pin in pins if pin in shown]
+    rest = sort_items((i for i in shown.values() if i.pin not in pins), CatalogSort.NAME)
+    groups = (
+        (SidebarGroup.PINNED, pinned),
+        (SidebarGroup.FOLDERS, [i for i in rest if i.pin.kind is PinKind.FOLDER]),
+        (SidebarGroup.OPENINGS, [i for i in rest if i.pin.kind is PinKind.OPENING]),
+    )
+    rows: list[CatalogRow] = []
+    for group, group_items in groups:
+        if group_items:
+            rows.append(GroupHeader(group))
+            rows.extend(group_items)
+    return tuple(rows)
 
 
-def pin_move_index(source: int, insert: int) -> int:
-    """The index `FolderStore.move_pin` takes (in the pins without the moved one) for the pin
-    at `source` dropped before the pin at `insert` (`len(pins)`: after the last)."""
-    return insert - 1 if insert > source else insert
+def pin_drop_index(pins: Sequence[Pin], moved: Pin, before: Pin | None, last_shown: Pin) -> int:
+    """The index `FolderStore.move_pin` takes (in the pins without `moved`) for the pinned row
+    `moved` dropped before the pinned row of `before`, or after the last pinned row shown
+    (`last_shown`) when `before` is `None`. The sidebar may show only some of the pins: the pin
+    goes next to the one it was dropped by. Its own index if it does not move."""
+    own = pins.index(moved)
+    others = [p for p in pins if p != moved]
+    if before is not None:
+        return others.index(before) if before in others else own
+    return others.index(last_shown) + 1 if last_shown in others else own

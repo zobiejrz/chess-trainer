@@ -1,21 +1,18 @@
-"""The opening training page and an opening folder's page. See SPEC.md §14.4, §14.7 and §14.9.
+"""What the opening pages share, and an opening folder's page. See SPEC.md §14.4, §14.7 and
+§14.9.
 
-The opening training page shows only what the user pinned: folders and openings as cards in the
-order of the pins, reordered by dragging a card (a marker shows where it drops). Below them, "All
-openings (n)" and "All folders (n)" open the libraries (`opening_library`); with nothing pinned a
-hint says how to pin. An opening card has a thumbnail of the representative position from the
-user's side, the name, the learn and practice progress as one two-layer bar with "learn% /
-practice%" under it, "n lines" and "Train" (a click on the card does the same); a folder card
-has its icon or a mosaic of its openings, their combined progress, "n openings" and "Open". The
-cards of a page are equally tall, their buttons at the bottom. Every card has a pin toggle
-and a right-click menu (`OpeningCommands`). Beside the title, "+" opens a menu with "New folder"
-(the dialog that makes an opening folder) and "Import Opening" (the openings folder in the file
-manager). A folder's page shows its openings' cards under "Playing as White"
+`OpeningPage` is the base of the opening training page (`opening_explorer`), the libraries
+(`opening_library`) and a folder's page: the scan of the openings folder, the folders and pins,
+the progress, thumbnails, training and the right-click menus (`OpeningCommands`). The folder is
+rescanned and the progress reread each time a page shows, while it is shown when a file in the
+folder changes, and before an opening is trained, so a page never trains a version of its file
+that is gone (§14.2, §14.4). A folder's page shows its openings' cards under "Playing as White"
 and "Playing as Black", "Play as White" and "Play as Black" to practise its repertoire from the
 first move (§14.8), "Edit folder", "Rename…", "Choose icon…", "Remove icon" and "Pin" or "Unpin".
-The folder is rescanned and the progress reread each time a page shows, while it is shown
-when a file in the folder changes, and before an opening is trained, so a card never trains a
-version of its file that is gone (§14.2, §14.4).
+An opening card has a thumbnail of the representative position from the user's side, the name,
+the learn and practice progress as one two-layer bar with "learn% / practice%" under it, "n
+lines" and "Train" (a click on the card does the same), a pin toggle and a right-click menu.
+The links to the libraries (`LibraryLinks`) are on the opening training page.
 """
 
 from __future__ import annotations
@@ -28,8 +25,6 @@ from pathlib import Path
 
 from PySide6.QtCore import (
     QFileSystemWatcher,
-    QMimeData,
-    QPoint,
     QPointF,
     QRect,
     QRectF,
@@ -41,11 +36,6 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
-    QDrag,
-    QDragEnterEvent,
-    QDragLeaveEvent,
-    QDragMoveEvent,
-    QDropEvent,
     QFont,
     QMouseEvent,
     QPainter,
@@ -57,7 +47,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
-    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -71,7 +60,6 @@ from PySide6.QtWidgets import (
 from chess_trainer import chesscore
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.openings import (
-    Box,
     FolderError,
     FolderScan,
     FolderStore,
@@ -83,10 +71,7 @@ from chess_trainer.openings import (
     PinKind,
     SideGroup,
     by_side,
-    combined_progress,
     conflicts,
-    drop_spot,
-    pin_move_index,
     sort_key,
 )
 from chess_trainer.pieceset import PieceSetScan
@@ -99,7 +84,7 @@ from chess_trainer.ui.dual_progress import DualProgressBar
 from chess_trainer.ui.folder_icon import icon_pixmap
 from chess_trainer.ui.formatting import SIDE_NAMES, format_score
 from chess_trainer.ui.i18n import Texts, on_language_changed
-from chess_trainer.ui.icons import AddButton, NavIcon, PinButton, nav_path
+from chess_trainer.ui.icons import NavIcon, PinButton, nav_path
 from chess_trainer.ui.mini_board import MiniBoards
 from chess_trainer.ui.opening_commands import IconChooser, OpeningCommands, OpeningSource
 from chess_trainer.ui.opening_folder_dialog import (
@@ -126,7 +111,6 @@ _STYLE = """
 #cardName { font-weight: 600; }
 #statsButton { padding: 8px 12px; }
 #empty { font-size: 15px; color: palette(placeholder-text); }
-#dropMarker { background: palette(highlight); border-radius: 2px; }
 #libraryDivider { background: palette(mid); margin: 0 18px; }
 """
 
@@ -149,12 +133,11 @@ BACK_TO_OPENINGS = BackLabel(tr_key("openings.back"), tr_key("openings.back_tip"
 RESCAN_DELAY_MS = 250
 """A burst of file-system changes (a file written via a temporary file) rescans once."""
 MOSAIC_GAP = 4
-"""Between the positions of a folder card's 2x2 mosaic, in logical pixels (at `THUMBNAIL`)."""
+"""Between the positions of a folder's 2x2 mosaic, in logical pixels (at `THUMBNAIL`)."""
 CARD_SPACING = 12
-"""Between the pinned cards, in logical pixels."""
+"""Between the cards of a section, in logical pixels."""
 PIN_MIME_FORMAT = "application/x-chess-trainer-pin"
-"""A dragged pinned card: `kind:id` of its pin."""
-DROP_MARKER_WIDTH = 4
+"""A dragged pinned row of the opening page: `kind:id` of its pin."""
 LINKS_MAX_WIDTH = 560
 """The links to the libraries are as wide as the page up to this, then centred."""
 
@@ -239,22 +222,23 @@ def faint(widget: QWidget) -> QColor:
     return colour
 
 
-class PinnableCard(BoardCard):
-    """A card with a pin toggle on its thumbnail and a right-click menu, which can be dragged
-    (on the opening training page) and acts on a click (`_activate`)."""
+class OpeningCard(BoardCard):
+    """One opening: thumbnail with a pin toggle, name, learn and practice progress ("learn% /
+    practice%"), how many lines it has and "Train" (at the bottom, level with a taller card's
+    button; a click on the card does the same), and a right-click menu."""
 
+    train_requested = Signal(object)
+    """The `Opening`."""
     menu_requested = Signal(object)
     """The card's menu, at that global `QPoint`."""
     pin_toggled = Signal(object, bool)
     """Pin or unpin (`Pin`, whether to pin)."""
 
-    def __init__(self, pin: Pin, parent: QWidget | None = None) -> None:
+    def __init__(self, opening: Opening, parent: QWidget | None = None) -> None:
         super().__init__("openingCard", parent)
-        self.pin = pin
-        self.draggable = False
-        """Whether the card can be dragged to reorder the pins."""
-        self._press: QPoint | None = None
-        self._dragged = False
+        self.opening = opening
+        self.pin = Pin.opening(opening.set_id)
+        self._progress: OpeningProgress | None = None
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.pin_button = PinButton(self.board_label)
         self.pin_button.move(THUMBNAIL - self.pin_button.width() - 4, 4)
@@ -263,72 +247,6 @@ class PinnableCard(BoardCard):
         self.customContextMenuRequested.connect(
             lambda pos: self.menu_requested.emit(self.mapToGlobal(pos))
         )
-
-    @property
-    def pinned(self) -> bool:
-        return self.pin_button.isChecked()
-
-    def set_pinned(self, pinned: bool) -> None:
-        self.pin_button.setChecked(pinned)
-        self._pin_texts()
-
-    def _pin_texts(self) -> None:
-        tip = tr("openings.unpin_tip") if self.pinned else tr("openings.pin_tip")
-        self.pin_button.setToolTip(tip)
-        self.pin_button.setAccessibleName(tip)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._press = event.position().toPoint()
-            self._dragged = False
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        press = self._press
-        if (
-            self.draggable
-            and press is not None
-            and event.buttons() & Qt.MouseButton.LeftButton
-            and (event.position().toPoint() - press).manhattanLength()
-            >= QApplication.startDragDistance()
-        ):
-            self._press = None
-            self._dragged = True
-            self._drag(press)
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if _left_click(self, event) and not self._dragged:
-            self._activate()
-        self._press = None
-        self._dragged = False
-        super().mouseReleaseEvent(event)
-
-    def _drag(self, hot_spot: QPoint) -> None:
-        mime = QMimeData()
-        mime.setData(PIN_MIME_FORMAT, pin_to_text(self.pin).encode("ascii"))
-        drag = QDrag(self)
-        drag.setMimeData(mime)
-        drag.setPixmap(self.grab())
-        drag.setHotSpot(hot_spot)
-        drag.exec(Qt.DropAction.MoveAction)
-
-    def _activate(self) -> None:
-        raise NotImplementedError
-
-
-class OpeningCard(PinnableCard):
-    """One opening: thumbnail, name, learn and practice progress ("learn% / practice%"), how
-    many lines it has and "Train" (at the bottom, level with a taller card's button)."""
-
-    train_requested = Signal(object)
-    """The `Opening`."""
-
-    def __init__(self, opening: Opening, parent: QWidget | None = None) -> None:
-        super().__init__(Pin.opening(opening.set_id), parent)
-        self.opening = opening
-        self._progress: OpeningProgress | None = None
         self.name_label.setText(opening.name)
         self.name_label.setToolTip(opening.name)
         self.progress_bar = DualProgressBar()
@@ -347,9 +265,27 @@ class OpeningCard(PinnableCard):
         self.body.addWidget(self.train_button)
         self.retranslate()
 
+    @property
+    def pinned(self) -> bool:
+        return self.pin_button.isChecked()
+
+    def set_pinned(self, pinned: bool) -> None:
+        self.pin_button.setChecked(pinned)
+        self._pin_texts()
+
     def set_progress(self, progress: OpeningProgress | None) -> None:
         self._progress = progress
         self.retranslate()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if _left_click(self, event):
+            self._activate()
+        super().mouseReleaseEvent(event)
+
+    def _pin_texts(self) -> None:
+        tip = tr("openings.unpin_tip") if self.pinned else tr("openings.pin_tip")
+        self.pin_button.setToolTip(tip)
+        self.pin_button.setAccessibleName(tip)
 
     def retranslate(self) -> None:
         _show_progress(self.progress_bar, self.progress_label, self._progress)
@@ -360,152 +296,6 @@ class OpeningCard(PinnableCard):
 
     def _activate(self) -> None:
         self.train_requested.emit(self.opening)
-
-
-class FolderCard(PinnableCard):
-    """One opening folder: its icon or a mosaic of up to four of its openings' positions, the
-    name, the combined progress of its loaded openings, how many are loaded and "Open" (at the
-    bottom)."""
-
-    open_requested = Signal(object)
-    """The `OpeningFolder`."""
-
-    def __init__(
-        self, folder: OpeningFolder, openings: Iterable[Opening], parent: QWidget | None = None
-    ) -> None:
-        super().__init__(Pin.folder(folder.id), parent)
-        self.folder = folder
-        self.openings = sorted(openings, key=lambda o: (not o.side, sort_key(o)))
-        """The folder's loaded openings, White's first, alphabetically."""
-        self._progress: OpeningProgress | None = None
-        self.has_icon = False
-        """Whether the thumbnail is the folder's icon (not the mosaic)."""
-        self.name_label.setText(folder.name)
-        self.name_label.setToolTip(folder.name)
-        self.progress_bar = DualProgressBar()
-        self.progress_label = QLabel()
-        self.progress_label.setObjectName("muted")
-        self.count_label = QLabel()
-        self.count_label.setObjectName("muted")
-        self.open_button = QPushButton()
-        self.open_button.setObjectName("primaryButton")
-        self.open_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.open_button.clicked.connect(self._activate)
-        self.body.addWidget(self.progress_bar)
-        self.body.addWidget(self.progress_label)
-        self.body.addWidget(self.count_label)
-        self.body.addStretch(1)
-        self.body.addWidget(self.open_button)
-        self.retranslate()
-
-    def set_progress(self, progress: OpeningProgress | None) -> None:
-        """The loaded openings' progress combined (`combined_progress`), or `None` (0%)."""
-        self._progress = progress
-        self.retranslate()
-
-    def retranslate(self) -> None:
-        _show_progress(self.progress_bar, self.progress_label, self._progress)
-        self.count_label.setText(tr("openings.folder_count", count=len(self.openings)))
-        self.open_button.setText(tr("openings.open_folder_card"))
-        self.open_button.setToolTip(tr("openings.open_folder_card_tip", name=self.folder.name))
-        self._pin_texts()
-
-    def _activate(self) -> None:
-        self.open_requested.emit(self.folder)
-
-
-class PinBoard(QWidget):
-    """The pinned cards, flowing left to right; a card dragged onto it moves its pin to where
-    it is dropped, shown by a marker while dragging (§14.9)."""
-
-    moved = Signal(object, int)
-    """Move that `Pin` to that index of the pins without it (`FolderStore.move_pin`)."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.cards: list[PinnableCard] = []
-        self.cards_layout = FlowLayout(self, spacing=CARD_SPACING, uniform_height=True)
-        self.marker = QFrame(self)
-        self.marker.setObjectName("dropMarker")
-        self.marker.hide()
-        self.setAcceptDrops(True)
-
-    def set_cards(self, cards: list[PinnableCard]) -> None:
-        while (item := self.cards_layout.takeAt(0)) is not None:
-            widget = item.widget()
-            if widget is not None:
-                widget.setParent(None)
-                widget.deleteLater()
-        self.cards = cards
-        for card in cards:
-            card.draggable = True
-            self.cards_layout.addWidget(card)
-        self.marker.hide()
-
-    def drop_target(self, pin: Pin, pos: QPoint) -> tuple[int, int] | None:
-        """`(source, insert)`: the dragged pin's index and the index it is dropped before, for
-        a drop at `pos`; `None` if the pin is not one of the cards'."""
-        source = next((i for i, c in enumerate(self.cards) if c.pin == pin), None)
-        spot = drop_spot(self._boxes(), pos.x(), pos.y(), CARD_SPACING)
-        if source is None or spot is None:
-            return None
-        return source, spot.index
-
-    def drop(self, pin: Pin, pos: QPoint) -> bool:
-        """Drop the card of `pin` at `pos`; whether its pin moves."""
-        self.marker.hide()
-        target = self.drop_target(pin, pos)
-        if target is None:
-            return False
-        source, insert = target
-        index = pin_move_index(source, insert)
-        if index == source:
-            return False
-        self.moved.emit(pin, index)
-        return True
-
-    def _boxes(self) -> list[Box]:
-        return [Box(c.x(), c.y(), c.width(), c.height()) for c in self.cards]
-
-    def _dragged_pin(self, event: QDragEnterEvent | QDragMoveEvent | QDropEvent) -> Pin | None:
-        mime = event.mimeData()
-        if not mime.hasFormat(PIN_MIME_FORMAT):
-            return None
-        pin = pin_from_text(bytes(mime.data(PIN_MIME_FORMAT).data()).decode("ascii", "replace"))
-        return pin if any(c.pin == pin for c in self.cards) else None
-
-    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        if self._dragged_pin(event) is not None:
-            event.acceptProposedAction()
-
-    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
-        if self._dragged_pin(event) is None:
-            event.ignore()
-            return
-        event.acceptProposedAction()
-        spot = drop_spot(self._boxes(), event.position().x(), event.position().y(), CARD_SPACING)
-        if spot is not None:
-            self.marker.setGeometry(
-                round(spot.x - DROP_MARKER_WIDTH / 2),
-                round(spot.y),
-                DROP_MARKER_WIDTH,
-                round(spot.height),
-            )
-            self.marker.show()
-            self.marker.raise_()
-
-    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:
-        self.marker.hide()
-
-    def dropEvent(self, event: QDropEvent) -> None:
-        pin = self._dragged_pin(event)
-        if pin is None:
-            event.ignore()
-            return
-        event.acceptProposedAction()
-        # after the drag's own event handling: the board is rebuilt when the pin moves
-        position = event.position().toPoint()
-        QTimer.singleShot(0, lambda: self.drop(pin, position))
 
 
 class LibraryLink(QAbstractButton):
@@ -701,7 +491,6 @@ class OpeningPage(QWidget):
         self._folder_scan = FolderScan(())
         self._shown: tuple[Opening, ...] = ()
         self.cards: list[OpeningCard] = []
-        self.folder_cards: list[FolderCard] = []
         self.sections: list[SideSection] = []
         self.mini_boards = MiniBoards(board_theme(settings.current, piece_sets))
         self.setStyleSheet(_STYLE)
@@ -746,17 +535,12 @@ class OpeningPage(QWidget):
         progress = self._read_progress(self._progress_openings())
         for card in self.cards:
             card.set_progress(progress.get(card.opening.set_id))
-        for folder_card in self.folder_cards:
-            parts = [progress[o.set_id] for o in folder_card.openings if o.set_id in progress]
-            folder_card.set_progress(combined_progress(parts) if parts else None)
         self._show_more_progress(progress)
 
     def retranslate(self) -> None:
         self._texts.apply()
         for section in self.sections:
             section.retranslate()
-        for folder_card in self.folder_cards:
-            folder_card.retranslate()
 
     def apply_settings(self, settings: Settings) -> None:
         if self.mini_boards.set_theme(board_theme(settings, self._piece_sets)):
@@ -800,12 +584,9 @@ class OpeningPage(QWidget):
         """ "Import Opening": open the openings folder in the file manager (§14.2)."""
         self._open_folder(self._openings.directory)
 
-    def menu_for(self, card: PinnableCard) -> QMenu:
+    def menu_for(self, card: OpeningCard) -> QMenu:
         """The card's right-click menu (`OpeningCommands`)."""
-        if isinstance(card, OpeningCard):
-            return self.commands.opening_menu(card.opening, self._folder_scan, self)
-        assert isinstance(card, FolderCard)
-        return self.commands.folder_menu(card.folder, self._folder_scan, self)
+        return self.commands.opening_menu(card.opening, self._folder_scan, self)
 
     # --- for subclasses --------------------------------------------------------------------
 
@@ -855,14 +636,7 @@ class OpeningPage(QWidget):
         self._wire(card)
         return card
 
-    def _folder_card(self, folder: OpeningFolder) -> FolderCard:
-        by_id = {o.set_id: o for o in self._scan.openings}
-        card = FolderCard(folder, (by_id[i] for i in folder.set_ids if i in by_id))
-        card.open_requested.connect(self.folder_requested.emit)
-        self._wire(card)
-        return card
-
-    def _wire(self, card: PinnableCard) -> None:
+    def _wire(self, card: OpeningCard) -> None:
         """The card's pin toggle and right-click menu."""
         card.set_pinned(card.pin in self._folder_scan.pins)
         card.pin_toggled.connect(self.commands.set_pinned)
@@ -880,23 +654,12 @@ class OpeningPage(QWidget):
             layout.addWidget(section)
 
     def _render_thumbnails(self) -> None:
-        """Each representative position from the side the user plays; each folder's icon or
-        mosaic."""
+        """Each card's representative position from the side the user plays."""
         for card in self.cards:
             ratio = card.devicePixelRatioF() or 1.0
             card.board_label.setPixmap(
                 self.mini_boards.pixmap(card.opening.board, THUMBNAIL, ratio, card.opening.side)
             )
-        for folder_card in self.folder_cards:
-            pixmap, folder_card.has_icon = folder_thumbnail(
-                self.mini_boards,
-                self._folders.icon_path(folder_card.folder.id),
-                folder_card.openings,
-                THUMBNAIL,
-                folder_card.devicePixelRatioF() or 1.0,
-                faint(folder_card),
-            )
-            folder_card.board_label.setPixmap(pixmap)
 
     # --- internals -------------------------------------------------------------------------
 
@@ -927,225 +690,6 @@ class OpeningPage(QWidget):
             self._show_scan(scan)
             return
         self.train_requested.emit(current)
-
-
-class OpeningView(OpeningPage):
-    """The opening training page (§14.4): the pinned folders and openings, the libraries'
-    links, the title row's "+" and the files that did not load."""
-
-    openings_library_requested = Signal()
-    """Show the library of every opening (§14.9)."""
-    folders_library_requested = Signal()
-    """Show the library of every folder (§14.9)."""
-
-    def __init__(
-        self,
-        openings: OpeningSource,
-        progress: Progress,
-        settings: SettingsStore,
-        piece_sets: PieceSetScan,
-        parent: QWidget | None = None,
-        *,
-        open_folder: Callable[[Path], object] = open_in_file_manager,
-        show_info: InfoViewer | None = None,
-        folders: FolderStore | None = None,
-        choose_folder: FolderChooser | None = None,
-        dialogs: Dialogs | None = None,
-        edit_folder: FolderEditor | None = None,
-        rename_folder: FolderRenamer | None = None,
-        choose_icon: IconChooser | None = None,
-        pick_folder: FolderPicker | None = None,
-    ) -> None:
-        """`folders` keeps the opening folders (default: `openings.json` in the openings folder);
-        `choose_folder` shows the "New folder" dialog (default: the modal `FolderDialog`)."""
-        super().__init__(
-            openings,
-            progress,
-            settings,
-            piece_sets,
-            parent,
-            folders=folders,
-            dialogs=dialogs,
-            edit_folder=edit_folder,
-            rename_folder=rename_folder,
-            choose_icon=choose_icon,
-            pick_folder=pick_folder,
-            open_folder=open_folder,
-            show_info=show_info,
-            choose_folder=choose_folder,
-        )
-        self.pinned_cards: list[PinnableCard] = []
-        """The pinned folders' and openings' cards, in the pins' order."""
-
-        self.title_label = QLabel()
-        self.title_label.setObjectName("title")
-        self._texts.bind(self.title_label.setText, "openings.title")
-        self.add_button = AddButton()
-        self.add_button.setObjectName("statsButton")
-        self._texts.bind(self.add_button.setToolTip, "openings.add_tip")
-        self._texts.bind(self.add_button.setAccessibleName, "openings.add_tip")
-        self.add_button.clicked.connect(self._show_add_menu)
-        title_row = QHBoxLayout()
-        title_row.setContentsMargins(0, 0, 0, 0)
-        title_row.addWidget(self.title_label, 1)
-        title_row.addWidget(self.add_button, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.intro_label = QLabel()
-        self.intro_label.setObjectName("muted")
-        self.intro_label.setWordWrap(True)
-        self._texts.bind(self.intro_label.setText, "openings.intro")
-        self.empty_label = QLabel()
-        self.empty_label.setObjectName("empty")
-        self.empty_label.setWordWrap(True)
-        self.empty_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.folder_button = QPushButton()
-        self.folder_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._texts.bind(self.folder_button.setText, "openings.open_folder")
-        self.folder_button.clicked.connect(lambda: self._open_folder(self._openings.directory))
-        self.pins_hint = QLabel()
-        self.pins_hint.setObjectName("empty")
-        self.pins_hint.setWordWrap(True)
-        self._texts.bind(self.pins_hint.setText, "openings.pins_hint")
-        self.pin_board = PinBoard()
-        self.pin_board.moved.connect(self.commands.move_pin)
-        self.all_openings_button = LibraryLink()
-        self.all_openings_button.clicked.connect(lambda: self.openings_library_requested.emit())
-        self.all_folders_button = LibraryLink()
-        self.all_folders_button.clicked.connect(lambda: self.folders_library_requested.emit())
-        self.library_links = LibraryLinks([self.all_openings_button, self.all_folders_button])
-        # as wide as the column up to its maximum width, then centred
-        links_row = QHBoxLayout()
-        links_row.setContentsMargins(0, 0, 0, 0)
-        links_row.addStretch(1)
-        links_row.addWidget(self.library_links, 1000)
-        links_row.addStretch(1)
-        self.problems_title = QLabel()
-        self.problems_title.setObjectName("sideName")
-        self._texts.bind(self.problems_title.setText, "openings.not_loaded")
-        self.problems_label = QLabel()
-        self.problems_label.setObjectName("muted")
-        self.problems_label.setWordWrap(True)
-        self.problems_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-
-        self.scroll_area, column = card_page()
-        column.addLayout(title_row)
-        column.addWidget(self.intro_label)
-        column.addSpacing(12)
-        column.addWidget(self.empty_label)
-        column.addWidget(self.folder_button, 0, Qt.AlignmentFlag.AlignLeft)
-        column.addWidget(self.pins_hint)
-        column.addWidget(self.pin_board)
-        column.addSpacing(16)
-        column.addLayout(links_row)
-        column.addSpacing(12)
-        column.addWidget(self.problems_title)
-        column.addWidget(self.problems_label)
-        column.addStretch(1)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.scroll_area)
-        self.retranslate()
-
-    # --- public ----------------------------------------------------------------------------
-
-    @property
-    def all_openings(self) -> tuple[Opening, ...]:
-        """Every loaded opening (the page shows only the pinned ones)."""
-        return self._scan.openings
-
-    def retranslate(self) -> None:
-        super().retranslate()
-        empty = not self._scan.openings
-        self.empty_label.setVisible(empty)
-        self.folder_button.setVisible(empty)
-        self.empty_label.setText(tr("openings.empty", folder=str(self._openings.directory)))
-        self.pins_hint.setVisible(
-            not self.pinned_cards and bool(self._scan.openings or self.folders)
-        )
-        self.pin_board.setVisible(bool(self.pinned_cards))
-        self.all_openings_button.setText(
-            tr("openings.all_openings", count=len(self._scan.openings))
-        )
-        self.all_openings_button.setToolTip(tr("openings.all_openings_tip"))
-        self.all_folders_button.setText(tr("openings.all_folders", count=len(self.folders)))
-        self.all_folders_button.setToolTip(tr("openings.all_folders_tip"))
-        problems = [
-            tr("openings.problem", name=p.path.name, error=p.message) for p in self._scan.problems
-        ]
-        if self._folder_scan.problem is not None:
-            name, error = self._folders.path.name, self._folder_scan.problem
-            problems.append(tr("openings.problem", name=name, error=error))
-        self.problems_title.setVisible(bool(problems))
-        self.problems_label.setVisible(bool(problems))
-        self.problems_label.setText("\n".join(problems))
-
-    def add_menu(self) -> QMenu:
-        """The "+" button's menu: "New folder" (disabled without any opening) and "Import
-        Opening"."""
-        menu = QMenu(self)
-        menu.setToolTipsVisible(True)
-        empty = not self._scan.openings
-        new_folder = menu.addAction(tr("openings.new_folder"))
-        new_folder.setEnabled(not empty)
-        new_folder.setToolTip(
-            tr("openings.new_folder_empty_tip") if empty else tr("openings.new_folder_tip")
-        )
-        new_folder.triggered.connect(self.new_folder)
-        import_action = menu.addAction(tr("openings.import"))
-        import_action.setToolTip(tr("openings.import_tip"))
-        import_action.triggered.connect(self.import_openings)
-        return menu
-
-    def drop_card(self, card: PinnableCard, pos: QPoint) -> bool:
-        """Drop `card` at `pos` of the pin board, as a drag and drop does; whether it moved."""
-        return self.pin_board.drop(card.pin, pos)
-
-    # --- internals -------------------------------------------------------------------------
-
-    def _show_add_menu(self) -> None:
-        """The "+" button's menu, right-aligned under the button."""
-        menu = self.add_menu()
-        button = self.add_button
-        pos = QPoint(button.width() - menu.sizeHint().width(), button.height())
-        menu.exec(button.mapToGlobal(pos))
-        menu.deleteLater()
-
-    def _show_scan(self, scan: OpeningScan) -> None:
-        for problem in scan.problems:
-            _log.warning("opening %s not loaded: %s", problem.path.name, problem.message)
-        super()._show_scan(scan)
-        if self._folder_scan.problem is not None:
-            _log.warning("%s not loaded: %s", self._folders.path, self._folder_scan.problem)
-
-    def _select(self, scan: OpeningScan) -> tuple[Opening, ...]:
-        """The pinned openings that are loaded, in the pins' order."""
-        by_id = {o.set_id: o for o in scan.openings}
-        pinned = (p.id for p in self._folder_scan.pins if p.kind is PinKind.OPENING)
-        return tuple(by_id[i] for i in pinned if i in by_id)
-
-    def _build(self) -> None:
-        """A card per pin, folders and openings mixed in the pins' order; a pinned opening
-        whose file does not load has no card (it keeps its pin, §14.7)."""
-        openings = {o.set_id: o for o in self._shown}
-        self.cards, self.folder_cards, self.pinned_cards = [], [], []
-        for pin in self._folder_scan.pins:
-            if pin.kind is PinKind.FOLDER:
-                folder = self._folder_scan.get(pin.id)
-                if folder is not None:
-                    folder_card = self._folder_card(folder)
-                    self.folder_cards.append(folder_card)
-                    self.pinned_cards.append(folder_card)
-            elif (opening := openings.get(pin.id)) is not None:
-                card = self._opening_card(opening)
-                self.cards.append(card)
-                self.pinned_cards.append(card)
-        self.pin_board.set_cards(self.pinned_cards)
-        self._render_thumbnails()
-
-    def _progress_openings(self) -> Iterable[Opening]:
-        """The pinned openings and the pinned folders' openings."""
-        yield from self._shown
-        for card in self.folder_cards:
-            yield from card.openings
 
 
 class OpeningFolderView(OpeningPage):

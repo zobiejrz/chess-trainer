@@ -115,9 +115,10 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.ui.endgame_stats_view import EndgameStatsView
     from chess_trainer.ui.endgame_view import EndgameView, PoolSource
     from chess_trainer.ui.history_view import HistoryView
+    from chess_trainer.ui.opening_explorer import OpeningView
     from chess_trainer.ui.opening_library import LibraryPage
     from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
-    from chess_trainer.ui.opening_view import OpeningFolderView, OpeningView
+    from chess_trainer.ui.opening_view import OpeningFolderView
     from chess_trainer.ui.player_eval.page import PlayerEvalPage
     from chess_trainer.ui.pure_endgame_view import PureEndgameView
     from chess_trainer.ui.save_dialogs import SaveDialogs, SaveFiles, TransferSync
@@ -1528,7 +1529,7 @@ def _page_factories(
         return HistoryView(rows, delete, dialogs=dialogs)
 
     def opening_view(pieces: PieceSetScan) -> OpeningView:
-        from chess_trainer.ui.opening_view import OpeningView
+        from chess_trainer.ui.opening_explorer import OpeningView
 
         return OpeningView(
             opening_library,

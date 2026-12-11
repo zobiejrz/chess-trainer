@@ -1,4 +1,5 @@
-"""Library search, sorting, letter headers and the drop index of pinned cards (SPEC §14.9)."""
+"""Library search, sorting and letter headers (SPEC §14.9); the opening page's sidebar rows and
+where a dragged pinned row drops (§14.4)."""
 
 import uuid
 
@@ -6,18 +7,18 @@ import pytest
 
 from chess_trainer import chesscore
 from chess_trainer.openings import (
-    Box,
     CatalogItem,
     CatalogSort,
-    DropSpot,
+    GroupHeader,
     LetterHeader,
     Pin,
+    SidebarGroup,
     catalog_rows,
-    drop_spot,
     fold,
     initial,
     matches,
-    pin_move_index,
+    pin_drop_index,
+    sidebar_rows,
     sort_items,
 )
 
@@ -36,7 +37,14 @@ def item(
 
 def names(rows: object) -> list[str]:
     assert isinstance(rows, tuple | list)
-    return [r.name if isinstance(r, CatalogItem) else f"[{r.letter}]" for r in rows]
+    return [
+        r.name
+        if isinstance(r, CatalogItem)
+        else f"[{r.letter}]"
+        if isinstance(r, LetterHeader)
+        else f"[{r.group.value}]"
+        for r in rows
+    ]
 
 
 @pytest.mark.parametrize(
@@ -107,35 +115,106 @@ def test_other_sorts_have_no_headers_and_put_the_largest_first() -> None:
     assert names(sort_items(items, CatalogSort.COUNT)) == ["B", "A", "C"]  # ties by name
 
 
-def test_drop_spot_on_one_line() -> None:
-    boxes = [Box(0, 0, 100, 200), Box(110, 0, 100, 200), Box(220, 0, 100, 200)]
-    assert drop_spot([], 5, 5) is None
-    assert drop_spot(boxes, 10, 50, gap=10) == DropSpot(0, -5, 0, 200)
-    assert drop_spot(boxes, 60, 50, gap=10) == DropSpot(1, 105, 0, 200)
-    assert drop_spot(boxes, 200, 50, gap=10) == DropSpot(2, 215, 0, 200)
-    assert drop_spot(boxes, 500, 50, gap=10) == DropSpot(3, 325, 0, 200)
+def folder_item(name: str) -> CatalogItem:
+    return CatalogItem(Pin.folder(uuid.uuid4()), name, 1)
 
 
-def test_drop_spot_finds_the_line_under_the_cursor() -> None:
-    # two cards on the first line, one on the second
-    boxes = [Box(0, 0, 100, 200), Box(110, 0, 100, 200), Box(0, 210, 100, 200)]
-    assert drop_spot(boxes, 300, 100, gap=10).index == 2  # type: ignore[union-attr]
-    assert drop_spot(boxes, 300, 204, gap=10).index == 2  # type: ignore[union-attr]
-    assert drop_spot(boxes, 10, 206, gap=10).index == 2  # type: ignore[union-attr]
-    assert drop_spot(boxes, 300, 260, gap=10) == DropSpot(3, 105, 210, 200)
-    assert drop_spot(boxes, 10, -50, gap=10).index == 0  # type: ignore[union-attr]
-    assert drop_spot(boxes, 10, 900, gap=10).index == 2  # type: ignore[union-attr]
+def test_sidebar_rows_pinned_first_then_folders_then_openings() -> None:
+    """§14.4: the pins in their order, then the other folders and the other openings by name;
+    no item twice, a header before each group that has an item."""
+    ruy, italian, london = item("Ruy"), item("Italian"), item("London")
+    caro = item("Caro", side=chesscore.BLACK)
+    weekend, blitz = folder_item("Weekend"), folder_item("Blitz")
+    holds = {weekend.pin.id: {ruy.pin.id}, blitz.pin.id: {london.pin.id, caro.pin.id}}
+    items = [ruy, italian, london, caro, weekend, blitz]
+    rows = sidebar_rows(
+        items, [london.pin, weekend.pin], side=chesscore.WHITE, reaching=None, folder_openings=holds
+    )
+    assert names(rows) == [
+        "[pinned]",
+        "London",
+        "Weekend",
+        "[folders]",
+        "Blitz",
+        "[openings]",
+        "Italian",
+        "Ruy",
+    ]
+    assert rows[0] == GroupHeader(SidebarGroup.PINNED)
+    rows = sidebar_rows(items, [], side=chesscore.WHITE, reaching=None, folder_openings=holds)
+    assert names(rows)[:3] == ["[folders]", "Blitz", "Weekend"]  # no pins: no pinned header
+
+
+def test_sidebar_rows_keep_the_side_and_the_openings_reaching_the_position() -> None:
+    ruy, italian = item("Ruy"), item("Italian")
+    caro = item("Caro", side=chesscore.BLACK)
+    weekend, blitz, black = folder_item("Weekend"), folder_item("Blitz"), folder_item("Black")
+    holds = {
+        weekend.pin.id: {ruy.pin.id, caro.pin.id},
+        blitz.pin.id: {italian.pin.id},
+        black.pin.id: {caro.pin.id},
+    }
+    items = [ruy, italian, caro, weekend, blitz, black]
+
+    def shown(side: chesscore.Color, reaching: set[uuid.UUID] | None) -> list[str]:
+        rows = sidebar_rows(items, [], side=side, reaching=reaching, folder_openings=holds)
+        return names(rows)
+
+    assert shown(chesscore.WHITE, None) == [
+        "[folders]",
+        "Blitz",
+        "Weekend",
+        "[openings]",
+        "Italian",
+        "Ruy",
+    ]
+    assert shown(chesscore.BLACK, None) == ["[folders]", "Black", "Weekend", "[openings]", "Caro"]
+    assert shown(chesscore.WHITE, {ruy.pin.id, caro.pin.id}) == [
+        "[folders]",
+        "Weekend",
+        "[openings]",
+        "Ruy",
+    ]
+    # Caro reaches the position but is Black's: neither it nor a folder for it is White's
+    assert shown(chesscore.WHITE, {caro.pin.id}) == []
+    assert shown(chesscore.BLACK, {caro.pin.id}) == [
+        "[folders]",
+        "Black",
+        "Weekend",
+        "[openings]",
+        "Caro",
+    ]
+    assert shown(chesscore.WHITE, set()) == []
+    empty = folder_item("Empty")  # holds no loaded opening: never shown
+    rows = sidebar_rows(
+        [empty], [empty.pin], side=chesscore.WHITE, reaching=None, folder_openings={}
+    )
+    assert rows == ()
+
+
+PINS = [Pin.opening(uuid.UUID(int=i)) for i in range(5)]
 
 
 @pytest.mark.parametrize(
-    ("source", "insert", "target"),
-    [(0, 0, 0), (0, 1, 0), (0, 2, 1), (0, 3, 2), (2, 0, 0), (2, 2, 2), (2, 3, 2), (1, 0, 0)],
+    ("moved", "before", "last", "target"),
+    [
+        (0, 3, 4, 2),  # forward: before the fourth, which is then third of the others
+        (3, 1, 4, 1),  # backward
+        (1, None, 4, 4),  # after the last
+        (4, None, 4, 4),  # the last after itself: stays
+        (2, 2, 4, 2),  # before itself: stays
+        (2, 3, 4, 2),  # before the next one: stays
+        (0, None, 2, 2),  # only 0..2 shown: after the last shown, 2
+        (4, 1, 2, 1),  # a pin shown among a filtered few goes next to the one it was dropped by
+    ],
 )
-def test_pin_move_index(source: int, insert: int, target: int) -> None:
-    pins = ["a", "b", "c"]
-    moved = pins[source]
-    assert pin_move_index(source, insert) == target
-    rest = [p for p in pins if p != moved]
-    rest.insert(target, moved)
-    before = [p for p in pins[:insert] if p != moved]  # dropped before what was at `insert`
-    assert rest == [*before, moved, *[p for p in pins[insert:] if p != moved]]
+def test_pin_drop_index(moved: int, before: int | None, last: int, target: int) -> None:
+    pin = PINS[moved]
+    index = pin_drop_index(PINS, pin, None if before is None else PINS[before], PINS[last])
+    assert index == target
+    rest = [p for p in PINS if p != pin]
+    rest.insert(index, pin)
+    if before is not None and before != moved:
+        assert rest.index(pin) + 1 == rest.index(PINS[before])  # right before it
+    elif before is None and last != moved:
+        assert rest.index(pin) == rest.index(PINS[last]) + 1  # right after it

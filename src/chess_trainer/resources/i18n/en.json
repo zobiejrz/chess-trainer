@@ -24,7 +24,6 @@
     },
     "openings": {
       "title": "Opening training",
-      "intro": "Your own opening repertoires, line by line. Learn mode shows each move; practice mode deals every line at random and shows the move only after a mistake.",
       "white": "Playing as White",
       "black": "Playing as Black",
       "train": "Train",
@@ -209,7 +208,19 @@
         "back": "← {name}",
         "back_tip": "Back to the folder {name}"
       },
-      "pins_hint": "Pin openings and folders to keep them here: click the pin on a card, or on a row of “All openings” or “All folders”.",
+      "explorer": {
+        "white_tip": "List the openings you play as White and see the board from White's side",
+        "black_tip": "List the openings you play as Black and see the board from Black's side",
+        "take_back": "Take back",
+        "take_back_tip": "Take back the last move",
+        "reset": "Reset",
+        "reset_tip": "Back to the starting position",
+        "start": "Starting position",
+        "no_match": "No opening reaches this position.",
+        "pinned": "Pinned",
+        "folders": "Folders",
+        "openings": "Openings"
+      },
       "all_openings": "All openings ({count})",
       "all_openings_tip": "Search and sort every opening",
       "all_folders": "All folders ({count})",

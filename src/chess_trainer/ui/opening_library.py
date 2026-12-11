@@ -1,5 +1,5 @@
 """The opening and folder libraries: every opening, or every folder, in one searchable list.
-See SPEC.md §14.9.
+See SPEC.md §14.9; the list of the opening page's sidebar (§14.4) is made of the same parts.
 
 The openings library and the folders library are one `LibraryPage` each: a search field
 (Ctrl+F; case- and accent-insensitive, as you type), a sort order, for openings a White / Black
@@ -10,10 +10,12 @@ stays smooth with hundreds of rows. Sorted by name, a header row stands before e
 letter. A row shows the thumbnail, the name, the side and lines (an opening) or the loaded
 openings (a folder), the two-layer progress bar with "learn% / practice%" and a pin toggle; a
 click trains the opening or opens the folder, a click on the pin pins or unpins it, a right
-click opens the same menu as a card (`OpeningCommands`). Which rows there are is decided by
-`openings.catalog_rows`. Beside the title, the openings library has "Import Opening" (the
+click opens the opening's or folder's menu (`OpeningCommands`). Which rows there are is decided
+by `openings.catalog_rows`. Beside the title, the openings library has "Import Opening" (the
 openings folder in the file manager) and "Statistics" (the opening statistics); the folders
-library has "+", which makes a folder.
+library has "+", which makes a folder. What a library shares with the opening page's sidebar
+(the items, their thumbnails, pins and menus) is `CatalogPage`; the sidebar's compact rows
+(`CatalogDelegate(compact=True)`) also have a play button left of the pin and the group headers.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from typing import Protocol
 
 from PySide6.QtCore import (
     QAbstractListModel,
+    QEvent,
     QModelIndex,
     QPersistentModelIndex,
     QPoint,
@@ -39,6 +42,7 @@ from PySide6.QtGui import (
     QColor,
     QContextMenuEvent,
     QFont,
+    QHelpEvent,
     QKeyEvent,
     QKeySequence,
     QMouseEvent,
@@ -61,6 +65,7 @@ from PySide6.QtWidgets import (
     QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -72,22 +77,27 @@ from chess_trainer.openings import (
     CatalogRow,
     CatalogSort,
     FolderStore,
+    GroupHeader,
     LetterHeader,
     Opening,
+    OpeningFolder,
     OpeningProgress,
     OpeningScan,
     Pin,
+    PinKind,
+    SidebarGroup,
     catalog_rows,
     combined_progress,
     sort_key,
 )
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.settings import SettingsStore
+from chess_trainer.ui.appearance import GREEN
 from chess_trainer.ui.back import BackButton
 from chess_trainer.ui.dialogs import Dialogs
 from chess_trainer.ui.dual_progress import paint_dual_progress
 from chess_trainer.ui.formatting import format_score
-from chess_trainer.ui.icons import PIN_COLOUR, AddButton, draw_pin
+from chess_trainer.ui.icons import PIN_COLOUR, AddButton, draw_pin, play_path
 from chess_trainer.ui.opening_commands import IconChooser, OpeningSource
 from chess_trainer.ui.opening_folder_dialog import (
     FolderChooser,
@@ -113,7 +123,11 @@ ROW_HEIGHT = 64
 HEADER_HEIGHT = 30
 PADDING = 8
 PIN_SIZE = 28
+PLAY_SIZE = 28
+"""The play button's square in a compact row; the button is a circle inset in it."""
 BAR_WIDTH = 140
+COMPACT_BAR_WIDTH = 56
+"""The progress bar of a compact row, under the name at the right."""
 BAR_HEIGHT = 6
 
 _STYLE = """
@@ -167,11 +181,21 @@ SIDE_SHORT = {
     chesscore.WHITE: tr_key("openings.library.side_white"),
     chesscore.BLACK: tr_key("openings.library.side_black"),
 }
+GROUP_NAMES = {
+    SidebarGroup.PINNED: tr_key("openings.explorer.pinned"),
+    SidebarGroup.FOLDERS: tr_key("openings.explorer.folders"),
+    SidebarGroup.OPENINGS: tr_key("openings.explorer.openings"),
+}
+"""The sidebar's group headers (§14.4)."""
+
+
+def header_text(row: LetterHeader | GroupHeader) -> str:
+    return row.letter if isinstance(row, LetterHeader) else tr(GROUP_NAMES[row.group])
 
 
 class CatalogModel(QAbstractListModel):
-    """The library's rows: `CatalogItem`s and, sorted by name, `LetterHeader`s (not
-    selectable)."""
+    """The list's rows: `CatalogItem`s and the headers (not selectable): `LetterHeader`s in a
+    library sorted by name, `GroupHeader`s in the opening page's sidebar."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -196,13 +220,13 @@ class CatalogModel(QAbstractListModel):
         if role == ROW_ROLE:
             return row
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole):
-            return row.letter if isinstance(row, LetterHeader) else row.name
+            return row.name if isinstance(row, CatalogItem) else header_text(row)
         if role == Qt.ItemDataRole.ToolTipRole and isinstance(row, CatalogItem):
             return row.name
         return None
 
     def flags(self, index: QModelIndex | QPersistentModelIndex) -> Qt.ItemFlag:
-        if not index.isValid() or isinstance(self._rows[index.row()], LetterHeader):
+        if not index.isValid() or not isinstance(self._rows[index.row()], CatalogItem):
             return Qt.ItemFlag.NoItemFlags
         return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 
@@ -227,18 +251,78 @@ def pin_rect(row: QRect) -> QRect:
     )
 
 
-class CatalogDelegate(QStyledItemDelegate):
-    """Paints a library row (thumbnail, name, subtitle, progress, pin) or a letter header."""
+def play_rect(row: QRect) -> QRect:
+    """The play button's square left of the pin toggle (a compact row's)."""
+    pin = pin_rect(row)
+    return QRect(pin.left() - PADDING // 2 - PLAY_SIZE, pin.top(), PLAY_SIZE, PLAY_SIZE)
 
-    def __init__(self, source: RowSource, parent: QWidget | None = None) -> None:
+
+def draw_play(painter: QPainter, rect: QRect) -> None:
+    """The play button: a green circle with a white triangle (as the home screen's)."""
+    circle = QRectF(rect).adjusted(2, 2, -2, -2)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(GREEN))
+    painter.drawEllipse(circle)
+    side = circle.width() * 0.4
+    centre = circle.center()
+    triangle = QRectF(centre.x() - side / 2 + 1, centre.y() - side / 2, side, side)
+    painter.setBrush(QColor("#ffffff"))
+    painter.drawPath(play_path(triangle))
+
+
+def play_tip(item: CatalogItem) -> str:
+    """What the play button does: train the opening or open the folder."""
+    if item.pin.kind is PinKind.OPENING:
+        return tr("openings.train_tip", name=item.name)
+    return tr("openings.open_folder_card_tip", name=item.name)
+
+
+class CatalogDelegate(QStyledItemDelegate):
+    """Paints a row (thumbnail, name, subtitle, progress, pin) or a header. A compact row (the
+    opening page's sidebar) has the name on a line of its own, the subtitle and a short progress
+    bar under it, and a play button left of the pin; its tooltip says what the play button or
+    the pin does, elsewhere the name and the progress."""
+
+    def __init__(
+        self, source: RowSource, parent: QWidget | None = None, *, compact: bool = False
+    ) -> None:
         super().__init__(parent)
         self._source = source
+        self.compact = compact
 
     def sizeHint(
         self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
     ) -> QSize:
-        header = isinstance(index.data(ROW_ROLE), LetterHeader)
+        header = not isinstance(index.data(ROW_ROLE), CatalogItem)
         return QSize(200, HEADER_HEIGHT if header else ROW_HEIGHT)
+
+    def helpEvent(
+        self,
+        event: QHelpEvent,
+        view: QAbstractItemView,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> bool:
+        item = index.data(ROW_ROLE)
+        if not self.compact or event.type() != QEvent.Type.ToolTip:
+            return super().helpEvent(event, view, option, index)
+        if not isinstance(item, CatalogItem):
+            QToolTip.hideText()
+            return True
+        QToolTip.showText(event.globalPos(), self.tooltip(item, option.rect, event.pos()), view)
+        return True
+
+    def tooltip(self, item: CatalogItem, rect: QRect, pos: QPoint) -> str:
+        """A compact row's tooltip at `pos`."""
+        if play_rect(rect).contains(pos):
+            return play_tip(item)
+        if pin_rect(rect).contains(pos):
+            pinned = self._source.is_pinned(item.pin)
+            return tr("openings.unpin_tip") if pinned else tr("openings.pin_tip")
+        progress = tr(
+            "openings.bar_tip", learn=format_score(item.learn), practice=format_score(item.practice)
+        )
+        return f"{item.name}\n{progress}"
 
     def paint(
         self,
@@ -251,7 +335,7 @@ class CatalogDelegate(QStyledItemDelegate):
         palette: QPalette = option.palette
         painter.save()
         try:
-            if isinstance(row, LetterHeader):
+            if isinstance(row, LetterHeader | GroupHeader):
                 self._paint_header(painter, rect, palette, row)
             elif isinstance(row, CatalogItem):
                 widget = option.widget
@@ -267,7 +351,7 @@ class CatalogDelegate(QStyledItemDelegate):
             painter.restore()
 
     def _paint_header(
-        self, painter: QPainter, rect: QRect, palette: QPalette, header: LetterHeader
+        self, painter: QPainter, rect: QRect, palette: QPalette, header: LetterHeader | GroupHeader
     ) -> None:
         font = QFont(painter.font())
         font.setBold(True)
@@ -275,7 +359,9 @@ class CatalogDelegate(QStyledItemDelegate):
         painter.setPen(palette.color(QPalette.ColorRole.PlaceholderText))
         text_rect = rect.adjusted(PADDING + 4, 0, -PADDING, 0)
         painter.drawText(
-            text_rect, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft, header.letter
+            text_rect,
+            Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft,
+            header_text(header),
         )
         line = palette.color(QPalette.ColorRole.Mid)
         painter.setPen(line)
@@ -301,6 +387,9 @@ class CatalogDelegate(QStyledItemDelegate):
         muted = palette.color(QPalette.ColorRole.PlaceholderText)
         pin_colour = QColor(PIN_COLOUR) if pinned else muted
         draw_pin(painter, QRectF(pin.adjusted(5, 5, -5, -5)), pin_colour, pinned)
+        if self.compact:
+            self._paint_compact(painter, rect, palette, item, selected, thumb)
+            return
         bar_right = pin.left() - 2 * PADDING
         bar_left = max(thumb.right() + 3 * PADDING, bar_right - BAR_WIDTH)
         middle = rect.top() + rect.height() // 2
@@ -349,10 +438,63 @@ class CatalogDelegate(QStyledItemDelegate):
             subtitle,
         )
 
+    def _paint_compact(
+        self,
+        painter: QPainter,
+        rect: QRect,
+        palette: QPalette,
+        item: CatalogItem,
+        selected: bool,
+        thumb: QRect,
+    ) -> None:
+        play = play_rect(rect)
+        draw_play(painter, play)
+        text_left = thumb.right() + PADDING + 4
+        text_right = play.left() - PADDING
+        text_width = max(0, text_right - text_left)
+        middle = rect.top() + rect.height() // 2
+        muted = palette.color(QPalette.ColorRole.PlaceholderText)
+        text = palette.color(
+            QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text
+        )
+        small = QFont(painter.font())
+        small.setPointSizeF(max(7.0, small.pointSizeF() - 1))
+        bold = QFont(small)
+        bold.setPointSizeF(small.pointSizeF() + 1)
+        bold.setBold(True)
+        painter.setFont(bold)
+        painter.setPen(text)
+        name = painter.fontMetrics().elidedText(item.name, Qt.TextElideMode.ElideRight, text_width)
+        painter.drawText(
+            QRect(text_left, rect.top(), text_width, middle - rect.top()),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
+            name,
+        )
+        bar_left = max(text_left, text_right - COMPACT_BAR_WIDTH)
+        painter.setFont(small)
+        line = QRect(text_left, middle + 2, text_width, painter.fontMetrics().height())
+        bar = QRectF(
+            bar_left, line.center().y() - BAR_HEIGHT / 2 + 1, text_right - bar_left, BAR_HEIGHT
+        )
+        paint_dual_progress(
+            painter, bar, item.learn, item.practice, palette.color(QPalette.ColorRole.Mid)
+        )
+        painter.setPen(text if selected else muted)
+        subtitle_width = max(0, bar_left - PADDING - text_left)
+        subtitle = painter.fontMetrics().elidedText(
+            self._source.subtitle(item), Qt.TextElideMode.ElideRight, subtitle_width
+        )
+        painter.drawText(
+            QRect(text_left, line.top(), subtitle_width, line.height()),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            subtitle,
+        )
+
 
 class CatalogList(QListView):
     """The list: a click on a row's pin toggles it, elsewhere activates the row (as Enter
-    does); a right click asks for the row's menu."""
+    does); a right click asks for the row's menu. Subclasses change what a click does
+    (`_clicked`)."""
 
     row_activated = Signal(int)
     pin_clicked = Signal(int)
@@ -379,8 +521,11 @@ class CatalogList(QListView):
             return
         pos = event.position().toPoint()
         row = self._item_row(pos)
-        if row is None:
-            return
+        if row is not None:
+            self._clicked(row, pos)
+
+    def _clicked(self, row: int, pos: QPoint) -> None:
+        """A left click at `pos` on the item row `row`."""
         if pin_rect(self.visualRect(self.model().index(row, 0))).contains(pos):
             self.pin_clicked.emit(row)
         else:
@@ -400,7 +545,173 @@ class CatalogList(QListView):
             self.menu_requested.emit(row, event.globalPos())
 
 
-class LibraryPage(OpeningPage):
+class CatalogPage(OpeningPage):
+    """What a library and the opening page's sidebar share (§14.4, §14.9): the openings and
+    folders as `CatalogItem`s with their progress, shown in a `CatalogList` whose rows the page
+    helps paint (`RowSource`: thumbnails, pins, subtitles), with the pin toggles and the
+    right-click menus. A subclass sets up the list (`_init_list`) and says which items there are
+    (`_make_items`) and which rows show (`_fill`)."""
+
+    def _init_list(self, catalog_list: CatalogList, *, compact: bool = False) -> None:
+        self._progress_by_id: dict[uuid.UUID, OpeningProgress] = {}
+        self._items: list[CatalogItem] = []
+        self._by_id: dict[uuid.UUID, Opening] = {}
+        self._thumbnails: dict[tuple[uuid.UUID, int, float], QPixmap] = {}
+        """Folder thumbnails made so far (opening boards are cached by `mini_boards`)."""
+        self.model = CatalogModel(self)
+        self.list = catalog_list
+        self.list.setModel(self.model)
+        self.delegate = CatalogDelegate(self, self.list, compact=compact)
+        self.list.setItemDelegate(self.delegate)
+        self.list.row_activated.connect(self.activate_row)
+        self.list.pin_clicked.connect(self.toggle_pin_row)
+        self.list.menu_requested.connect(
+            lambda row, pos: (menu := self.menu_for_row(row)) and menu.exec(pos)
+        )
+
+    # --- public ----------------------------------------------------------------------------
+
+    @property
+    def items(self) -> list[CatalogItem]:
+        """Every opening or folder the list can show, as rows show them (not filtered)."""
+        return self._items
+
+    @property
+    def rows(self) -> tuple[CatalogRow, ...]:
+        """The rows shown."""
+        return self.model.rows
+
+    def row_names(self) -> list[str]:
+        """The rows as text: a name, or a header as `[A]` or `[Pinned]`."""
+        return [r.name if isinstance(r, CatalogItem) else f"[{header_text(r)}]" for r in self.rows]
+
+    def row_of(self, name: str) -> int:
+        """The row showing the item named `name`."""
+        return next(
+            i for i, r in enumerate(self.rows) if isinstance(r, CatalogItem) and r.name == name
+        )
+
+    def activate_row(self, row: int) -> None:
+        """Train the row's opening, or open its folder."""
+        item = self._item(row)
+        if item is not None:
+            self.activate(item.pin)
+
+    def activate(self, pin: Pin) -> None:
+        """Train the opening, or open the folder, of `pin`."""
+        if (opening := self._by_id.get(pin.id)) is not None:
+            self._train(opening)
+        elif (folder := self._folder_scan.get(pin.id)) is not None:
+            self.folder_requested.emit(folder)
+
+    def toggle_pin_row(self, row: int) -> bool:
+        """Pin the row's opening or folder, or unpin it; whether it was saved."""
+        item = self._item(row)
+        return item is not None and self.commands.set_pinned(item.pin, not self.is_pinned(item.pin))
+
+    def menu_for_row(self, row: int) -> QMenu | None:
+        """The row's right-click menu (`OpeningCommands`)."""
+        item = self._item(row)
+        if item is None:
+            return None
+        if (opening := self._by_id.get(item.pin.id)) is not None:
+            return self.commands.opening_menu(opening, self._folder_scan, self)
+        if (folder := self._folder_scan.get(item.pin.id)) is not None:
+            return self.commands.folder_menu(folder, self._folder_scan, self)
+        return None
+
+    # --- RowSource -------------------------------------------------------------------------
+
+    def thumbnail(self, item: CatalogItem, size: int, ratio: float) -> QPixmap:
+        if (opening := self._by_id.get(item.pin.id)) is not None:
+            return self.mini_boards.pixmap(opening.board, size, ratio, opening.side)
+        key = (item.pin.id, size, ratio)
+        cached = self._thumbnails.get(key)
+        if cached is None:
+            folder = self._folder_scan.get(item.pin.id)
+            ids = () if folder is None else folder.set_ids
+            loaded = [self._scan_by_id[i] for i in ids if i in self._scan_by_id]
+            loaded.sort(key=lambda o: (not o.side, sort_key(o)))
+            cached, _icon = folder_thumbnail(
+                self.mini_boards,
+                self._folders.icon_path(item.pin.id),
+                loaded,
+                size,
+                ratio,
+                faint(self),
+            )
+            self._thumbnails[key] = cached
+        return cached
+
+    def is_pinned(self, pin: Pin) -> bool:
+        return pin in self._folder_scan.pins
+
+    def subtitle(self, item: CatalogItem) -> str:
+        if item.side is not None:
+            return tr(
+                "openings.library.opening_subtitle",
+                side=tr(SIDE_SHORT[item.side]),
+                count=item.count,
+            )
+        return tr("openings.folder_count", count=item.count)
+
+    # --- the page --------------------------------------------------------------------------
+
+    @property
+    def _scan_by_id(self) -> dict[uuid.UUID, Opening]:
+        return {o.set_id: o for o in self._scan.openings}
+
+    def _progress_openings(self) -> Iterable[Opening]:
+        return self._scan.openings  # the folders' openings too
+
+    def _build(self) -> None:
+        self._by_id = {o.set_id: o for o in self._shown}
+        self._thumbnails.clear()
+
+    def _show_more_progress(self, progress: Mapping[uuid.UUID, OpeningProgress]) -> None:
+        self._progress_by_id = dict(progress)
+        self._make_items()
+        self._fill()
+
+    def _saved_changed(self) -> None:
+        """A pin or folder was saved: read the folders again (no rescan, no progress read)."""
+        self._folder_scan = self._folders.prune(self._scan)
+        self._thumbnails.clear()
+        self._make_items()
+        self._fill()
+
+    def _render_thumbnails(self) -> None:
+        self._thumbnails.clear()
+        self.list.viewport().update()
+
+    def _make_items(self) -> None:
+        """Make `_items` from the openings, folders and progress."""
+
+    def _fill(self) -> None:
+        """Show the rows."""
+
+    def _opening_items(self) -> list[CatalogItem]:
+        """An item per opening shown (`_shown`)."""
+        progress = self._progress_by_id
+        return [_opening_item(o, progress.get(o.set_id)) for o in self._shown]
+
+    def _folder_items(self) -> list[CatalogItem]:
+        """An item per folder, with its loaded openings' combined progress."""
+        by_id = self._scan_by_id
+        return [
+            _folder_item(
+                folder, [by_id[i] for i in folder.set_ids if i in by_id], self._progress_by_id
+            )
+            for folder in self.folders
+        ]
+
+    def _item(self, row: int) -> CatalogItem | None:
+        rows = self.model.rows
+        found = rows[row] if 0 <= row < len(rows) else None
+        return found if isinstance(found, CatalogItem) else None
+
+
+class LibraryPage(CatalogPage):
     """The library of every opening or of every folder (§14.9). Beside the title, the openings
     library has "Import Opening" and "Statistics", the folders library a "+" that makes a
     folder."""
@@ -445,15 +756,9 @@ class LibraryPage(OpeningPage):
             choose_folder=choose_folder,
         )
         self.kind = kind
-        self._progress_by_id: dict[uuid.UUID, OpeningProgress] = {}
-        self._items: list[CatalogItem] = []
-        self._by_id: dict[uuid.UUID, Opening] = {}
-        self._thumbnails: dict[tuple[uuid.UUID, int, float], QPixmap] = {}
-        """Folder thumbnails made so far (opening boards are cached by `mini_boards`)."""
         self._side: chesscore.Color | None = None
         self.setStyleSheet(self.styleSheet() + _STYLE)
         title_key, search_key, _ = TEXTS[kind]
-
         self.back_button = BackButton(BACK_TO_OPENINGS)
         self.back_button.clicked.connect(lambda: self.back_requested.emit())
         self.title_label = QLabel()
@@ -522,16 +827,7 @@ class LibraryPage(OpeningPage):
         toolbar.addSpacing(8)
         toolbar.addWidget(self.sort_label)
         toolbar.addWidget(self.sort_combo)
-        self.model = CatalogModel(self)
-        self.list = CatalogList()
-        self.list.setModel(self.model)
-        self.delegate = CatalogDelegate(self, self.list)
-        self.list.setItemDelegate(self.delegate)
-        self.list.row_activated.connect(self.activate_row)
-        self.list.pin_clicked.connect(self.toggle_pin_row)
-        self.list.menu_requested.connect(
-            lambda row, pos: (menu := self.menu_for_row(row)) and menu.exec(pos)
-        )
+        self._init_list(CatalogList())
         self.empty_label = QLabel()
         self.empty_label.setObjectName("empty")
         self.empty_label.setWordWrap(True)
@@ -548,16 +844,6 @@ class LibraryPage(OpeningPage):
         self.retranslate()
 
     # --- public ----------------------------------------------------------------------------
-
-    @property
-    def items(self) -> list[CatalogItem]:
-        """Every opening or folder, as rows show them (not filtered)."""
-        return self._items
-
-    @property
-    def rows(self) -> tuple[CatalogRow, ...]:
-        """The rows shown."""
-        return self.model.rows
 
     @property
     def sort(self) -> CatalogSort:
@@ -582,79 +868,6 @@ class LibraryPage(OpeningPage):
         self.search_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.search_edit.selectAll()
 
-    def row_names(self) -> list[str]:
-        """The rows as text: a name, or a letter header as `[A]`."""
-        return [r.name if isinstance(r, CatalogItem) else f"[{r.letter}]" for r in self.rows]
-
-    def activate_row(self, row: int) -> None:
-        """Train the row's opening, or open its folder."""
-        item = self._item(row)
-        if item is None:
-            return
-        if (opening := self._by_id.get(item.pin.id)) is not None:
-            self._train(opening)
-        elif (folder := self._folder_scan.get(item.pin.id)) is not None:
-            self.folder_requested.emit(folder)
-
-    def toggle_pin_row(self, row: int) -> bool:
-        """Pin the row's opening or folder, or unpin it; whether it was saved."""
-        item = self._item(row)
-        return item is not None and self.commands.set_pinned(item.pin, not self.is_pinned(item.pin))
-
-    def menu_for_row(self, row: int) -> QMenu | None:
-        """The row's right-click menu, as a card's."""
-        item = self._item(row)
-        if item is None:
-            return None
-        if (opening := self._by_id.get(item.pin.id)) is not None:
-            return self.commands.opening_menu(opening, self._folder_scan, self)
-        if (folder := self._folder_scan.get(item.pin.id)) is not None:
-            return self.commands.folder_menu(folder, self._folder_scan, self)
-        return None
-
-    def row_of(self, name: str) -> int:
-        """The row showing the item named `name`."""
-        return next(
-            i for i, r in enumerate(self.rows) if isinstance(r, CatalogItem) and r.name == name
-        )
-
-    # --- RowSource -------------------------------------------------------------------------
-
-    def thumbnail(self, item: CatalogItem, size: int, ratio: float) -> QPixmap:
-        if (opening := self._by_id.get(item.pin.id)) is not None:
-            return self.mini_boards.pixmap(opening.board, size, ratio, opening.side)
-        key = (item.pin.id, size, ratio)
-        cached = self._thumbnails.get(key)
-        if cached is None:
-            folder = self._folder_scan.get(item.pin.id)
-            ids = () if folder is None else folder.set_ids
-            loaded = [self._scan_by_id[i] for i in ids if i in self._scan_by_id]
-            loaded.sort(key=lambda o: (not o.side, sort_key(o)))
-            cached, _icon = folder_thumbnail(
-                self.mini_boards,
-                self._folders.icon_path(item.pin.id),
-                loaded,
-                size,
-                ratio,
-                faint(self),
-            )
-            self._thumbnails[key] = cached
-        return cached
-
-    def is_pinned(self, pin: Pin) -> bool:
-        return pin in self._folder_scan.pins
-
-    def subtitle(self, item: CatalogItem) -> str:
-        if item.side is not None:
-            return tr(
-                "openings.library.opening_subtitle",
-                side=tr(SIDE_SHORT[item.side]),
-                count=item.count,
-            )
-        return tr("openings.folder_count", count=item.count)
-
-    # --- the page --------------------------------------------------------------------------
-
     def retranslate(self) -> None:
         super().retranslate()
         for i, (_sort, key) in enumerate(SORTS[self.kind]):
@@ -670,58 +883,14 @@ class LibraryPage(OpeningPage):
         self._show_empty()
         self.list.viewport().update()
 
-    @property
-    def _scan_by_id(self) -> dict[uuid.UUID, Opening]:
-        return {o.set_id: o for o in self._scan.openings}
-
     def _select(self, scan: OpeningScan) -> tuple[Opening, ...]:
         return scan.openings if self.kind is LibraryKind.OPENINGS else ()
 
-    def _progress_openings(self) -> Iterable[Opening]:
-        return self._scan.openings  # the folders' openings too
-
-    def _build(self) -> None:
-        self._by_id = {o.set_id: o for o in self._shown}
-        self._thumbnails.clear()
-
-    def _show_more_progress(self, progress: Mapping[uuid.UUID, OpeningProgress]) -> None:
-        self._progress_by_id = dict(progress)
-        self._make_items()
-        self._fill()
-
-    def _saved_changed(self) -> None:
-        """A pin or folder was saved: read the folders again (no rescan, no progress read)."""
-        self._folder_scan = self._folders.prune(self._scan)
-        self._thumbnails.clear()
-        self._make_items()
-        self._fill()
-
-    def _render_thumbnails(self) -> None:
-        self._thumbnails.clear()
-        self.list.viewport().update()
-
     def _make_items(self) -> None:
-        progress = self._progress_by_id
         if self.kind is LibraryKind.OPENINGS:
-            self._items = [_opening_item(o, progress.get(o.set_id)) for o in self._shown]
-            return
-        by_id = self._scan_by_id
-        self._items = []
-        for folder in self.folders:
-            loaded = [by_id[i] for i in folder.set_ids if i in by_id]
-            parts = [progress[o.set_id] for o in loaded if o.set_id in progress]
-            combined = combined_progress(parts) if parts else None
-            last = combined.last_trained if combined is not None else None
-            self._items.append(
-                CatalogItem(
-                    Pin.folder(folder.id),
-                    folder.name,
-                    len(loaded),
-                    0.0 if combined is None else combined.learn,
-                    0.0 if combined is None else combined.practice,
-                    None if last is None else last.ts_ms,
-                )
-            )
+            self._items = self._opening_items()
+        else:
+            self._items = self._folder_items()
 
     def _fill(self) -> None:
         """Show the rows for the search text, side and sort, keeping the scroll position."""
@@ -755,11 +924,6 @@ class LibraryPage(OpeningPage):
         if len(items) == 1:
             self.activate_row(self.rows.index(items[0]))
 
-    def _item(self, row: int) -> CatalogItem | None:
-        rows = self.model.rows
-        found = rows[row] if 0 <= row < len(rows) else None
-        return found if isinstance(found, CatalogItem) else None
-
 
 def _opening_item(opening: Opening, progress: OpeningProgress | None) -> CatalogItem:
     last = None if progress is None else progress.last_trained
@@ -771,4 +935,21 @@ def _opening_item(opening: Opening, progress: OpeningProgress | None) -> Catalog
         0.0 if progress is None else progress.practice,
         None if last is None else last.ts_ms,
         opening.side,
+    )
+
+
+def _folder_item(
+    folder: OpeningFolder, loaded: list[Opening], progress: Mapping[uuid.UUID, OpeningProgress]
+) -> CatalogItem:
+    """A folder with its loaded openings' combined progress (0% without any, §14.7)."""
+    parts = [progress[o.set_id] for o in loaded if o.set_id in progress]
+    combined = combined_progress(parts) if parts else None
+    last = combined.last_trained if combined is not None else None
+    return CatalogItem(
+        Pin.folder(folder.id),
+        folder.name,
+        len(loaded),
+        0.0 if combined is None else combined.learn,
+        0.0 if combined is None else combined.practice,
+        None if last is None else last.ts_ms,
     )

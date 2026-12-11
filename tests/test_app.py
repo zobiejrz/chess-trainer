@@ -12,6 +12,7 @@ from unittest.mock import Mock
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
 from PySide6.QtGui import QImage, QKeySequence, QMouseEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from pytestqt.qtbot import QtBot
 
@@ -76,6 +77,7 @@ from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.goal_dialog import GoalChoice
 from chess_trainer.ui.opening_commands import find_action
 from chess_trainer.ui.opening_folder_dialog import FolderDialog
+from chess_trainer.ui.opening_library import play_rect
 from chess_trainer.ui.settings_dialog import CloseChoice, SettingsTab
 from chess_trainer.ui.sidebar import Page
 from chess_trainer.ui.stats_view import PuzzleColumn
@@ -1157,6 +1159,19 @@ def opening_window(
     return window
 
 
+def play_row(window: MainWindow, name: str, side: chesscore.Color = chesscore.BLACK) -> None:
+    """Click the play button of the opening page's row `name`, listed for `side`."""
+    page = window.openings
+    page.set_side(side)
+    rect = page.list.visualRect(page.model.index(page.row_of(name), 0))
+    QTest.mouseClick(
+        page.list.viewport(),
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        play_rect(rect).center(),
+    )
+
+
 def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     qtbot: QtBot, tmp_path: Path, clock: ManualClock
 ) -> None:
@@ -1164,10 +1179,12 @@ def test_an_opening_trains_in_learn_mode_and_returns_to_its_page(
     window.sidebar.page_buttons[Page.OPENINGS].click()
     assert window.current_view() is window.openings
     assert window.sidebar.current_page() is Page.OPENINGS and not window.sidebar.collapsed
-    [card] = window.openings.cards
-    assert card.progress_label.text() == "0% / 0%"
+    window.openings.set_side(chesscore.BLACK)
+    assert window.openings.row_names()[:2] == ["[Pinned]", "Open game"]
+    [item] = [i for i in window.openings.items if i.name == "Open game"]
+    assert (item.learn, item.practice) == (0, 0)
 
-    card.train_button.click()  # no run yet: a hidden one is started, a line comes at once
+    play_row(window, "Open game")  # no run yet: a hidden one is started, a line comes at once
     solving = window.solving
     assert window.current_view() is solving
     assert window.sidebar.current_page() is Page.OPENINGS and window.sidebar.collapsed
@@ -1226,7 +1243,7 @@ def test_openings_and_puzzles_have_their_own_autoplay(
     window = opening_window(qtbot, tmp_path, clock)
     window.settings.update(autoplay_openings=Autoplay.COMPLETION, auto_advance_delay_ms=0)
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    window.openings.cards[0].train_button.click()
+    play_row(window, "Open game")
     solving = window.solving
     box = solving.autoplay_box
     assert box.isVisible() and box.kind is AutoplayKind.OPENINGS
@@ -1280,7 +1297,7 @@ def test_an_opening_folder_opens_its_page_and_training_returns_to_it(
     library.back_button.click()
     assert window.current_view() is window.openings
 
-    window.openings.cards[0].train_button.click()  # from the opening page: back to it
+    play_row(window, "Open game")  # from the opening page: back to it
     assert window.solving.back_button.text() == "← Opening training"
     window.solving.back_button.click()
     assert window.current_view() is window.openings
@@ -1361,7 +1378,8 @@ def test_an_opening_folder_is_renamed_and_deleted_from_its_page(
     assert folders.load().folders == ()
     assert window.current_view() is window.openings
     assert window.openings.all_folders_button.text() == "All folders (0)"
-    assert len(window.openings.cards) == 1
+    window.openings.set_side(chesscore.BLACK)
+    assert window.openings.row_names() == ["[Pinned]", "Open game"]
     window.close()
 
 
@@ -1391,7 +1409,7 @@ def test_repertoire_practice_plays_a_folder_from_the_first_move_and_records_noth
     weekend = FolderStore(paths.openings_dir).create("Weekend", [OPENING_ID, white_id])
     FolderStore(paths.openings_dir).pin(Pin.folder(weekend.id))
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    window.openings.folder_cards[0].open_button.click()
+    play_row(window, "Weekend")
     folder_page = window.opening_folder
     before = database_dump(paths.database)
 
@@ -1450,7 +1468,7 @@ def test_the_info_button_shows_the_folder_opening_or_set_and_keeps_the_pause(
     weekend = FolderStore(paths.openings_dir).create("Weekend", [OPENING_ID])
     FolderStore(paths.openings_dir).pin(Pin.folder(weekend.id))
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    window.openings.folder_cards[0].open_button.click()
+    play_row(window, "Weekend")
     window.opening_folder.play_buttons[chesscore.BLACK].click()
     solving = window.solving
     qtbot.waitUntil(lambda: solving.board.is_interactive())
@@ -1467,7 +1485,7 @@ def test_the_info_button_shows_the_folder_opening_or_set_and_keeps_the_pause(
 
     solving.back_button.click()
     window.opening_folder.back_button.click()
-    window.openings.cards[0].train_button.click()
+    play_row(window, "Open game")
     qtbot.waitUntil(lambda: solving.board.is_interactive())
     solving.info_button.click()
     opening = shown[-1]
@@ -1494,7 +1512,7 @@ def test_practice_shows_the_move_only_after_a_mistake_and_the_selector_picks_a_l
 ) -> None:
     window = opening_window(qtbot, tmp_path, clock)
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    window.openings.cards[0].train_button.click()
+    play_row(window, "Open game")
     solving = window.solving
     solving.mode_buttons[OpeningMode.PRACTICE].click()
     assert solving.opening is not None and solving.opening.mode is OpeningMode.PRACTICE
@@ -1512,7 +1530,7 @@ def test_practice_shows_the_move_only_after_a_mistake_and_the_selector_picks_a_l
     assert solving.opening_progress_label.text() == "Learned 0 / 2 · Practice 0%"  # a mistake
 
     solving.back_button.click()  # the mode is kept for the next time
-    window.openings.cards[0].train_button.click()
+    play_row(window, "Open game")
     assert solving.mode_buttons[OpeningMode.PRACTICE].isChecked()
     window.close()
 
@@ -1548,7 +1566,7 @@ def test_practice_draws_weak_and_unpractised_lines_more_often(
 
     window._opening_trainer_for = seeded
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    window.openings.cards[0].train_button.click()  # learn mode: line 1
+    play_row(window, "Open game")  # learn mode: line 1
     solving = window.solving
     solving.mode_buttons[OpeningMode.PRACTICE].click()  # nothing practised: equal weights
     assert rng.draws[-1][0] == {1: 6.0, 2: 6.0}  # never the line just on the board
@@ -1581,7 +1599,7 @@ def test_the_line_selector_groups_lines_under_their_shared_moves(
     queens = tuple(black_line(f"d4 d5 c4 {m}") for m in ("e6", "c6", "dxc4", "Nf6", "e5"))
     window = opening_window(qtbot, tmp_path, clock, open_game + queens)
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    window.openings.cards[0].train_button.click()
+    play_row(window, "Open game")
     solving = window.solving
     combo = solving.line_combo
     assert [combo.itemText(row) for row in range(combo.count())] == [
@@ -1612,7 +1630,7 @@ def test_a_hint_in_an_opening_counts_as_a_mistake(
 ) -> None:
     window = opening_window(qtbot, tmp_path, clock)
     window.sidebar.page_buttons[Page.OPENINGS].click()
-    window.openings.cards[0].train_button.click()
+    play_row(window, "Open game")
     solving = window.solving
     solving.mode_buttons[OpeningMode.PRACTICE].click()
     solving.choose_line(1)

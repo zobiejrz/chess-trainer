@@ -3893,9 +3893,10 @@ Opening training drills the user's own opening repertoire with the puzzle machin
 in the solving view with the puzzle events (§5, §7) in a learn and a practice mode (§14.3, §14.5). A few
 openings are bundled with the app (§14.2); the user builds others (e.g. with `wpset`, §14.1) and
 drops them into the openings folder; *opening folders* (§14.7) group openings that fit together, and a folder's repertoire
-can be practised as a whole from the first move (§14.8). The opening training page shows the
-openings and folders the user *pinned*; libraries list all of them (§14.9). The Qt-free code is
-the `openings` package; the UI is `ui/opening_view.py`, `ui/opening_library.py`,
+can be practised as a whole from the first move (§14.8). The opening training page has a board
+whose position filters a sidebar of the openings and folders, those the user *pinned* first
+(§14.4); libraries list all of them (§14.9). The Qt-free code is
+the `openings` package; the UI is `ui/opening_explorer.py`, `ui/opening_view.py`, `ui/opening_library.py`,
 `ui/opening_commands.py`, `ui/opening_trail.py`, `ui/opening_stats_view.py`,
 `ui/opening_folder_dialog.py`, `ui/folder_icon.py` and `ui/set_info_dialog.py` (§14.10).
 
@@ -3907,7 +3908,7 @@ rules) whose metadata (§3.3) holds:
 | Key | Required | Value |
 |---|---|---|
 | `opening.side` | yes | `white` or `black`: the side the user plays. |
-| `opening.fen` | no | A FEN for the card's board image (only its piece placement is used). Default: the position after the first line's setup move. |
+| `opening.fen` | no | A FEN for the opening's thumbnail and the position a click on it shows on the opening page (§14.4); only its piece placement is used. Default: the position after the first line's setup move. |
 
 - **Name**: the set's `name` header field (§3.3).
 - **Lines**: each record (§3.4) is one line. The setup move is the opponent's move, the solution
@@ -3990,55 +3991,96 @@ is derived from the event log over all cycles and runs; nothing is stored
 
 Both are in 0..1; percentages are whole numbers and 100% only means exactly 1.0, as in §12.16.
 
-**The progress bar** (opening cards, the training panel, the statistics table) is one bar with
+**The progress bar** (opening cards and rows, the training panel, the statistics table) is one bar with
 two layers: the learn progress in yellow from the left, and on top of it the practice progress
 in green from the left, so the green part never hides how far learning went unless practice is
 further along.
 
 ### 14.4 The opening page
 
-The page shows only what the user pinned (§14.7, §14.9): the pinned folders and openings as
-cards, mixed, in the order of the pins. The cards flow left to right and wrap onto further lines when
-the page is too narrow for them, so nothing scrolls sideways, and the page scrolls vertically; they are reordered by dragging (§14.9). A pinned
-opening whose file does not load has no card (it keeps its pin, §14.7). With nothing pinned
-(and an opening or a folder to pin) the page says "Pin openings and folders to keep them here"
-and how. An opening card shows:
+The opening training page (`ui/opening_explorer.py`) is a board on the left and a sidebar on the
+right, placed as the solving view's board and panel (§8): the board is square, as large as the
+page allows beside the sidebar and level with the sidebar's top; the sidebar (a panel a third of
+the page wide, within 380 and 460 pixels) is as tall as the page; the two are centred together
+and nothing scrolls sideways.
 
-- a static thumbnail of the opening's representative position (`opening.fen`, §14.1) in the
-  user's board colours and piece set, from the user's side (no coordinates, interaction or
-  animation), as cached pixmaps (per position, size, device pixel ratio and side), all painted
-  again when the board colours or the piece set change or the piece sets are rescanned, with the
-  pin toggle (§14.9) in its top right corner;
-- the opening's name;
-- the two-layer progress bar (§14.3), with "*l*% / *p*%" under it: the learned lines' share and
-  the practice score, explained by its tooltip ("Learned: *l*% · Practice: *p*%");
-- "*n* lines" (the opening's line count);
-- "Train", which opens the opening (clicking anywhere on the card does the same). Training
-  rescans the folder first and trains the opening as its file is now; if the card's `set_id` is
-  no longer loaded (its file was replaced by one with another id), the page is refreshed from
-  that scan instead and nothing is trained, so no progress is recorded under a version that is
-  gone. A library row (§14.9) trains the same way.
+- **The board** takes legal moves for both sides as the analysis board does (§15.3: click or
+  drag, the promotion picker, arrows), in the user's board colours and piece set with the
+  coordinates, legal-move dots, last-move highlight and animation of the settings (§9.1). The
+  board, the chosen side and the highlighted item stay as they are while the app runs (through
+  training and back too) but are not saved: each start of the app begins at the initial
+  position, playing White.
+- **The sidebar**, top to bottom:
+  - the title "Opening training" and, at its right, a single square "+" button (tooltip "Add a
+    folder or an opening"); a click opens a menu under it, right-aligned with it, of "New
+    folder", which makes an opening folder (§14.7; disabled without any opening, its tooltip
+    then saying to add opening files first), and "Import Opening", which opens the openings
+    folder in the file manager (created if missing; the files are added there by hand, §14.2);
+  - "White" and "Black", one of them checked (White at first): the side whose openings are
+    listed; choosing a side also turns the board so that side is at the bottom. At the right,
+    "Take back" (the board's last move; disabled without one) and "Reset" (back to the initial
+    position);
+  - the moves on the board in SAN with move numbers ("1. e4 c5 2. Nf3"), or "Starting position";
+  - the list (below);
+  - "All openings (*n*)" and "All folders (*n*)" (every loaded opening, every folder), which open
+    the libraries (§14.9): two rows stacked in one panel with rounded corners, a shade darker
+    than the page, with a horizontal line between them, each row's text at its left and a
+    chevron pointing right at its right;
+  - the files that do not load, under "Not loaded" with their error (and a problem of
+    `openings.json`, §14.7).
+- **The list** has every folder and opening that applies, in three groups, each under a header
+  (bold, muted, not selectable) only when it has an item: "Pinned", the pinned items in the
+  order of the pins (§14.7; a pinned opening whose file does not load is left out but keeps its
+  pin); "Folders", the other folders; "Openings", the other openings; these two alphabetical as
+  in a library (§14.9). No item is listed twice. An **opening applies** when it is played as the
+  chosen side and *reaches* the board's position: one of its lines passes through it, where the
+  line starts (a White line from the initial position, its first move inferred as training does,
+  §14.5), after any of its moves or where it ends. Positions are compared by EPD (pieces, side to
+  move, castling rights and a legal en passant square), so a position reached by another move
+  order counts, as in repertoire practice (§14.8). At the initial position nothing is filtered
+  by position: every opening of the side applies (a line that starts later, from a position with
+  no known path to it, applies only once that position is on the board). A **folder applies**
+  when it holds a loaded opening that applies. The positions of each opening's lines are indexed
+  when the openings folder is scanned and kept per opening by set id and digest (§3.7), so a
+  rescan walks only the files that changed (`openings/positions.py`). Without any opening the
+  sidebar says so in the list's place, naming the openings folder, with "Open folder"; when
+  nothing applies it says "No opening reaches this position." (or, when no opening is played as
+  the chosen side at all, "None of your openings is played as this side.").
+- **Rows** show what a library row shows (§14.9: the thumbnail, the name, an opening's side and
+  lines or a folder's loaded openings, the two-layer progress bar of §14.3 and the pin toggle),
+  laid out for the sidebar: the name on a line of its own, under it the subtitle and a short
+  progress bar, and a round green **play button** with a white triangle left of the pin. The
+  row's tooltip is the name and "Learned: *l*% · Practice: *p*%"; over the play button it says
+  what the button does ("Train the lines of *name*", "Show the openings in *name*"), over the pin
+  what the pin toggle's does.
+  - A **click** on an opening's row highlights it and shows the opening's position on the board,
+    from the chosen side; nothing is trained. The position is the opening's representative
+    position (`opening.fen`, §14.1, by its piece placement) where one of its lines passes through
+    it (the first such line, at its first such position), else the first line's position after
+    its setup move; the board gets the line's moves from where the line starts, so "Take back"
+    steps back along it. The list is then filtered for that position (the opening stays in it).
+    A click on a folder's row only highlights it.
+  - A **double click** on a row, or **Enter**, trains the opening or opens the folder's page
+    (§14.7). A double click acts on the item its first click highlighted, even when that click
+    changed the rows under the cursor. Training rescans the openings folder first and trains the
+    opening as its file is now; if its `set_id` is no longer loaded (its file was replaced by one
+    with another id), the page is refreshed from that scan instead and nothing is trained, so no
+    progress is recorded under a version that is gone. Every opening page trains this way.
+  - A click on the **play button** does the same at once, without highlighting; a click on the
+    pin pins or unpins it (§14.9); a right click opens the item's menu (§14.9). The arrow keys
+    move the highlight without changing the board.
+  - The highlight stays while its item is listed; a move, "Take back", "Reset" or a side that
+    leaves the item out removes it. The highlighted row is scrolled into view.
+  - A **pinned row** can be dragged among the pinned rows to reorder the pins (§14.9).
 
-A folder card is described in §14.7. All the cards on a page are as tall as its tallest card,
-with their "Train" or "Open" buttons at the bottom, so opening and folder cards line up. Below
-the cards, "All openings (*n*)" and "All folders
-(*n*)" (every loaded opening, every folder) open the libraries (§14.9): two rows stacked in one
-panel with rounded corners, a shade darker than the page, with a horizontal line between them;
-each row's text is at its left and a chevron pointing right at its right. The panel is as wide
-as the page up to `560` pixels, and centred when the page is wider. To the right of
-the page's title is a single square "+" button (tooltip "Add a folder or an opening"); a click
-opens a menu under it, right-aligned with it, of "New folder", which makes an opening folder
-(§14.7; disabled without any opening, its tooltip then saying to add opening files first), and
-"Import Opening", which opens the openings folder in the file manager (created if missing; the
-files are added there by hand, §14.2). The opening statistics (§14.6) are opened from the
-openings library (§14.9). Each time the page scans the openings folder it also prunes the pins
-(§14.7). Without any opening the page says so and names the openings folder, with "Open
-folder". Files that do not load are listed under "Not loaded" with their error. Progress is read
-again whenever the page is shown and after "Erase data".
+Each time the page scans the openings folder it also prunes the pins (§14.7); the folder is
+scanned whenever the page is shown and, while it is shown, whenever the folder changes (§14.2).
+Progress is read again whenever the page is shown and after "Erase data". The opening statistics
+(§14.6) are opened from the openings library (§14.9).
 
 ### 14.5 Training an opening
 
-Opening a card trains the opening in the solving view (§7, §8): the same board, strict judging
+Training an opening (from a row, a card or a menu) opens it in the solving view (§7, §8): the same board, strict judging
 (§7 rule 5), premoves, move navigation and sounds, but no cycles, quota or daily goal on screen.
 
 - **Events** still need a current cycle (§5.4), so an opening has one hidden run: if it has no
@@ -4196,13 +4238,12 @@ are kept here, in the order they are shown.
   conflicts with them. A status line says what is missing ("Name the folder.", the name is taken
   or too long, "Check at least one opening.") or how many openings are checked; "Create" is
   enabled only for a valid name with at least one opening, and saves the folder.
-- **Folder cards** (on the opening page when pinned, §14.4) have the size of an opening card,
-  with the pin toggle (§14.9) in the thumbnail's top right corner: the folder's icon if it has one; otherwise (or if the icon cannot be read) the representative position
-  (§14.1) of a folder's only loaded opening, or a 2x2 mosaic of those of its first four loaded
-  openings (sorted as in the dialog; empty places drawn faintly), each from the user's side; then
-  the name, the two-layer progress bar (§14.3) with "*l*% / *p*%" under it and the same tooltip
-  as an opening card's (§14.4), "*n* openings" (the loaded ones) and "Open"; clicking the card
-  does the same. The folder's progress combines its loaded openings weighted by their lines:
+- **Folder rows** (in the opening page's sidebar and the folders library, §14.4, §14.9) show
+  as the folder's thumbnail its icon if it has one; otherwise (or if the icon cannot be read)
+  the representative position (§14.1) of a folder's only loaded opening, or a 2x2 mosaic of
+  those of its first four loaded openings (sorted as in the dialog; empty places drawn faintly),
+  each from the user's side; then the name, "*n* openings" (the loaded ones) and the folder's
+  two-layer progress bar (§14.3). The folder's progress combines its loaded openings weighted by their lines:
   learn = learned lines / lines, practice = the mean practice score of all their lines (0% with
   no loaded opening).
 - **Icons**: a folder has an icon if `icons/<folder id>.png` exists in the openings folder (the
@@ -4211,11 +4252,11 @@ are kept here, in the order they are shown.
   is untrusted: it is decoded (EXIF orientation applied), cropped to its centred square, scaled
   to 256 x 256 pixels and written as PNG atomically (dot temp file, then `os.replace`) over any
   previous icon. A file that cannot be read or decoded shows an error and changes nothing.
-  "Remove icon" (enabled only while there is an icon) deletes the file; the card shows the mosaic
-  again. Renaming keeps the icon; deleting the folder deletes it.
+  "Remove icon" (enabled only while there is an icon) deletes the file; the folder's rows show
+  the mosaic again. Renaming keeps the icon; deleting the folder deletes it.
 - **The folder's page** has a back button (or the platform Back shortcut) back to the page it
   was opened from ("← Opening training", "← Folders", §14.9), the folder's name as its title,
-  and its loaded openings' cards (§14.4) under "Playing as White" and "Playing as Black" (each
+  and its loaded openings' cards (below) under "Playing as White" and "Playing as Black" (each
   side alphabetical by name, case-folded, ties by set id; a side without openings has no header). Openings of
   the folder that are not loaded are left out and counted under the title ("*n* openings of this
   folder are not loaded."); with none loaded the page says so. It is rescanned and watched like
@@ -4230,6 +4271,16 @@ are kept here, in the order they are shown.
   their dialog for the folder as it is saved now (if the file no longer has a folder of that id,
   an error says so and the page goes back). The same actions are in a folder's right-click menu
   (§14.9).
+- **Opening cards** (on a folder's page) are all as tall as the tallest, with "Train" at the
+  bottom. Each shows a static thumbnail of the opening's representative position
+  (`opening.fen`, §14.1) in the user's board colours and piece set, from the user's side (no
+  coordinates, interaction or animation), as cached pixmaps (per position, size, device pixel
+  ratio and side), all painted again when the board colours or the piece set change or the piece
+  sets are rescanned, with the pin toggle (§14.9) in its top right corner; the opening's name;
+  the two-layer progress bar (§14.3) with "*l*% / *p*%" under it, the learned lines' share and
+  the practice score, explained by its tooltip ("Learned: *l*% · Practice: *p*%"); "*n* lines"
+  (the opening's line count); and "Train", which trains the opening as the opening page does
+  (§14.4). Clicking anywhere on the card does the same.
 - **Rename…** opens a small modal dialog, "Rename folder": "Name" with the folder's name filled in
   and selected, a status line with the name's problem (as in "New folder"), and "Rename",
   enabled only for a valid name. It saves the new name; the folder keeps its id, openings, pin
@@ -4276,8 +4327,9 @@ that side as their files are now; if none is loaded any more, the page is refres
 
 ### 14.9 Libraries, pins and navigation
 
-The opening page shows only pinned items (§14.4); every opening and every folder is in a
-*library*. Search, sorting and the drop index are pure functions (`openings/catalog.py`).
+Every opening and every folder is in a *library*, and in the opening page's sidebar while it
+applies to the board's position (§14.4). Search, sorting, the sidebar's rows and where a dragged
+pinned row drops are pure functions (`openings/catalog.py`).
 
 - **Libraries**: "Opening training › Openings" lists every loaded opening, "Opening training ›
   Folders" every folder (`ui/opening_library.py`); the links of §14.4 open them. Each has a
@@ -4289,7 +4341,8 @@ The opening page shows only pinned items (§14.4); every opening and every folde
   as "New folder" does (§14.7; disabled without any opening). Each library is a list view over a model,
   its rows painted by a delegate, so only the rows in view are drawn; a row's thumbnail is made
   when the row first comes into view and then cached (a folder's until the next scan or a
-  change to the folders, the boards as in §14.4), so a library stays smooth with hundreds of
+  change to the folders, the boards as opening cards' are, §14.7), so a library (and the opening
+  page's sidebar, which is made the same way) stays smooth with hundreds of
   items. A library is scanned, watched and its progress read like the opening page (§14.2,
   §14.4); pinning or a change to a folder reads only `openings.json` again and keeps the
   scroll position.
@@ -4297,8 +4350,10 @@ The opening page shows only pinned items (§14.4); every opening and every folde
   folder's icon or mosaic, §14.7), the name (bold, elided), under it the side and lines of an
   opening ("White · 12 lines") or the loaded openings of a folder ("3 openings"), at the right
   the two-layer progress bar (§14.3, a folder's combined) with "*l*% / *p*%" under it, and the
-  pin toggle. A click on the row (or Enter) trains the opening as a card does (§14.4) or opens
-  the folder's page; a click on the pin pins or unpins it; a right click opens the item's menu.
+  pin toggle. In a library a click on the row (or Enter) trains the opening as the opening page
+  does (§14.4) or opens the folder's page; a click on the pin pins or unpins it; a right click
+  opens the item's menu. The opening page's sidebar has the same rows laid out for its width,
+  with a play button; a click there highlights and a double click trains or opens (§14.4).
   Without any opening (or folder) the library says so; when nothing matches, it says "Nothing
   matches “*text*”." (or, with an empty search, that no opening is played as that side).
 - **Search**: filters as you type. A name matches when the search text, without its
@@ -4314,22 +4369,24 @@ The opening page shows only pinned items (§14.4); every opening and every folde
   *Progress* is learn + practice progress; *Last trained* is the latest attempt (§14.3) of any
   line, never-trained items last; *Line count* the lines; *Number of openings* a folder's loaded
   openings. Ties are in name order.
-- **Pins**: every opening card, folder card and library row has a pin toggle (a push pin, red
+- **Pins**: every opening card, sidebar row and library row has a pin toggle (a push pin, red
   and filled while pinned, an outline otherwise; tooltip "Pin to Opening training" or "Unpin
-  from Opening training"); a folder's page has "Pin" or "Unpin". Pinning adds the item last;
-  unpinning removes it from the opening page. A pin change that cannot be saved (§14.7) shows
-  an error and the toggle shows the pin as it is saved.
-- **Reordering**: the pinned cards on the opening page are reordered by drag and drop only.
-  Dragging a card (by more than the platform's drag distance) shows the card under the cursor
-  and, while it is over the cards, a drop marker: a vertical bar in the highlight colour
-  between the cards where it would go. The insertion index comes from the cursor: the line of
-  cards under it (the nearest one above or below them; between two lines, the upper one up to
-  half the gap under it), then before the first card of that line whose middle is right of the
-  cursor, else after the line's last card. Dropping moves the pin there (`FolderStore.move_pin`,
-  at the insertion index less one when the card came from before it) and the page shows the new
-  order; a drop where the card already is changes nothing. A click without dragging still opens
-  the card.
-- **Menus**: a right click on a card or a library row opens its menu (`ui/opening_commands.py`).
+  from Opening training"); a folder's page has "Pin" or "Unpin". Pinning adds the item last
+  (the opening page lists it under "Pinned", §14.4); unpinning moves it back among the other
+  folders or openings. A pin change that cannot be saved (§14.7) shows an error and the toggle
+  shows the pin as it is saved.
+- **Reordering**: the pins are reordered by dragging a row of the opening page's "Pinned" group
+  (§14.4), and only there. Dragging a pinned row (by more than the platform's drag distance)
+  shows the row under the cursor and, while it is over the pinned rows, a drop marker: a
+  horizontal bar in the highlight colour between the rows where it would go, before the first
+  pinned row whose middle is below the cursor, else after the last pinned row. As the sidebar
+  may show only some of the pins (those that apply to the board, §14.4), dropping puts the pin
+  next to the row it was dropped by: right before that row's pin, or right after the last pinned
+  row's (`FolderStore.move_pin`); the page shows the new order, and a drop where the pin already
+  is changes nothing. A press and release without dragging is a click; a press that moves past
+  the drag distance is not.
+- **Menus**: a right click on a card, a sidebar row or a library row opens its menu
+  (`ui/opening_commands.py`).
   An opening: "Train"; "Statistics" (that opening's line statistics, §14.6); "Add to folder…";
   "In *n* folders", a sub-menu of the folders holding it, each opening that folder's page (or
   "In no folder", disabled); "Show in file manager" (the folder holding the opening's file; not
