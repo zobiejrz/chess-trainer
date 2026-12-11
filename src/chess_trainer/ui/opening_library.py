@@ -96,7 +96,7 @@ from chess_trainer.ui.appearance import GREEN
 from chess_trainer.ui.back import BackButton
 from chess_trainer.ui.dialogs import Dialogs
 from chess_trainer.ui.dual_progress import paint_dual_progress
-from chess_trainer.ui.formatting import format_score
+from chess_trainer.ui.formatting import format_score, streak_text
 from chess_trainer.ui.icons import PIN_COLOUR, AddButton, draw_pin, play_path
 from chess_trainer.ui.opening_commands import IconChooser, OpeningSource
 from chess_trainer.ui.opening_folder_dialog import (
@@ -281,7 +281,8 @@ class CatalogDelegate(QStyledItemDelegate):
     """Paints a row (thumbnail, name, subtitle, progress, pin) or a header. A compact row (the
     opening page's sidebar) has the name on a line of its own, the subtitle and a short progress
     bar under it, and a play button left of the pin; its tooltip says what the play button or
-    the pin does, elsewhere the name and the progress."""
+    the pin does, elsewhere the name, the progress and an opening's practice streak (once it
+    has had one)."""
 
     def __init__(
         self, source: RowSource, parent: QWidget | None = None, *, compact: bool = False
@@ -319,10 +320,17 @@ class CatalogDelegate(QStyledItemDelegate):
         if pin_rect(rect).contains(pos):
             pinned = self._source.is_pinned(item.pin)
             return tr("openings.unpin_tip") if pinned else tr("openings.pin_tip")
-        progress = tr(
-            "openings.bar_tip", learn=format_score(item.learn), practice=format_score(item.practice)
-        )
-        return f"{item.name}\n{progress}"
+        lines = [
+            item.name,
+            tr(
+                "openings.bar_tip",
+                learn=format_score(item.learn),
+                practice=format_score(item.practice),
+            ),
+        ]
+        if item.streak is not None and item.streak.best > 0:
+            lines.append(streak_text(item.streak))
+        return "\n".join(lines)
 
     def paint(
         self,
@@ -935,6 +943,7 @@ def _opening_item(opening: Opening, progress: OpeningProgress | None) -> Catalog
         0.0 if progress is None else progress.practice,
         None if last is None else last.ts_ms,
         opening.side,
+        None if progress is None else progress.streak,
     )
 
 

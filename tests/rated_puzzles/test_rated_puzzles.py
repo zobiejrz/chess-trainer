@@ -21,6 +21,7 @@ from chess_trainer.rated_puzzles import (
 from chess_trainer.rated_puzzles.picker import MAX_WIDTH
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 from chess_trainer.solving import SolvePhase, Verdict
+from chess_trainer.stats import Streak
 from chess_trainer.storage import EventStore, Mode, Outcome, PuzzleReason
 
 M = chesscore.Move.from_uci
@@ -142,6 +143,22 @@ def test_practice_serves_its_rating_and_leaves_the_rating_alone(store: EventStor
     assert play.decision is not None and play.decision.change == 0
     with pytest.raises(ValueError):
         RatedPlay(play.pool, store, Mode.NORMAL, practice_at=1500)
+
+
+def test_the_streak_counts_rated_attempts(store: EventStore) -> None:
+    play = RatedPlay(pool_of([1000] * 5), store, Mode.NORMAL, rng=random.Random(3))
+    practice = RatedPlay(play.pool, store, Mode.PRACTICE, practice_at=1000)
+    assert play.streak() == Streak()
+    for wrong in (False, False, True, False):
+        solver = play.next_solver()
+        solver.mark_shown()
+        if wrong:
+            solver.try_move(M("d7d5"))
+        solver.try_move(M("e7e5"))
+    solver = practice.next_solver()
+    solver.mark_shown()
+    solver.try_move(M("d7d5"))  # a practice failure does not break it
+    assert play.streak() == practice.streak() == Streak(1, 2, 2)
 
 
 def test_served_puzzles_are_not_served_again(store: EventStore) -> None:

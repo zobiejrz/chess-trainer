@@ -1,9 +1,10 @@
 """The endgame statistics page's figures, from the attempt rows. See SPEC.md §12.16; DESIGN §16
 of docs/endgames/DESIGN.md.
 
-Pure and derived: the rating history comes from `rating.history`, everything else from the rows
-themselves, read again whenever the page is shown. Rates are ratios (0..1); the page shows them
-as whole percents where 100% means exactly 1.0 (`ui.formatting`).
+Pure and derived: the rating history comes from `rating.history`, the rated-endgame streak from
+`stats.rated_streak` (SPEC §5.5), everything else from the rows themselves, read again whenever the
+page is shown. Rates are ratios (0..1); the page shows them as whole percents where 100% means
+exactly 1.0 (`ui.formatting`).
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from datetime import date
 from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR, local_day
 from chess_trainer.endgames import rating as glicko
 from chess_trainer.endgames.pool import Pool
+from chess_trainer.stats.streak import Streak, rated_streak
 from chess_trainer.storage.endgame_attempts import EndgameAttempt, Mode
 from chess_trainer.storage.endgame_attempts import Target as StoredTarget
 
@@ -75,6 +77,8 @@ class EndgameStats:
     peak: int | None
     """The highest rating shown after a rated attempt while the RD was ≤ `PROVISIONAL_RD`."""
     rated: Figures
+    streak: Streak
+    """The rated-endgame streak (§5.5)."""
     over_time: tuple[DayRating, ...]
     by_mode: dict[Mode, Figures]
     """Every mode of `MODES`, in that order."""
@@ -121,6 +125,7 @@ def endgame_stats(
         rating=glicko.current(points, now_ms),
         peak=peak,
         rated=rated,
+        streak=rated_streak(attempts),
         over_time=tuple(days[day] for day in sorted(days)),
         by_mode=by_mode,
         by_target=by_target,

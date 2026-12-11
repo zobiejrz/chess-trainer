@@ -11,6 +11,7 @@ import pytest
 from chess_trainer.endgames import rating as glicko
 from chess_trainer.endgames.pool import read_pool
 from chess_trainer.endgames.stats import MODES, RECENT, DayRating, Figures, endgame_stats
+from chess_trainer.stats import Streak
 from chess_trainer.storage.endgame_attempts import EndgameAttempt, Mode, Outcome, Reason, Target
 
 SMALL_POOL = Path(__file__).resolve().parents[1] / "data" / "endgame_pool" / "small.wpend"
@@ -58,6 +59,7 @@ def test_before_any_attempt_there_is_nothing_to_show() -> None:
     assert list(stats.by_mode) == list(MODES)
     assert all(f == Figures() and f.success_rate is None for f in stats.by_mode.values())
     assert stats.rated.average_rating is None
+    assert stats.streak == Streak()
 
 
 def test_attempts_are_counted_by_mode_and_target() -> None:
@@ -78,6 +80,24 @@ def test_attempts_are_counted_by_mode_and_target() -> None:
     assert stats.by_target[Target.WIN] == Figures(3, 1, 3100)
     assert stats.by_target[Target.DRAW] == Figures(2, 2, 2300)
     assert not stats.empty
+
+
+def test_the_streak_counts_rated_attempts_in_log_order() -> None:
+    """§5.5: a rated success extends it, a rated failure breaks it; practice and retries count
+    for neither."""
+    attempts = [
+        row(1, T0),
+        row(2, T0, mode=Mode.HARD),
+        row(3, T0, success=False),
+        row(4, T0, mode=Mode.HARDER),
+        row(5, T0, mode=Mode.PRACTICE, success=False),
+        row(6, T0, mode=Mode.RETRY, success=False),
+        row(7, T0),
+    ]
+    assert endgame_stats(attempts, now_ms=T0).streak == Streak(2, 2, 2)
+    attempts.append(row(8, T0))
+    streak = endgame_stats(attempts, now_ms=T0).streak
+    assert streak == Streak(3, 3, 2) and streak.new_best
 
 
 def test_the_rating_comes_from_the_rated_attempts_grown_to_now() -> None:

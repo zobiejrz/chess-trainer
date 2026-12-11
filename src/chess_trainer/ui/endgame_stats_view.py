@@ -2,11 +2,11 @@
 docs/endgames/DESIGN.md.
 
 Every figure comes from the attempt rows (`endgames.stats.endgame_stats`), read again whenever the
-page is shown and after Erase data, a restore, merge or undo: the current rating ± RD, the peak,
-the rated attempts and their success rate; the rating over time (the rating after each local
-day's last rated attempt, with a band of ± RD); the attempts by mode and by target; the last 50
-attempts, each with Retry while the pool still holds its position. The page scrolls vertically,
-each part a card; "No endgames played yet" before any attempt.
+page is shown and after Erase data, a restore, merge or undo: the current rating ± RD, the peak, the
+rated attempts and their success rate, the rated-endgame streak (§5.5); the rating over time (the
+rating after each local day's last rated attempt, with a band of ± RD); the attempts by mode and by
+target; the last 50 attempts, each with Retry while the pool still holds its position. The page
+scrolls vertically, each part a card; "No endgames played yet" before any attempt.
 """
 
 from __future__ import annotations
@@ -50,6 +50,7 @@ from chess_trainer.endgames.stats import (
 )
 from chess_trainer.i18n import format_day_month, format_day_month_year, tr, tr_key
 from chess_trainer.settings import SettingsStore
+from chess_trainer.stats import Streak
 from chess_trainer.storage import EndgameAttempt, EventStore, Mode, StorageError
 from chess_trainer.storage import Target as StoredTarget
 from chess_trainer.ui.appearance import GREEN
@@ -123,6 +124,13 @@ def _card(title_key: str, texts: Texts) -> tuple[QFrame, QVBoxLayout]:
 def _rate(figures: Figures) -> str:
     rate = figures.success_rate
     return "—" if rate is None else format_score(rate)
+
+
+def _streak(streak: Streak) -> str:
+    """The streak figure: the current streak and the best, or that it is a new best."""
+    if streak.new_best:
+        return tr("endgames.stats.streak_new_best", current=streak.current)
+    return tr("endgames.stats.streak_value", current=streak.current, best=streak.best)
 
 
 def _average(figures: Figures) -> str:
@@ -413,21 +421,30 @@ class EndgameStatsView(QWidget):
     def _show_figures(self, stats: EndgameStats) -> None:
         self._clear(self.figures)
         rating = stats.rating
-        cells = (
+        cells: tuple[tuple[str, str, str], ...] = (
             (
                 tr_key("endgames.stats.current"),
                 tr("endgames.stats.rating_rd", rating=rating_text(rating), rd=round(rating.rd)),
+                "",
             ),
             (
                 tr_key("endgames.stats.peak"),
                 "—" if stats.peak is None else str(stats.peak),
+                "",
             ),
-            (tr_key("endgames.stats.rated_attempts"), str(stats.rated.attempts)),
-            (tr_key("endgames.stats.success_rate"), _rate(stats.rated)),
+            (tr_key("endgames.stats.rated_attempts"), str(stats.rated.attempts), ""),
+            (tr_key("endgames.stats.success_rate"), _rate(stats.rated), ""),
+            (
+                tr_key("endgames.stats.streak"),
+                _streak(stats.streak),
+                tr("streak.endgame_tip"),
+            ),
         )
-        for column, (key, value) in enumerate(cells):
+        for column, (key, value, tip) in enumerate(cells):
             caption = _label(tr(key), "muted")
             figure = _label(value, "figure")
+            for widget in (caption, figure):
+                widget.setToolTip(tip)
             self.figures.addWidget(caption, 0, column)
             self.figures.addWidget(figure, 1, column)
 

@@ -23,6 +23,7 @@ from chess_trainer.scheduling import (
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_board
 from chess_trainer.settings import SettingsStore
 from chess_trainer.solving import Trainer, Verdict
+from chess_trainer.stats import Streak
 from chess_trainer.storage import EventStore, EventType, SetEntry, SetLibrary, queries
 from chess_trainer.storage.set_info import SetInfo
 from chess_trainer.ui.home_view import RESCAN_DELAY_MS, HomeView, SetCard, SetRow
@@ -323,6 +324,46 @@ def test_cycle_in_progress_shows_day_and_quota(
         current.primary_button.click()
     state = cycles.state(DEFAULT_ID)
     assert state is not None and state.cycle == 1  # continuing starts nothing
+
+
+def test_the_card_shows_the_sets_streak(
+    home: HomeView, store: EventStore, cycles: CycleManager
+) -> None:
+    cycles.start_cycle(DEFAULT_ID)
+    home.refresh()
+    assert card(home, DEFAULT_ID).streak_label.isHidden()  # no streak yet
+    solve_next(store, cycles, DEFAULT_ID)
+    solve_next(store, cycles, DEFAULT_ID)
+    home.refresh()
+    current = card(home, DEFAULT_ID)
+    assert not current.streak_label.isHidden()
+    assert current.streak_label.text() == "Streak 2 · best 2"
+    assert current.streak_label.toolTip().startswith("Puzzles of this set solved in a row")
+    shown = store.record_puzzle_shown(DEFAULT_ID, 2)
+    store.record_move(shown.id, 0, "a7a6", False)
+    home.refresh()
+    current = card(home, DEFAULT_ID)
+    assert not current.streak_label.isHidden()  # broken, but the best is kept
+    assert current.streak_label.text() == "Streak 0 · best 2"
+
+
+def test_the_rated_card_shows_the_puzzle_streak(
+    qtbot: QtBot, library: SetLibrary, store: EventStore, settings: SettingsStore
+) -> None:
+    streak = Streak()
+    view = HomeView(
+        library,
+        lambda puzzle_set: Trainer(store, CycleManager(store), puzzle_set),
+        settings,
+        puzzle_streak=lambda: streak,
+    )
+    qtbot.addWidget(view)
+    view.refresh()
+    assert view.rated.streak_label.isHidden()
+    streak = Streak(current=5, best=5, previous_best=3)
+    view.refresh()
+    assert not view.rated.streak_label.isHidden()
+    assert view.rated.streak_label.text() == "Streak 5 · new best!"
 
 
 def test_days_elapsed_and_overdue(home: HomeView, clock: ManualClock, cycles: CycleManager) -> None:

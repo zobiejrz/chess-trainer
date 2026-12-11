@@ -8,7 +8,7 @@ decides a failure, a solve without either a success, and that decision is one
 more is recorded. Leaving before the decision records nothing.
 
 The puzzle rating is Glicko-2 over the rated attempts, as the endgame rating (§12.11), derived
-with `endgames.rating` and never stored.
+with `endgames.rating` and never stored; so is the rated-puzzle streak (§5.5, `stats.streak`).
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from chess_trainer.rated_puzzles.pool import Pool
 from chess_trainer.solving.free_play import FreePlay
 from chess_trainer.solving.review import NullRecorder
 from chess_trainer.solving.solver import PuzzleSolver
+from chess_trainer.stats.streak import Streak, rated_streak
 from chess_trainer.storage import Event, EventStore
 from chess_trainer.storage.endgame_attempts import Mode, Outcome
 from chess_trainer.storage.puzzle_attempts import (
@@ -152,6 +153,10 @@ class RatedPlay(FreePlay):
     def rating(self) -> glicko.Rating:
         """The user's puzzle rating now, as the next rated attempt plays it."""
         return puzzle_rating(self.store.puzzle_attempts(), self.clock.now().ts_ms)
+
+    def streak(self) -> Streak:
+        """The rated-puzzle streak over every rated attempt (§5.5); practice does not count."""
+        return rated_streak(self.store.puzzle_attempts())
 
     def next_solver(self) -> PuzzleSolver:
         attempts = self.store.puzzle_attempts()

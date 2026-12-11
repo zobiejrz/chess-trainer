@@ -1,5 +1,5 @@
-"""Learn and practice modes: attempts, the learned rule, the rolling windows, the trainer
-(SPEC §14.3, §14.5)."""
+"""Learn and practice modes: attempts, the learned rule, the rolling windows, the practice
+streak, the trainer (SPEC §14.3, §14.5, §5.5)."""
 
 import random
 import uuid
@@ -29,9 +29,11 @@ from chess_trainer.openings import (
     practice_weight,
     read_progress,
 )
+from chess_trainer.openings.training import practice_outcomes
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.setfile import Puzzle, PuzzleSet, Section
 from chess_trainer.solving import Verdict
+from chess_trainer.stats import Streak
 from chess_trainer.storage import EventStore, EventType
 
 AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
@@ -138,6 +140,62 @@ def test_a_hint_is_a_mistake_in_both_modes(
     assert [a.mistakes for a in done] == [2, 2, 2, 2]
     line = trainer.progress().lines[0]
     assert not line.learned and line.practice_score == 0.0
+
+
+# --- the practice streak ----------------------------------------------------------------------
+
+
+def test_the_practice_streak_counts_clean_practice_lines_only(
+    store: EventStore, clock: ManualClock, pset: PuzzleSet
+) -> None:
+    """§5.5: a clean practice line extends it, a practice mistake breaks it; learn mode counts
+    for neither, a mistake or not."""
+    trainer = make_trainer(store, pset, OpeningMode.PRACTICE)
+    assert trainer.progress().streak == Streak()
+    play(trainer, clock, 0)
+    play(trainer, clock, 1)
+    assert trainer.progress().streak == Streak(2, 2, 0)
+    trainer.set_mode(OpeningMode.LEARN)
+    play(trainer, clock, 2, mistakes=1)
+    play(trainer, clock, 3)
+    assert trainer.progress().streak == Streak(2, 2, 0)
+    trainer.set_mode(OpeningMode.PRACTICE)
+    play(trainer, clock, 4, mistakes=1)  # broken; the solve after the mistake does not count
+    assert trainer.progress().streak == Streak(0, 2, 2)
+    for index in (5, 6, 7):
+        play(trainer, clock, index)
+    streak = trainer.progress().streak
+    assert streak == Streak(3, 3, 2) and streak.new_best
+
+
+def test_a_practice_hint_or_an_unfinished_mistake_breaks_the_streak(
+    store: EventStore, clock: ManualClock, pset: PuzzleSet
+) -> None:
+    trainer = make_trainer(store, pset, OpeningMode.PRACTICE)
+    play(trainer, clock, 0)
+    solver = trainer.solver_for(1)
+    solver.mark_shown()
+    solver.hint()  # a recorded mistake (§7 rule 9)
+    assert trainer.progress().streak == Streak(0, 1, 1)
+    play(trainer, clock, 2)
+    solver = trainer.solver_for(3)
+    solver.mark_shown()
+    assert solver.try_move(chesscore.Move.from_uci("a7a6")) is Verdict.WRONG  # left unfinished
+    assert trainer.progress().streak == Streak(0, 1, 1)
+    trainer.solver_for(4).mark_shown()  # unfinished without a mistake: neither
+    play(trainer, clock, 5)
+    assert trainer.progress().streak == Streak(1, 1, 1)
+
+
+def test_practice_outcomes_follow_the_log_order(
+    store: EventStore, clock: ManualClock, pset: PuzzleSet
+) -> None:
+    trainer = make_trainer(store, pset, OpeningMode.PRACTICE)
+    play(trainer, clock, 0)
+    play(trainer, clock, 1, mistakes=2)
+    play(trainer, clock, 2)
+    events = store.events(pset.set_id)
+    assert list(practice_outcomes(events)) == [True, False, False, True]
 
 
 # --- learn mode ------------------------------------------------------------------------------
@@ -391,3 +449,4 @@ def test_combined_progress_weighs_each_opening_by_its_lines() -> None:
     combined = combined_progress([big, small])
     assert combined.learn == 2 / 4 and combined.practice == 1 / 4
     assert combined_progress([]).learn == 0 and combined_progress([]).practice == 0
+    assert combined.streak == Streak()  # a streak is an opening's own (§14.3)

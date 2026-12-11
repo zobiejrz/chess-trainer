@@ -1,11 +1,12 @@
 """The puzzle page's "Rated puzzles" section. See SPEC.md §17.6.
 
 One card with two rows (`ui/rated_card.py`): the user's puzzle rating (provisional marked, the
-RD as a tooltip) with a compact Normal / Hard / Harder segmented choice (Normal first; kept for
-the run of the app) and a play button; and "Practice at a fixed rating", a spin box (it follows
-the rating, rounded to its steps, until the user changes it in that run) with a play button. The
-rating comes from the caller's source (derived from the attempt rows, §17.5); the buttons only
-ask for a run (`play_requested`).
+RD as a tooltip) and rated-puzzle streak (§5.5, once there is one) with a compact Normal / Hard /
+Harder segmented choice (Normal first; kept for the run of the app) and a play button; and
+"Practice at a fixed rating", a spin box (it follows the rating, rounded to its steps, until the
+user changes it in that run) with a play button. The rating and the streak come from the
+caller's sources (derived from the attempt rows, §5.5, §17.5); the buttons only ask for a run
+(`play_requested`).
 
 With a `pool_check` (the app's: reading the bundled pool, §17.2), the section runs it in a worker
 thread when first shown, as the endgame page checks its pool (§12.14): meanwhile the play buttons
@@ -25,7 +26,9 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 from chess_trainer.endgames import rating as glicko
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.rated_puzzles import PoolError
+from chess_trainer.stats import Streak
 from chess_trainer.storage import Mode
+from chess_trainer.ui.formatting import streak_text
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.rated_card import MODE_NAMES as MODE_NAMES
 from chess_trainer.ui.rated_card import MODES as MODES
@@ -53,6 +56,7 @@ KEYS = CardKeys(
 )
 
 type RatingSource = Callable[[], glicko.Rating]
+type StreakSource = Callable[[], Streak]
 type PoolCheck = Callable[[], object]
 """Reads the pool; raises `PoolError` when it does not read."""
 
@@ -95,11 +99,16 @@ class RatedPuzzlesSection(QWidget):
         rating_source: RatingSource,
         pool_check: PoolCheck | None = None,
         parent: QWidget | None = None,
+        *,
+        streak_source: StreakSource | None = None,
     ) -> None:
+        """`streak_source` reads the rated-puzzle streak (default: none, no streak shown)."""
         super().__init__(parent)
         self._rating_source = rating_source
+        self._streak_source = streak_source
         self._pool_check = pool_check
         self.rating = glicko.Rating()
+        self.streak = Streak()
         self.pool_ready: bool | None = True if pool_check is None else None
         """Whether the pool reads: `None` until checked."""
         self.pool_problem: str | None = None
@@ -110,6 +119,8 @@ class RatedPuzzlesSection(QWidget):
         self.title = label("title")
         self._texts.bind(self.title.setText, "rated_puzzles.title")
         self.card = RatedCard(KEYS)
+        self.streak_label = self.card.streak_label
+        self._texts.bind(self.streak_label.setToolTip, "streak.rated_tip")
         self.rating_label = self.card.rating_label
         self.mode_buttons = self.card.mode_buttons
         self.play_button = self.card.play_button
@@ -137,17 +148,29 @@ class RatedPuzzlesSection(QWidget):
         return self.card.mode
 
     def refresh(self) -> None:
-        """Read the rating again (after an attempt, Erase data, a restore or merge)."""
+        """Read the rating and the streak again (after an attempt, Erase data, a restore or
+        merge)."""
         try:
             self.rating = self._rating_source()
         except Exception:  # a damaged log must not break the page; the log says why
             _log.exception("reading the puzzle rating failed")
             self.rating = glicko.Rating()
         self.card.show_rating(self.rating)
+        try:
+            self.streak = Streak() if self._streak_source is None else self._streak_source()
+        except Exception:  # as for the rating
+            _log.exception("reading the puzzle streak failed")
+            self.streak = Streak()
+        self._show_streak()
 
     def retranslate(self) -> None:
         self._texts.apply()
         self._show_status()
+        self._show_streak()
+
+    def _show_streak(self) -> None:
+        """The streak line, hidden until there is a streak (§17.6)."""
+        self.card.show_streak(streak_text(self.streak) if self.streak.best > 0 else None)
 
     def play(self) -> None:
         """Ask for a run of rated puzzles in the chosen mode (once the pool reads)."""

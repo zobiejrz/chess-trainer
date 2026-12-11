@@ -3,6 +3,7 @@
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.endgames import rating as glicko
+from chess_trainer.stats import Streak
 from chess_trainer.storage import Mode
 from chess_trainer.ui.rated_puzzles_section import RatedPuzzlesSection
 
@@ -44,6 +45,37 @@ def test_a_failing_rating_source_shows_the_start_rating(qtbot: QtBot) -> None:
     widget = RatedPuzzlesSection(broken)
     qtbot.addWidget(widget)
     assert widget.rating_label.text() == "1000?"
+
+
+def test_shows_the_streak_once_there_is_one(qtbot: QtBot) -> None:
+    streak = Streak()
+    widget = RatedPuzzlesSection(glicko.Rating, streak_source=lambda: streak)
+    qtbot.addWidget(widget)
+    assert widget.streak_label.isHidden()
+    streak = Streak(current=0, best=4, previous_best=4)
+    widget.refresh()
+    assert not widget.streak_label.isHidden()
+    assert widget.streak_label.text() == "Streak 0 · best 4"
+    assert widget.streak_label.toolTip() == (
+        "Rated puzzles solved in a row; practice does not count"
+    )
+    streak = Streak(current=6, best=6, previous_best=4)
+    widget.refresh()
+    assert widget.streak_label.text() == "Streak 6 · new best!"
+
+
+def test_a_failing_streak_source_shows_no_streak(qtbot: QtBot) -> None:
+    def broken() -> Streak:
+        raise RuntimeError("damaged")
+
+    widget = RatedPuzzlesSection(glicko.Rating, streak_source=broken)
+    qtbot.addWidget(widget)
+    assert widget.streak_label.isHidden() and widget.rating_label.text() == "1000?"
+
+
+def test_without_a_streak_source_no_streak_is_shown(qtbot: QtBot) -> None:
+    widget = section(qtbot, glicko.Rating())
+    assert widget.streak_label.isHidden()
 
 
 def test_play_waits_for_the_pool_check(qtbot: QtBot) -> None:

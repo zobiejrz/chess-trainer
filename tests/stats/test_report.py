@@ -12,6 +12,7 @@ from chess_trainer.stats import (
     PuzzleFilter,
     PuzzleRow,
     RatingBand,
+    Streak,
     build_report,
     cycle_detail,
     rating_band,
@@ -84,6 +85,24 @@ def test_no_cycles(store: EventStore, puzzle_set: PuzzleSet) -> None:
     assert report.cycles == () and report.puzzles == ()
     assert (report.puzzle_count, report.tiers, report.set_id) == (6, ("Easy", "Hard"), SET_ID)
     assert report.cycle(1) is None
+    assert report.streak == Streak()
+
+
+def test_the_streak_spans_every_run(
+    store: EventStore, puzzle_set: PuzzleSet, clock: ManualClock
+) -> None:
+    store.record_cycle_started(SET_ID, 1, HALVING)
+    play(store, clock, 0)
+    play(store, clock, 1)
+    store.record_run_archived(SET_ID, ArchiveReason.DELETED)
+    store.record_cycle_started(SET_ID, 1, HALVING)
+    play(store, clock, 0, wrong=["a7a6"])
+    play(store, clock, 1)
+    expected = Streak(current=1, best=2, previous_best=2)
+    assert build_report(store, puzzle_set).streak == expected
+    assert build_report(store, puzzle_set, run=1).streak == expected  # not only the run's
+    known = store.require_set(SET_ID)
+    assert build_report(store, known).streak == expected  # a set no longer loaded too
 
 
 def test_cycle_rows_compare_with_the_previous_cycle(

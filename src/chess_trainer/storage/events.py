@@ -10,12 +10,11 @@ device's id as `origin`, the next number of its counter as `origin_seq`, and `or
 logical clock above every `ord` in the database. Every read is in log order (`LOG_ORDER`), never
 in `id` order: ids are local row ids.
 
-Reads of `events()` are kept until the log changes: the store is its only writer, so every
-append (and `erase_history`, `delete_run`, `replace_history`, `merge_history`) drops them, and
-SQLite's `data_version` tells when another connection (a second instance of the app) committed.
-The views
-read the same history again and again (the statistics several times per refresh), and building
-`Event`s is most of it.
+Reads of `events()` (and of `solves_and_mistakes`, the training streak's) are kept until the
+log changes: the store is its only writer, so every append (and `erase_history`, `delete_run`,
+`replace_history`, `merge_history`) drops them, and SQLite's `data_version` tells when another
+connection (a second instance of the app) committed. The views read the same history again and
+again (the statistics several times per refresh), and building `Event`s is most of it.
 
 Every reader of a set's events reads its *effective log* (§5.4 *Merged logs*): a merge can
 bring two devices' histories of a set, so the first `cycle_started` of each cycle defines it,
@@ -42,7 +41,7 @@ import json
 import sqlite3
 import uuid
 from collections import OrderedDict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
@@ -325,8 +324,12 @@ class RunArchivedError(NoCycleError):
 EVENT_CACHE_SIZE = 64
 """`events()` results kept (least recently used out)."""
 
-_EventsKey = tuple[int, int, uuid.UUID, int | None, frozenset[EventType] | None, int | None]
-"""(own write generation, `data_version`, set, cycle, types, puzzle index)."""
+_EventsKey = tuple[uuid.UUID, int | None, frozenset[EventType] | None, int | None]
+"""An `events()` read: (set, cycle, types, puzzle index)."""
+_StreakRows = tuple[tuple[int, int, bool], ...]
+"""What `solves_and_mistakes` reads: (cycle, puzzle index, solved)."""
+type _Kept[K, V] = OrderedDict[tuple[int, int, K], V]
+"""Reads kept by (own write generation, `data_version`, the read's own key)."""
 
 _LOG_KEY = ("ord", "origin", "origin_seq")
 LOG_ORDER = ", ".join(_LOG_KEY)
@@ -525,7 +528,8 @@ class EventStore:
         self.clock = clock
         self._generation = 0
         """Bumped by every write of `events` through this store (`_log_changed`)."""
-        self._events_cache: OrderedDict[_EventsKey, tuple[Event, ...]] = OrderedDict()
+        self._events_cache: _Kept[_EventsKey, tuple[Event, ...]] = OrderedDict()
+        self._streak_cache: _Kept[uuid.UUID, _StreakRows] = OrderedDict()
         self._device_id = sync_meta.device_id(conn)
         if sync_meta.device_name(conn) is None:
             with transaction(conn):
@@ -1330,6 +1334,7 @@ class EventStore:
         """The log is (about to be) written: no kept read is current any more."""
         self._generation += 1
         self._events_cache.clear()
+        self._streak_cache.clear()
 
     def _insert(
         self, type_: EventType, set_id: uuid.UUID, cycle: int, shift_ms: int = 0, **columns: Any
@@ -1445,26 +1450,29 @@ class EventStore:
         puzzle_index: int | None = None,
     ) -> list[Event]:
         """Events of `set_id` in log order, optionally filtered."""
-        if self._conn.in_transaction:  # what it reads may still be rolled back: not kept
-            return self._read_events(set_id, cycle, types, puzzle_index)
-        version: int = self._conn.execute("PRAGMA data_version").fetchone()[0]
-        key = (
-            self._generation,
-            version,
-            set_id,
-            cycle,
-            None if types is None else frozenset(types),
-            puzzle_index,
+        key = (set_id, cycle, None if types is None else frozenset(types), puzzle_index)
+        kept: tuple[Event, ...] = self._kept(
+            self._events_cache,
+            key,
+            lambda: tuple(self._read_events(set_id, cycle, types, puzzle_index)),
         )
-        cached = self._events_cache.get(key)
+        return list(kept)
+
+    def _kept[K, V](self, cache: _Kept[K, V], key: K, read: Callable[[], V]) -> V:
+        """`read()`, kept in `cache` under `key` until the log changes: this store's writes
+        (`_log_changed`) or another connection's commits (`data_version`)."""
+        if self._conn.in_transaction:  # what it reads may still be rolled back: not kept
+            return read()
+        version: int = self._conn.execute("PRAGMA data_version").fetchone()[0]
+        full = (self._generation, version, key)
+        cached = cache.get(full)
         if cached is None:
-            cached = tuple(self._read_events(set_id, cycle, types, puzzle_index))
-            self._events_cache[key] = cached
-            while len(self._events_cache) > EVENT_CACHE_SIZE:
-                self._events_cache.popitem(last=False)
+            cached = cache[full] = read()
+            while len(cache) > EVENT_CACHE_SIZE:
+                cache.popitem(last=False)
         else:
-            self._events_cache.move_to_end(key)
-        return list(cached)
+            cache.move_to_end(full)
+        return cached
 
     def _read_events(
         self,
@@ -1505,3 +1513,28 @@ class EventStore:
             if index not in solves:
                 solves[index] = Instant(ts_ms, offset)
         return solves
+
+    def solves_and_mistakes(self, set_id: uuid.UUID) -> list[tuple[int, int, bool]]:
+        """`(cycle, puzzle_index, solved)` of every `puzzle_solved` (`True`) and every wrong
+        `move_attempted` (`False`, hints included) of the set's effective log (§5.4), every
+        cycle, in log order: what its training streak is derived from (§5.5). One narrow query,
+        no `Event`s built, kept as `events()` is (it is read after every solve and mistake, again
+        for the next puzzle, and for every set card)."""
+        kept: _StreakRows = self._kept(
+            self._streak_cache, set_id, lambda: self._read_solves_and_mistakes(set_id)
+        )
+        return list(kept)
+
+    def _read_solves_and_mistakes(self, set_id: uuid.UUID) -> _StreakRows:
+        solved = EventType.PUZZLE_SOLVED.value
+        rows = self._conn.execute(
+            _effective_select(
+                "e.cycle, e.puzzle_index, e.type",
+                (
+                    f"(e.type = '{solved}' OR "
+                    f"(e.type = '{EventType.MOVE_ATTEMPTED.value}' AND e.correct = 0))",
+                ),
+            ),
+            {"set": set_id.bytes},
+        )
+        return tuple((cycle, index, type_ == solved) for cycle, index, type_ in rows)

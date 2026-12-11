@@ -15,6 +15,13 @@ from chess_trainer.stats.report import (
     set_bands,
     weakest,
 )
+from chess_trainer.stats.streak import (
+    RatedAttempt,
+    Streak,
+    rated_streak,
+    streak_of,
+    training_streak,
+)
 
 __all__ = [
     "CycleDetail",
@@ -24,12 +31,17 @@ __all__ = [
     "HistoryStatus",
     "PuzzleFilter",
     "PuzzleRow",
+    "RatedAttempt",
     "RatingBand",
     "StatsReport",
+    "Streak",
     "build_history",
     "build_report",
     "cycle_detail",
+    "rated_streak",
     "rating_band",
     "set_bands",
+    "streak_of",
+    "training_streak",
     "weakest",
 ]

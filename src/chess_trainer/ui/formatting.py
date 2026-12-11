@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.scheduling import CycleState
+from chess_trainer.stats import Streak
 
 SIDE_NAMES = {True: tr_key("openings.white"), False: tr_key("openings.black")}
 """The headers of an opening side (`chess.WHITE`, `chess.BLACK`), §14.4."""
@@ -38,6 +39,14 @@ def next_cycle_question(set_name: str, cycle: CycleState) -> tuple[str, str, str
         tr("cycle.start_text", count=days, cycle=number, set=set_name),
         tr("cycle.start", cycle=number),
     )
+
+
+def streak_text(streak: Streak) -> str:
+    """`Streak 12 · best 24`, or `Streak 25 · new best!` when it beats every earlier streak
+    (§5.5)."""
+    if streak.new_best:
+        return tr("streak.line_new_best", current=streak.current)
+    return tr("streak.line", current=streak.current, best=streak.best)
 
 
 def format_score(ratio: float) -> str:

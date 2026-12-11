@@ -9,7 +9,9 @@ each decided attempt through the event store and renders the attempt's state.
 The engine work of a turn (`endgames.turn.SessionEngines`) runs on the view's worker thread,
 which owns the engine processes; requests go there as queued signals and results come back to
 slots of this view, each carrying the attempt's token: a result of an earlier attempt is
-dropped. The reply is shown after at least the opponent reply delay. Leaving (back, another
+dropped. The reply is shown after at least the opponent reply delay. In the rated modes the
+panel shows the rated-endgame streak (§5.5) under the mode line, read when the session starts and
+after each recorded rated attempt. Leaving (back, another
 page, closing the window) leaves the attempt (a completed one records its success), closes the
 engines and stops the thread. An engine failure or an unreadable pool ends in an error page
 (logged), never an exception.
@@ -72,6 +74,7 @@ from chess_trainer.engines import EngineProblem, ProblemKind
 from chess_trainer.i18n import tr, tr_key
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.settings import Settings, SettingsStore
+from chess_trainer.stats import Streak, rated_streak
 from chess_trainer.storage import AttemptError as RowError
 from chess_trainer.storage import EndgameAttempt, EventStore, Mode, Outcome, Reason, StorageError
 from chess_trainer.tablebase.service import Result
@@ -80,6 +83,7 @@ from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
 from chess_trainer.ui.endgame_view import PoolSource, pool_problem_text
+from chess_trainer.ui.formatting import streak_text
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import AnalysisButton
 from chess_trainer.ui.settings_engines import problem_text
@@ -437,6 +441,8 @@ class EndgameSessionView(QWidget):
         self._result: ResultLine | None = None
         """The latest decided attempt's result line (key, parameters)."""
         self._result_is_current = False
+        self._streak: Streak | None = None
+        """The rated-endgame streak in a rated session; `None` in practice and retry."""
         self._error: tuple[str, dict[str, object]] = ("", {})
         self._error_engines = False
         self._after_animation: Callable[[], None] | None = None
@@ -488,6 +494,8 @@ class EndgameSessionView(QWidget):
         header.addStretch(1)
         header.addWidget(self.analysis_button)
         self.mode_label = _label(name="modeLine")
+        self.streak_label = _label(name="muted")
+        self._texts.bind(self.streak_label.setToolTip, tr_key("streak.endgame_tip"))
         self.task_label = _label(name="task")
         self.rating_label = _label(name="muted")
         self.chance_caption = _label(name="muted")
@@ -513,7 +521,7 @@ class EndgameSessionView(QWidget):
         play_layout.setSpacing(6)
         play_layout.addLayout(header)
         play_layout.addSpacing(4)
-        for widget in (self.mode_label, self.task_label, self.rating_label):
+        for widget in (self.mode_label, self.streak_label, self.task_label, self.rating_label):
             play_layout.addWidget(widget)
         play_layout.addSpacing(10)
         play_layout.addWidget(self.chance_caption)
@@ -603,6 +611,7 @@ class EndgameSessionView(QWidget):
         self.shutdown()
         self._mode, self._practice_rating = mode, rating
         self._result = None
+        self._streak = self._read_streak() if mode.rated else None
         self._next_seed = None
         if self._load_pool() is not None:
             self._serve_next()
@@ -613,6 +622,7 @@ class EndgameSessionView(QWidget):
         self.shutdown()
         self._mode, self._practice_rating = Mode.RETRY, None
         self._result = None
+        self._streak = None
         self._next_seed = None
         pool = self._load_pool()
         if pool is None:
@@ -626,6 +636,14 @@ class EndgameSessionView(QWidget):
             self._fail(tr_key("endgames.session.error_gone"), "")
             return
         self._begin(serving)
+
+    def _read_streak(self) -> Streak:
+        """The rated-endgame streak from the log (none shown when it does not read)."""
+        try:
+            return rated_streak(self._store.endgame_attempts())
+        except sqlite3.Error, StorageError, RowError:
+            _log.exception("reading the endgame streak failed")
+            return Streak()
 
     def _load_pool(self) -> Pool | None:
         found = self._pool_source.get()
@@ -835,7 +853,10 @@ class EndgameSessionView(QWidget):
             return
         try:
             self._store.record_endgame_attempt(row)
-            points = glicko.history(self._store.endgame_attempts()) if row.mode.rated else ()
+            rows = self._store.endgame_attempts() if row.mode.rated else None
+            points = () if rows is None else glicko.history(rows)
+            if rows is not None:
+                self._streak = rated_streak(rows)
         except (sqlite3.Error, StorageError, RowError) as exc:
             _log.exception("recording an endgame attempt failed")
             self._fail(tr_key("endgames.session.error_store"), str(exc))
@@ -1090,6 +1111,9 @@ class EndgameSessionView(QWidget):
             return
         serving = attempt.serving
         self.mode_label.setText(self._mode_text(serving))
+        streak = self._streak
+        self.streak_label.setText("" if streak is None else streak_text(streak))
+        self.streak_label.setVisible(streak is not None)
         self.task_label.setText(self._task_text(serving))
         self.rating_label.setText(
             tr("endgames.session.position_rating", rating=serving.position_rating)

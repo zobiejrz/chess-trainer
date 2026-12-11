@@ -101,6 +101,11 @@ def test_the_figures_tables_and_recent_attempts(harness: Harness) -> None:
     rating = texts(view.rating_card)
     assert "Rated attempts" in rating and "2" in rating and "50%" in rating
     assert any("± " in t and t.endswith(str(round(stats.rating.rd))) for t in rating)
+    assert "Streak" in rating and "0 · best 1" in rating  # Normal won, Hard lost (§5.5)
+    streak = next(
+        label for label in view.rating_card.findChildren(QLabel) if label.text() == "0 · best 1"
+    )
+    assert streak.toolTip().startswith("Rated endgames won or held in a row")
     modes = texts(view.mode_card)
     for name in ("Normal", "Hard", "Harder", "Practice", "Retry"):
         assert name in modes
@@ -111,6 +116,14 @@ def test_the_figures_tables_and_recent_attempts(harness: Harness) -> None:
     assert len(view.retry_buttons) == 4
     assert view.retry_buttons[0][1].mode is Mode.RETRY  # newest first
     assert len(view.chart.points) == 2  # two days with rated attempts
+
+
+def test_a_new_best_streak_says_so(harness: Harness) -> None:
+    for index, outcome in enumerate((Outcome.SUCCESS, Outcome.FAILURE, Outcome.SUCCESS)):
+        harness.record(index, Mode.NORMAL, outcome)
+    harness.record(0, Mode.HARDER, Outcome.SUCCESS)
+    view = harness.view()
+    assert "2 · new best!" in texts(view.rating_card)
 
 
 def test_retry_asks_for_the_attempt(harness: Harness) -> None:

@@ -247,6 +247,46 @@ def test_the_rating_follows_the_attempts(harness: Harness) -> None:
     assert view.practice_spin.value() % 25 == 0 and view.practice_spin.value() > 1000
 
 
+def record(harness: Harness, mode: Mode, success: bool, seed: int = 0) -> None:
+    pool = load_pool(SMALL_POOL)
+    assert isinstance(pool, Pool)
+    harness.store.record_endgame_attempt(
+        AttemptResult(
+            position_id=pool.position_id(0),
+            target=Target.WIN,
+            orientation=0,
+            seed=seed,
+            mode=mode,
+            outcome=Outcome.SUCCESS if success else Outcome.FAILURE,
+            reason=Reason.CHANCE if success else Reason.MISTAKE,
+            position_rating=1000,
+            user_rating=1000,
+            user_moves=5,
+            duration_ms=1000,
+            threshold=85,
+        )
+    )
+
+
+def test_the_card_shows_the_rated_streak_once_there_is_one(harness: Harness) -> None:
+    """§12.14, §5.5: rated successes in a row; practice and retries count for neither."""
+    view = harness.view()
+    harness.checked(view)
+    assert not visible(view.streak_label)  # no streak yet
+    record(harness, Mode.PRACTICE, True)
+    view.refresh()
+    assert not visible(view.streak_label)
+    record(harness, Mode.NORMAL, True)
+    record(harness, Mode.HARD, True)
+    record(harness, Mode.RETRY, False)
+    view.refresh()
+    assert visible(view.streak_label) and view.streak_label.text() == "Streak 2 · best 2"
+    assert view.streak_label.toolTip().startswith("Rated endgames won or held in a row")
+    record(harness, Mode.HARDER, False)
+    view.refresh()
+    assert view.streak_label.text() == "Streak 0 · best 2"
+
+
 def test_statistics_is_always_offered(harness: Harness) -> None:
     view = harness.view()
     with harness.qtbot.waitSignal(view.stats_requested):

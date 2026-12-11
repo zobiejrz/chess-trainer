@@ -65,7 +65,11 @@ from chess_trainer.ui.opening_folder_dialog import (
     qt_folder_renamer,
 )
 from chess_trainer.ui.opening_library import LibraryKind, LibraryPage, pin_rect, play_rect
-from chess_trainer.ui.opening_stats_view import OpeningLineStatsView, OpeningStatsView
+from chess_trainer.ui.opening_stats_view import (
+    STREAK_COLUMN,
+    OpeningLineStatsView,
+    OpeningStatsView,
+)
 from chess_trainer.ui.opening_view import PIN_MIME_FORMAT, OpeningFolderView
 from chess_trainer.ui.pieces import scan_renderable
 from chess_trainer.ui.set_info_dialog import InfoViewer
@@ -348,8 +352,12 @@ def test_the_sidebar_lists_the_pins_then_the_folders_then_the_openings(
         "Unpin from Opening training"
     )
     assert view.delegate.tooltip(item, rect, rect.center()) == (
-        "Caro\nLearned: 50% · Practice: 50%"
+        "Caro\nLearned: 50% · Practice: 50%\nStreak 1 · best 1"  # the practice streak (§14.4)
     )
+    folder_item = view.rows[view.row_of("e4")]
+    assert isinstance(folder_item, CatalogItem) and folder_item.streak is None  # openings only
+    folder_rect = row_rect(view, "e4")
+    assert "Streak" not in view.delegate.tooltip(folder_item, folder_rect, folder_rect.center())
 
     asked: list[str] = []
     view.openings_library_requested.connect(lambda: asked.append("openings"))
@@ -784,9 +792,12 @@ def test_statistics_table_lists_every_opening_with_its_bar(
     play(store, clock, caro, OpeningMode.PRACTICE, 0, mistakes=1)
     view.refresh()
     assert view.texts() == [
-        ["Ruy", "Playing as White", "1", "Learned 0 / 1", "0%", ""],
-        ["Caro", "Playing as Black", "2", "Learned 1 / 2", "25%", ""],
+        ["Ruy", "Playing as White", "1", "Learned 0 / 1", "0%", "0 · best 0", ""],
+        ["Caro", "Playing as Black", "2", "Learned 1 / 2", "25%", "0 · best 1", ""],
     ]
+    header = view.table.horizontalHeaderItem(STREAK_COLUMN)
+    assert header is not None and header.text() == "Streak"
+    assert header.toolTip().startswith("Lines of this opening played in a row in practice")
     assert (view.bar(1).learn, view.bar(1).practice) == (0.5, 0.25)
     seen: list[Opening] = []
     view.opening_requested.connect(seen.append)

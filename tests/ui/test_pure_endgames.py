@@ -27,6 +27,7 @@ from chess_trainer.pure_endgames import (
 )
 from chess_trainer.pure_endgames.play import Ending, Failure, Mistake, Phase
 from chess_trainer.settings import Autoplay, AutoplayKind, Settings, SettingsStore
+from chess_trainer.stats import Streak
 from chess_trainer.tablebase.service import MoveEval, Result
 from chess_trainer.ui.pure_endgame_help import HELP, PureEndgameHelpDialog
 from chess_trainer.ui.pure_endgame_view import PureEndgameView
@@ -304,6 +305,71 @@ def test_retry_and_next(qtbot: QtBot, make_view: object) -> None:
     view.next_button.click()
     assert view.attempt.position is not first
     ready(qtbot, view)
+
+
+def solve(view: PureEndgameView) -> None:
+    move(view, "a1a8" if view.attempt.position.fen == KRK else "e7e8")  # type: ignore[union-attr]
+
+
+def test_the_streak_counts_perfect_positions_since_the_card_was_opened(
+    qtbot: QtBot, make_view: object
+) -> None:
+    """§12.19: a hint breaks it, a position left unfinished does neither, and opening the card
+    starts again; it lives in memory only."""
+    view = make_view(KRK, KQK)  # type: ignore[operator]
+    view.start("krk")
+    ready(qtbot, view)
+    streak = view.streak_label
+    assert streak.isVisibleTo(view) and streak.text() == "Streak 0 · best 0"
+    assert streak.toolTip().endswith("not saved")
+    for expected in ("Streak 1 · best 1", "Streak 2 · best 2"):
+        solve(view)
+        assert streak.text() == expected
+        view.next_button.click()
+        ready(qtbot, view)
+    view.next_button.click()  # left unfinished
+    ready(qtbot, view)
+    assert streak.text() == "Streak 2 · best 2"
+    view.hint_button.click()
+    assert streak.text() == "Streak 0 · best 2"
+    solve(view)  # not perfect: no hit
+    assert streak.text() == "Streak 0 · best 2"
+    view.retry_button.click()
+    solve(view)
+    assert streak.text() == "Streak 1 · best 2"
+    view.start("krk")  # the card opened again
+    ready(qtbot, view)
+    assert view.streak == Streak() and streak.text() == "Streak 0 · best 0"
+
+
+def test_a_mistake_or_a_failed_position_breaks_the_streak(qtbot: QtBot, make_view: object) -> None:
+    view = make_view(KQK)  # type: ignore[operator]
+    view.start("krk")
+    ready(qtbot, view)
+    move(view, "e7e8")
+    view.next_button.click()
+    ready(qtbot, view)
+    assert view.streak == Streak(1, 1, 0)
+    move(view, "e7f7")  # stalemates: taken back
+    assert view.streak == Streak(0, 1, 1) and view.streak_label.text() == "Streak 0 · best 1"
+
+    # no move can win in time (as in test_a_position_with_no_winning_move_left_is_a_failed_draw)
+    dead_end = "8/8/8/3k4/8/8/8/K1R5 w - - 98 50"
+    failed = make_view(KRK, dead_end)  # type: ignore[operator]
+    failed.start("krk")
+
+    def served(phase: Phase) -> bool:
+        return failed.attempt is not None and failed.attempt.phase is phase
+
+    qtbot.waitUntil(lambda: served(Phase.YOUR_MOVE) or served(Phase.FAILED))
+    if failed.attempt.position.fen == dead_end:
+        failed.next_button.click()  # KRK first
+        ready(qtbot, failed)
+    move(failed, "a1a8")
+    assert failed.streak == Streak(1, 1, 0)
+    failed.next_button.click()
+    qtbot.waitUntil(lambda: served(Phase.FAILED))
+    assert failed.streak == Streak(0, 1, 1)
 
 
 def autoplay(mode: Autoplay) -> Settings:

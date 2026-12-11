@@ -1,15 +1,15 @@
 """The statistics view: one run's cycles compared, and puzzles ranked by weakness. See SPEC.md §8.
 
-A thin view over the Qt-free `stats` report. It shows one run: the active run (a card's
-Statistics) or an ended one (the History page); the back button returns to where it was opened
-from. A set that is no longer loaded is shown from the log alone: no tiers, no rating bands and
-no replay. The *Cycles* tab summarises the selected cycle
-(tiles), lists every cycle, charts average time, accuracy, daily activity and accuracy by
-rating band (against the cycle before), and compares the selected cycle with the one before.
-The *Puzzles* tab is a sortable, filterable table, weakest puzzles first; each row's play
-button emits `review_requested` to replay the puzzle without recording anything (§7.1).
-Leaving the view for a review keeps its tab, scroll position, sort and filter. Every text is
-rebuilt after a language switch (§8.1).
+A thin view over the Qt-free `stats` report. It shows one run: the active run (a card's Statistics)
+or an ended one (the History page); the back button returns to where it was opened from. A set that
+is no longer loaded is shown from the log alone: no tiers, no rating bands and no replay. The
+*Cycles* tab summarises the selected cycle (tiles, and the set's training streak over every run,
+§5.5), lists every cycle, charts average time, accuracy, daily activity and accuracy by rating band
+(against the cycle before), and compares the selected cycle with the one before. The *Puzzles* tab
+is a sortable, filterable table, weakest puzzles first; each row's play button emits
+`review_requested` to replay the puzzle without recording anything (§7.1). Leaving the view for a
+review keeps its tab, scroll position, sort and filter. Every text is rebuilt after a language
+switch (§8.1).
 """
 
 from __future__ import annotations
@@ -64,6 +64,7 @@ from chess_trainer.stats import (
     PuzzleRow,
     RatingBand,
     StatsReport,
+    Streak,
     build_report,
     cycle_detail,
 )
@@ -605,9 +606,17 @@ class StatsView(QWidget):
         self.accuracy_tile = StatTile(tr_key("stats.tile_accuracy"))
         self.average_tile = StatTile(tr_key("stats.tile_average"))
         self.time_tile = StatTile(tr_key("stats.tile_time"))
+        self.streak_tile = StatTile(tr_key("stats.tile_streak"))
+        self._texts.bind(self.streak_tile.setToolTip, "streak.training_tip")
         tiles = QHBoxLayout()
         tiles.setSpacing(12)
-        for tile in (self.completion_tile, self.accuracy_tile, self.average_tile, self.time_tile):
+        for tile in (
+            self.completion_tile,
+            self.accuracy_tile,
+            self.average_tile,
+            self.time_tile,
+            self.streak_tile,
+        ):
             tiles.addWidget(tile, 1)
 
         self.cycle_table = QTableWidget(0, len(_CYCLE_HEADERS))
@@ -822,6 +831,7 @@ class StatsView(QWidget):
             self._body.setCurrentWidget(self.empty_label)
             return
         self._body.setCurrentWidget(self.tabs)
+        self._fill_streak_tile(report.streak)
         self._fill_cycle_table(report.cycles)
         self._fill_cycle_charts(report.cycles)
         self.puzzle_model.set_rows(report.puzzles, {row.cycle: row.number for row in report.cycles})
@@ -926,6 +936,15 @@ class StatsView(QWidget):
             format_time(summary.solve_time_ms),
             "" if days is None else tr("stats.over_days", count=days),
         )
+
+    def _fill_streak_tile(self, streak: Streak) -> None:
+        """The set's training streak over every run, whichever cycle is selected (§5.5)."""
+        note = (
+            tr("stats.streak_new_best")
+            if streak.new_best
+            else tr("stats.streak_note", best=streak.best)
+        )
+        self.streak_tile.set(f"{streak.current:,}", note)
 
     def _fill_band_chart(self, row: CycleRow, previous: CycleRow | None) -> None:
         """Accuracy by rating band in `row`'s cycle against `previous`'s; hidden for a set

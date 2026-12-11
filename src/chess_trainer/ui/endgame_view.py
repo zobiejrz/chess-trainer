@@ -9,7 +9,8 @@ counted on the UI thread whenever the page is shown or the settings change.
 
 The Rated endgames section is a title with Statistics beside it and the two-row card of the
 home screen's Rated puzzles (`ui/rated_card.py`): the user's endgame rating (provisional marked,
-the RD as a tooltip) with a Normal / Hard / Harder choice (kept for the run) and a play button,
+the RD as a tooltip) and rated-endgame streak (§5.5, once there is one) with a Normal / Hard /
+Harder choice (kept for the run) and a play button,
 and *Practice at a fixed rating* with a spin box and a play button. Rated endgames also need the
 bundled position pool, read in the same worker: one that does not read is named in the notice
 with a request to reinstall. Statistics is always available.
@@ -50,10 +51,12 @@ from chess_trainer.i18n import tr, tr_key
 from chess_trainer.pieceset import PieceSetScan
 from chess_trainer.pure_endgames import load_positions
 from chess_trainer.settings import Settings, SettingsStore
+from chess_trainer.stats import Streak, rated_streak
 from chess_trainer.storage import EventStore, Mode
 from chess_trainer.ui import rated_card
 from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.board_card import card_page
+from chess_trainer.ui.formatting import streak_text
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.pure_endgames_section import PositionsSource, PureEndgamesSection
 from chess_trainer.ui.rated_card import CardKeys, RatedCard, label
@@ -164,10 +167,11 @@ class PoolSource:
             return self._found
 
 
-def current_rating(store: EventStore, clock: Clock) -> glicko.Rating:
-    """The user's endgame rating now, from the attempt rows (§12.11)."""
-    points = glicko.history(store.endgame_attempts())
-    return glicko.current(points, clock.now().ts_ms)
+def rating_and_streak(store: EventStore, clock: Clock) -> tuple[glicko.Rating, Streak]:
+    """The user's endgame rating now (§12.11) and rated-endgame streak (§5.5), from the attempt
+    rows."""
+    rows = store.endgame_attempts()
+    return glicko.current(glicko.history(rows), clock.now().ts_ms), rated_streak(rows)
 
 
 def pool_problem_text(problem: PoolProblem) -> str:
@@ -287,6 +291,7 @@ class EndgameView(QWidget):
         self.stockfish_result: StockfishStatus | EngineProblem | None = None
         self.maia_result: MaiaStatus | EngineProblem | None = None
         self.rating = glicko.Rating()
+        self.streak = Streak()
         self._build()
         self.setStyleSheet(_STYLE)
         unsubscribe = settings.subscribe(self._on_settings)
@@ -350,6 +355,8 @@ class EndgameView(QWidget):
         self.card = RatedCard(KEYS)
         self.card.rated_row.installEventFilter(self)
         self.rating_label = self.card.rating_label
+        self.streak_label = self.card.streak_label
+        self._texts.bind(self.streak_label.setToolTip, "streak.endgame_tip")
         self.mode_buttons = self.card.mode_buttons
         self.play_button = self.card.play_button
         self.practice_spin = self.card.practice_spin
@@ -454,13 +461,15 @@ class EndgameView(QWidget):
         self._show_status()
 
     def refresh(self) -> None:
-        """Read the rating again (after an attempt, Erase data, a restore or merge)."""
+        """Read the rating and the streak again (after an attempt, Erase data, a restore or
+        merge)."""
         try:
-            self.rating = current_rating(self._store, self._clock)
+            self.rating, self.streak = rating_and_streak(self._store, self._clock)
         except Exception:  # a damaged log must not break the page; the log says why
             _log.exception("reading the endgame rating failed")
-            self.rating = glicko.Rating()
+            self.rating, self.streak = glicko.Rating(), Streak()
         self.card.show_rating(self.rating)
+        self._show_streak()
         self.pure_section.set_rating(self.rating.shown)
 
     def _on_settings(self, _settings: Settings) -> None:
@@ -589,6 +598,11 @@ class EndgameView(QWidget):
     def retranslate(self) -> None:
         self._texts.apply()
         self._show_status()
+        self._show_streak()
+
+    def _show_streak(self) -> None:
+        """The streak line under the caption, once there has been a streak (§12.14)."""
+        self.card.show_streak(streak_text(self.streak) if self.streak.best > 0 else None)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

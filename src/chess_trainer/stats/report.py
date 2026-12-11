@@ -10,12 +10,13 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
 from chess_trainer.clock import DEFAULT_ROLLOVER_HOUR
 from chess_trainer.setfile import PuzzleSet
+from chess_trainer.stats.streak import Streak, training_streak
 from chess_trainer.storage import EventStore, KnownSet, queries
 from chess_trainer.storage.queries import (
     Accuracy,
@@ -223,6 +224,8 @@ class StatsReport:
     """The selected run's number; `None` before cycle 1 is started."""
     bands: tuple[RatingBand, ...] = ()
     """The set's rating bands (`set_bands`); empty if no puzzle is rated."""
+    streak: Streak = field(default_factory=Streak)
+    """The set's training streak, over every run, not only the selected one (§5.5)."""
 
     def cycle(self, cycle: int) -> CycleRow | None:
         return next((row for row in self.cycles if row.cycle == cycle), None)
@@ -282,7 +285,8 @@ def build_report(
     rollover_hour: int = DEFAULT_ROLLOVER_HOUR,
     run: int | None = None,
 ) -> StatsReport:
-    """The cycle and puzzle statistics of one run of a registered set (default: the latest).
+    """The cycle and puzzle statistics of one run of a registered set (default: the latest),
+    and the set's training streak over every run.
 
     A set that is no longer loaded is passed as its `KnownSet`: the figures come from the log
     alone, without sections, tiers or ratings (§8)."""
@@ -323,6 +327,7 @@ def build_report(
         runs=tuple(runs),
         run=run,
         bands=set_bands(loaded) if loaded else (),
+        streak=training_streak(store, set_id),
     )
 
 

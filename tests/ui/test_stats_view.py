@@ -193,6 +193,28 @@ def test_accuracy_by_rating_band(view: StatsView, puzzle_set: PuzzleSet) -> None
     ]
 
 
+def test_the_streak_tile_spans_every_run(
+    view: StatsView, store: EventStore, clock: ManualClock, puzzle_set: PuzzleSet, history: None
+) -> None:
+    """The set's training streak over every run, whichever cycle or run is shown (§5.5)."""
+    view.show_set(puzzle_set)
+    tile = view.streak_tile
+    assert tile.caption_label.text() == "STREAK"
+    assert (tile.value_label.text(), tile.note_label.text()) == ("1", "Best 3 · every run")
+    assert tile.toolTip().startswith("Puzzles of this set solved in a row")
+    view.cycle_table.selectRow(0)
+    assert tile.value_label.text() == "1"  # not per cycle
+    play(store, clock, 4, seconds=10)
+    play(store, clock, 5, seconds=10)
+    view.refresh()
+    assert (tile.value_label.text(), tile.note_label.text()) == ("3", "Best 3 · every run")
+    store.record_run_archived(SET_ID, ArchiveReason.DELETED)
+    store.record_cycle_started(SET_ID, 1, HALVING)
+    play(store, clock, 0, seconds=10)
+    view.show_set(puzzle_set, run=1)  # an earlier run shows the same streak
+    assert (tile.value_label.text(), tile.note_label.text()) == ("4", "New best!")
+
+
 @pytest.mark.usefixtures("history")
 def test_selecting_a_cycle(view: StatsView, puzzle_set: PuzzleSet) -> None:
     view.show_set(puzzle_set)

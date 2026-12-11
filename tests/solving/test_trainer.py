@@ -14,6 +14,7 @@ from chess_trainer.scheduling import (
 )
 from chess_trainer.setfile import PuzzleSet
 from chess_trainer.solving import PuzzleSolver, SolvePhase, Trainer, Verdict
+from chess_trainer.stats import Streak
 from chess_trainer.storage import (
     Event,
     EventRejectedError,
@@ -123,6 +124,17 @@ def test_locate(trainer: Trainer) -> None:
     assert (location.index, location.count, location.index_in_section) == (2, 3, 0)
     assert (location.section.label, location.tier) == ("Hard 1", "Hard")
     assert trainer.locate(1).section.label == "Easy 1"
+
+
+def test_streak_follows_the_solves(trainer: Trainer) -> None:
+    assert trainer.streak() == Streak()
+    trainer.start_cycle()
+    solve_next(trainer)
+    assert trainer.streak() == Streak(1, 1, 0)
+    solve_next(trainer, wrong_first=True)
+    assert trainer.streak() == Streak(0, 1, 1)
+    solve_next(trainer)
+    assert trainer.streak() == Streak(1, 1, 1)
 
 
 # --- daily goal (§8): once per local day per set --------------------------------------------

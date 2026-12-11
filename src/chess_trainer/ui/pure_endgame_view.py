@@ -2,7 +2,9 @@
 
 The board (the puzzle view's `ChessBoardWidget`) and an info panel, laid out like the solving
 view. A thin controller over the Qt-free `pure_endgames.play.Attempt`: it forwards the user's
-moves and buttons and renders the attempt. Nothing is recorded.
+moves and buttons and renders the attempt. Nothing is recorded: the panel's streak (positions
+solved in a row without a mistake or a hint) lives in memory, from when the card was opened; a
+mistake, a hint or a failed attempt breaks it, a position left unfinished does neither.
 
 The Syzygy tables (the app's `TablebaseService`) are probed on the view's worker thread, which
 opens them on the first position; requests go there as queued signals and results come back to
@@ -18,10 +20,10 @@ stops the thread. A position the tables cannot judge ends in a message (logged).
 
 Move navigation (§7.2) as on the puzzle page: four arrow buttons step through the moves played
 (a `MoveHistory`); away from the live position the board takes no moves and no premoves, and the
-opponent's reply first returns the board there. Hint: the first click highlights the piece of the
-best move, the second adds the move as an arrow; nothing is counted. The "?" button opens the
-card's help window (`ui/pure_endgame_help.py`), the analysis button the position and the moves
-played on the analysis board (§15.6).
+opponent's reply first returns the board there. Hint: the first click highlights the piece of
+the best move, the second adds the move as an arrow; nothing is recorded, but it breaks the
+streak. The "?" button opens the card's help window (`ui/pure_endgame_help.py`), the analysis
+button the position and the moves played on the analysis board (§15.6).
 """
 
 from __future__ import annotations
@@ -64,12 +66,14 @@ from chess_trainer.pure_endgames.play import (
 )
 from chess_trainer.settings import AutoplayKind, Settings, SettingsStore
 from chess_trainer.solving.navigation import MoveHistory
+from chess_trainer.stats import Streak
 from chess_trainer.tablebase.service import MoveEval
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.autoplay import AutoplayBox
 from chess_trainer.ui.back import BackButton, BackLabel
 from chess_trainer.ui.board import ChessBoardWidget, SquareMark
+from chess_trainer.ui.formatting import streak_text
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import AnalysisButton, HelpButton, NavButton, NavIcon
 from chess_trainer.ui.pure_endgame_help import HelpViewer, qt_help_viewer
@@ -271,6 +275,8 @@ class PureEndgameView(QWidget):
         """The user navigated after the success: no auto-advance (§7.2 rule 5)."""
         self._autoplay_due = False
         """The position is won or held and only autoplay decides whether the next one follows."""
+        self.streak = Streak()
+        """Positions solved in a row since the card was opened (§12.19); never recorded."""
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._pending: Callable[[], None] | None = None
@@ -315,6 +321,8 @@ class PureEndgameView(QWidget):
         self.name_label = _label("cardName")
         self.task_label = _label("task")
         self.progress_label = _label("muted")
+        self.streak_label = _label("muted")
+        self._texts.bind(self.streak_label.setToolTip, "streak.pure_tip")
         self.status_label = _label("status")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.retry_button = self._button(tr_key("pure_endgames.session.retry"), self.retry)
@@ -361,6 +369,7 @@ class PureEndgameView(QWidget):
         layout.addWidget(self.name_label)
         layout.addWidget(self.task_label)
         layout.addWidget(self.progress_label)
+        layout.addWidget(self.streak_label)
         layout.addSpacing(10)
         layout.addWidget(self.status_label)
         layout.addStretch(1)
@@ -420,6 +429,7 @@ class PureEndgameView(QWidget):
             self._show_error(str(exc))
             return
         self.card = card
+        self.streak = Streak()
         self._serve(self._pick(card))
 
     def _pick(self, card: Card) -> Position:
@@ -536,6 +546,7 @@ class PureEndgameView(QWidget):
         self._hint_level = 0
         if mistake is not None:  # shown, then taken back, as a wrong puzzle move (§7 rule 5)
             attempt.take_back(mistake)
+            self._count(hit=False)
             self._sounds.play(Sound.WRONG)
             self.board.reject_move(self._settings.current.wrong_move_display_ms)
             self._render()
@@ -562,9 +573,12 @@ class PureEndgameView(QWidget):
         self._set_interactive(attempt.phase is Phase.YOUR_MOVE)
         self._render()
         if attempt.phase is Phase.SUCCESS:
+            if attempt.perfect:
+                self._count(hit=True)
             self._sounds.play(Sound.SOLVED)
             self._auto_advance()
         elif attempt.phase is Phase.FAILED:  # a draw: the user retries or moves on
+            self._count(hit=False)
             self._sounds.play(Sound.WRONG)
         elif attempt.phase is Phase.YOUR_MOVE:
             self._when_board_idle(self._play_premove)
@@ -573,6 +587,11 @@ class PureEndgameView(QWidget):
         attempt = self.attempt
         if attempt is not None and attempt.phase is Phase.YOUR_MOVE:
             self.board.execute_premove()  # may be judged at once
+
+    def _count(self, *, hit: bool) -> None:
+        """One more outcome for the session's streak (§12.19), shown at once."""
+        self.streak = self.streak.then(hit)
+        self._show_streak()
 
     def _auto_advance(self) -> None:
         """The position is won or held: autoplay decides (§7 rule 6)."""
@@ -613,6 +632,7 @@ class PureEndgameView(QWidget):
         if move is None:
             return
         self._hint_level = min(2, self._hint_level + 1)
+        self._count(hit=False)
         annotations = self.board.annotations()
         annotations.clear()
         annotations.toggle_highlight(move.from_square, AnnotationColor.YELLOW)
@@ -781,6 +801,10 @@ class PureEndgameView(QWidget):
         self.back_button.retranslate()
         self._render()
 
+    def _show_streak(self) -> None:
+        self.streak_label.setText(streak_text(self.streak))
+        self.streak_label.setVisible(self.card is not None and self._error is None)
+
     def progress_text(self) -> str:
         attempt = self.attempt
         if attempt is None:
@@ -817,6 +841,7 @@ class PureEndgameView(QWidget):
         self.task_label.setVisible(attempt is not None)
         self.progress_label.setText(self.progress_text())
         self.progress_label.setVisible(attempt is not None and self._error is None)
+        self._show_streak()
         text, tone = self.status()
         self._set_status(text, tone)
         self.retry_button.setEnabled(attempt is not None and self._error is None)

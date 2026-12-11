@@ -64,6 +64,8 @@ from chess_trainer.storage import (
     EventStore,
     Mode,
     Outcome,
+    PuzzleAttemptResult,
+    PuzzleReason,
     Reason,
     SchemaVersionError,
     Target,
@@ -992,6 +994,22 @@ def test_rated_puzzles_from_the_home_screen(
     solving.back_button.click()
     assert window.current_view() is home
     assert home.rated.rating.shown < 1000  # the home screen reads the new rating
+    assert home.rated.streak_label.isHidden()  # a failure: no streak yet
+    window._store.record_puzzle_attempt(
+        PuzzleAttemptResult(
+            pool_id=attempt.pool_id,
+            puzzle_index=attempt.puzzle_index,
+            mode=Mode.NORMAL,
+            outcome=Outcome.SUCCESS,
+            reason=PuzzleReason.SOLVED,
+            puzzle_rating=attempt.puzzle_rating,
+            user_rating=attempt.user_rating,
+            duration_ms=1000,
+        )
+    )
+    home.refresh()
+    assert not home.rated.streak_label.isHidden()
+    assert home.rated.streak_label.text() == "Streak 1 · best 1"  # read from the log
     window.close()
 
 
@@ -1535,6 +1553,34 @@ def test_practice_shows_the_move_only_after_a_mistake_and_the_selector_picks_a_l
     window.close()
 
 
+def test_the_opening_panel_shows_the_practice_streak_in_practice_mode(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    """§14.5, §5.5: a clean practice line extends the streak, a mistake breaks it at once; learn
+    mode hides it."""
+    window = opening_window(qtbot, tmp_path, clock)
+    window.sidebar.page_buttons[Page.OPENINGS].click()
+    play_row(window, "Open game")  # learn mode
+    solving = window.solving
+    streak = solving.opening_streak_label
+    assert not streak.isVisibleTo(solving)
+    solving.mode_buttons[OpeningMode.PRACTICE].click()
+    assert streak.isVisibleTo(solving) and streak.text() == "Streak 0 · best 0"
+    assert streak.toolTip().startswith("Lines of this opening played in a row in practice")
+    solving.choose_line(1)
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    make_move(window, "d7d5")
+    assert solving.status_text() == "Solved"
+    assert streak.text() == "Streak 1 · best 1"
+    solving.choose_line(1)
+    qtbot.waitUntil(lambda: solving.board.is_interactive())
+    make_move(window, "a7a6")
+    assert streak.text() == "Streak 0 · best 1"  # the recorded mistake breaks it at once
+    solving.mode_buttons[OpeningMode.LEARN].click()
+    assert not streak.isVisibleTo(solving)
+    window.close()
+
+
 class DrawRecorder(random.Random):
     """A seeded random source that records each practice draw: its weights and the line."""
 
@@ -1642,4 +1688,5 @@ def test_a_hint_in_an_opening_counts_as_a_mistake(
     make_move(window, "d7d5")
     assert solving.status_text() == "Solved"
     assert solving.opening_progress_label.text() == "Learned 0 / 2 · Practice 0%"  # a mistake
+    assert solving.opening_streak_label.text() == "Streak 0 · best 0"  # no streak either
     window.close()

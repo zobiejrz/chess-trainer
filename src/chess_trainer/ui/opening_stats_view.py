@@ -1,10 +1,10 @@
 """The opening statistics: a table of openings and, per opening, a table of its lines.
 See SPEC.md §14.6.
 
-`OpeningStatsView` lists every loaded opening with its learn and practice progress and the
-two-layer bar; clicking a row asks for that opening's `OpeningLineStatsView`, which tabulates
-each line's learn attempts and its practice window (the latest 30 practice attempts). Every
-figure is derived from the event log and read again each time a page is shown.
+`OpeningStatsView` lists every loaded opening with its learn and practice progress, its practice
+streak and the two-layer bar; clicking a row asks for that opening's `OpeningLineStatsView`, which
+tabulates each line's learn attempts and its practice window (the latest 30 practice attempts).
+Every figure is derived from the event log and read again each time a page is shown.
 """
 
 from __future__ import annotations
@@ -58,9 +58,11 @@ OPENING_HEADERS = (
     tr_key("openings.stats.column.lines"),
     tr_key("openings.stats.column.learned"),
     tr_key("openings.stats.column.practice"),
+    tr_key("openings.stats.column.streak"),
     tr_key("openings.stats.column.progress"),
 )
-BAR_COLUMN = 5
+STREAK_COLUMN = 5
+BAR_COLUMN = 6
 LINE_HEADERS = (
     tr_key("openings.lines.column.number"),
     tr_key("openings.lines.column.line"),
@@ -196,8 +198,8 @@ class _Page(QWidget):
 
 
 class OpeningStatsView(_Page):
-    """Every opening with its learn and practice progress (§14.6); a click on a row emits
-    `opening_requested`."""
+    """Every opening with its learn and practice progress and practice streak (§14.6); a click
+    on a row emits `opening_requested`."""
 
     opening_requested = Signal(object)
     """The `Opening` whose line statistics to show."""
@@ -254,10 +256,17 @@ class OpeningStatsView(_Page):
                     SortItem(f"{opening.line_count:,}", opening.line_count),
                     SortItem(learned, p.learn),
                     SortItem(format_score(p.practice), p.practice),
+                    SortItem(
+                        tr("openings.stats.streak", current=p.streak.current, best=p.streak.best),
+                        (p.streak.current, p.streak.best),
+                    ),
                     SortItem("", (p.learn, p.practice)),
                 ]
             )
         self._set_rows(rows, OPENING_HEADERS)
+        header = self.table.horizontalHeaderItem(STREAK_COLUMN)
+        if header is not None:
+            header.setToolTip(tr("streak.opening_tip"))
         for r in range(self.table.rowCount()):
             p = self._rows[self._position(r)][1]
             bar = DualProgressBar()

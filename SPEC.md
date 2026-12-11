@@ -862,7 +862,34 @@ not `ts_ms` and not `id`; in a log written by one device it is the `id` order.
 - **Daily progress** per local day: puzzles *first* solved in their cycle that
   day (and how many of those first try), wrong attempts that day, and the
   solve time of presentations started that day.
-- **Solved today**, streaks, per-tier/section breakdowns, cycle-over-cycle
+- **Streak** (puzzles solved in a row): a fold of *hits* and *misses* in log order.
+  *Current* = the hits since the last miss; *best* = the longest run of hits; a *new best* = the
+  current streak is longer than every streak that ended before it began, and one of those was
+  at least 1 (so neither a first-ever streak nor a tie is a new best). There are four, each
+  derived and never stored, so Erase data, deleting a run (its hits and misses go with its
+  events), a restore, a merge and Undo re-derive them (§5.1):
+  - **Training streak**, per set, over the set's effective log across every cycle and run (not
+    per cycle or run). A *miss* is every `move_attempted` with `correct = 0` (a hint included,
+    §7 rule 9). A *hit* is the first `puzzle_solved` of a puzzle in a cycle, if that puzzle is
+    first-try correct in the cycle (judged over the whole cycle, so in a merged log another
+    device's mistake on it in that cycle denies the hit, as it denies first-try correct,
+    §16.2). A later solve of a puzzle already missed or already solved in the cycle neither
+    extends nor breaks it; review and free play record nothing, so they never touch it.
+  - **Rated-puzzle streak**, over the puzzle attempts (§17.3) with `rated = 1`, in log order: a
+    `success` is a hit, a `failure` a miss. Practice attempts neither extend nor break it.
+  - **Rated-endgame streak**, over the endgame attempts (§12.10) with `rated = 1`, in log
+    order: a `success` is a hit, a `failure` a miss. Practice and retry attempts neither extend
+    nor break it.
+  - **Practice streak**, per opening (§14.3), over the opening's effective log across every
+    cycle and run, counting only practice presentations (`{"mode": "practice"}`): a *miss* is
+    every `move_attempted` with `correct = 0` of one (a hint included), finished or not; a
+    *hit* is the `puzzle_solved` of one without such a mistake. Learn mode neither extends nor
+    breaks it; repertoire practice (§14.8) records nothing, so it never touches it.
+
+  A Pure Endgames card also counts positions solved in a row, in memory only (§12.19).
+  Streaks are shown as text only (§8, §12.14–§12.16, §12.19, §14.4–§14.6, §17.6): a new best
+  has no popup and no sound.
+- **Solved today**, per-tier/section breakdowns, cycle-over-cycle
   comparisons.
 - **Endgames** (over every endgame attempt, in log order): the endgame rating and its history
   (§12.11), the positions served and when (§12.12), and the statistics of §12.16.
@@ -1191,8 +1218,10 @@ included; it is disabled otherwise. Rated endgames have no pause.
   ("Cycle *n* of *planned*", numbered within the run, §6.2) and puzzles solved
   in it; the cycle day ("Day *d* of *length*", day 1 being the cycle's start
   day, with how far past the deadline it is), "Starts on *date*" before a
-  planned start, or that the cycle is complete; and today's progress against
-  the quota (§6.4) with a progress bar. The primary button reads:
+  planned start, or that the cycle is complete; today's progress against
+  the quota (§6.4) with a progress bar; and, once the set has a training streak (§5.5; best at
+  least 1), "Streak *n* · best *b*", or "Streak *n* · new best!" when it is a new best (muted;
+  the tooltip explains it). The primary button reads:
   - "Start" (nothing solved yet in the cycle), "Start early" (before the
     planned start day; its tooltip says when the run starts) or "Continue":
     opens the set.
@@ -1294,7 +1323,10 @@ included; it is disabled otherwise. Rated endgames have no pause.
     progress, complete or abandoned), accuracy, *average time* (mean solve
     time of the puzzles solved in the cycle) and time spent (summed solve
     time) with its duration in days; accuracy and average time also show the
-    change against the previous cycle (accuracy in percentage points). A
+    change against the previous cycle (accuracy in percentage points). A fifth
+    tile, *Streak*, shows the set's training streak (§5.5): the current streak
+    with "Best *b* · every run", or "New best!"; it is set-wide, over every
+    run, whichever cycle or run is shown. A
     table lists every cycle with its start day, status, solved count,
     accuracy and average time (each with that change), time spent, duration
     and wrong attempts. Column charts show average time and accuracy per
@@ -1337,7 +1369,9 @@ included; it is disabled otherwise. Rated endgames have no pause.
   it stays paused after) and shows the About dialog (§14.10) of the set, the opening or, in
   repertoire practice, the practised folder (nothing for a set or opening that is no longer
   loaded); set name; cycle ("Cycle *n* of
-  *planned*") with its due date (or planned start); today's quota and progress; puzzle number (overall and "section
+  *planned*") with its due date (or planned start); in training only, the set's training streak
+  (§5.5) under it, as on the home screen card but shown also before the first hit ("Streak 0 ·
+  best 0"), re-read after every solve, recorded wrong move and hint; today's quota and progress; puzzle number (overall and "section
   label #n") and, below it, the puzzle's rating ("rated *r*") if it has one (§3.4); status line ("Your move", "Wrong — try again", "Solved");
   elapsed-time display; a centred row of four arrow buttons painted in code
   (first, previous, next, live; §7.2; keys Home, ←, →, End) directly above
@@ -2654,7 +2688,10 @@ The first section is **Rated endgames**. Its title has **Statistics**
 screen's Rated puzzles card (§17.6; the shared `ui/rated_card.py`), except that the first row
 is twice as tall as its content needs:
 
-- **Endgame rating** ("Real endgames against a human-like opponent"): the user's rating (§12.11; provisional marked) with its RD as a tooltip, a compact
+- **Endgame rating** ("Real endgames against a human-like opponent"): the user's rating (§12.11; provisional marked) with its RD as a tooltip; once there is a
+  rated-endgame streak (§5.5; best at least 1), "Streak *n* · best *b*" or "Streak *n* · new
+  best!" under the caption (muted, with a tooltip saying practice and retries do not count), as
+  on the Rated puzzles card (§17.6); a compact
   Normal / Hard / Harder segmented selector (Normal first; kept for the run of the app; each
   mode's tooltip names its offset) and a round play button, which opens the session (§12.15) in
   that mode;
@@ -2711,7 +2748,10 @@ the endgame page. The board is the puzzle view's `ChessBoardWidget`, oriented fo
 (after the orientation, §12.6); appearance settings, premoves and the user's arrows and
 highlights apply as there; the sidebar collapses as in the solving view.
 
-**Panel**: back; the mode ("Rated · Normal", "Practice · 1600", "Retry"); the task ("White to
+**Panel**: back; the mode ("Rated · Normal", "Practice · 1600", "Retry"); in a rated session
+(Normal, Hard, Harder) the rated-endgame streak (§5.5) under it, as on the card but shown from
+the first position on ("Streak 0 · best 0"), read when the session starts and again after each
+recorded rated attempt, so a new best shows the moment it is reached; the task ("White to
 play and win", "Black to play and hold the draw"); "Position rated *r*"; the chance meter (the
 user's chance as a bar and a percentage, the threshold marked on it, "—" before the first
 reading); for a draw target "Held *n* of 10"; the stall warning ("No progress for 8 moves: make
@@ -2750,7 +2790,9 @@ when the page is shown and after Erase data, a restore, merge or undo (`endgames
 Qt-free):
 
 - **Rating**: the current rating (provisional marked) ± RD, the peak rating (the highest after
-  any rated attempt while RD ≤ 110), rated attempts and their success rate;
+  any rated attempt while RD ≤ 110), rated attempts and their success rate, and the
+  rated-endgame streak (§5.5) as "*n* · best *b*" (or "*n* · new best!"), with the card's
+  tooltip;
 - **Rating over time**: a line of the rating after each local day's last rated attempt (§6.1),
   with a band of ± RD;
 - **By mode**: Normal, Hard, Harder, Practice and Retry, each with attempts, successes, the
@@ -2903,7 +2945,7 @@ service's reason.
 `MainWindow.open_pure_endgame(card_id)` opens it (the sidebar collapses, as for the session
 view) and its back button returns to the endgame page. It plays like a puzzle (§7) where that
 fits: the same board, sounds, premoves, hints and move navigation. Nothing is recorded, no event
-and no setting.
+and no setting (the streak below lives in memory).
 
 - **Serving.** A random position of the card, never the one just played when the card has
   another; the user plays the side to move (the board oriented for it). The tables are probed on
@@ -2952,8 +2994,14 @@ and no setting.
   dropped); the opponent's reply first returns the board to the live position. Retry and Next
   position start navigation afresh.
 - **Hint**: while it is the user's move at the live position, the first click highlights the
-  piece of the best move (§12.18), the second adds the move as an arrow. It costs nothing; a move
-  starts the hints over.
+  piece of the best move (§12.18), the second adds the move as an arrow. Nothing is recorded,
+  but it breaks the streak; a move starts the hints over.
+- **Streak**: under the moves (or held moves) the panel counts the positions solved in a row
+  since the card was opened, "Streak *n* · best *b*" (or "Streak *n* · new best!", §5.5), muted, with a tooltip
+  saying it is not saved. A perfect success (as for autoplay) extends it; every mistake, every
+  hint click and a failed position break it; a position left with Retry or Next position before
+  its end does neither. It starts again from 0 each time the card is opened and is never
+  recorded.
 - **How to play**: a "?" button at the top right of the panel opens a modal window (title "How to
   play: *card name*") with the card's name and goal and a few short steps on how to win or hold
   it, each with a diagram where one helps (in the user's board colours and pieces, captioned
@@ -3988,6 +4036,9 @@ is derived from the event log over all cycles and runs; nothing is stored
 - **Practice score** of a line = attempts without a mistake in its window / attempts in its
   window; 0 with an empty window. **Practice progress** of an opening = the mean practice score
   of its lines (unpractised lines count 0).
+- **Practice streak** of an opening: its lines played in a row in practice without a mistake
+  (§5.5): a practice attempt without a mistake extends it, every mistake of a practice
+  presentation (finished or not) breaks it; learn mode does neither. A folder has none.
 
 Both are in 0..1; percentages are whole numbers and 100% only means exactly 1.0, as in §12.16.
 
@@ -4050,7 +4101,9 @@ and nothing scrolls sideways.
   lines or a folder's loaded openings, the two-layer progress bar of §14.3 and the pin toggle),
   laid out for the sidebar: the name on a line of its own, under it the subtitle and a short
   progress bar, and a round green **play button** with a white triangle left of the pin. The
-  row's tooltip is the name and "Learned: *l*% · Practice: *p*%"; over the play button it says
+  row's tooltip is the name and "Learned: *l*% · Practice: *p*%", and for an opening with a
+  practice streak (best at least 1) "Streak *n* · best *b*" (or "Streak *n* · new best!") on a
+  third line; over the play button it says
   what the button does ("Train the lines of *name*", "Show the openings in *name*"), over the pin
   what the pin toggle's does.
   - A **click** on an opening's row highlights it and shows the opening's position on the board,
@@ -4136,7 +4189,10 @@ Training an opening (from a row, a card or a menu) opens it in the solving view 
     only before a move number (`10.`, `8...Kg8`), never inside a move; its continuation lines are
     indented by `3` average characters.
 - The panel shows the opening's name, the mode toggle, the progress bar with "Learned *n* /
-  *lines* · Practice *p*%", the line selector, and the line as "Opening #*n* of *lines*" (in place
+  *lines* · Practice *p*%", in practice mode the opening's practice streak under it ("Streak *n*
+  · best *b*" or "Streak *n* · new best!", muted, from the first line on; read again after every
+  solve, recorded mistake and hint, with a tooltip saying learn mode does not count), the line
+  selector, and the line as "Opening #*n* of *lines*" (in place
   of the puzzle number and section), and "Hint" (§7 rule 9). "Next" and autoplay (§7 rule 6, with
   the openings' choice: "On success" only after a line played without a mistake or a hint)
   present the next line of the mode.
@@ -4149,8 +4205,9 @@ Training an opening (from a row, a card or a menu) opens it in the solving view 
 
 A page of its own (its back button, or the platform Back shortcut, returns to the page it was
 opened from, §14.9) with a table: one row per loaded opening, sorted by side (White first) then name, with the
-name, the side, the number of lines, "Learned *n* / *lines*", the practice progress and, at the
-right, the two-layer progress bar (§14.3). Clicking a row opens that opening's **line
+name, the side, the number of lines, "Learned *n* / *lines*", the practice progress, the practice
+streak as "*n* · best *b*" (§14.3; sorted by the current streak, then the best; the header's
+tooltip explains it) and, at the right, the two-layer progress bar (§14.3). Clicking a row opens that opening's **line
 statistics**, a page with a table of one row per line ("← Opening statistics" returns; opened
 from a card's or row's "Statistics", §14.9, its back button returns to that page instead):
 
@@ -5441,7 +5498,9 @@ while RD > 110), computed by the same code over the puzzle attempts.
 The home screen's **Rated puzzles** section (§8; `ui/rated_puzzles_section.py`), title "Rated
 puzzles", holds one card with two rows (styled as the Puzzle sets table):
 
-- **Puzzle rating**: the user's rating (provisional marked; the RD as a tooltip), a compact
+- **Puzzle rating**: the user's rating (provisional marked; the RD as a tooltip), once there is
+  one (best at least 1) the rated-puzzle streak (§5.5) under the caption ("Streak *n* · best *b*"
+  or "Streak *n* · new best!", muted, with a tooltip saying practice does not count), a compact
   Normal / Hard / Harder segmented selector (Normal first; kept for the run of the app) and a round play button that
   opens a run in that mode.
 - **Practice at a fixed rating** ("Not rated: puzzles at or near the rating you choose."): a spin
@@ -5450,10 +5509,12 @@ puzzles", holds one card with two rows (styled as the Puzzle sets table):
 
 On the solving page a run is labelled "Rated puzzles · *mode*" or "Practice · *rating*"; the panel
 counts the puzzles played and, after each decision, says "Solved" or "Failed" with, in a rated
-mode, the new rating and its change (e.g. "Failed · rating 987 (−13)"). The puzzle's rating is
+mode, the new rating and its change (e.g. "Failed · rating 987 (−13)"); in a rated mode (not in
+practice) a last line gives the rated-puzzle streak as on the card, from the first puzzle on
+("Streak 0 · best 0"), so a new best shows the moment it is reached. The puzzle's rating is
 shown ("Rated 983"); its place in the pool, the About button, the analysis button and free play's
 "nothing is recorded" note are not. Back returns to the home screen, which
-reads the rating afresh.
+reads the rating and the streak afresh.
 
 The section reads the pool (§17.2) in a worker thread when first shown, as the endgame page checks
 its pool (§12.14). Until it has read, both play buttons are disabled and the section says "Loading

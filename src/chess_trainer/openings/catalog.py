@@ -19,6 +19,7 @@ from enum import StrEnum
 
 from chess_trainer import chesscore
 from chess_trainer.openings.folders import Pin, PinKind
+from chess_trainer.stats.streak import Streak
 
 OTHER_LETTER = "#"
 """The header of names that do not start with a letter."""
@@ -50,6 +51,8 @@ class CatalogItem:
     """When it was last trained (epoch ms); `None` if never."""
     side: chesscore.Color | None = None
     """The side the user plays an opening as; `None` for a folder."""
+    streak: Streak | None = None
+    """An opening's practice streak (§14.3); `None` for a folder."""
 
 
 @dataclass(frozen=True, slots=True)

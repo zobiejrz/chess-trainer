@@ -22,6 +22,7 @@ from chess_trainer.openings.training import read_progress
 from chess_trainer.scheduling import CycleManager
 from chess_trainer.scheduling.cycles import RunStatus
 from chess_trainer.stats.report import build_report
+from chess_trainer.stats.streak import Streak, training_streak
 from chess_trainer.storage import (
     ArchiveReason,
     AttemptResult,
@@ -267,6 +268,8 @@ def figures(store: EventStore) -> dict[str, object]:
         "sets": store.sets_with_runs(),
         "tagged": store.has_tagged_presentations(SET),
         "first_solves": {c.cycle: store.first_solves(SET, c.cycle) for c in cycles},
+        "solves_and_mistakes": store.solves_and_mistakes(SET),
+        "streak": training_streak(store, SET),
         "cycles": cycles,
         "runs": runs,
         "summaries": queries.cycle_summaries(store, SET),
@@ -357,6 +360,17 @@ def test_a_cycle_started_after_an_archive_starts_a_new_run(pair: Pair, tmp_path:
     assert set(pair.merged.first_solves(SET, 1)) == {0, 1}
     state = CycleManager(pair.merged).state(SET)
     assert state is not None and (state.cycle, state.program_cycle) == (2, 2)
+
+
+def test_a_mistake_on_another_device_denies_the_streak_hit(pair: Pair, tmp_path: Path) -> None:
+    log = pair.log
+    log.cycle(A, 0, 1, 1)
+    log.solve(A, 1, 1, 1)  # a hit
+    log.solve(A, 2, 1, 0)  # solved cleanly on A …
+    log.solve(B, 3, 1, 0, wrong=True)  # … but B missed it in the same cycle: not a hit
+    log.solve(B, 4, 1, 2)
+    written(pair, tmp_path).check()
+    assert training_streak(pair.merged, SET) == Streak(current=1, best=1, previous_best=1)
 
 
 def test_tagged_presentations_follow_the_rules(pair: Pair, tmp_path: Path) -> None:

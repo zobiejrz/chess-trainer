@@ -107,7 +107,7 @@ if TYPE_CHECKING:  # the pages built on first use, and what only they need (see 
     from chess_trainer.player_eval.services import PlayerEvalServices
     from chess_trainer.pure_endgames.play import Tables
     from chess_trainer.savefile import Problem
-    from chess_trainer.stats import HistoryRow
+    from chess_trainer.stats import HistoryRow, Streak
     from chess_trainer.storage import EndgameAttempt, Mode
     from chess_trainer.ui.about_dialog import AboutDialog
     from chess_trainer.ui.analysis.page import AnalysisPage
@@ -1373,6 +1373,11 @@ def create_main_window(
 
             return puzzle_rating(store.puzzle_attempts(), store.clock.now().ts_ms)
 
+        def current_puzzle_streak() -> Streak:
+            from chess_trainer.stats import rated_streak
+
+            return rated_streak(store.puzzle_attempts())
+
         home = HomeView(
             library,
             trainer_for,
@@ -1380,6 +1385,7 @@ def create_main_window(
             dialogs=dialogs,
             plan=plan,
             puzzle_rating=current_puzzle_rating,
+            puzzle_streak=current_puzzle_streak,
             puzzle_pool_check=read_puzzle_pool,
         )
         players = PlayerRegistry(settings)

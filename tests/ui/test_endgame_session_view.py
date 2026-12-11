@@ -266,6 +266,30 @@ def test_a_rated_attempt_shows_the_new_rating_and_its_change(harness: Harness) -
     assert Sound.SOLVED in harness.sounds.played
 
 
+def test_a_rated_session_shows_the_rated_streak(harness: Harness) -> None:
+    """§12.15, §5.5: the streak line in the rated modes, read from the log; practice hides it."""
+    view = start(harness, Mode.NORMAL, None)
+    streak = view.streak_label
+    assert streak.isVisibleTo(view) and streak.text() == "Streak 0 · best 0"
+    assert streak.toolTip().startswith("Rated endgames won or held in a row")
+    play(view, "g1g8")  # mate: a rated success
+    assert streak.text() == "Streak 1 · best 1"
+    view.start(Mode.PRACTICE, WIN_RATING)
+    users_turn(harness.qtbot, view)
+    assert not streak.isVisibleTo(view)
+    view.hint_button.click()  # a practice failure: the streak is untouched
+    view.start(Mode.HARD, None)
+    users_turn(harness.qtbot, view)
+    assert streak.isVisibleTo(view) and streak.text() == "Streak 1 · best 1"
+    view.hint_button.click()  # fails the rated attempt
+    assert streak.text() == "Streak 0 · best 1"
+    assert [(r.mode, r.outcome) for r in harness.store.endgame_attempts()] == [
+        (Mode.NORMAL, Outcome.SUCCESS),
+        (Mode.PRACTICE, Outcome.FAILURE),
+        (Mode.HARD, Outcome.FAILURE),
+    ]
+
+
 def test_a_draw_target_shows_held_moves_and_completes_on_the_chance(harness: Harness) -> None:
     view = start(harness, Mode.PRACTICE, DRAW_RATING)
     assert view.task_label.text() == "White to play and hold the draw"

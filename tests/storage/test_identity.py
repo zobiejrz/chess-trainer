@@ -320,6 +320,29 @@ def test_first_solves_follow_the_log_order(
     assert store.first_solves(set_id, 1)[0].ts_ms == started.ord + 2  # theirs came first
 
 
+def test_solves_and_mistakes_follow_the_log_order(
+    store: EventStore, set_id: uuid.UUID, other: sqlite3.Connection, clock: ManualClock
+) -> None:
+    started = store.record_cycle_started(set_id, 1, HALVING)
+    clock.advance(minutes=10)
+    shown = store.record_puzzle_shown(set_id, 0)
+    store.record_move(shown.id, 0, "e2e4", True, solves=True)
+    theirs = insert_other(other, 1, started.ord + 1, "puzzle_shown", set_id, puzzle_index=1)
+    insert_other(
+        other,
+        2,
+        started.ord + 2,
+        "move_attempted",
+        set_id,
+        puzzle_index=1,
+        shown_id=theirs,
+        ply=0,
+        move_uci="a2a3",
+        correct=0,
+    )
+    assert store.solves_and_mistakes(set_id) == [(1, 1, False), (1, 0, True)]  # theirs first
+
+
 def test_connect_alone_gives_a_device_id_but_no_name(path: Path) -> None:
     conn = connect(path)
     assert sync_meta.device_id(conn) != NO_ORIGIN

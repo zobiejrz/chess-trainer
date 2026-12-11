@@ -382,6 +382,39 @@ def test_event_filters(store: EventStore, set_id: uuid.UUID) -> None:
     assert store.event(10_000) is None
 
 
+def test_solves_and_mistakes(store: EventStore, set_id: uuid.UUID) -> None:
+    """Every solve and wrong move (hints included) of the set, every cycle, in log order; no
+    presentation, correct move or other event, and nothing of another set (§5.5 *Streak*)."""
+    other = uuid.uuid4()
+    store.register_set(other, bytes(32), "Other", 3)
+    store.record_cycle_started(other, 1, HALVING)
+    elsewhere = store.record_puzzle_shown(other, 0)
+    store.record_move(elsewhere.id, 0, "a2a3", False)
+    assert store.solves_and_mistakes(set_id) == []
+    store.record_cycle_started(set_id, 1, HALVING)
+    a = store.record_puzzle_shown(set_id, 3)
+    store.record_move(a.id, 0, "a2a3", False)
+    store.record_move(a.id, 0, "e2e4", True)
+    store.record_move(a.id, 2, "g1f3", True, solves=True)
+    b = store.record_puzzle_shown(set_id, 1)
+    store.record_move(b.id, 0, "e2e4", False, hint=1)
+    store.record_move(b.id, 0, "e2e4", False, hint=2)
+    store.record_move(b.id, 0, "e2e4", True, solves=True)
+    store.record_goal_reached(set_id, 1, 2)
+    store.record_cycle_started(set_id, 2, HALVING)
+    c = store.record_puzzle_shown(set_id, 3)
+    store.record_move(c.id, 0, "e2e4", True, solves=True)
+    assert store.solves_and_mistakes(set_id) == [
+        (1, 3, False),
+        (1, 3, True),
+        (1, 1, False),
+        (1, 1, False),
+        (1, 1, True),
+        (2, 3, True),
+    ]
+    assert store.solves_and_mistakes(other) == [(1, 0, False)]
+
+
 def test_persists_across_reopen(tmp_path: Path, clock: ManualClock) -> None:
     set_id = uuid.uuid4()
     with EventStore.open(tmp_path / "db.sqlite3", clock) as store:
@@ -450,6 +483,28 @@ def test_a_read_again_is_kept_until_the_log_changes(
     store.record_move(shown.id, 0, "e2e4", False)
     assert len(store.events(set_id, types=PUZZLE_EVENT_TYPES)) == len(first) + 1
     store._conn.set_trace_callback(None)
+
+
+def test_the_streak_read_is_kept_until_the_log_changes(
+    tmp_path: Path, store: EventStore, set_id: uuid.UUID, cycle: int
+) -> None:
+    shown = store.record_puzzle_shown(set_id, 0)
+    store.record_move(shown.id, 0, "a2a3", False)
+    first = store.solves_and_mistakes(set_id)
+    statements: list[str] = []
+    store._conn.set_trace_callback(statements.append)
+    again = store.solves_and_mistakes(set_id)
+    assert again == first == [(cycle, 0, False)] and again is not first
+    assert not [s for s in statements if "FROM events" in s]
+    store._conn.set_trace_callback(None)
+    store.record_move(shown.id, 0, "e2e4", True, solves=True)  # this store's write
+    assert store.solves_and_mistakes(set_id) == [(cycle, 0, False), (cycle, 0, True)]
+    with EventStore.open(tmp_path / "trainer.sqlite3", store.clock) as other:  # another instance
+        mistake = other.record_puzzle_shown(set_id, 1)
+        other.record_move(mistake.id, 0, "a2a3", False)
+    assert store.solves_and_mistakes(set_id)[-1] == (cycle, 1, False)
+    store.erase_history()
+    assert store.solves_and_mistakes(set_id) == []
 
 
 def test_another_connections_commit_is_seen(

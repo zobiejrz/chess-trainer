@@ -3,7 +3,8 @@ endgame page's Rated endgames (§12.14).
 
 One card styled as the puzzle-set table (`#setTable`, rows `#setRow`): the rated row (name,
 caption, the rating, provisional marked with the RD as a tooltip, a compact Normal / Hard /
-Harder segmented choice, Normal first and kept for the run, and a play button) and the practice
+Harder segmented choice, Normal first and kept for the run, and a play button; a streak line
+under the caption once the owner shows one) and the practice
 row ("Practice at a fixed rating", a spin box that follows the rating, rounded to its steps,
 until the user changes it in that run, and a play button). The owner supplies the message keys
 and connects the buttons.
@@ -118,6 +119,8 @@ class RatedCard(QFrame):
         self._texts.bind(self.rated_name.setText, keys.name)
         self.rating_caption = label("muted")
         self._texts.bind(self.rating_caption.setText, keys.caption)
+        self.streak_label = label("muted")
+        self.streak_label.hide()
         self.rating_label = label("ratingValue")
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
@@ -149,6 +152,7 @@ class RatedCard(QFrame):
         details.addStretch(1)  # name and caption stay together in a taller row
         details.addWidget(self.rated_name)
         details.addWidget(self.rating_caption)
+        details.addWidget(self.streak_label)
         details.addStretch(1)
         row = QHBoxLayout(self.rated_row)
         row.setContentsMargins(18, 14, 12, 14)
@@ -213,6 +217,11 @@ class RatedCard(QFrame):
             self.practice_spin.setValue(practice_rating(rating.serving))
             self.practice_spin.blockSignals(False)
         self._show_rating()
+
+    def show_streak(self, text: str | None) -> None:
+        """Show a streak line under the caption (§17.6, §12.14); `None` hides it."""
+        self.streak_label.setText(text or "")
+        self.streak_label.setVisible(text is not None)
 
     def retranslate(self) -> None:
         self._texts.apply()

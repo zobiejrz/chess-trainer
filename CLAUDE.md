@@ -98,7 +98,7 @@ src/chess_trainer/
   fileio.py    shared file helpers (temporary names for atomic writes)
   i18n/        tr(), language files, translator (SPEC §8.1)
   solving/     puzzle state machine            (SPEC §7)
-  stats/       statistics report for the stats view (SPEC §5.5, §8)
+  stats/       statistics report for the stats view; streaks (streak.py) (SPEC §5.5, §8)
   tablebase/   Syzygy tablebase service + optional download of the tables (SPEC §12.3, §12.13)
   engines/     Maia-3 + Stockfish processes, validation, Protocols (SPEC §12.5)
   endgames/    rated endgames: pool reader, judge, opponent, attempt, rating, selection, stats

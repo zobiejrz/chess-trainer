@@ -221,6 +221,62 @@ def test_the_last_planned_cycle_ends_the_run(view: SolvingView, popup: Popup) ->
     assert view.solver is None and view.status_text() == "Training cycle complete!"
 
 
+def test_training_shows_the_sets_streak(view: SolvingView) -> None:
+    """The panel's streak line follows every solve and recorded wrong move (§5.5, §8)."""
+    start(view)
+    assert view.streak_label.isVisible() and view.streak_label.text() == "Streak 0 · best 0"
+    assert view.streak_label.toolTip() == (
+        "Puzzles of this set solved in a row without a wrong move or hint, over every cycle and run"
+    )
+    for uci in SOLUTIONS[0]:
+        play(view, uci)
+    assert view.streak_label.text() == "Streak 1 · best 1"
+    view.next_button.click()
+    play(view, "a2a3")  # wrong: the streak breaks at once
+    assert view.streak_label.text() == "Streak 0 · best 1"
+    for uci in SOLUTIONS[1]:
+        play(view, uci)  # solved after a mistake: neither extends nor breaks it
+    assert view.streak_label.text() == "Streak 0 · best 1"
+
+
+def test_a_hint_breaks_the_streak(view: SolvingView) -> None:
+    start(view)
+    for uci in SOLUTIONS[0]:
+        play(view, uci)
+    view.next_button.click()
+    view.hint_button.click()
+    assert view.streak_label.text() == "Streak 0 · best 1"
+
+
+def test_a_longer_streak_is_a_new_best(view: SolvingView) -> None:
+    start(view)
+    for index, wrong in ((0, None), (1, "a2a3"), (2, None)):
+        if wrong is not None:
+            play(view, wrong)
+        for uci in SOLUTIONS[index]:
+            play(view, uci)
+        if view.next_button.isEnabled():
+            view.next_button.click()
+    assert view.streak_label.text() == "Streak 1 · best 1"  # a tie is no new best
+    view.start_cycle_button.click()  # the streak goes on into the next cycle
+    for uci in SOLUTIONS[0]:
+        play(view, uci)
+    assert view.streak_label.text() == "Streak 2 · new best!"
+
+
+def test_the_streak_is_shown_in_training_only(
+    view: SolvingView, clock: ManualClock, puzzle_set: PuzzleSet
+) -> None:
+    start(view)
+    assert view.streak_label.isVisible()
+    review(view, clock)
+    assert not view.streak_label.isVisible()
+    view.load_next()  # back to training
+    assert view.streak_label.isVisible()
+    free_play(view, puzzle_set, clock)
+    assert not view.streak_label.isVisible()
+
+
 def test_starting_the_next_cycle_asks_first(view: SolvingView, confirm: Confirmer) -> None:
     """A started cycle cannot be undone, so "Start cycle n" asks first; Cancel changes nothing
     (§8)."""
@@ -1535,7 +1591,7 @@ def test_rated_puzzles_record_the_first_mistake_and_show_the_rating(
 ) -> None:
     session = rated_play(view, puzzle_set, store, Mode.HARD)
     assert view.review_label.text() == "Rated puzzles · Hard"
-    assert view.practice_label.text() == "1 puzzle played"
+    assert view.practice_label.text() == "1 puzzle played\nStreak 0 · best 0"
     assert not view.review_note.isVisible() and not view.analysis_button.isVisible()
     assert not view.puzzle_label.isVisible() and not view.section_label.isVisible()
     assert not view.info_button.isVisible() and view.rating_label.isVisible()
@@ -1544,6 +1600,7 @@ def test_rated_puzzles_record_the_first_mistake_and_show_the_rating(
     assert attempt.reason is PuzzleReason.MISTAKE and attempt.mode is Mode.HARD
     assert session.decision is not None
     assert view.practice_label.text().splitlines()[1].startswith("Failed · rating ")
+    assert view.practice_label.text().splitlines()[2] == "Streak 0 · best 0"
     for uci in SOLUTIONS[0]:  # play goes on, unrated
         play(view, uci)
     assert len(store.puzzle_attempts()) == 1
@@ -1571,6 +1628,29 @@ def test_practice_is_labelled_and_unrated(
     [attempt] = store.puzzle_attempts()
     assert not attempt.rated
     assert view.practice_label.text().splitlines()[1] == "Solved"
+    assert "Streak" not in view.practice_label.text()  # practice has no streak (§5.5)
+    assert not view.streak_label.isVisible()
+
+
+def test_rated_runs_show_the_rated_streak(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore
+) -> None:
+    rated_play(view, puzzle_set, store)
+    assert not view.streak_label.isVisible()  # the training streak is not shown
+
+    def finish(*, wrong: bool = False) -> str:
+        if wrong:
+            play(view, "a7a6")
+        for uci in SOLUTIONS[0]:
+            play(view, uci)
+        last = view.practice_label.text().splitlines()[-1]
+        view.next_button.click()
+        return last
+
+    assert finish() == "Streak 1 · best 1"
+    assert finish(wrong=True) == "Streak 0 · best 1"
+    assert finish() == "Streak 1 · best 1"
+    assert finish() == "Streak 2 · new best!"
 
 
 def test_rated_show_solution_before_the_setup_move_is_a_failure(

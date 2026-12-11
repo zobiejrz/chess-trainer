@@ -1,14 +1,14 @@
 """The home screen: training cycles, rated puzzles, then every puzzle set, plus set management.
 
 See SPEC.md §4.2, §8 and §17.6. "Training cycles" has a card for each set with an active run
-(Woodpecker training): its current cycle, the day of the cycle, today's quota and progress, a
-start/continue button, and a menu to edit the plan or delete the run; the section is hidden while
-no set has an active run. "Rated puzzles" (`RatedPuzzlesSection`) always follows it. "Puzzle
-sets" lists every loadable set as a row with a play button (free play, §7.3) and a menu to plan
-a training cycle or remove the set (which ends its run); "History" beside its title opens the
-ended runs. Both menus end with "About", the set's About dialog. Sets are imported and removed
-here; the sets folder is watched so files dropped in or deleted by hand show up at once. Cycle
-and quota figures come from the Qt-free `Trainer`; files go through `SetLibrary`."""
+(Woodpecker training): its current cycle, the day of the cycle, today's quota and progress, its
+training streak (§5.5), a start/continue button, and a menu to edit the plan or delete the run; the
+section is hidden while no set has an active run. "Rated puzzles" (`RatedPuzzlesSection`) always
+follows it. "Puzzle sets" lists every loadable set as a row with a play button (free play, §7.3) and
+a menu to plan a training cycle or remove the set (which ends its run); "History" beside its title
+opens the ended runs. Both menus end with "About", the set's About dialog. Sets are imported and
+removed here; the sets folder is watched so files dropped in or deleted by hand show up at once.
+Cycle and quota figures come from the Qt-free `Trainer`; files go through `SetLibrary`."""
 
 from __future__ import annotations
 
@@ -45,6 +45,7 @@ from chess_trainer.scheduling import (
 from chess_trainer.setfile import PuzzleSet, SetFileError
 from chess_trainer.settings import SettingsStore
 from chess_trainer.solving import Trainer, TrainingStatus
+from chess_trainer.stats import Streak
 from chess_trainer.storage import (
     ArchiveReason,
     LibraryScan,
@@ -56,11 +57,16 @@ from chess_trainer.storage import (
 )
 from chess_trainer.storage.set_info import set_info
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
-from chess_trainer.ui.formatting import cycle_name, next_cycle_question
+from chess_trainer.ui.formatting import cycle_name, next_cycle_question, streak_text
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import PlayButton
 from chess_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
-from chess_trainer.ui.rated_puzzles_section import PoolCheck, RatedPuzzlesSection, RatingSource
+from chess_trainer.ui.rated_puzzles_section import (
+    PoolCheck,
+    RatedPuzzlesSection,
+    RatingSource,
+    StreakSource,
+)
 from chess_trainer.ui.set_info_dialog import InfoViewer, qt_info_viewer
 
 CONTENT_WIDTH = 720
@@ -182,12 +188,21 @@ def _menu_button(menu: QMenu) -> QToolButton:
 
 
 class SetCard(QFrame):
-    """A set under "Training cycles": its run, cycle and today's progress (§8)."""
+    """A set under "Training cycles": its run, cycle, today's progress and its training streak
+    (§8; the streak is hidden until the set has one)."""
 
-    def __init__(self, entry: SetEntry, status: TrainingStatus, *, active: bool) -> None:
+    def __init__(
+        self,
+        entry: SetEntry,
+        status: TrainingStatus,
+        *,
+        active: bool,
+        streak: Streak | None = None,
+    ) -> None:
         super().__init__()
         self.entry = entry
         self.status = status
+        self.streak = streak or Streak()
         self.setObjectName("setCard")
         self.setProperty("active", active)
 
@@ -207,6 +222,10 @@ class SetCard(QFrame):
         if not self.today_label.text():
             self.today_bar.hide()
             self.today_label.hide()
+        self.streak_label = _label(streak_text(self.streak), "muted")
+        self.streak_label.setToolTip(tr("streak.training_tip"))
+        if self.streak.best == 0:  # no streak yet
+            self.streak_label.hide()
 
         self.primary_button = QPushButton(primary_text(status))
         self.primary_button.setObjectName("primaryButton")
@@ -235,6 +254,7 @@ class SetCard(QFrame):
         details.addWidget(self.day_label)
         details.addWidget(self.today_label)
         details.addWidget(self.today_bar)
+        details.addWidget(self.streak_label)
 
         buttons = QHBoxLayout()
         buttons.setSpacing(4)
@@ -327,13 +347,15 @@ class HomeView(QWidget):
         plan: PlanChooser | None = None,
         show_info: InfoViewer | None = None,
         puzzle_rating: RatingSource | None = None,
+        puzzle_streak: StreakSource | None = None,
         puzzle_pool_check: PoolCheck | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`plan` shows the plan dialog (default: the modal `PlanDialog`), `show_info` a set's
         About (default: the modal `SetInfoDialog`), `puzzle_rating` the user's puzzle rating
-        (default: the start rating), `puzzle_pool_check` reads the rated-puzzle pool in a worker
-        thread (default: none, Play offered at once)."""
+        (default: the start rating), `puzzle_streak` the rated-puzzle streak (default: none
+        shown), `puzzle_pool_check` reads the rated-puzzle pool in a worker thread (default:
+        none, Play offered at once)."""
         super().__init__(parent)
         self._plan = plan or qt_plan_chooser(self)
         self._show_info = show_info or qt_info_viewer(self)
@@ -355,7 +377,9 @@ class HomeView(QWidget):
         self._texts.bind(self.history_button.setText, "home.history")
         self._texts.bind(self.history_button.setToolTip, "home.history_tip")
         self.history_button.clicked.connect(lambda: self.history_requested.emit())
-        self.rated = RatedPuzzlesSection(puzzle_rating or glicko.Rating, puzzle_pool_check)
+        self.rated = RatedPuzzlesSection(
+            puzzle_rating or glicko.Rating, puzzle_pool_check, streak_source=puzzle_streak
+        )
         self.rated.play_requested.connect(self.rated_requested)
         self.sets_title = _label(name="title")
         self._texts.bind(self.sets_title.setText, "home.title")
@@ -466,10 +490,11 @@ class HomeView(QWidget):
         for widget in (*self._cards, *self._set_rows, *self._problems):
             widget.hide()
             widget.deleteLater()
-        statuses = [self._trainer_for(entry.puzzle_set).status() for entry in scan.sets]
+        trainers = [self._trainer_for(entry.puzzle_set) for entry in scan.sets]
+        statuses = [trainer.status() for trainer in trainers]
         self._cards = [
-            self._make_card(entry, status, entry is active)
-            for entry, status in zip(scan.sets, statuses, strict=True)
+            self._make_card(entry, status, entry is active, trainer.streak())
+            for entry, status, trainer in zip(scan.sets, statuses, trainers, strict=True)
             if status.cycle is not None  # an active run: Woodpecker training (§8)
         ]
         for card in self._cards:
@@ -533,8 +558,10 @@ class HomeView(QWidget):
 
     # -- actions ----------------------------------------------------------------------------
 
-    def _make_card(self, entry: SetEntry, status: TrainingStatus, active: bool) -> SetCard:
-        card = SetCard(entry, status, active=active)
+    def _make_card(
+        self, entry: SetEntry, status: TrainingStatus, active: bool, streak: Streak
+    ) -> SetCard:
+        card = SetCard(entry, status, active=active, streak=streak)
         card.primary_button.clicked.connect(lambda: self._primary(card))
         card.stats_button.clicked.connect(lambda: self.stats_requested.emit(card.entry))
         card.edit_plan_action.triggered.connect(lambda: self.edit_plan(card.entry))

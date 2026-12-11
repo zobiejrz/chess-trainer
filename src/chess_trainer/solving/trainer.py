@@ -1,4 +1,5 @@
-"""Training on one set: which puzzle comes next, cycle and daily progress. See SPEC.md §6, §7.
+"""Training on one set: which puzzle comes next, cycle and daily progress, and the set's
+training streak. See SPEC.md §5.5, §6, §7.
 
 Puzzles are presented strictly in set order: the next one is the lowest index not yet solved in
 the current cycle (§5.5). The daily quota is a target, not a gate (§6.4). Reaching it is
@@ -22,6 +23,7 @@ from chess_trainer.scheduling import (
 )
 from chess_trainer.setfile import PuzzleSet, Section
 from chess_trainer.solving.solver import PuzzleSolver
+from chess_trainer.stats.streak import Streak, training_streak
 from chess_trainer.storage import ArchiveReason, EventStore, EventType, queries
 
 
@@ -131,6 +133,11 @@ class Trainer:
         history = cycle is not None or self._store.current_cycle(self.set_id) is not None
         finished = cycle is None and history and self._cycles.finished(self.set_id)
         return TrainingStatus(cycle, quota, history, finished)
+
+    def streak(self) -> Streak:
+        """The set's training streak over every cycle and run (§5.5). Not part of `status()`,
+        which is read far more often: the streak reads the whole set."""
+        return training_streak(self._store, self.set_id)
 
     def status_day(self) -> date:
         """Today's local day (§6.1), e.g. the earliest start day of a new plan."""

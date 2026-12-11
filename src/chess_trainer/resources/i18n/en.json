@@ -42,12 +42,14 @@
         "back_tip": "Back to opening training",
         "empty": "No openings yet. Put opening files in the openings folder and they appear here.",
         "caption": "Learn progress in yellow, practice progress in green. Click an opening for its lines.",
+        "streak": "{current:,} · best {best:,}",
         "column": {
           "name": "Opening",
           "side": "Side",
           "lines": "Lines",
           "learned": "Learned",
           "practice": "Practice",
+          "streak": "Streak",
           "progress": "Progress"
         }
       },
@@ -393,6 +395,9 @@
         "peak": "Peak",
         "rated_attempts": "Rated attempts",
         "success_rate": "Success rate",
+        "streak": "Streak",
+        "streak_value": "{current:,} · best {best:,}",
+        "streak_new_best": "{current:,} · new best!",
         "chart_title": "Rating over time",
         "no_rated": "No rated attempts yet",
         "by_mode": "By mode",
@@ -442,6 +447,15 @@
         "other": "Start cycle {cycle} of “{set}” now?\n\nYou will have {count} days, starting today, to solve every puzzle again. A started cycle cannot be undone."
       },
       "number_of": "Cycle {cycle} of {planned}"
+    },
+    "streak": {
+      "line": "Streak {current:,} · best {best:,}",
+      "line_new_best": "Streak {current:,} · new best!",
+      "training_tip": "Puzzles of this set solved in a row without a wrong move or hint, over every cycle and run",
+      "rated_tip": "Rated puzzles solved in a row; practice does not count",
+      "opening_tip": "Lines of this opening played in a row in practice without a mistake or hint; learn mode does not count",
+      "endgame_tip": "Rated endgames won or held in a row; practice and retries do not count",
+      "pure_tip": "Positions solved in a row without a mistake or hint since you opened this card; not saved"
     },
     "rated_puzzles": {
       "title": "Rated puzzles",
@@ -1034,6 +1048,9 @@
       "tile_accuracy": "Accuracy",
       "tile_average": "Average time",
       "tile_time": "Time spent",
+      "tile_streak": "Streak",
+      "streak_note": "Best {best:,} · every run",
+      "streak_new_best": "New best!",
       "comparison_none": "No puzzle has been solved in both cycle {earlier} and cycle {cycle} yet.",
       "comparison_common": {
         "one": "{count:,} puzzle solved in both cycles: faster on {faster:,}, slower on {slower:,}.",

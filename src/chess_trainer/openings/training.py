@@ -1,11 +1,12 @@
 """Opening training: learn and practice modes, attempts and progress. See SPEC.md §14.3, §14.5.
 
-Everything is derived from the opening's puzzle events: a presentation (`puzzle_shown`) carries
-its mode in `data`, an *attempt* is a completed presentation. Learn mode works through a rolling
-window of the first unlearned lines; practice mode draws lines at random, weighted toward weak
-and long-unpractised ones (`practice_weight`). The
-`OpeningTrainer` hands out `PuzzleSolver`s whose `puzzle_shown` is tagged with the mode, and keeps
-the opening's one hidden run alive (events need a current cycle, §5.4).
+Everything is derived from the opening's puzzle events: a presentation (`puzzle_shown`) carries its
+mode in `data`, an *attempt* is a completed presentation. Learn mode works through a rolling window
+of the first unlearned lines; practice mode draws lines at random, weighted toward weak and
+long-unpractised ones (`practice_weight`). The practice streak counts lines played in a row in
+practice without a mistake (`practice_outcomes`; SPEC §5.5). The `OpeningTrainer` hands out
+`PuzzleSolver`s whose `puzzle_shown` is tagged with the mode, and keeps the opening's one hidden run
+alive (events need a current cycle, §5.4).
 """
 
 from __future__ import annotations
@@ -13,8 +14,8 @@ from __future__ import annotations
 import functools
 import random
 import uuid
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
 from statistics import fmean
@@ -25,6 +26,7 @@ from chess_trainer.scheduling import CycleManager, Plan, default_strategy
 from chess_trainer.setfile import Puzzle, PuzzleSet
 from chess_trainer.solving.solver import PuzzleSolver
 from chess_trainer.solving.trainer import PuzzleLocation, locate
+from chess_trainer.stats.streak import Streak, streak_of
 from chess_trainer.storage import Event, EventStore, EventType
 from chess_trainer.storage.events import PUZZLE_EVENT_TYPES
 
@@ -104,6 +106,9 @@ class LineProgress:
 class OpeningProgress:
     lines: tuple[LineProgress, ...]
     """One per line, in set order."""
+    streak: Streak = field(default_factory=Streak)
+    """The opening's practice streak (`practice_outcomes`); a folder's combined progress has
+    none."""
 
     @property
     def learned_count(self) -> int:
@@ -203,6 +208,24 @@ def attempts(events: Iterable[Event]) -> list[Attempt]:
     return done
 
 
+def practice_outcomes(events: Iterable[Event]) -> Iterator[bool]:
+    """The practice streak's hits and misses among `events` (one set's puzzle events, in log
+    order, §5.5): each mistake of a practice presentation (a wrong move or a hint) is a miss, the
+    solve of one without a mistake a hit; learn presentations count for neither."""
+    clean: dict[int, bool] = {}
+    """The practice presentations not yet solved: whether each is still without a mistake."""
+    for event in events:
+        if event.type is EventType.PUZZLE_SHOWN:
+            if _mode(event) is OpeningMode.PRACTICE:
+                clean[event.id] = True
+        elif event.shown_id in clean:
+            if event.type is EventType.MOVE_ATTEMPTED and not event.correct:
+                clean[event.shown_id] = False
+                yield False
+            elif event.type is EventType.PUZZLE_SOLVED and clean.pop(event.shown_id):
+                yield True
+
+
 def opening_progress(events: Sequence[Event], line_count: int) -> OpeningProgress:
     """Every line's learn state and practice window, from one set's puzzle events in log order."""
     done = attempts(events)
@@ -229,7 +252,7 @@ def opening_progress(events: Sequence[Event], line_count: int) -> OpeningProgres
                 last_attempt=mine[-1].at if mine else None,
             )
         )
-    return OpeningProgress(tuple(lines))
+    return OpeningProgress(tuple(lines), streak_of(practice_outcomes(events)))
 
 
 def read_progress(store: EventStore, set_id: uuid.UUID, line_count: int) -> OpeningProgress:

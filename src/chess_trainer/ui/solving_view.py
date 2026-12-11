@@ -10,7 +10,9 @@ sound goes through `SoundService`. Delays are read from the settings when they a
 settings change applies from the next step on. The solve that completes today's quota is
 followed, once its last move has landed, by the daily-goal popup and its sound (once per day
 per set, §8). Every text is re-rendered after a language
-switch (§8.1), the status line included.
+switch (§8.1), the status line included. Under the cycle line, training shows the set's streak
+(§5.5), re-read after every solve, recorded wrong move and hint; a rated run (not practice)
+shows the rated-puzzle streak under its rating.
 
 Premoves (§7 rule 3a): while a puzzle is unsolved and `premoves` is on, the board takes premoves
 for the user side whenever the opponent is to move. The controller executes the premove the
@@ -33,13 +35,13 @@ the next one, after the autoplay delay: "On completion" always, "On success" onl
 without a wrong move or a hint, "Off" never ("Next" does). Puzzles and openings each have their
 own setting; a change applies to the puzzle on the board at once.
 
-Openings (§14.5): `set_opening` trains an opening instead of a puzzle set: the panel swaps the
-cycle and today's progress for a Learn / Practice toggle, the opening's two-layer progress bar
-and a line selector, numbers the line "Opening #n of N", writes the expected move in the status
-line ("Your move: Nf3"; in learn mode on every turn, in practice mode after a mistake) and never
-checks a daily goal. `set_practice` plays a folder's repertoire from the first move (§14.8): the
-opening's panel without the toggle, progress or selector, the move shown after a mistake, and
-nothing recorded.
+Openings (§14.5): `set_opening` trains an opening instead of a puzzle set: the panel swaps the cycle
+and today's progress for a Learn / Practice toggle, the opening's two-layer progress bar (in
+practice mode with the opening's practice streak, §14.5) and a line selector, numbers the line
+"Opening #n of N", writes the expected move in the status line ("Your move: Nf3"; in learn mode on
+every turn, in practice mode after a mistake) and never checks a daily goal. `set_practice` plays a
+folder's repertoire from the first move (§14.8): the opening's panel without the toggle, progress or
+selector, the move shown after a mistake, and nothing recorded.
 
 Hints (§7 rule 9): "Hint" highlights the piece to move, a second click adds an arrow for the
 move; each level is recorded as a mistake (in review nothing is recorded).
@@ -110,6 +112,7 @@ from chess_trainer.solving import (
     TrainingStatus,
     Verdict,
 )
+from chess_trainer.stats import Streak
 from chess_trainer.storage import StorageError
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
@@ -123,6 +126,7 @@ from chess_trainer.ui.formatting import (
     format_elapsed,
     format_score,
     next_cycle_question,
+    streak_text,
 )
 from chess_trainer.ui.goal_dialog import GoalChoice, GoalPopup, qt_goal_popup
 from chess_trainer.ui.i18n import Texts, on_language_changed
@@ -168,7 +172,7 @@ class Tone(StrEnum):
 
 def rated_progress(play: RatedPlay) -> str:
     """Rated puzzles' panel line: the puzzles played, then the latest decision with the rating
-    and its change (§17.6)."""
+    and its change, then in a rated mode the rated-puzzle streak (§17.6)."""
     lines = [tr("rated_puzzles.progress", count=play.played)]
     decision = play.decision
     if decision is not None:
@@ -180,6 +184,8 @@ def rated_progress(play: RatedPlay) -> str:
         else:
             solved = tr_key("rated_puzzles.practice_solved")
             lines.append(tr(solved if success else tr_key("rated_puzzles.practice_failed")))
+    if play.rated:  # practice neither extends nor breaks it (§5.5)
+        lines.append(streak_text(play.streak()))
     return "\n".join(lines)
 
 
@@ -334,6 +340,8 @@ class SolvingView(QWidget):
         self._texts.bind(self.review_note.setText, "review.note")
         self.set_label = _label(self._trainer.puzzle_set.name, "setName")
         self.cycle_label = _label(name="muted")
+        self.streak_label = _label(name="muted")
+        self._texts.bind(self.streak_label.setToolTip, "streak.training_tip")
         self.practice_label = _label(name="muted")
         self.today_label = _label(name="today")
         self.today_bar = QProgressBar()
@@ -361,6 +369,8 @@ class SolvingView(QWidget):
         modes.addStretch(1)
         self.opening_bar = DualProgressBar()
         self.opening_progress_label = _label(name="muted")
+        self.opening_streak_label = _label(name="muted")
+        self._texts.bind(self.opening_streak_label.setToolTip, "streak.opening_tip")
         self.line_combo = GroupedComboBox(wrap_before=MOVE_NUMBER)
         self.line_combo.setSizeAdjustPolicy(
             GroupedComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -377,6 +387,7 @@ class SolvingView(QWidget):
         opening_layout.addSpacing(8)
         opening_layout.addWidget(self.opening_bar)
         opening_layout.addWidget(self.opening_progress_label)
+        opening_layout.addWidget(self.opening_streak_label)
         opening_layout.addSpacing(8)
         opening_layout.addWidget(line_caption)
         opening_layout.addWidget(self.line_combo)
@@ -462,6 +473,7 @@ class SolvingView(QWidget):
         layout.addWidget(self.review_note)
         layout.addWidget(self.set_label)
         layout.addWidget(self.cycle_label)
+        layout.addWidget(self.streak_label)
         layout.addWidget(self.practice_label)
         layout.addWidget(self.opening_box)
         today_caption = _label(name="caption")
@@ -746,6 +758,7 @@ class SolvingView(QWidget):
         if hint.level >= 2:
             annotations.toggle_arrow(hint.square, hint.move.to_square, AnnotationColor.BLUE)
         self.board.update()
+        self._mistake_recorded()  # a hint is a recorded mistake (§7 rule 9)
 
     def show_solution(self) -> None:
         """In review and free play: play the rest of the line, both sides, at the normal pace
@@ -902,7 +915,12 @@ class SolvingView(QWidget):
         self.start_cycle_button.setVisible(status.can_start_cycle and self._review is None)
         if cycle is not None:
             self.start_cycle_button.setText(tr("cycle.start", cycle=cycle.program_cycle + 1))
+        self._refresh_streak()
         return status
+
+    def _refresh_streak(self) -> None:
+        """Show the set's training streak as the event log has it (§5.5, §8)."""
+        self.streak_label.setText(streak_text(self._trainer.streak()))
 
     def shutdown(self) -> None:
         """Stop every pending step and timer (the window is closing)."""
@@ -962,6 +980,7 @@ class SolvingView(QWidget):
                 self._show_your_move(mistake=True)
             else:
                 self._set_status(tr_key("solving.wrong"), Tone.BAD)
+            self._mistake_recorded()
             self.board.reject_move(settings.wrong_move_display_ms)
             return
         self._record_shown(move)
@@ -1153,6 +1172,18 @@ class SolvingView(QWidget):
         """A review or free play is on the board: nothing is recorded (§7.1, §7.3)."""
         return self._review is not None or self._free_play is not None
 
+    def _training(self) -> bool:
+        """Woodpecker training of `_trainer`'s set: no review, free play or opening."""
+        return not self._unrecorded() and self._opening is None and self._practice is None
+
+    def _mistake_recorded(self) -> None:
+        """A wrong move or a hint was recorded: it breaks the training streak, or an opening's
+        practice streak (§5.5)."""
+        if self._training():
+            self._refresh_streak()
+        elif self._opening is not None and not self._unrecorded():
+            self._show_opening_streak(self._opening.progress().streak)
+
     def _leave_review(self) -> None:
         if self._review is not None:
             self._review = None
@@ -1169,6 +1200,7 @@ class SolvingView(QWidget):
         # neither (§14.5)
         training = not reviewing and not opening and not free
         self.cycle_label.setVisible(training)
+        self.streak_label.setVisible(training)
         self._today.setVisible(training)
         self.next_button.setVisible(not reviewing)
         self.puzzle_caption.setVisible(not opening)
@@ -1614,6 +1646,7 @@ class SolvingView(QWidget):
                 score=format_score(progress.practice),
             )
         )
+        self._show_opening_streak(progress.streak)
         for line in progress.lines:
             key = (
                 tr_key("openings.line_item_learned")
@@ -1657,6 +1690,12 @@ class SolvingView(QWidget):
     def _show_opening_mode(self) -> None:
         if self._opening is not None:
             self.mode_buttons[self._opening.mode].setChecked(True)
+            practice = self._opening.mode is OpeningMode.PRACTICE
+            self.opening_streak_label.setVisible(practice)
+
+    def _show_opening_streak(self, streak: Streak) -> None:
+        """The opening's practice streak (§14.5), shown in practice mode."""
+        self.opening_streak_label.setText(streak_text(streak))
 
     def _show_your_move(self, *, mistake: bool = False) -> None:
         """ "Your move", or for an opening "Your move: Nf3" when the move is shown (§14.5): in
