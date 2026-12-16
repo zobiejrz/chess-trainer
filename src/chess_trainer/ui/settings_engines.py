@@ -3,11 +3,13 @@
 
 Every control is a pending edit of the dialog (`edit`); the dialog shows its draft with
 `show_values`. The engines are checked in a worker thread (`engines.status`) when the tab is
-first shown and after their paths change; a result for paths no longer shown is dropped, and
-results reach the widgets only through this tab's slots. The Syzygy section counts the tables in
-the folder and, while the app's download folder is in use and incomplete, offers the download
-(`TablebaseStore`, run in a worker thread; closing the dialog cancels it, keeping what was
-fetched). `problem_text` words an `EngineProblem` for this tab and the endgame page.
+first shown each time the dialog opens, after their paths change, and when the app becomes active
+again while the tab shows one missing (installed meanwhile, say); a result for paths no longer
+shown is dropped, and results reach the widgets only through this tab's slots. The Syzygy section
+counts the tables in the folder and, while the app's download folder is in use and incomplete,
+offers the download (`TablebaseStore`, run in a worker thread; closing the dialog cancels it,
+keeping what was fetched) and says why the last one failed. `problem_text` words an
+`EngineProblem` for this tab and the endgame page.
 """
 
 from __future__ import annotations
@@ -261,6 +263,9 @@ class EnginesTab(QWidget):
             layout.addLayout(self._build_syzygy())
         self.retranslate()
         on_language_changed(self, self.retranslate)
+        app = QGuiApplication.instance()
+        if isinstance(app, QGuiApplication):
+            app.applicationStateChanged.connect(self._on_application_state)
 
     # -- sections -------------------------------------------------------------------------------
 
@@ -617,6 +622,13 @@ class EnginesTab(QWidget):
     def checking(self) -> bool:
         return self._check_thread is not None
 
+    @property
+    def engine_missing(self) -> bool:
+        """Whether the last check found a problem with either engine."""
+        return isinstance(self.stockfish_result, EngineProblem) or isinstance(
+            self.maia_result, EngineProblem
+        )
+
     def check(self) -> None:
         """Check the engines of the draft's paths in a worker thread (after the running check,
         if there is one)."""
@@ -722,7 +734,8 @@ class EnginesTab(QWidget):
         key = tr_key("engines.download") if self._failure is None else tr_key("engines.retry")
         self.download_button.setText(tr(key, size=format_mb(missing)))
         self.progress_box.setVisible(self.downloading)
-        self.failure_label.setVisible(self._failure is not None and not self.downloading)
+        # only while the download is offered: not for a folder of the user's or complete tables
+        self.failure_label.setVisible(self._failure is not None and bool(missing))
         if self._failure is not None:
             self.failure_label.setText(self._failure_text(self._failure))
         progress = self._progress
@@ -809,9 +822,21 @@ class EnginesTab(QWidget):
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
-        self._closing = False
-        if not self._shown or (self.maia_result is None and not self.checking):
-            self._shown = True  # first shown, or closed while checking
+        reopened, self._closing = self._closing, False
+        self.copy_button.setText(tr("engines.copy"))
+        if not self._shown or reopened or (self.maia_result is None and not self.checking):
+            # first shown, shown after the dialog closed (an engine may have been installed or
+            # removed meanwhile), or closed while checking
+            self._shown = True
+            self.check()
+        self._show_syzygy()
+
+    def _on_application_state(self, state: Qt.ApplicationState) -> None:
+        """Back in the app: an engine missing may have been installed meanwhile (How to
+        install's commands in a terminal, say), tables copied into the folder."""
+        if state != Qt.ApplicationState.ApplicationActive or not self.isVisible():
+            return
+        if self.engine_missing and not self.checking:
             self.check()
         self._show_syzygy()
 

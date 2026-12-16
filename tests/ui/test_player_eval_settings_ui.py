@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QModelIndex
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QLineEdit
 from pytestqt.qtbot import QtBot
 
@@ -176,6 +177,39 @@ def test_refused_players(
     assert widget.status.objectName() == "problems"
     assert registry.players == (ME,)
     assert widget.username.text() == username  # kept for a correction
+
+
+def test_the_message_goes_once_the_form_changes_or_shows_again(
+    qtbot: QtBot, registry: PlayerRegistry
+) -> None:
+    validator = FakeValidator()
+    widget = AddPlayerWidget(registry, validator)
+    qtbot.addWidget(widget)
+    widget.show()
+    add(qtbot, widget, "ghost", Platform.LICHESS)
+    assert widget.status.isVisible()
+    QTest.keyClicks(widget.username, "y")  # a correction
+    assert widget.status.isHidden()
+    add(qtbot, widget, "ghost", Platform.LICHESS)
+    widget.platform_buttons[Platform.CHESS_COM].click()
+    assert widget.status.isHidden()
+    add(qtbot, widget, "newbie", Platform.LICHESS)  # emptying the field keeps the message
+    assert widget.status.text() == tr(
+        "player_eval.add.added", username="Newbie", platform="Lichess"
+    )
+    widget.hide()
+    widget.show()  # the settings dialog opened again, say
+    assert widget.status.isHidden()
+    validator.gate = threading.Event()
+    widget.username.setText("slow")
+    widget.submit()
+    widget.hide()
+    widget.show()  # a running check keeps its message
+    assert widget.status.text() == tr(
+        "player_eval.add.checking", username="slow", platform="Lichess"
+    )
+    validator.gate.set()
+    qtbot.waitUntil(lambda: not widget.checking, timeout=5000)
 
 
 def test_listed_player_is_refused_without_a_request(

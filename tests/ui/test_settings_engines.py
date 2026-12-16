@@ -8,6 +8,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.engines import EngineProblem, ProblemKind
@@ -100,6 +102,13 @@ def show_engines(qtbot: QtBot, dialog: SettingsDialog) -> None:
     qtbot.waitUntil(lambda: not dialog.engines_tab.checking)
 
 
+def back_in_the_app() -> None:
+    """The user comes back to the app from another one (a terminal, a file manager)."""
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    app.applicationStateChanged.emit(Qt.ApplicationState.ApplicationActive)
+
+
 def test_no_check_until_the_tab_is_shown(qtbot: QtBot, tmp_path: Path) -> None:
     checks = Checks()
     dialog, _ = make(qtbot, tmp_path, checks)
@@ -156,6 +165,48 @@ def test_editing_a_path_checks_again_and_drops_stale_results(qtbot: QtBot, tmp_p
     assert dialog.draft.values.stockfish_path == "/new/stockfish" and dialog.pending
 
 
+def test_the_engines_are_checked_again_each_time_the_dialog_opens(
+    qtbot: QtBot, tmp_path: Path
+) -> None:
+    checks = Checks()
+    missing = EngineProblem(ProblemKind.NOT_FOUND, "stockfish is not on PATH")
+    checks.stockfish = lambda p: missing
+    dialog, _ = make(qtbot, tmp_path, checks)
+    show_engines(qtbot, dialog)
+    tab = dialog.engines_tab
+    assert tab.stockfish_status.text() == problem_text(missing, "engines.stockfish")
+    checks.stockfish = lambda p: SF  # installed while the dialog was closed
+    dialog.close()
+    show_engines(qtbot, dialog)
+    assert len(checks.calls) == 4
+    assert tab.stockfish_status.text() == tr("engines.found", name="Stockfish 17", path=SF.path)
+    dialog.show_tab(SettingsTab.GENERAL)
+    show_engines(qtbot, dialog)  # another tab and back, the dialog open all along
+    assert len(checks.calls) == 4
+
+
+def test_back_in_the_app_a_missing_engine_is_checked_again(qtbot: QtBot, tmp_path: Path) -> None:
+    checks = Checks()
+    checks.maia = lambda p, t: EngineProblem(ProblemKind.NOT_FOUND, "maia3-uci is not on PATH")
+    dialog, _ = make(qtbot, tmp_path, checks)
+    show_engines(qtbot, dialog)
+    tab = dialog.engines_tab
+    assert tab.engine_missing
+    checks.maia = lambda p, t: MAIA  # How to install's commands run in a terminal
+    back_in_the_app()
+    qtbot.waitUntil(lambda: not tab.checking and tab.maia_result is not None)
+    assert tab.maia_status.text() == tr("engines.maia_verified", path=MAIA.path)
+    assert len(checks.calls) == 4 and not tab.engine_missing
+    back_in_the_app()  # nothing missing: no check
+    assert not tab.checking and len(checks.calls) == 4
+    dialog.show_tab(SettingsTab.GENERAL)
+    checks.maia = lambda p, t: EngineProblem(ProblemKind.NOT_FOUND, "")
+    tab.check()
+    qtbot.waitUntil(lambda: not tab.checking and tab.maia_result is not None)
+    back_in_the_app()  # the tab is not shown: checked when it is
+    assert not tab.checking and len(checks.calls) == 6
+
+
 def test_browse_sets_the_maia_path_and_reset_keeps_it(qtbot: QtBot, tmp_path: Path) -> None:
     store = SettingsStore(None)
     dialog, _ = make(qtbot, tmp_path, Checks(), store)
@@ -187,6 +238,9 @@ def test_install_steps_with_a_copy_button(qtbot: QtBot, tmp_path: Path) -> None:
     tab.copy_button.click()
     assert copied == [tab.install_commands.toPlainText()]
     assert tab.copy_button.text() == tr("engines.copied")
+    dialog.close()
+    show_engines(qtbot, dialog)
+    assert tab.copy_button.text() == tr("engines.copy")
 
 
 def test_the_syzygy_download(qtbot: QtBot, tmp_path: Path) -> None:
@@ -230,6 +284,28 @@ def test_a_failed_download_says_why_and_offers_a_retry(
     else:
         assert tab.failure_label.text() == tr(expected, error=str(failure))
     assert tab.download_button.text() == tr("engines.retry")
+
+
+def test_a_failed_download_is_shown_only_while_the_download_is_offered(
+    qtbot: QtBot, tmp_path: Path
+) -> None:
+    dialog, fake = make(qtbot, tmp_path, Checks())
+    fake.failure = DownloadError("KQvK.rtbw: HTTP 503")
+    tab = dialog.engines_tab
+    show_engines(qtbot, dialog)
+    tab.download_button.click()
+    qtbot.waitUntil(lambda: not tab.downloading)
+    assert tab.failure_label.isVisible()
+    tab.syzygy_browse_button.click()  # the user's own tables instead
+    assert not tab.failure_label.isVisible() and not tab.download_button.isVisible()
+    dialog.discard()  # the app's folder again, still incomplete
+    assert tab.failure_label.isVisible() and tab.download_button.text() == tr("engines.retry")
+    fake.directory.mkdir(parents=True)
+    for f in fake.files:  # the tables copied in by hand
+        (fake.directory / f.name).write_bytes(b"")
+    back_in_the_app()
+    assert not tab.failure_label.isVisible() and not tab.download_button.isVisible()
+    assert tab.tables_label.text() == tr("engines.tables", count=1, pieces=3, folder=fake.directory)
 
 
 def test_closing_the_dialog_cancels_the_download(qtbot: QtBot, tmp_path: Path) -> None:

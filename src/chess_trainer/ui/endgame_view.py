@@ -4,8 +4,10 @@
 Endgame training needs Stockfish, Maia-3 and the full Syzygy 3-4-5 set: until all three are in
 place a checklist notice leads the page ("… (2 of 3 ready)", one row per download with its state)
 with *Set up engines…*, and every play button on the page is disabled. The engines are checked
-in a worker thread once per run and again after the engine settings change; the tables are
-counted on the UI thread whenever the page is shown or the settings change.
+in a worker thread once per run, again after the engine settings change and, while one is
+missing, whenever the page is shown or the app becomes active (it may have been installed
+meanwhile); the tables are counted on the UI thread whenever the page is shown, the app becomes
+active or the settings change.
 
 The Rated endgames section is a title with Statistics beside it and the two-row card of the
 home screen's Rated puzzles (`ui/rated_card.py`): the user's endgame rating (provisional marked,
@@ -25,7 +27,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, Qt, QThread, Signal, Slot
-from PySide6.QtGui import QShowEvent
+from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
@@ -297,6 +299,9 @@ class EndgameView(QWidget):
         unsubscribe = settings.subscribe(self._on_settings)
         self.destroyed.connect(lambda: unsubscribe())
         on_language_changed(self, self.retranslate)
+        app = QGuiApplication.instance()
+        if isinstance(app, QGuiApplication):
+            app.applicationStateChanged.connect(self._on_application_state)
         self.refresh()
 
     # --- construction -------------------------------------------------------------------------
@@ -440,6 +445,13 @@ class EndgameView(QWidget):
     def ready(self) -> bool:
         """The downloads are in place and the pool reads: Play and Practice are offered."""
         return self.downloads_ready and isinstance(self.pool_result, Pool)
+
+    @property
+    def engine_missing(self) -> bool:
+        """Whether the last check found a problem with either engine."""
+        return isinstance(self.stockfish_result, EngineProblem) or isinstance(
+            self.maia_result, EngineProblem
+        )
 
     def _wanted(self) -> tuple[str | None, str | None, int]:
         current = self._settings.current
@@ -610,8 +622,22 @@ class EndgameView(QWidget):
         self.refresh()
         self.check_tables()  # a download may have finished meanwhile
         self._show_status()
-        if self._checked_for is None or (self.maia_result is None and not self.checking):
-            self.check()  # first shown, the settings changed, or closed while checking
+        if self._checked_for is None or (
+            not self.checking and (self.maia_result is None or self.engine_missing)
+        ):
+            # first shown, the settings changed, closed while checking, or an engine was missing
+            # (it may have been installed meanwhile)
+            self.check()
+
+    def _on_application_state(self, state: Qt.ApplicationState) -> None:
+        """Back in the app: an engine missing may have been installed meanwhile, tables copied
+        into the folder."""
+        if state != Qt.ApplicationState.ApplicationActive or not self.isVisible():
+            return
+        self.check_tables()
+        self._show_status()
+        if self.engine_missing and not self.checking:
+            self.check()
 
     # --- actions --------------------------------------------------------------------------------
 

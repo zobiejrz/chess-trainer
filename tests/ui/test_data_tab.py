@@ -7,6 +7,7 @@ use a transfer folder share one under `tmp_path`.
 """
 
 import json
+import shutil
 import sqlite3
 import threading
 import time
@@ -1607,6 +1608,33 @@ def test_the_transfer_status_lists_unreadable_files_and_a_missing_folder(
     )  # once, though both the look and the export found it
     ((title, text),) = laptop.dialogs.errors  # Sync now's export did not happen
     assert title == "Save file not written" and "cannot be found" in text
+
+
+def test_the_transfer_status_looks_again_whether_the_drive_is_plugged_in(
+    qtbot: QtBot, devices: Callable[..., Device], tmp_path: Path
+) -> None:
+    drive = tmp_path / "usb" / "Chess Trainer"  # unplugged when the app starts
+    laptop = devices("Laptop", drive)
+    settle(qtbot, laptop)
+    tab = laptop.tab
+    missing = f"The transfer folder {drive} cannot be found."
+    assert tab.transfer_problems.text().startswith(missing)
+    assert tab.transfer_status.isHidden()  # not "has not saved its progress there yet"
+
+    drive.mkdir(parents=True)  # plugged in, holding this computer's file from before
+    assert export_own(drive, laptop.store, laptop.paths).ok
+    laptop.settings_dialog.close()
+    assert laptop.window.open_settings() is laptop.settings_dialog  # opened again
+    assert tab.transfer_problems.isHidden()
+    assert tab.transfer_status.text().startswith("This computer last saved its progress there on")
+
+    shutil.rmtree(drive)  # unplugged while the dialog is open, then back in the app
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    app.applicationStateChanged.emit(Qt.ApplicationState.ApplicationActive)
+    assert tab.transfer_problems.text().startswith(missing)
+    assert tab.transfer_status.isHidden()
+    assert laptop.transfer.round is None  # looking is not a round: nothing offered or written
 
 
 def test_the_transfer_folder_settings_are_pending_edits(

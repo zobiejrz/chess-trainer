@@ -1575,13 +1575,17 @@ included; it is disabled otherwise. Rated endgames have no pause.
       (checked before asking the platform, and again by the platform's id),
       the platform unreachable or asking to slow down (try later), network
       access not set up (the `UserAgentError` text and where to fill in the User Agent),
-      or another failure. The
+      or another failure. That message (or "Added *name*") goes when the username is edited, a
+      platform is picked or the widget is shown again; a running check keeps its own. The
       add widget is the one the player page's onboarding uses too (§13.12). Player edits act at once,
       outside Apply; a shared player list announces every change (also
       changes saved elsewhere) so pages that show players follow.
     - *Downloads*: Ask, Always or Never (`player_eval.download`).
   - *Engines* (§12.5, §13.10), every control a pending edit; the checks run in a worker
-    thread after an edit and when the tab is first shown:
+    thread after an edit, when the tab is first shown each time the dialog opens, and when the
+    app becomes active again while the tab is shown with an engine missing (installed meanwhile,
+    say, with *How to install*'s commands); switching tabs does not check again. The tables are
+    counted again whenever the tab is shown or the app becomes active:
     - *Stockfish*: the engine's path (`engines.stockfish_path`; empty: `stockfish` on `PATH`)
       with Browse…, and below it the engine that would be used (its `id name`, and the AVX2
       note of §12.5) or why there is none. *Analysis and reports* (§13.10, §15.4): *Engines*
@@ -1592,11 +1596,12 @@ included; it is disabled otherwise. Rated endgames have no pause.
       with Browse…, its state ("Maia-3 5M, model verified", or the problem in words: not
       found, not a UCI engine, a missing option, model not downloaded, another model), and an
       expandable *How to install* with the steps of §12.5 for this operating system and a
-      copy button.
+      copy button (it says "Copied" until the tab is next shown).
     - *Syzygy tablebases* (optional): the folder (`engines.syzygy_path`; empty: the app's
       download folder, §4.1) with Browse… and how many tables it holds, and the download of
-      §12.13 while the app's folder is in use; closing the dialog cancels a running download
-      (what was fetched is kept).
+      §12.13 while the app's folder is in use and incomplete, with why the last one failed (a
+      folder of the user's or complete tables show no failure); closing the dialog cancels a
+      running download (what was fetched is kept).
   - *Data* (§16):
     - *This computer*: "Name", a text field with the device name (§16.1) and a note that it
       names this computer's progress in save files. It is not a pending edit: it is saved when
@@ -1625,7 +1630,9 @@ included; it is disabled otherwise. Rated endgames have no pause.
       runs. **Choose…** starts in the folder chosen, else the home folder. A status line says
       when this computer last wrote its file there, what a sync is doing and whose progress it
       merged, and names the folder's problems and the files it could not read (by name, then
-      why). The Data tab follows up only the operations it started itself: the transfer
+      why). The files are the last sync's; whether the folder is there is looked at again
+      whenever the tab is shown and when the app becomes active, so a drive plugged in or out
+      meanwhile shows at once. The Data tab follows up only the operations it started itself: the transfer
       folder's previews and merges never open its own dialogs.
     - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
       progress history, cycles, rated puzzle attempts and endgame attempts will be
@@ -2674,9 +2681,11 @@ downloads endgame training needs…" and its row "Checking…". With a download 
 also offers **Set up engines…**, which opens the settings dialog's Engines tab. How the user
 gets the downloads is left to that tab.
 
-The engines are checked in a worker thread once per run and again after the engine settings
-change; the tables are counted on the UI thread (one `stat` per file) whenever the page is shown,
-the settings change or a download in the Engines tab ends (the settings dialog is not modal, so
+The engines are checked in a worker thread once per run, again after the engine settings change
+and, while one is missing, whenever the page is shown or the app becomes active (it may have been
+installed meanwhile); the tables are counted on the UI thread (one `stat` per file) whenever the
+page is shown, the app becomes active, the settings change or a download in the Engines tab ends
+(the settings dialog is not modal, so
 the page may be showing behind it), so a finished download counts at once. Rated endgames also need the
 position pool: a pool that does not read shows, in the same notice, "Rated endgames are
 unavailable", the reason and a request to reinstall the app, disables the rated play buttons and
@@ -5379,7 +5388,10 @@ the others' for merging.
 - Files that cannot be read (half-synced, damaged, a newer version) are skipped, logged, and listed
   in the Data tab's transfer status; an unreadable or missing folder is shown there too. That
   status says when this computer last wrote its file there (the `created_ms` of its file under
-  its current name), what a round is doing, and whose progress the last round merged.
+  its current name), what a round is doing, and whose progress the last round merged. The files
+  skipped are the last round's, but whether the folder is there is looked at again (not as a
+  round: nothing is offered or written) whenever the tab is shown and when the app becomes
+  active, so a drive plugged in or unplugged since shows at once.
 
 ### 16.15 Problems
 

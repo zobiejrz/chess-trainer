@@ -11,7 +11,9 @@ any problems. The file dialogs start in the folder last used by one of them, els
 started: the transfer folder's run through the same worker. *Transfer folder* chooses or clears
 the folder and the export on quit, as pending edits of the dialog (§9.1), and "Sync now" runs a
 `TransferSync` round (§16.14); its status line says when this computer last wrote its file there
-and lists the folder's problems. *Danger zone* erases all training history after a confirmation.
+and lists the folder's problems, looking again whether the folder is there whenever the tab shows
+or the app becomes active (a drive plugged in or out meanwhile). *Danger zone* erases all training
+history after a confirmation.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Slot
-from PySide6.QtGui import QShowEvent
+from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
@@ -42,9 +44,11 @@ from chess_trainer.savefile import (
     MergePreview,
     MergeResult,
     Problem,
+    ProblemKind,
     RestorePreview,
     RestoreResult,
     default_name,
+    folder_missing,
     last_written,
     undo_target,
 )
@@ -139,9 +143,10 @@ class DataTab(QWidget):
         """The dialog's draft: the transfer folder settings shown."""
         self._saved = Settings()
         """The saved settings: "Sync now" uses the saved folder."""
-        self._written: tuple[tuple[Path, str], int | None] | None = None
-        """`last_written` of the saved folder and the device name, read when the tab shows or
-        a round changes something (not on every edit of the dialog)."""
+        self._looked: tuple[tuple[Path, str], bool, int | None] | None = None
+        """Of the saved folder and the device name: whether the folder is there and
+        `last_written`; looked at when the tab shows, the app becomes active or a round changes
+        something (not on every edit of the dialog)."""
         if data is not None:
             self._dialogs = data.dialogs or QtSaveDialogs(self, data.store.clock)
 
@@ -170,6 +175,9 @@ class DataTab(QWidget):
             data.save_files.finished.connect(self._on_finished)
             if data.transfer is not None:
                 data.transfer.changed.connect(self._on_transfer_changed)
+                app = QGuiApplication.instance()
+                if isinstance(app, QGuiApplication):
+                    app.applicationStateChanged.connect(self._on_application_state)
             self.refresh()
             if data.save_files.busy is not None:
                 self._set_enabled(False)
@@ -335,7 +343,7 @@ class DataTab(QWidget):
             self.name_edit.setText(data.store.device_name)
             self.name_problem.hide()
         self._show_undo()
-        self._written = None
+        self._looked = None
         self._show_transfer_status()
 
     def _show_undo(self) -> None:
@@ -596,28 +604,37 @@ class DataTab(QWidget):
         idle = transfer is not None and (transfer.round is None or waiting)
         self.sync_button.setEnabled(free and idle and self._saved_folder() is not None)
 
-    def _last_written(self, folder: Path) -> int | None:
+    def _look(self, folder: Path) -> tuple[bool, int | None]:
+        """Whether `folder` is there, and when this computer last wrote its file to it."""
         assert self._data is not None
         store = self._data.store
         device = Device(store.device_id, store.device_name)
         key = (folder, device.name)
-        if self._written is None or self._written[0] != key:
-            self._written = key, last_written(folder, device)
-        return self._written[1]
+        if self._looked is None or self._looked[0] != key:
+            self._looked = key, folder.is_dir(), last_written(folder, device)
+        return self._looked[1], self._looked[2]
 
     @Slot()
     def _on_transfer_changed(self) -> None:
-        self._written = None  # a round may have written this device's file
+        self._looked = None  # a round may have written this device's file
         self._show_transfer_status()
+
+    def _on_application_state(self, state: Qt.ApplicationState) -> None:
+        """Back in the app: the transfer folder's drive may have been plugged in or out."""
+        if state == Qt.ApplicationState.ApplicationActive and self.isVisible():
+            self._looked = None
+            self._show_transfer_status()
 
     def _show_transfer_status(self) -> None:
         """When this computer last wrote its file to the saved folder, what a round is doing,
-        and the last round's problems (§8 Data, §16.14)."""
+        and the last round's problems, except that whether the folder is there is looked at
+        afresh (§8 Data, §16.14)."""
         self._show_transfer_buttons()
         data = self._data
         if data is None or data.transfer is None:
             return
         transfer, folder = data.transfer, self._saved_folder()
+        found, written = (False, None) if folder is None else self._look(folder)
         match transfer.activity:
             case Activity.PLANNING:
                 text = tr("data.transfer.status.looking")
@@ -630,20 +647,22 @@ class DataTab(QWidget):
             case Activity.IDLE if folder is None:
                 text = ""
             case Activity.IDLE:
-                written = self._last_written(folder)
                 lines = []
                 if transfer.folder == folder and transfer.merged_from:
                     names = ", ".join(transfer.merged_from)
                     lines.append(tr("data.transfer.status.merged", devices=names))
-                if written is None:
-                    lines.append(tr("data.transfer.status.never_written"))
-                else:
+                if written is not None:
                     when = local_moment(written, data.save_files.clock)
                     lines.append(tr("data.transfer.status.written", when=when))
+                elif found:  # a folder that is not there says so in its problem
+                    lines.append(tr("data.transfer.status.never_written"))
                 text = "\n".join(lines)
         self.transfer_status.setText(text)
         self.transfer_status.setVisible(bool(text))
         shown = transfer.problems if folder is not None and transfer.folder == folder else ()
+        shown = tuple(p for p in shown if p.kind is not ProblemKind.FOLDER_MISSING)
+        if folder is not None and not found:
+            shown = (folder_missing(folder), *shown)
         problems = [transfer_problem_text(p, folder) for p in shown]
         self.transfer_problems.setText("\n\n".join(problems))
         self.transfer_problems.setVisible(bool(problems))

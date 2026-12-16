@@ -4,12 +4,14 @@ One widget serves the settings dialog and the onboarding page. The username is c
 the platform's profile endpoint in a worker thread (`FetchTask`); an account that is missing,
 closed, banned or already listed is refused with a message, and an unreachable platform asks
 to try later. A valid account is added to the `PlayerRegistry` and announced with
-`player_added`.
+`player_added`. The message goes when the user edits the username or picks a platform, and when
+the widget is shown again: it was about the last attempt.
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, Qt, Signal, Slot
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QButtonGroup,
     QHBoxLayout,
@@ -68,6 +70,7 @@ class AddPlayerWidget(QWidget):
         self._texts.bind(self.username.setAccessibleName, "player_eval.add.username")
         self.username.setMaxLength(64)
         self.username.textChanged.connect(lambda _text: self._update_enabled())
+        self.username.textEdited.connect(lambda _text: self._clear_message())
         self.username.returnPressed.connect(self.submit)
         self.platform_buttons: dict[Platform, QRadioButton] = {}
         self._platform_group = QButtonGroup(self)
@@ -76,6 +79,7 @@ class AddPlayerWidget(QWidget):
             button.setIcon(platform_icon(platform.value))
             self._texts.bind(button.setText, PLATFORM_NAMES[platform])
             self._platform_group.addButton(button)
+            button.clicked.connect(lambda _checked: self._clear_message())
             self.platform_buttons[platform] = button
         self.platform_buttons[Platform.CHESS_COM].setChecked(True)
         self.add_button = QPushButton()
@@ -147,6 +151,17 @@ class AddPlayerWidget(QWidget):
     def _say(self, key: str, *, problem: bool = False, **params: object) -> None:
         self._message = (key, params, problem)
         self._show_message()
+
+    def _clear_message(self) -> None:
+        """Drop the last attempt's message (a running check keeps its own)."""
+        if self._message is not None and not self.checking:
+            self._message = None
+            self._show_message()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not event.spontaneous():  # shown again, not just restored from the taskbar
+            self._clear_message()
 
     def _show_message(self) -> None:
         if self._message is None:

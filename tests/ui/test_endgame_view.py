@@ -9,7 +9,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 from pytestqt.qtbot import QtBot
 
 from chess_trainer.clock import ManualClock
@@ -205,6 +206,33 @@ def test_changing_the_engine_settings_checks_again(harness: Harness) -> None:
     harness.settings.update(sound_volume=50)  # not an engine setting: no new check
     harness.checked(view)
     assert len(harness.checks.calls) == 2
+
+
+def test_a_missing_engine_is_checked_again_when_the_page_shows_or_the_app_is_active(
+    harness: Harness,
+) -> None:
+    harness.checks.stockfish = EngineProblem(ProblemKind.NOT_FOUND, "stockfish is not on PATH")
+    harness.checks.tables = TablebaseStatus(Path("/tb"), 212, 290)
+    view = harness.view()
+    harness.checked(view)
+    assert not view.ready and view.engine_missing
+    view.hide()
+    view.show()  # the user left the page and came back, nothing installed
+    harness.checked(view)
+    assert len(harness.checks.calls) == 2 and not view.ready
+    # installed in a terminal and the tables copied in, the page shown all along
+    harness.checks.stockfish = STOCKFISH
+    harness.checks.tables = TablebaseStatus(Path("/tb"), 290, 290)
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    app.applicationStateChanged.emit(Qt.ApplicationState.ApplicationActive)
+    harness.checked(view)
+    assert view.ready and len(harness.checks.calls) == 3
+    view.hide()
+    view.show()  # nothing missing: no new check
+    app.applicationStateChanged.emit(Qt.ApplicationState.ApplicationActive)
+    harness.checked(view)
+    assert len(harness.checks.calls) == 3
 
 
 def test_a_pool_that_does_not_read_asks_to_reinstall(harness: Harness, tmp_path: Path) -> None:
