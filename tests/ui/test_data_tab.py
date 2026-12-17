@@ -69,6 +69,7 @@ from chess_trainer.storage import (
     EventStore,
     History,
     MergeStats,
+    MistakeKind,
     Mode,
     Outcome,
     Reason,
@@ -129,6 +130,9 @@ class FakeDialogs:
         return True
 
     def error(self, title: str, text: str) -> None:
+        self.errors.append((title, text))
+
+    def info(self, title: str, text: str) -> None:
         self.errors.append((title, text))
 
 
@@ -623,6 +627,7 @@ def test_the_preview_warns_when_this_computers_events_would_be_lost(
     laptop = devices("Laptop")
     train(laptop, mistake=True)
     laptop.window._store.record_endgame_attempt(ATTEMPT)
+    laptop.window._store.clear_mistakes(None)
     here = len(laptop.events())
 
     laptop.save_dialogs.save_file = exported
@@ -647,6 +652,14 @@ def test_the_preview_warns_when_this_computers_events_would_be_lost(
         "it is kept in the automatic backup."
     )
     assert "Endgame attempts: 0 in the file, 1 on this computer" in [
+        label.text() for label in dialog.lines
+    ]
+    assert preview.mistakes == AttemptsPreview(0, 2, 2)  # the wrong move's and the clear
+    assert dialog.mistakes_warning is not None and dialog.mistakes_warning.text() == (
+        "This computer has 2 mistake records that are not in the file. Restoring removes them; "
+        "they are kept in the automatic backup."
+    )
+    assert "Mistake records: 0 in the file, 2 on this computer" in [
         label.text() for label in dialog.lines
     ]
     headers, rows = table_text(dialog.sets_table)
@@ -886,6 +899,7 @@ def test_merging_another_devices_file_adds_its_progress_and_keeps_this_computers
     assert [label.text() for label in dialog.lines] == [
         "Puzzle sets: adds mine.wpset",
         "Endgame attempts: 1 in the file, 0 on this computer; adds 1",
+        "Mistake records: 0 in the file, 1 on this computer; adds 0",  # the wrong move's
     ]
     assert dialog.deletions is None and dialog.warning is None
     assert dialog.use_settings is not None and not dialog.use_settings.isChecked()
@@ -1041,6 +1055,36 @@ def test_an_erase_counts_the_endgame_attempts_it_removes(clock: ManualClock) -> 
     )
 
 
+def test_an_erase_counts_the_mistake_records_it_removes(clock: ManualClock) -> None:
+    erase = TombstoneMerge(TombstoneKind.ERASE_ALL, clock.now().ts_ms, None, None, 3, 2, 4)
+    assert erase.deletes == 9
+    assert tombstone_text(erase, clock) == (
+        "Erase data on 3 Oct 2026: removes 9 events, attempts and mistake records from this "
+        "computer"
+    )
+    only = TombstoneMerge(TombstoneKind.ERASE_ALL, clock.now().ts_ms, None, None, 0, 0, 1)
+    assert tombstone_text(only, clock) == (
+        "Erase data on 3 Oct 2026: removes 1 record from this computer"
+    )
+
+
+def test_the_merge_preview_counts_the_mistake_records(
+    qtbot: QtBot, devices: Callable[[str], Device], tmp_path: Path, clock: ManualClock
+) -> None:
+    desktop = devices("Desktop")
+    train(desktop)
+    desktop.store.clear_mistakes(None)
+    exported = export_file(qtbot, desktop, tmp_path / "desktop.wpsave")
+    laptop = devices("Laptop")
+    preview = preview_merge(exported, laptop.store, laptop.paths)
+    assert preview.mistakes == AttemptsPreview(1, 0) and preview.stats.mistakes_added == 1
+    dialog = PreviewDialog(preview, clock)
+    qtbot.addWidget(dialog)
+    assert "Mistake records: 1 in the file, 0 on this computer; adds 1" in [
+        label.text() for label in dialog.lines
+    ]
+
+
 def test_undo_after_a_merge_returns_to_the_state_before_it(
     qtbot: QtBot, devices: Callable[[str], Device], tmp_path: Path, clock: ManualClock
 ) -> None:
@@ -1086,7 +1130,7 @@ def test_a_file_of_a_newer_version_is_refused(
     desktop = devices("Desktop")
     train(desktop)
     exported = export_file(qtbot, desktop, tmp_path / "desktop.wpsave")
-    newer = rewrite_manifest(exported, tmp_path / "newer.wpsave", format=4, app_version="9.0")
+    newer = rewrite_manifest(exported, tmp_path / "newer.wpsave", format=5, app_version="9.0")
     laptop = devices("Laptop")
 
     laptop.save_dialogs.save_file = newer
@@ -1260,8 +1304,36 @@ def test_erase_data_works_from_the_data_tab(
     tab.erase_button.click()
     assert asked and asked[0].startswith("Are you sure?")
     assert "also reaches your other computers" in asked[0]  # §16.3: a tombstone
+    assert "endgame attempts and mistakes" in asked[0]
     assert laptop.events() == []
     assert laptop.window.home.card(USER_ID) is None
+
+
+def test_clear_mistakes_works_from_the_data_tab(
+    qtbot: QtBot, devices: Callable[[str], Device], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+
+    def confirm(self: QtDialogs, title: str, text: str, action: str) -> bool:
+        asked.append(text)
+        return True
+
+    monkeypatch.setattr(QtDialogs, "confirm", confirm)  # before the dialog takes it
+    laptop = devices("Laptop")
+    train(laptop, mistake=True)
+    row = laptop.window.home.row(USER_ID)
+    assert row is not None and row.correct_action.text() == "Correct mistakes (1)"
+    tab = laptop.tab
+    assert tab.clear_mistakes_button.isVisible()
+    tab.clear_mistakes_button.click()
+    assert asked and asked[0].startswith("Are you sure?")
+    assert "rated puzzles" in asked[0] and "other computers" in asked[0]
+    cleared = laptop.store.mistakes()[-1]
+    assert cleared.kind is MistakeKind.CLEARED and cleared.set_id is None  # every set
+    row = laptop.window.home.row(USER_ID)
+    assert row is not None and row.correct_action.text() == "Correct mistakes"
+    assert solved(laptop) == 1  # the history is kept
+    assert laptop.dialogs.errors == []
 
 
 def test_the_tab_without_data_has_only_the_danger_zone(qtbot: QtBot) -> None:
@@ -1272,6 +1344,7 @@ def test_the_tab_without_data_has_only_the_danger_zone(qtbot: QtBot) -> None:
     tab = dialog.data_tab
     assert tab.computer.isHidden() and tab.save_file.isHidden()
     assert not tab.danger.isHidden()
+    assert tab.clear_mistakes_button.isHidden()  # not given: no button
 
 
 def test_the_worker_reports_a_database_it_cannot_open(

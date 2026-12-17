@@ -26,9 +26,13 @@ loads another puzzle nor checks the daily goal. "Show solution" plays the rest o
 `stats_requested`.
 
 Free play (§7.3): `set_free_play` plays a set's puzzles in random order through a `FreePlay`.
-Nothing is recorded: the panel hides the cycle and today's progress, shows how far the round has
-got, and offers "Show solution" and the analysis board as in review; a solve is followed by
-autoplay (not after the solution was shown) and never checks the daily goal.
+No event is recorded, only a failure's mistake to correct: the panel hides the cycle and today's
+progress, shows how far the round has got, and offers "Show solution" (a failure) and the
+analysis board as in review; a solve is followed by autoplay (not after the solution was shown)
+and never checks the daily goal. Rated puzzles (§17.6) and Correct mistakes (§7.5) are free play
+too: `RatedPlay` shows the rating, `CorrectionPlay` how many mistakes are left and whether the
+puzzle was corrected, and "All mistakes corrected!" once none is; a correction of the rated
+pool, as rated play, shows no puzzle number, About or analysis board.
 
 Autoplay (§7 rule 6): the panel's `AutoplayBox` sets when a completed puzzle or line is followed by
 the next one, after the autoplay delay: "On completion" always, "On success" only when it was done
@@ -88,6 +92,7 @@ from PySide6.QtWidgets import (
 from chess_trainer import chesscore
 from chess_trainer.clock import Clock
 from chess_trainer.i18n import format_day_month, tr, tr_key
+from chess_trainer.mistakes import CorrectionPlay
 from chess_trainer.openings import (
     MOVE_NUMBER,
     LineGroup,
@@ -113,7 +118,7 @@ from chess_trainer.solving import (
     Verdict,
 )
 from chess_trainer.stats import Streak
-from chess_trainer.storage import StorageError
+from chess_trainer.storage import Mistake, MistakeKind, StorageError
 from chess_trainer.ui.annotations import AnnotationColor
 from chess_trainer.ui.appearance import BAD, GREEN
 from chess_trainer.ui.autoplay import AutoplayBox
@@ -186,6 +191,17 @@ def rated_progress(play: RatedPlay) -> str:
             lines.append(tr(solved if success else tr_key("rated_puzzles.practice_failed")))
     if play.rated:  # practice neither extends nor breaks it (§5.5)
         lines.append(streak_text(play.streak()))
+    return "\n".join(lines)
+
+
+def correction_progress(play: CorrectionPlay) -> str:
+    """Correct mistakes' panel line: the mistakes left, then whether the latest decided puzzle
+    was corrected (§7.5)."""
+    lines = [tr("mistakes.left", count=play.remaining)]
+    decision = play.decision
+    if decision is not None:
+        corrected = decision.kind is MistakeKind.CORRECTED
+        lines.append(tr(tr_key("mistakes.corrected") if corrected else tr_key("mistakes.not_yet")))
     return "\n".join(lines)
 
 
@@ -337,7 +353,6 @@ class SolvingView(QWidget):
         self.back_button.clicked.connect(self._go_back)
         self.review_label = _label(name="review")
         self.review_note = _label(name="muted")
-        self._texts.bind(self.review_note.setText, "review.note")
         self.set_label = _label(self._trainer.puzzle_set.name, "setName")
         self.cycle_label = _label(name="muted")
         self.streak_label = _label(name="muted")
@@ -632,8 +647,8 @@ class SolvingView(QWidget):
         self._opening = None
         self._practice = None
         self._free_play = free_play
-        if isinstance(free_play, RatedPlay):
-            free_play.on_decided = self._rated_decided
+        if isinstance(free_play, RatedPlay | CorrectionPlay):
+            free_play.on_decided = self._play_decided
         self._solver = None
         self._set_history(None)
         self._leave_review()
@@ -768,8 +783,8 @@ class SolvingView(QWidget):
             return
         if solver.phase is SolvePhase.SOLVED:
             return
-        if isinstance(self._free_play, RatedPlay):
-            # showing the solution fails a rated puzzle, before its setup move too (§17.3)
+        if self._free_play is not None:
+            # showing the solution fails the puzzle, before its setup move too (§7.3, §17.3)
             try:
                 self._free_play.forfeit(solver.elapsed_ms(self._clock().now()))
             except (sqlite3.Error, StorageError) as exc:
@@ -1055,6 +1070,10 @@ class SolvingView(QWidget):
                 self._set_status(tr_key("solving.solved"), Tone.GOOD)
             self._update_review_buttons()
             if self._review is None:  # free play
+                correction = self._free_play
+                if isinstance(correction, CorrectionPlay) and correction.remaining == 0:
+                    self._set_idle_status(None)  # the last one corrected: nothing follows
+                    return
                 self.next_button.setEnabled(True)
                 if not revealed:
                     self._auto_advance()
@@ -1140,6 +1159,9 @@ class SolvingView(QWidget):
         self.load_next()
 
     def _set_idle_status(self, status: TrainingStatus | None) -> None:
+        if self._free_play is not None:  # only a correction ends (§7.5)
+            self._set_status(tr_key("mistakes.all_corrected"), Tone.GOOD)
+            return
         if status is None:  # an opening in learn mode with every line learned
             self._set_status(tr_key("openings.all_learned"), Tone.GOOD)
             return
@@ -1208,10 +1230,12 @@ class SolvingView(QWidget):
         self.section_label.setVisible(not opening)
         self.opening_box.setVisible(opening and not practice)
         self.practice_label.setVisible(practice or free)
-        rated = isinstance(self._free_play, RatedPlay) and not reviewing
+        play = self._free_play
+        pool = isinstance(play, CorrectionPlay) and play.rated_pool
+        rated = (isinstance(play, RatedPlay) or pool) and not reviewing
         for widget in (self.review_label, self.review_note, self.analysis_button):
             widget.setVisible(reviewing or free)
-        self.review_note.setVisible(reviewing or (free and not rated))
+        self.review_note.setVisible(reviewing or (free and not isinstance(play, RatedPlay)))
         self.analysis_button.setVisible(reviewing or (free and not rated))
         # a pool puzzle's place in the pool means nothing to the user; the pool has no About
         self.puzzle_caption.setVisible(not opening and not rated)
@@ -1256,17 +1280,25 @@ class SolvingView(QWidget):
             self.next_button.setText(
                 tr(tr_key("openings.next") if opening else tr_key("solving.next"))
             )
-            rated = self._free_play
-            if isinstance(rated, RatedPlay):
-                if rated.practice_at is not None:
-                    text = tr("rated_puzzles.label_practice", rating=rated.practice_at)
+            play = self._free_play
+            if isinstance(play, RatedPlay):
+                if play.practice_at is not None:
+                    text = tr("rated_puzzles.label_practice", rating=play.practice_at)
                 else:
-                    text = tr("rated_puzzles.label_rated", mode=tr(RATED_MODE_NAMES[rated.mode]))
+                    text = tr("rated_puzzles.label_rated", mode=tr(RATED_MODE_NAMES[play.mode]))
                 self.review_label.setText(text)
-            elif self._free_play is not None:
+            elif isinstance(play, CorrectionPlay):
+                pool = play.rated_pool
+                self.review_label.setText(
+                    tr(tr_key("mistakes.label_rated") if pool else tr_key("mistakes.label"))
+                )
+                self.review_note.setText(tr("mistakes.note"))
+            elif play is not None:
                 self.review_label.setText(tr("free_play.label"))
+                self.review_note.setText(tr("free_play.note"))
             return
         self._set_back_text(tr("review.back"), tr("review.back_tip"))
+        self.review_note.setText(tr("review.note"))
         self.review_label.setText(
             tr("review.label", number=review.puzzle_index + 1, set=review.puzzle_set.name)
         )
@@ -1312,7 +1344,7 @@ class SolvingView(QWidget):
             return
         solver = self._solver
         solved = solver is not None and solver.phase is SolvePhase.SOLVED
-        self.show_solution_button.setVisible(not solved)
+        self.show_solution_button.setVisible(solver is not None and not solved)
         self.show_solution_button.setEnabled(solver is not None and not self._revealing)
         self.stats_button.setVisible(solved and self._review is not None)
 
@@ -1678,12 +1710,16 @@ class SolvingView(QWidget):
         if isinstance(free_play, RatedPlay):
             self.practice_label.setText(rated_progress(free_play))
             return
+        if isinstance(free_play, CorrectionPlay):
+            self.practice_label.setText(correction_progress(free_play))
+            return
         self.practice_label.setText(
             tr("free_play.progress", played=free_play.played, count=free_play.count)
         )
 
-    def _rated_decided(self, _decision: Decision) -> None:
-        """A rated puzzle was decided: show the new rating (§17.6)."""
+    def _play_decided(self, _decision: Decision | Mistake) -> None:
+        """A rated puzzle was decided, or a mistake corrected or not: show the new rating
+        (§17.6), or the mistakes left (§7.5)."""
         if self._free_play is not None:
             self._refresh_free_play()
 

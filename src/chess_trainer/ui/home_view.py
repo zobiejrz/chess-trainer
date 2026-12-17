@@ -5,17 +5,20 @@ See SPEC.md §4.2, §8 and §17.6. "Training cycles" has a card for each set wit
 training streak (§5.5), a start/continue button, and a menu to edit the plan or delete the run; the
 section is always shown, with a hint in place of the cards while no set has an active run, and
 "History" beside its title opens the ended runs. "Rated puzzles" (`RatedPuzzlesSection`) follows
-it. "Puzzle sets" lists every loadable set as a row with a play button (free play, §7.3) and a menu
-to plan a training cycle or remove the set (which ends its run). Both menus end with "About", the
-set's About dialog. Sets are imported and removed here; the sets folder is watched so files dropped
-in or deleted by hand show up at once.
-Cycle and quota figures come from the Qt-free `Trainer`; files go through `SetLibrary`."""
+it, with a row to correct the rated puzzles' mistakes. "Puzzle sets" lists every loadable set as a
+row with a play button (free play, §7.3) and a menu to correct its mistakes (§7.5, with how many
+there are), plan a training cycle or remove the set (which ends its run). Both menus end with
+"About", the set's About dialog, which shows the set's mistakes and can clear them. Sets are
+imported and removed here; the sets folder is watched so files dropped in or deleted by hand show
+up at once. Cycle and quota figures come from the Qt-free `Trainer`; files go through
+`SetLibrary`; the mistake counts come from the caller's source, read once per refresh."""
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import QFile, QFileSystemWatcher, Qt, QTimer, Signal
@@ -56,19 +59,25 @@ from chess_trainer.storage import (
     SetProblem,
     StorageError,
 )
-from chess_trainer.storage.set_info import set_info
+from chess_trainer.storage.set_info import MistakesInfo, set_info
 from chess_trainer.ui.dialogs import Dialogs, QtDialogs
 from chess_trainer.ui.formatting import cycle_name, next_cycle_question, streak_text
 from chess_trainer.ui.i18n import Texts, on_language_changed
 from chess_trainer.ui.icons import PlayButton
 from chess_trainer.ui.plan_dialog import PlanChooser, PlanRequest, qt_plan_chooser
 from chess_trainer.ui.rated_puzzles_section import (
+    CorrectSource,
     PoolCheck,
     RatedPuzzlesSection,
     RatingSource,
     StreakSource,
 )
 from chess_trainer.ui.set_info_dialog import InfoViewer, qt_info_viewer
+
+_log = logging.getLogger(__name__)
+
+type MistakeCounts = Callable[[Mapping[uuid.UUID, int]], Mapping[uuid.UUID, int]]
+"""Given each set's puzzle count, how many puzzles each has to correct (§5.4 *Mistakes*)."""
 
 CONTENT_WIDTH = 720
 RESCAN_DELAY_MS = 250
@@ -272,11 +281,13 @@ class SetCard(QFrame):
 
 
 class SetRow(QFrame):
-    """A set under "Puzzle sets": its name, a play button (free play, §7.3) and a menu to plan a
-    training cycle, remove the set or show its About (§8). `first` leaves out the line above the
-    row."""
+    """A set under "Puzzle sets": its name, a play button (free play, §7.3) and a menu to correct
+    its `mistakes` (§7.5), plan a training cycle, remove the set or show its About (§8). `first`
+    leaves out the line above the row."""
 
-    def __init__(self, entry: SetEntry, status: TrainingStatus, *, first: bool) -> None:
+    def __init__(
+        self, entry: SetEntry, status: TrainingStatus, *, first: bool, mistakes: int = 0
+    ) -> None:
         super().__init__()
         self.entry = entry
         self.setObjectName("setRow")
@@ -288,6 +299,9 @@ class SetRow(QFrame):
         self.play_button.setAccessibleName(tr("home.play_name", set=entry.name))
 
         self.menu = QMenu(self)
+        self.correct_action = self.menu.addAction("")
+        self.show_mistakes(mistakes)
+        self.menu.addSeparator()
         self.train_action = self.menu.addAction(tr("home.train_action"))
         self.train_action.setVisible(status.needs_plan)  # one run per set at a time
         self.remove_action = self.menu.addAction(tr("home.remove_action"))
@@ -304,6 +318,11 @@ class SetRow(QFrame):
         layout.addWidget(self.name_label, 1)
         layout.addWidget(self.play_button)
         layout.addWidget(self.menu_button)
+
+    def show_mistakes(self, count: int) -> None:
+        """ "Correct mistakes (n)", or without a count at 0."""
+        self.mistakes = count
+        self.correct_action.setText(tr("home.correct_action", count=count))
 
 
 class ProblemRow(QFrame):
@@ -326,16 +345,20 @@ class ProblemRow(QFrame):
 
 class HomeView(QWidget):
     """Training cycles and every set; training a set emits `open_requested(SetEntry)`, playing
-    it freely `play_requested(SetEntry)`, its statistics `stats_requested(SetEntry)`, the
-    History button `history_requested`. The cards and rows are rebuilt after a language
-    switch."""
+    it freely `play_requested(SetEntry)`, correcting its mistakes `correct_requested(SetEntry)`,
+    its statistics `stats_requested(SetEntry)`, the History button `history_requested`. The
+    cards and rows are rebuilt after a language switch."""
 
     open_requested = Signal(object)
     play_requested = Signal(object)
+    correct_requested = Signal(object)
+    """`SetEntry`: correct the set's mistakes (§7.5)."""
     stats_requested = Signal(object)
     history_requested = Signal()
     rated_requested = Signal(object, object)
     """`(Mode, practice rating or None)`: a run of rated puzzles (§17.6)."""
+    rated_correct_requested = Signal()
+    """Correct the rated puzzles' mistakes (§7.5, §17.6)."""
 
     def __init__(
         self,
@@ -350,13 +373,18 @@ class HomeView(QWidget):
         puzzle_rating: RatingSource | None = None,
         puzzle_streak: StreakSource | None = None,
         puzzle_pool_check: PoolCheck | None = None,
+        mistake_counts: MistakeCounts | None = None,
+        rated_mistakes: CorrectSource | None = None,
+        clear_mistakes: Callable[[uuid.UUID], object] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         """`plan` shows the plan dialog (default: the modal `PlanDialog`), `show_info` a set's
         About (default: the modal `SetInfoDialog`), `puzzle_rating` the user's puzzle rating
         (default: the start rating), `puzzle_streak` the rated-puzzle streak (default: none
         shown), `puzzle_pool_check` reads the rated-puzzle pool in a worker thread (default:
-        none, Play offered at once)."""
+        none, Play offered at once). `mistake_counts` counts the sets' puzzles to correct and
+        `rated_mistakes` the rated pool's (default: none); `clear_mistakes` clears one set's
+        (`EventStore.clear_mistakes`; without it the About has no Clear button)."""
         super().__init__(parent)
         self._plan = plan or qt_plan_chooser(self)
         self._show_info = show_info or qt_info_viewer(self)
@@ -365,6 +393,10 @@ class HomeView(QWidget):
         self._settings = settings
         self._dialogs: Dialogs = dialogs or QtDialogs(self)
         self._trash = trash
+        self._mistake_counts = mistake_counts
+        self._clear_mistakes = clear_mistakes
+        self._mistakes: Mapping[uuid.UUID, int] = {}
+        """Each set's puzzles to correct, as last read."""
         self._cards: list[SetCard] = []
         self._set_rows: list[SetRow] = []
         self._problems: list[ProblemRow] = []
@@ -384,9 +416,13 @@ class HomeView(QWidget):
         self.cycles_empty = _label(name="muted")
         self._texts.bind(self.cycles_empty.setText, "home.cycles_empty")
         self.rated = RatedPuzzlesSection(
-            puzzle_rating or glicko.Rating, puzzle_pool_check, streak_source=puzzle_streak
+            puzzle_rating or glicko.Rating,
+            puzzle_pool_check,
+            streak_source=puzzle_streak,
+            correct_source=rated_mistakes,
         )
         self.rated.play_requested.connect(self.rated_requested)
+        self.rated.correct_requested.connect(self.rated_correct_requested)
         self.sets_title = _label(name="title")
         self._texts.bind(self.sets_title.setText, "home.title")
         self.import_button = QPushButton()
@@ -507,6 +543,7 @@ class HomeView(QWidget):
             self._list.addWidget(card)
         self.cycles_empty.setVisible(not self._cards)
         self.rated.refresh()
+        self._mistakes = self._read_mistakes(scan.sets)
         self._set_rows = [
             self._make_row(entry, status, first=number == 0)
             for number, (entry, status) in enumerate(zip(scan.sets, statuses, strict=True))
@@ -520,6 +557,24 @@ class HomeView(QWidget):
         if had_focus or self.isVisible():
             self._focus(active.set_id)
         return scan
+
+    def _read_mistakes(self, entries: Sequence[SetEntry]) -> Mapping[uuid.UUID, int]:
+        """Each set's puzzles to correct, in one read of the log (§5.4 *Mistakes*)."""
+        if self._mistake_counts is None:
+            return {}
+        try:
+            return self._mistake_counts({e.set_id: len(e.puzzle_set.puzzles) for e in entries})
+        except Exception:  # a damaged log must not break the page; the log says why
+            _log.exception("reading the mistakes failed")
+            return {}
+
+    def show_mistakes(self) -> None:
+        """Read the sets' puzzles to correct again and show them in the menus (and the rated
+        row's), without rebuilding the rows."""
+        self._mistakes = self._read_mistakes([row.entry for row in self._set_rows])
+        for row in self._set_rows:
+            row.show_mistakes(self._mistakes.get(row.entry.set_id, 0))
+        self.rated.refresh()
 
     def retranslate(self) -> None:
         """Show every text in the current language (§8.1); rebuilds the cards and rows now if
@@ -576,8 +631,9 @@ class HomeView(QWidget):
         return card
 
     def _make_row(self, entry: SetEntry, status: TrainingStatus, *, first: bool) -> SetRow:
-        row = SetRow(entry, status, first=first)
+        row = SetRow(entry, status, first=first, mistakes=self._mistakes.get(entry.set_id, 0))
         row.play_button.clicked.connect(lambda: self.play_requested.emit(row.entry))
+        row.correct_action.triggered.connect(lambda: self.correct_requested.emit(row.entry))
         row.train_action.triggered.connect(lambda: self.plan_run(row.entry))
         row.remove_action.triggered.connect(lambda: self._remove(row.entry))
         row.about_action.triggered.connect(lambda: self.show_about(row.entry))
@@ -596,8 +652,25 @@ class HomeView(QWidget):
             self.open_requested.emit(card.entry)
 
     def show_about(self, entry: SetEntry) -> None:
-        """Show the set's About (§8)."""
-        self._show_info(set_info(entry, self._library.first_seen_ms))
+        """Show the set's About (§8), with its mistakes and their Clear button."""
+        clear = None if self._clear_mistakes is None else (lambda: self.clear_mistakes(entry))
+        mistakes = MistakesInfo(self._mistakes.get(entry.set_id, 0), clear)
+        self._show_info(set_info(entry, self._library.first_seen_ms, mistakes))
+
+    def clear_mistakes(self, entry: SetEntry) -> bool:
+        """Clear the set's mistakes (the About asked first, §8) and show the new counts;
+        whether it worked."""
+        if self._clear_mistakes is None:
+            return False
+        try:
+            self._clear_mistakes(entry.set_id)
+        except (sqlite3.Error, StorageError) as exc:
+            self._dialogs.error(
+                tr("mistakes.clear_failed_title"), tr("mistakes.clear_failed", error=exc)
+            )
+            return False
+        self.show_mistakes()
+        return True
 
     def plan_run(self, entry: SetEntry) -> bool:
         """Plan a new run in the plan dialog and record it; the set is then ready on the home

@@ -24,14 +24,17 @@ presentation left out. In a log written by one device it is the whole log.
 Endgame attempts (§5.4, §12.10) are rows of their own table (`storage.endgame_attempts`), in
 the same log order and numbered from the same counter: `record_endgame_attempt` appends one,
 `endgame_attempts` reads them all. Rated-puzzle attempts (§17.3) are the same, in
-`storage.puzzle_attempts`: `record_puzzle_attempt`, `puzzle_attempts`.
+`storage.puzzle_attempts`: `record_puzzle_attempt`, `puzzle_attempts`. So are the rows of the
+mistakes log (§5.4 *Mistakes*), in `storage.mistakes`: `record_mistake` and `clear_mistakes`
+append one, `record_move(miss=True)` and a failed `record_puzzle_attempt` one beside what they
+record, and `mistakes` reads them all.
 
 Save files (§16.9, §16.11, §16.12) read the whole database with `snapshot`, replace it with
 `replace_history` and add another device's history with `merge_history`. Those two (the latter
 applying received tombstones, §16.3), `erase_history` and `delete_run` are the only ways rows
 of `events` are ever deleted (§5.1); the last two write the tombstone that replays them
-elsewhere. Endgame and puzzle attempts are deleted only by the first three (`delete_run`
-never touches them).
+elsewhere. Endgame and puzzle attempts and mistake rows are deleted only by the first three
+(`delete_run` never touches them).
 """
 
 from __future__ import annotations
@@ -52,14 +55,21 @@ from typing import Any, Self
 from chess_trainer import chesscore
 from chess_trainer.clock import MAX_TS_MS, Clock, Instant
 from chess_trainer.setfile import Puzzle, lines_digest
-from chess_trainer.storage import endgame_attempts, puzzle_attempts, sync_meta, tombstones
+from chess_trainer.storage import (
+    endgame_attempts,
+    mistakes,
+    puzzle_attempts,
+    sync_meta,
+    tombstones,
+)
 from chess_trainer.storage.db import (
     EVENTS_NO_DELETE,
     connect,
     deleting_transaction,
     transaction,
 )
-from chess_trainer.storage.endgame_attempts import AttemptResult, EndgameAttempt
+from chess_trainer.storage.endgame_attempts import AttemptResult, EndgameAttempt, Mode, Outcome
+from chess_trainer.storage.mistakes import Mistake, MistakeKind, MistakeMode
 from chess_trainer.storage.puzzle_attempts import PuzzleAttempt, PuzzleAttemptResult
 from chess_trainer.storage.tombstones import TombstoneKind as TombstoneKind
 
@@ -182,6 +192,8 @@ class History:
     """In log order."""
     puzzle_attempts: tuple[PuzzleAttempt, ...] = ()
     """In log order."""
+    mistakes: tuple[Mistake, ...] = ()
+    """In log order."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,6 +220,8 @@ class AppliedTombstone:
     """This database's endgame attempts it deleted (an `erase_all` only)."""
     puzzle_attempts: int = 0
     """This database's puzzle attempts it deleted (an `erase_all` only)."""
+    mistakes: int = 0
+    """This database's mistake rows it deleted (an `erase_all` only)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,6 +245,10 @@ class MergeStats:
     """The puzzle attempts inserted."""
     puzzle_attempts_covered: int = 0
     """The file's puzzle attempts skipped as covered by a stored `erase_all` (§16.3)."""
+    mistakes_added: int = 0
+    """The mistake rows inserted."""
+    mistakes_covered: int = 0
+    """The file's mistake rows skipped as covered by a stored `erase_all` (§16.3)."""
     known_sets_added: tuple[uuid.UUID, ...] = ()
     known_sets_updated: tuple[uuid.UUID, ...] = ()
     """Rows given the file's version (`take_sets`) or a missing lines digest."""
@@ -251,6 +269,7 @@ class MergeStats:
             or self.tombstones
             or self.attempts_added
             or self.puzzle_attempts_added
+            or self.mistakes_added
             or self.known_sets_added
             or self.known_sets_updated
         )
@@ -500,21 +519,19 @@ def _uci(move: chesscore.Move | str) -> str:
 
 
 def _check_attempts(
-    attempts: Sequence[EndgameAttempt | PuzzleAttempt],
+    attempts: Sequence[EndgameAttempt | PuzzleAttempt | Mistake],
     others: Collection[tuple[uuid.UUID, int]] = (),
-    kind: str = "endgame",
+    kind: str = "endgame attempt",
 ) -> None:
-    """Attempts (endgame or puzzle, `kind`) in strictly ascending log order, none sharing an
+    """Attempts or mistake rows (`kind`) in strictly ascending log order, none sharing an
     identity with another or with `others` (the records beside them); raises
     `EventRejectedError`."""
     seen: set[tuple[uuid.UUID, int]] = set()
     for number, attempt in enumerate(attempts, 1):
         if number > 1 and attempt.log_key <= attempts[number - 2].log_key:
-            raise EventRejectedError(f"{kind} attempt {number} is not after the one before it")
+            raise EventRejectedError(f"{kind} {number} is not after the one before it")
         if attempt.identity in seen or attempt.identity in others:
-            raise EventRejectedError(
-                f"{kind} attempt {number} repeats an identity: {attempt.identity}"
-            )
+            raise EventRejectedError(f"{kind} {number} repeats an identity: {attempt.identity}")
         seen.add(attempt.identity)
 
 
@@ -530,6 +547,7 @@ class EventStore:
         """Bumped by every write of `events` through this store (`_log_changed`)."""
         self._events_cache: _Kept[_EventsKey, tuple[Event, ...]] = OrderedDict()
         self._streak_cache: _Kept[uuid.UUID, _StreakRows] = OrderedDict()
+        self._mistakes_cache: _Kept[None, tuple[Mistake, ...]] = OrderedDict()
         self._device_id = sync_meta.device_id(conn)
         if sync_meta.device_name(conn) is None:
             with transaction(conn):
@@ -574,13 +592,13 @@ class EventStore:
         self.close()
 
     def erase_history(self) -> None:
-        """Permanently delete every event and every endgame and puzzle attempt: the user's
-        explicit "Erase data" (§5.1, §8).
+        """Permanently delete every event, every endgame and puzzle attempt and every mistake
+        row: the user's explicit "Erase data" (§5.1, §8).
 
         Events are only ever removed in whole groups (this, `delete_run`, a received tombstone
         in `merge_history`, `replace_history`), never as single rows. One transaction writes
         the `erase_all` tombstone that replays the erase on other devices (§16.3), lifts the
-        append-only triggers, deletes every event and every endgame attempt (of any origin) and
+        append-only triggers, deletes every event, attempt and mistake row (of any origin) and
         restores the triggers; `known_sets` (set identity, not progress) is kept. The file is
         then vacuumed so no deleted row lingers.
         """
@@ -595,6 +613,8 @@ class EventStore:
             conn.execute("DELETE FROM sqlite_sequence WHERE name = 'endgame_attempts'")
             puzzle_attempts.delete_before(conn)
             conn.execute("DELETE FROM sqlite_sequence WHERE name = 'puzzle_attempts'")
+            mistakes.delete_before(conn)
+            conn.execute("DELETE FROM sqlite_sequence WHERE name = 'mistakes'")
         self._conn.execute("VACUUM")
 
     def delete_run(
@@ -670,7 +690,7 @@ class EventStore:
 
     def snapshot(self, *, rows: bool = False) -> Snapshot:
         """`sync_meta`'s identity, every event in log order (with its presentation's
-        `origin_seq`), the known sets, the tombstones and the endgame attempts in log order,
+        `origin_seq`), the known sets, and the tombstones, attempts and mistake rows in log order,
         read in one read transaction so they are consistent (an export, §16.9). With `rows`
         the events are `Snapshot.rows` rather than `LogEntry`s."""
         conn = self._conn
@@ -701,30 +721,32 @@ class EventStore:
             )
             attempts = tuple(endgame_attempts.read_all(conn))
             puzzles = tuple(puzzle_attempts.read_all(conn))
+            missed = tuple(mistakes.read_all(conn))
         finally:
             conn.execute("COMMIT")  # a read transaction: nothing to roll back
         return Snapshot(
             self._device_id,
             device_name,
             next_seq,
-            History(events, known, tombstones, attempts, puzzles),
+            History(events, known, tombstones, attempts, puzzles, missed),
             tuple(found) if rows else (),
         )
 
     def replace_history(self, history: History) -> None:
-        """Replace every event, the known sets, the tombstones and the endgame attempts by
-        `history`'s: a restore or undo (§5.1, §16.11, §16.13), after its automatic backup.
+        """Replace every event, the known sets, the tombstones, the attempts and the mistake
+        rows by `history`'s: a restore or undo (§5.1, §16.11, §16.13), after its automatic backup.
 
         One transaction lifts and restores the append-only trigger, deletes every event and
         resets the `events` sequence, then inserts `history.events` in their (log) order with
         new ids from 1, each `shown_seq` mapped to the new id of its presentation, which must
         come earlier and have the same origin; the event's own `id` and `shown_id` are
-        ignored. The endgame attempts are replaced likewise, in their log order, with new ids.
+        ignored. The endgame and puzzle attempts and the mistake rows are replaced likewise, in
+        their log order, with new ids.
         `sync_meta` keeps this device's id and name; `next_seq` is raised above every
         own-origin `origin_seq` stored, never lowered. The file is then vacuumed. Raises
-        `EventRejectedError` (nothing changed) for events or attempts out of log order, a
-        repeated identity or a dangling `shown_seq`; `sqlite3.Error` for a row the schema
-        rejects.
+        `EventRejectedError` (nothing changed) for events, attempts or mistake rows out of log
+        order, a repeated identity or a dangling `shown_seq`; `sqlite3.Error` for a row the
+        schema rejects.
         """
         rows: list[tuple[object, ...]] = []
         ids: dict[tuple[uuid.UUID, int], int] = {}
@@ -749,11 +771,14 @@ class EventStore:
             rows.append(_event_row(number, event, shown_id))
         _check_attempts(history.endgame_attempts, ids.keys())
         endgame_ids = {a.identity for a in history.endgame_attempts}
-        _check_attempts(history.puzzle_attempts, ids.keys() | endgame_ids, "puzzle")
+        _check_attempts(history.puzzle_attempts, ids.keys() | endgame_ids, "puzzle attempt")
+        attempt_ids = endgame_ids | {a.identity for a in history.puzzle_attempts}
+        _check_attempts(history.mistakes, ids.keys() | attempt_ids, "mistake")
         own = [e.event.origin_seq for e in history.events if e.event.origin == self._device_id]
         own += [t.origin_seq for t in history.tombstones if t.origin == self._device_id]
         own += [a.origin_seq for a in history.endgame_attempts if a.origin == self._device_id]
         own += [a.origin_seq for a in history.puzzle_attempts if a.origin == self._device_id]
+        own += [m.origin_seq for m in history.mistakes if m.origin == self._device_id]
         with deleting_transaction(self._conn) as conn:
             conn.execute("DROP TRIGGER events_no_delete")
             conn.execute("DELETE FROM events")
@@ -777,6 +802,7 @@ class EventStore:
             )
             endgame_attempts.replace_all(conn, history.endgame_attempts)
             puzzle_attempts.replace_all(conn, history.puzzle_attempts)
+            mistakes.replace_all(conn, history.mistakes)
             sync_meta.raise_next_seq(conn, max(own, default=0) + 1)
         self._conn.execute("VACUUM")
 
@@ -804,20 +830,23 @@ class EventStore:
           the local id of its presentation;
         - *endgame attempts*, in log order: one whose identity is here changes nothing; one
           covered by a stored `erase_all` is skipped (`attempts_covered`); every other is
-          inserted with a new local id;
+          inserted with a new local id; *puzzle attempts* and *mistake rows* likewise (a
+          `delete_run` never covers either);
         - `merged:<device id>` becomes `merged_from`'s `created_ms` if greater.
 
         The file is vacuumed if anything was deleted. With `dry_run` everything is done and
         then rolled back: what the merge would do, for its preview (§16.10). Raises
-        `EventRejectedError` (nothing changed) for events or attempts out of log order, a
-        repeated attempt or a presentation that is not an earlier event of its origin.
+        `EventRejectedError` (nothing changed) for events, attempts or mistake rows out of log
+        order, a repeated attempt or row, or a presentation that is not an earlier event of its
+        origin.
         """
         entries = history.events
         for number in range(1, len(entries)):
             if entries[number].event.log_key <= entries[number - 1].event.log_key:
                 raise EventRejectedError(f"event {number + 1} is not after the one before it")
         _check_attempts(history.endgame_attempts)
-        _check_attempts(history.puzzle_attempts, kind="puzzle")
+        _check_attempts(history.puzzle_attempts, kind="puzzle attempt")
+        _check_attempts(history.mistakes, kind="mistake")
         try:
             with deleting_transaction(self._conn):  # its tombstones may delete many
                 self._log_changed()
@@ -844,11 +873,12 @@ class EventStore:
         return sync_meta.merged(self._conn, device)
 
     def max_seqs(self) -> dict[uuid.UUID, int]:
-        """For every origin with an event, endgame attempt or tombstone here, the largest
+        """For every origin with an event, attempt, mistake row or tombstone here, the largest
         `origin_seq` among them: what the transfer folder compares a manifest's `max_seq` with
         (§16.14)."""
         found: dict[uuid.UUID, int] = {}
-        for table in ("events", "endgame_attempts", "puzzle_attempts", "sync_tombstones"):
+        tables = ("events", "endgame_attempts", "puzzle_attempts", "mistakes", "sync_tombstones")
+        for table in tables:
             rows = self._conn.execute(
                 f"SELECT origin, MAX(origin_seq) FROM {table} GROUP BY origin"
             ).fetchall()
@@ -909,10 +939,10 @@ class EventStore:
         if new:
             conn.execute("DROP TRIGGER events_no_delete")
             for t in new:
-                deleted, attempts, puzzles, sets = tombstones.apply(
+                deleted, attempts, puzzles, missed, sets = tombstones.apply(
                     conn, t.kind, t.log_key, t.set_id, t.cycles
                 )
-                applied.append(AppliedTombstone(t, deleted, attempts, puzzles))
+                applied.append(AppliedTombstone(t, deleted, attempts, puzzles, missed))
                 changed |= sets
             conn.execute(EVENTS_NO_DELETE)
         coverage = tombstones.Coverage(self.tombstones())
@@ -992,6 +1022,19 @@ class EventStore:
             new_puzzles.append(puzzle)
         puzzle_attempts.insert(conn, new_puzzles)
 
+        # Mistake rows, likewise: only an `erase_all` covers them, never a `delete_run`.
+        held = mistakes.identities(conn)
+        new_mistakes: list[Mistake] = []
+        mistakes_covered = 0
+        for mistake in history.mistakes:
+            if (mistake.origin.bytes, mistake.origin_seq) in held:
+                continue
+            if check_coverage and coverage.covers_attempt(mistake.log_key):
+                mistakes_covered += 1
+                continue
+            new_mistakes.append(mistake)
+        mistakes.insert(conn, new_mistakes)
+
         if merged_from is not None:
             sync_meta.record_merged(conn, *merged_from)
         return MergeStats(
@@ -1003,6 +1046,8 @@ class EventStore:
             attempts_covered=attempts_covered,
             puzzle_attempts_added=len(new_puzzles),
             puzzle_attempts_covered=puzzles_covered,
+            mistakes_added=len(new_mistakes),
+            mistakes_covered=mistakes_covered,
             known_sets_added=tuple(added_sets),
             known_sets_updated=tuple(updated_sets),
             other_versions=tuple(other_versions),
@@ -1036,11 +1081,13 @@ class EventStore:
 
     def record_puzzle_attempt(self, result: PuzzleAttemptResult) -> PuzzleAttempt:
         """Append one decided rated-puzzle attempt in its own transaction, at the clock's
-        time, numbered and placed like an event (§5.4, §16.1)."""
+        time, numbered and placed like an event (§5.4, §16.1). A failure also appends, in the
+        same transaction, the `missed` row of the pool's puzzle (mode `practice` for practice,
+        else `rated`; §5.4 *Mistakes*)."""
         now = self.clock.now()
         with transaction(self._conn) as conn:
             self._log_changed()
-            return puzzle_attempts.append(
+            attempt = puzzle_attempts.append(
                 conn,
                 self._device_id,
                 self._next_ord(now.ts_ms),
@@ -1048,11 +1095,77 @@ class EventStore:
                 now.utc_offset_s,
                 result,
             )
+            if result.outcome is Outcome.FAILURE:
+                practice = result.mode is Mode.PRACTICE
+                self._append_mistake(
+                    MistakeKind.MISSED,
+                    result.pool_id,
+                    result.puzzle_index,
+                    MistakeMode.PRACTICE if practice else MistakeMode.RATED,
+                    at=now,
+                )
+            return attempt
 
     def puzzle_attempts(self) -> list[PuzzleAttempt]:
         """Every puzzle attempt, of every origin, in log order (§5.2): the puzzle rating is
         derived from them (§17.5)."""
         return puzzle_attempts.read_all(self._conn)
+
+    # --- mistakes (§5.4 Mistakes) --------------------------------------------------------
+
+    def record_mistake(
+        self,
+        kind: MistakeKind,
+        set_id: uuid.UUID | None,
+        puzzle_index: int | None,
+        mode: MistakeMode | None,
+    ) -> Mistake:
+        """Append one row of the mistakes log in its own transaction, at the clock's time,
+        numbered and placed like an event (§5.4 *Mistakes*, §16.1). `set_id` is a library
+        set's or the rated pool's; the values must pass the table's checks (`MistakeError`)."""
+        mistakes.check_values(kind=kind, set_id=set_id, puzzle_index=puzzle_index, mode=mode)
+        with transaction(self._conn):
+            self._log_changed()
+            return self._append_mistake(kind, set_id, puzzle_index, mode)
+
+    def clear_mistakes(self, set_id: uuid.UUID | None) -> Mistake:
+        """Clear the mistakes of `set_id`, or of every set with `None`: one `cleared` row, after
+        which only later `missed` rows count (§5.4 *Mistakes*)."""
+        return self.record_mistake(MistakeKind.CLEARED, set_id, None, None)
+
+    def mistakes(self) -> list[Mistake]:
+        """Every row of the mistakes log, of every origin, in log order (§5.2): the puzzles to
+        correct are derived from them (§5.4 *Mistakes*). Kept as `events()` is."""
+        kept: tuple[Mistake, ...] = self._kept(
+            self._mistakes_cache, None, lambda: tuple(mistakes.read_all(self._conn))
+        )
+        return list(kept)
+
+    def _append_mistake(
+        self,
+        kind: MistakeKind,
+        set_id: uuid.UUID | None,
+        puzzle_index: int | None,
+        mode: MistakeMode | None,
+        *,
+        at: Instant | None = None,
+    ) -> Mistake:
+        """Append one row of this device; call inside the append's transaction. Its `ord` is
+        the hybrid clock's next value at the clock's time; its `ts_ms` is `at`'s, the time of
+        the move or attempt it records, or the clock's."""
+        now = self.clock.now()
+        stamp = now if at is None else at
+        return mistakes.append(
+            self._conn,
+            self._device_id,
+            self._next_ord(now.ts_ms),
+            stamp.ts_ms,
+            stamp.utc_offset_s,
+            kind,
+            set_id,
+            puzzle_index,
+            mode,
+        )
 
     # --- known sets (§3.7) ---------------------------------------------------------------
 
@@ -1244,6 +1357,7 @@ class EventStore:
         solves: bool = False,
         hint: int | None = None,
         shift_ms: int = 0,
+        miss: bool = False,
     ) -> tuple[Event, ...]:
         """Record a legal move in presentation `shown_id`; returns the appended events.
 
@@ -1253,6 +1367,9 @@ class EventStore:
         presentation must belong to the set's current cycle and must not be solved already.
         `shift_ms` (≥ 0) stamps the events' `ts_ms` that much before the clock's time: the
         time the presentation was paused (§7.4). Their `ord` is not moved back (§16.1).
+        `miss` (a wrong move or hint only) also appends, in the same transaction, the `missed`
+        row of the presentation's puzzle (mode `training`, the move's `ts_ms`; §5.4 *Mistakes*);
+        it is not an event, so it is not returned.
         """
         uci = _uci(move)
         if isinstance(shift_ms, bool) or shift_ms < 0:
@@ -1261,6 +1378,8 @@ class EventStore:
             raise EventRejectedError(f"user moves are at even plies ≥ 0: {ply!r}")
         if solves and not correct:
             raise EventRejectedError("only a correct move can solve a puzzle")
+        if miss and correct:
+            raise EventRejectedError("only a wrong move or a hint is a miss")
         extra: dict[str, object] = {}
         if hint is not None:
             if isinstance(hint, bool) or hint not in HINT_LEVELS or correct:
@@ -1312,6 +1431,14 @@ class EventStore:
                         **common,
                     )
                 )
+            if miss:
+                self._append_mistake(
+                    MistakeKind.MISSED,
+                    shown.set_id,
+                    shown.puzzle_index,
+                    MistakeMode.TRAINING,
+                    at=events[0].at,
+                )
             return tuple(events)
 
     def _require_cycle(self, set_id: uuid.UUID) -> int:
@@ -1335,6 +1462,7 @@ class EventStore:
         self._generation += 1
         self._events_cache.clear()
         self._streak_cache.clear()
+        self._mistakes_cache.clear()
 
     def _insert(
         self, type_: EventType, set_id: uuid.UUID, cycle: int, shift_ms: int = 0, **columns: Any
@@ -1366,13 +1494,15 @@ class EventStore:
         return event
 
     def _next_ord(self, ts_ms: int) -> int:
-        """`max(ts_ms, H + 1)`, H the largest `ord` of the events, endgame and puzzle attempts and
-        tombstones; `ts_ms` with none (§16.1). Raises `OrdExhaustedError` rather than go past
-        `MAX_TS_MS`, so the log never holds a row a save file cannot carry."""
+        """`max(ts_ms, H + 1)`, H the largest `ord` of the events, endgame and puzzle attempts,
+        mistake rows and tombstones; `ts_ms` with none (§16.1). Raises `OrdExhaustedError`
+        rather than go past `MAX_TS_MS`, so the log never holds a row a save file cannot
+        carry."""
         (highest,) = self._conn.execute(
             "SELECT MAX(o) FROM (SELECT MAX(ord) AS o FROM events "
             "UNION ALL SELECT MAX(ord) FROM endgame_attempts "
             "UNION ALL SELECT MAX(ord) FROM puzzle_attempts "
+            "UNION ALL SELECT MAX(ord) FROM mistakes "
             "UNION ALL SELECT MAX(ord) FROM sync_tombstones)"
         ).fetchone()
         ord_ = ts_ms if highest is None else max(ts_ms, highest + 1)

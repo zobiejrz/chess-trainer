@@ -873,6 +873,9 @@ class Errors:
     def error(self, title: str, text: str) -> None:
         self.errors.append(text)
 
+    def info(self, title: str, text: str) -> None:
+        self.errors.append(text)
+
 
 MAIN_ID = uuid.UUID("0f0f0f0f-0000-4000-8000-000000000001")
 

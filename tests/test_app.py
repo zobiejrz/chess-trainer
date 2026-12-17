@@ -62,6 +62,8 @@ from chess_trainer.storage import (
     AttemptResult,
     DigestMismatchError,
     EventStore,
+    MistakeKind,
+    MistakeMode,
     Mode,
     Outcome,
     PuzzleAttemptResult,
@@ -927,7 +929,18 @@ def test_a_full_review_session_leaves_the_database_unchanged(
     window.close()
 
 
-def test_free_play_records_nothing(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
+def mistakes_dump(path: Path) -> list[str]:
+    """The database without the mistakes log and the counter its rows take numbers from."""
+    return [
+        line
+        for line in database_dump(path)
+        if 'INSERT INTO "mistakes"' not in line
+        and 'INSERT INTO "sync_meta"' not in line
+        and "'mistakes'" not in line  # its sqlite_sequence row
+    ]
+
+
+def test_free_play_records_only_mistakes(qtbot: QtBot, tmp_path: Path, clock: ManualClock) -> None:
     paths = AppPaths.under(tmp_path)
     paths.create()
     (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
@@ -968,8 +981,102 @@ def test_free_play_records_nothing(qtbot: QtBot, tmp_path: Path, clock: ManualCl
     solving.back_button.click()
     assert window.current_view() is window.home
     assert window.home.cards() == []  # playing never starts a run
-    assert database_dump(paths.database) == before
+    store = window._store
+    assert [(m.kind, m.puzzle_index, m.mode) for m in store.mistakes()] == [
+        (MistakeKind.MISSED, 0, MistakeMode.FREE_PLAY)  # the wrong move, then Show solution
+    ] * 2
+    assert mistakes_dump(paths.database) == [
+        line for line in before if 'INSERT INTO "sync_meta"' not in line
+    ]  # no events, no attempts
+    row = window.home.row(USER_ID)
+    assert row is not None and row.correct_action.text() == "Correct mistakes (1)"
     assert SettingsStore(paths.settings_file).current.active_set_id is None
+    window.close()
+
+
+def test_correcting_a_sets_mistakes_from_the_home_screen(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    paths = AppPaths.under(tmp_path)
+    paths.create()
+    (paths.sets_dir / "mine.wpset").write_bytes(user_set_bytes())
+    dialogs = YesDialogs()
+    window = create_main_window(
+        paths, clock=clock, dialogs=dialogs, goal_popup=lambda goal, name: GoalChoice.KEEP_GOING
+    )
+    qtbot.addWidget(window)
+    window.show()
+    window.settings.update(
+        animation_ms=0,
+        setup_move_delay_ms=0,
+        opponent_reply_delay_ms=0,
+        wrong_move_display_ms=0,
+        autoplay_puzzles=Autoplay.OFF,
+        sound_enabled=False,
+    )
+    home = window.home
+    row = home.row(USER_ID)
+    assert row is not None and row.correct_action.text() == "Correct mistakes"
+    row.correct_action.trigger()  # nothing to correct: a popup, and the screen stays
+    assert dialogs.questions == ["You have no mistakes to correct in “Mine”."]
+    assert window.current_view() is home
+
+    window._store.record_mistake(MistakeKind.MISSED, USER_ID, 0, MistakeMode.TRAINING)
+    window.show_home()
+    row = home.row(USER_ID)
+    assert row is not None and row.correct_action.text() == "Correct mistakes (1)"
+    row.correct_action.trigger()
+    solving = window.solving
+    assert window.current_view() is solving
+    assert window.windowTitle() == f"Mine — {APP_NAME}"
+    assert solving.review_label.text() == "Correct mistakes"
+    assert solving.practice_label.text() == "1 mistake left"
+    make_move(window, "e7e5")
+    assert solving.status_text() == "All mistakes corrected!"
+    assert not solving.next_button.isEnabled()
+    solving.back_button.click()
+    assert window.current_view() is home
+    row = home.row(USER_ID)
+    assert row is not None and row.correct_action.text() == "Correct mistakes"  # read again
+    assert home.cards() == [] and SettingsStore(paths.settings_file).current.active_set_id is None
+    window.close()
+
+
+def test_correcting_the_rated_puzzles_from_the_home_screen(
+    qtbot: QtBot, tmp_path: Path, clock: ManualClock
+) -> None:
+    from chess_trainer.rated_puzzles import load_pool
+
+    dialogs = YesDialogs()
+    window = create_main_window(AppPaths.under(tmp_path), clock=clock, dialogs=dialogs)
+    qtbot.addWidget(window)
+    window.show()
+    window.settings.update(animation_ms=0, setup_move_delay_ms=0, opponent_reply_delay_ms=0)
+    home = window.home
+    qtbot.waitUntil(lambda: home.rated.pool_ready is True)  # read in a worker thread
+    assert home.rated.correct_hint.text() == "Nothing to correct"
+    home.rated.correct_button.click()
+    assert dialogs.questions == ["You have no mistakes to correct in the rated puzzles."]
+    assert window.current_view() is home
+
+    pool = load_pool()
+    store = window._store
+    store.record_mistake(MistakeKind.MISSED, pool.puzzle_set.set_id, 5, MistakeMode.RATED)
+    window.show_home()
+    assert home.rated.correct_hint.text() == "1 to correct"
+    home.rated.correct_button.click()
+    solving = window.solving
+    assert window.current_view() is solving
+    assert solving.review_label.text() == "Correct mistakes · Rated puzzles"
+    solver = solving.solver
+    assert solver is not None and solver.puzzle_index == 5
+    assert not solving.info_button.isVisible() and not solving.analysis_button.isVisible()
+    solving.show_solution_button.click()  # a failure: it stays
+    qtbot.waitUntil(lambda: solver.phase is SolvePhase.SOLVED)
+    assert solving.practice_label.text() == "1 mistake left\nNot yet: it comes back later"
+    assert store.puzzle_attempts() == []  # no rating
+    solving.back_button.click()
+    assert home.rated.correct_hint.text() == "1 to correct"
     window.close()
 
 
@@ -1028,6 +1135,9 @@ class YesDialogs:
 
     def error(self, title: str, text: str) -> None:
         raise AssertionError(text)
+
+    def info(self, title: str, text: str) -> None:
+        self.questions.append(text)
 
 
 def test_an_ended_run_moves_to_the_history(
@@ -1521,6 +1631,8 @@ def test_the_info_button_shows_the_folder_opening_or_set_and_keeps_the_pause(
     puzzle_set = shown[-1]
     assert isinstance(puzzle_set, SetInfo)
     assert puzzle_set.name == default.name and puzzle_set.technical.bundled
+    assert puzzle_set.mistakes is not None  # the count, without the danger zone (§8)
+    assert puzzle_set.mistakes.to_correct == 0 and puzzle_set.mistakes.clear is None
     assert solving.paused
     window.close()
 

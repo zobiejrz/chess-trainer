@@ -296,6 +296,39 @@ CREATE TRIGGER puzzle_attempts_no_update BEFORE UPDATE ON puzzle_attempts
 """Rated puzzles (§5.3, §17.3): the append-only `puzzle_attempts`, which shares the log order
 and the device counter with `events` (§16.1)."""
 
+MISTAKES_NO_DELETE = """CREATE TRIGGER mistakes_no_delete BEFORE DELETE ON mistakes
+    BEGIN SELECT RAISE(ABORT, 'mistakes are append-only'); END;"""
+
+SCHEMA_V9 = f"""
+CREATE TABLE mistakes (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    origin       BLOB    NOT NULL CHECK (length(origin) = 16),
+    origin_seq   INTEGER NOT NULL CHECK (origin_seq >= 1),
+    ord          INTEGER NOT NULL,
+    ts_ms        INTEGER NOT NULL,
+    utc_offset_s INTEGER NOT NULL,
+    kind         TEXT    NOT NULL CHECK (kind IN ('missed', 'corrected', 'cleared')),
+    set_id       BLOB    CHECK (set_id IS NULL OR length(set_id) = 16),
+    puzzle_index INTEGER CHECK (puzzle_index IS NULL OR puzzle_index BETWEEN 0 AND 999999),
+    mode         TEXT    CHECK (mode IS NULL OR mode IN (
+                     'training', 'free_play', 'rated', 'practice', 'correct')),
+    UNIQUE (origin, origin_seq),
+    CHECK ((kind = 'missed'    AND set_id IS NOT NULL AND puzzle_index IS NOT NULL
+                               AND mode IS NOT NULL)
+        OR (kind = 'corrected' AND set_id IS NOT NULL AND puzzle_index IS NOT NULL
+                               AND mode = 'correct')
+        OR (kind = 'cleared'   AND puzzle_index IS NULL AND mode IS NULL))
+);
+CREATE INDEX mistakes_by_ord ON mistakes (ord, origin, origin_seq);
+
+CREATE TRIGGER mistakes_no_update BEFORE UPDATE ON mistakes
+    BEGIN SELECT RAISE(ABORT, 'mistakes are append-only'); END;
+{MISTAKES_NO_DELETE}
+"""
+"""Correct mistakes (§5.3, §5.4 *Mistakes*): the append-only `mistakes` log, which shares the
+log order and the device counter with `events` (§16.1). It starts empty: no earlier history is
+read into it."""
+
 MIGRATIONS: tuple[str, ...] = (
     SCHEMA_V1,
     SCHEMA_V2,
@@ -305,6 +338,7 @@ MIGRATIONS: tuple[str, ...] = (
     SCHEMA_V6,
     SCHEMA_V7,
     SCHEMA_V8,
+    SCHEMA_V9,
 )
 """Migration *n* (1-based) brings the schema from version n - 1 to n. Append only."""
 

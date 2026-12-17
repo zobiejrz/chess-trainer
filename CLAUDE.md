@@ -86,8 +86,8 @@ src/chess_trainer/
   setfile/     .wpset encode/decode            (SPEC §3)
   setbuild/    wpset CLI: Lichess CSV/PGN → set (SPEC §10)
   storage/     SQLite event log, set library, derived metrics; device identity (sync_meta),
-               log order, tombstones, migrations + the backup before them
-               (SPEC §4.2, §5, §16.1-§16.3)
+               log order, tombstones, the mistakes log (mistakes.py), migrations + the backup
+               before them (SPEC §4.2, §5, §16.1-§16.3)
   savefile/    .wpsave save files, core, Qt-free: format (codec + validation), export, backups,
                restore + undo, merge, transfer folder (SPEC §16; docs/sync/DESIGN.md)
   scheduling/  cycles, runs, plans, strategies, quota (SPEC §6)
@@ -107,6 +107,9 @@ src/chess_trainer/
   player_eval/ player evaluation (SPEC §13; see "Player evaluation" below)
   rated_puzzles/ rated puzzles: bundled pool, picker, RatedPlay (free play that records one
                puzzle_attempts row per decision); the rating reuses endgames/rating.py (SPEC §17)
+  mistakes/    Correct mistakes: the puzzles to correct, derived from the mistakes log
+               (outstanding.py), and CorrectionPlay, the session that corrects them (session.py)
+               (SPEC §5.4, §5.5, §7.5)
   pure_endgames/ Pure Endgames: reader of the bundled positions (SPEC §12.17), play.py the
                attempt against the Syzygy tables (§12.18-§12.19); pages ui/pure_endgames_section.py, pure_endgame_view.py
   analysis/    analysis board: game tree + undo, PGN files + autosave, engine, opening names (SPEC §15)
@@ -213,8 +216,8 @@ ui/player_eval/         Qt: page (summary, games list, reports, new report), ana
 - **Core is Qt-free.** Only `ui/` and `app.py` may import PySide6.
   `tests/test_package.py` enforces this for every core package; add new core
   packages to its list. Core logic must be testable without a display.
-- **The event log is append-only.** Never UPDATE/DELETE `events` or
-  `endgame_attempts` (triggers forbid it). Rows are deleted only by the user actions of SPEC §5.1, each
+- **The event log is append-only.** Never UPDATE/DELETE `events`,
+  `endgame_attempts`, `puzzle_attempts` or `mistakes` (triggers forbid it). Rows are deleted only by the user actions of SPEC §5.1, each
   removing whole groups of events at once: `EventStore.erase_history()` (the
   user's "Erase data"), `EventStore.delete_run()` (one ended run, from the
   History), applying a tombstone received in a merge (one of those two actions

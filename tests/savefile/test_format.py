@@ -1,5 +1,6 @@
 """The `.wpsave` codec: SPEC §16.4 to §16.7 (vectors, round trips, determinism, every rejection
-of §16.6), in format 2, and reading format 1 (its endgame statistics ignored)."""
+of §16.6), in format 4, and reading formats 3 (no mistakes), 2 (no puzzle attempts either) and 1
+(its endgame statistics ignored)."""
 
 from __future__ import annotations
 
@@ -35,6 +36,7 @@ from chess_trainer.savefile import (
     MemberMismatchError,
     MemberNameError,
     MissingMemberError,
+    MistakeRecord,
     NewerFormatError,
     NewerSchemaError,
     OpeningsDoc,
@@ -59,6 +61,9 @@ from chess_trainer.storage import (
     SCHEMA_VERSION,
     EndgameAttempt,
     EventType,
+    Mistake,
+    MistakeKind,
+    MistakeMode,
     Mode,
     Outcome,
     PuzzleAttempt,
@@ -167,18 +172,48 @@ def puzzle(
     )
 
 
+def mistake(
+    origin: uuid.UUID,
+    seq: int,
+    ord_: int,
+    *,
+    ts: int | None = None,
+    kind: MistakeKind = MistakeKind.MISSED,
+    **fields: Any,
+) -> MistakeRecord:
+    """A mistakes-log line; by default a `missed` row of the rated pool's puzzle 4242."""
+    values: dict[str, Any] = {"utc_offset_s": 3600}
+    if kind is not MistakeKind.CLEARED:
+        values |= {"set_id": POOL, "puzzle_index": 4242, "mode": MistakeMode.RATED}
+    return MistakeRecord(
+        Mistake(
+            origin=origin,
+            origin_seq=seq,
+            ord=ord_,
+            ts_ms=ord_ if ts is None else ts,
+            kind=kind,
+            **(values | fields),
+        )
+    )
+
+
+MISSED = mistake(O1, 7, 1793836950001, ts=1793836950000)
+"""SPEC §16.7's `missed` row: the one the format-3 vector's failed puzzle attempt writes."""
+
+
 def tiny_save() -> SaveFile:
-    """The tiny save of SPEC §16.7 in format 3."""
+    """The tiny save of SPEC §16.7 in format 4."""
     return SaveFile.build(
-        app_version="0.14.0",
+        app_version="0.15.0",
         created_ms=1793836960000,
         utc_offset_s=3600,
         device=Device(O1, "Test"),
-        schema_version=8,
+        schema_version=9,
         events=[ev(EventType.CYCLE_STARTED, 1, T0, data=HALVING)],
         known_sets=[known_set()],
         endgame_attempts=[attempt(O1, 5, 1793836900000)],
         puzzle_attempts=[puzzle(O1, 6, 1793836950000)],
+        mistakes=[MISSED],
     )
 
 
@@ -304,6 +339,16 @@ def full_save() -> SaveFile:
                 threshold=50,
             ),
         ],
+        mistakes=[
+            mistake(O1, 14, T0 + 2000, ts=T0 + 1990, set_id=SET, puzzle_index=0, mode=TRAINING),
+            mistake(O2, 5, T0 + 4600, mode=MistakeMode.PRACTICE, utc_offset_s=-18000),
+            mistake(O2, 6, T0 + 4601, kind=MistakeKind.CLEARED),
+            mistake(O1, 15, T0 + 9600, set_id=SET2, puzzle_index=999_999, mode=FREE_PLAY),
+            mistake(O1, 16, T0 + 9601, set_id=SET2, puzzle_index=999_999, mode=CORRECT),
+            mistake(O1, 17, T0 + 9602, set_id=SET2, kind=MistakeKind.CLEARED),
+            mistake(O1, 18, T0 + 9603, kind=MistakeKind.CORRECTED, puzzle_index=0, mode=CORRECT),
+            mistake(O1, 19, T0 + 9604),
+        ],
         settings=SettingsDoc.from_settings(
             {
                 "language": "de",
@@ -323,6 +368,9 @@ def full_save() -> SaveFile:
             FileEntry(FileKind.ANALYSIS, "empty.PGN", b""),
         ],
     )
+
+
+TRAINING, FREE_PLAY, CORRECT = MistakeMode.TRAINING, MistakeMode.FREE_PLAY, MistakeMode.CORRECT
 
 
 def move(
@@ -404,9 +452,9 @@ def refreshed(manifest: dict[str, Any], contents: Mapping[str, bytes]) -> dict[s
             "known_sets": len(lines(contents[fmt.KNOWN_SETS])),
             "files": sum(name.startswith("files/") for name in contents),
         }
-        if fmt.PUZZLE_ATTEMPTS in contents:
-            count = len(contents[fmt.PUZZLE_ATTEMPTS].splitlines())
-            manifest["counts"]["puzzle_attempts"] = count
+        for member, key in ((fmt.PUZZLE_ATTEMPTS, "puzzle_attempts"), (fmt.MISTAKES, "mistakes")):
+            if member in contents:
+                manifest["counts"][key] = len(contents[member].splitlines())
         attempts = []
         if fmt.FORMAT_1_ENDGAMES in contents:
             manifest["counts"]["endgame_rows"] = len(contents[fmt.FORMAT_1_ENDGAMES].splitlines())
@@ -414,8 +462,9 @@ def refreshed(manifest: dict[str, Any], contents: Mapping[str, bytes]) -> dict[s
             raw = contents[fmt.ENDGAME_ATTEMPTS]
             manifest["counts"]["endgame_attempts"] = len(raw.splitlines())
             attempts = lines(raw)
-        if fmt.PUZZLE_ATTEMPTS in contents:
-            attempts += lines(contents[fmt.PUZZLE_ATTEMPTS])
+        for member in (fmt.PUZZLE_ATTEMPTS, fmt.MISTAKES):
+            if member in contents:
+                attempts += lines(contents[member])
         max_seq: dict[str, int] = {}
         for record in events + tombstones + attempts:
             if is_id(record.get("o")) and type(record.get("s")) is int and record["s"] >= 1:
@@ -490,7 +539,8 @@ def edited(transform: Callable[[list[dict[str, Any]]], list[dict[str, Any]]], me
 
 
 def basic_save() -> SaveFile:
-    """One presentation solved, one tombstone, one endgame attempt."""
+    """One presentation solved, one tombstone, one endgame and one puzzle attempt, one mistake
+    row."""
     return SaveFile.build(
         app_version="0.12.0",
         created_ms=T0 + 60_000,
@@ -507,6 +557,7 @@ def basic_save() -> SaveFile:
         endgame_attempts=[attempt(O1, 5, T0 + 4000)],
         settings=SettingsDoc({"language": "en"}),
         puzzle_attempts=[puzzle(O1, 6, T0 + 5000)],
+        mistakes=[mistake(O1, 7, T0 + 6000)],
     )
 
 
@@ -577,7 +628,7 @@ def test_the_tiny_save_vector() -> None:
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         manifest = archive.read(fmt.MANIFEST)
     _, contents = unpack(data)
-    assert list(contents) == list(fmt.MEMBERS[1:7])
+    assert list(contents) == list(fmt.MEMBERS[1:8])
     events = contents[fmt.EVENTS]
     assert events == (
         b'{"c":1,"d":{"program_cycle":1,"strategy":{"kind":"halving"}},'
@@ -625,30 +676,101 @@ def test_the_tiny_save_vector() -> None:
         271,
         "bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7",
     )
+    missed = contents[fmt.MISTAKES]
+    assert missed == (
+        b'{"i":4242,"kind":"missed","mode":"rated","o":"00112233445566778899aabbccddeeff",'
+        b'"off":3600,"ord":1793836950001,"s":7,"set":"5c1f0f7e9d0a4b8ea6f42f3c8f1d7a91",'
+        b'"ts":1793836950000}\n'
+    )
+    assert (len(missed), hashlib.sha256(missed).hexdigest()) == (
+        178,
+        "d31d2638681c359d2dbd76e1de1fc445f17c8e3964557407765ad1ad18f30a36",
+    )
     assert manifest == (
-        b'{"app_version":"0.14.0","counts":{"endgame_attempts":1,"events":1,"files":0,'
-        b'"known_sets":1,"puzzle_attempts":1,"tombstones":0},"created_ms":1793836960000,'
-        b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":3,'
-        b'"max_seq":{"00112233445566778899aabbccddeeff":6},"members":{'
+        b'{"app_version":"0.15.0","counts":{"endgame_attempts":1,"events":1,"files":0,'
+        b'"known_sets":1,"mistakes":1,"puzzle_attempts":1,"tombstones":0},'
+        b'"created_ms":1793836960000,'
+        b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":4,'
+        b'"max_seq":{"00112233445566778899aabbccddeeff":7},"members":{'
         b'"endgame_attempts.jsonl.zst":{"sha256":'
         b'"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},'
         b'"events.jsonl.zst":{"sha256":'
         b'"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},'
         b'"known_sets.jsonl.zst":{"sha256":'
         b'"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},'
+        b'"mistakes.jsonl.zst":{"sha256":'
+        b'"d31d2638681c359d2dbd76e1de1fc445f17c8e3964557407765ad1ad18f30a36","size":178},'
         b'"puzzle_attempts.jsonl.zst":{"sha256":'
         b'"bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7","size":271},'
         b'"settings.json":{"sha256":'
         b'"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},'
         b'"tombstones.jsonl.zst":{"sha256":'
         b'"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},'
-        b'"schema_version":8,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
+        b'"schema_version":9,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
         b'"utc_offset_s":3600}\n'
     )
+    assert (len(manifest), hashlib.sha256(manifest).hexdigest()) == (
+        1190,
+        "1d770f0f8fd0f488ff54cc5aaf7db4187f82235294b698a28693991ab6e13d68",
+    )
+
+
+TINY_FORMAT_3_MANIFEST = (
+    b'{"app_version":"0.14.0","counts":{"endgame_attempts":1,"events":1,"files":0,'
+    b'"known_sets":1,"puzzle_attempts":1,"tombstones":0},"created_ms":1793836960000,'
+    b'"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":3,'
+    b'"max_seq":{"00112233445566778899aabbccddeeff":6},"members":{'
+    b'"endgame_attempts.jsonl.zst":{"sha256":'
+    b'"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},'
+    b'"events.jsonl.zst":{"sha256":'
+    b'"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},'
+    b'"known_sets.jsonl.zst":{"sha256":'
+    b'"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},'
+    b'"puzzle_attempts.jsonl.zst":{"sha256":'
+    b'"bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7","size":271},'
+    b'"settings.json":{"sha256":'
+    b'"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},'
+    b'"tombstones.jsonl.zst":{"sha256":'
+    b'"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},'
+    b'"schema_version":8,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},'
+    b'"utc_offset_s":3600}\n'
+)
+"""The tiny save's manifest in format 3 (SPEC §16.7), as an app before the mistakes log wrote
+it."""
+
+
+def format_3_contents() -> dict[str, bytes]:
+    """The tiny save's member contents in format 3: without its mistakes member."""
+    contents = unpack(encode(tiny_save()))[1]
+    del contents[fmt.MISTAKES]
+    return contents
+
+
+def test_the_format_3_tiny_save_is_read_without_mistakes(tmp_path: Path) -> None:
+    manifest = TINY_FORMAT_3_MANIFEST
     assert (len(manifest), hashlib.sha256(manifest).hexdigest()) == (
         1067,
         "032d9b519cc2ceea6c30196c145e1ea83dbb42780d8f610b7d978328865f9f06",
     )
+    contents = format_3_contents()
+    data = pack(json.loads(manifest), contents, fix=False, manifest_bytes=manifest)
+    save = decode(data)
+    assert save.manifest.format == 3 and save.manifest.schema_version == 8
+    assert save.events == tiny_save().events
+    assert save.endgame_attempts == tiny_save().endgame_attempts
+    assert save.puzzle_attempts == tiny_save().puzzle_attempts
+    assert save.mistakes == () and save.manifest.counts.mistakes == 0
+    path = tmp_path / "format-3.wpsave"
+    path.write_bytes(data)
+    assert read(path) == save and read_manifest(path) == save.manifest
+    with pytest.raises(ManifestError):
+        encode(save)  # never written again: writers write format 4
+    with pytest.raises(MissingMemberError) as missing:  # a format-4 file needs member 7
+        decode(pack(json.loads(manifest) | {"format": 4, "schema_version": 9}, contents))
+    assert missing.value.member == fmt.MISTAKES
+    with pytest.raises(MemberNameError, match="unexpected") as unexpected:  # format 3 has none
+        decode(pack(json.loads(manifest), {**contents, fmt.MISTAKES: b""}))
+    assert unexpected.value.member == fmt.MISTAKES
 
 
 TINY_FORMAT_2_MANIFEST = (
@@ -678,14 +800,15 @@ def test_the_format_2_tiny_save_is_read_without_puzzle_attempts() -> None:
         930,
         "833ec48455a4013d5c31ffea36f0f3e926237ff41ad75a5022e71dfa76193572",
     )
-    contents = unpack(encode(tiny_save()))[1]
+    contents = format_3_contents()
     del contents[fmt.PUZZLE_ATTEMPTS]
     save = decode(pack(json.loads(manifest), contents, fix=False, manifest_bytes=manifest))
     assert save.manifest.format == 2 and save.manifest.schema_version == 7
     assert save.endgame_attempts == tiny_save().endgame_attempts
     assert save.puzzle_attempts == () and save.manifest.counts.puzzle_attempts == 0
+    assert save.mistakes == () and save.manifest.counts.mistakes == 0
     with pytest.raises(ManifestError):
-        encode(save)  # never written again: writers write format 3
+        encode(save)  # never written again: writers write format 4
     with pytest.raises(MissingMemberError):  # a format-3 file needs member 6
         decode(pack(json.loads(manifest) | {"format": 3, "schema_version": 8}, contents))
 
@@ -702,8 +825,9 @@ def test_the_format_1_tiny_save_is_read_without_its_endgame_member() -> None:
     assert save.manifest.counts.endgame_attempts == 0  # its "endgame_rows"
     assert save.events == tiny_save().events and save.known_sets == tiny_save().known_sets
     assert save.endgame_attempts == ()
+    assert save.mistakes == ()
     with pytest.raises(ManifestError):
-        encode(save)  # never written again: writers write format 2
+        encode(save)  # never written again: writers write format 4
 
 
 def test_a_format_1_files_endgame_rows_are_checked_as_a_member_and_ignored(
@@ -731,16 +855,22 @@ def test_a_format_1_files_endgame_rows_are_checked_as_a_member_and_ignored(
 
 
 @pytest.mark.parametrize(
-    ("format_", "schema", "message"),
-    [(1, 7, '"schema_version"'), (1, 5, '"schema_version"'), (2, 6, '"schema_version"')],
+    ("format_", "schema"), [(1, 7), (1, 5), (2, 8), (3, 7), (3, 9), (4, 8), (4, 6)]
 )
-def test_the_schema_must_suit_the_format(format_: int, schema: int, message: str) -> None:
+def test_the_schema_must_suit_the_format(format_: int, schema: int) -> None:
     if format_ == 1:
         data = format_1_save(schema_version=schema)
-    else:
+    elif format_ == 4:
         manifest, contents = unpack(encode(basic_save()))
         data = pack(refreshed(manifest, contents) | {"schema_version": schema}, contents, fix=False)
-    with pytest.raises(ManifestError, match=message):
+    else:
+        contents = format_3_contents()
+        if format_ == 2:
+            del contents[fmt.PUZZLE_ATTEMPTS]
+        manifest = refreshed(json.loads(TINY_FORMAT_3_MANIFEST), contents)
+        manifest |= {"format": format_, "schema_version": schema}
+        data = pack(manifest, contents, fix=False)
+    with pytest.raises(ManifestError, match='"schema_version"'):
         decode(data)
 
 
@@ -793,8 +923,11 @@ def test_every_record_and_file_kind_survives() -> None:
     assert [r.attempt.rated for r in save.endgame_attempts] == [False, True, False]
     assert save.endgame_attempts == full_save().endgame_attempts
     assert save.known_sets[1].lines_digest is None
-    assert save.manifest.max_seq == {O1: 13, O2: 4}
+    assert save.manifest.max_seq == {O1: 19, O2: 6}
     assert save.manifest.counts.endgame_attempts == 3
+    assert {r.mistake.kind for r in save.mistakes} == set(MistakeKind)
+    assert {r.mistake.mode for r in save.mistakes} == {*MistakeMode, None}
+    assert save.mistakes == full_save().mistakes and save.manifest.counts.mistakes == 8
     assert save.manifest.sets[SET].events == 11 and save.manifest.sets[SET].solved == 1
     assert save.manifest.counts.files == 6
 
@@ -814,6 +947,7 @@ def test_encoding_is_deterministic() -> None:
         known_sets=shuffled.known_sets,
         tombstones=shuffled.tombstones,
         endgame_attempts=shuffled.endgame_attempts,
+        mistakes=shuffled.mistakes,
         settings=shuffled.settings,
         openings=shuffled.openings,
         files=files,
@@ -827,8 +961,8 @@ def test_the_zip_metadata_is_fixed() -> None:
         infos = archive.infolist()
         assert archive.comment == b""
     names = [info.filename for info in infos]
-    assert names[:8] == list(fmt.MEMBERS)
-    assert names[8:] == sorted(names[8:]) and all(n.startswith("files/") for n in names[8:])
+    assert names[:9] == list(fmt.MEMBERS)
+    assert names[9:] == sorted(names[9:]) and all(n.startswith("files/") for n in names[9:])
     for info in infos:
         assert info.compress_type == zipfile.ZIP_STORED
         assert info.date_time == (1980, 1, 1, 0, 0, 0)
@@ -919,6 +1053,125 @@ def test_puzzle_attempts_are_checked_against_the_other_records() -> None:
     with pytest.raises(RecordError, match="strictly ascending") as caught:
         encode(twice)
     assert (caught.value.member, caught.value.line) == (fmt.PUZZLE_ATTEMPTS, 2)
+
+
+def test_mistake_records_hold_the_stored_row() -> None:
+    record = mistake(O2, 3, T0, ts=T0 - 5, kind=MistakeKind.CLEARED)
+    assert record.origin == O2 and record.origin_seq == 3
+    assert record.log_key == (T0, O2.bytes, 3) == record.mistake.log_key
+    assert record.mistake.set_id is None and record.mistake.mode is None
+    with pytest.raises(RecordError, match='"ord"'):
+        mistake(O1, 5, T0, ts=T0 + 1)
+    with pytest.raises(RecordError, match='"ts"'):
+        mistake(O1, 5, MAX_TS_MS + 1, ts=MAX_TS_MS + 1)
+    with pytest.raises(RecordError, match='"off"'):
+        mistake(O1, 5, T0, utc_offset_s=-86400)
+
+
+def test_a_cleared_row_writes_only_the_keys_it_has() -> None:
+    every_set = mistake(O1, 7, T0 + 6000, kind=MistakeKind.CLEARED)
+    one_set = mistake(O1, 8, T0 + 6001, kind=MistakeKind.CLEARED, set_id=SET)
+    save = SaveFile.build(
+        app_version="0.15.0",
+        created_ms=T0 + 60_000,
+        utc_offset_s=3600,
+        device=Device(O1, "Test"),
+        mistakes=[every_set, one_set],
+    )
+    records = lines(unpack(encode(save))[1][fmt.MISTAKES])
+    assert records == [
+        {"kind": "cleared", "o": O1.hex, "off": 3600, "ord": T0 + 6000, "s": 7, "ts": T0 + 6000},
+        {
+            "kind": "cleared",
+            "o": O1.hex,
+            "off": 3600,
+            "ord": T0 + 6001,
+            "s": 8,
+            "set": SET.hex,
+            "ts": T0 + 6001,
+        },
+    ]
+    assert decode(encode(save)) == save
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"kind": "forgotten"}, '"kind" must be one of'),
+        ({"kind": DROP}, '"kind" is missing'),
+        ({"kind": 1}, '"kind" must be a string'),
+        ({"mode": "blitz"}, '"mode" must be one of'),
+        ({"mode": None}, '"mode" must be a string'),
+        ({"mode": DROP}, "a missed row needs set_id, puzzle_index and mode"),
+        ({"set": DROP}, "a missed row needs set_id, puzzle_index and mode"),
+        ({"i": DROP}, "a missed row needs set_id, puzzle_index and mode"),
+        ({"kind": "corrected"}, "a corrected row's mode is correct, not rated"),
+        ({"kind": "corrected", "set": DROP, "mode": "correct"}, "a corrected row needs"),
+        ({"kind": "cleared"}, "a cleared row has no puzzle_index or mode"),
+        ({"kind": "cleared", "i": DROP}, "a cleared row has no puzzle_index or mode"),
+        ({"kind": "cleared", "mode": DROP}, "a cleared row has no puzzle_index or mode"),
+        ({"i": -1}, "puzzle_index must be an integer in 0..999999"),
+        ({"i": 1_000_000}, "puzzle_index must be an integer in 0..999999"),
+        ({"i": None}, '"i" must be an integer'),
+        ({"i": True}, '"i" must be an integer'),
+        ({"i": 1.0}, '"i" must be an integer'),
+        ({"set": None}, '"set" must be 32 lowercase hex digits'),
+        ({"set": POOL.hex.upper()}, '"set" must be 32 lowercase hex digits'),
+        ({"o": O1.hex[:30]}, '"o" must be 32 lowercase hex digits'),
+        ({"s": 0}, "origin_seq must be at least 1"),
+        ({"s": "7"}, '"s" must be an integer'),
+        ({"ts": -1}, '"ts"'),
+        ({"ord": T0 + 5999}, '"ord"'),
+        ({"ord": MAX_TS_MS + 1}, '"ord"'),
+        ({"off": 86400}, '"off"'),
+        ({"off": DROP}, '"off" is missing'),
+    ],
+)
+def test_bad_mistakes_are_rejected(changes: dict[str, Any], message: str) -> None:
+    with pytest.raises(RecordError, match=message) as caught:
+        decode(changed(fmt.MISTAKES, 0, **changes))
+    assert (caught.value.member, caught.value.line) == (fmt.MISTAKES, 1)
+
+
+def test_good_mistake_lines_of_every_kind_are_read() -> None:
+    for changes in (
+        {"mode": "correct"},  # a mistake in Correct mistakes mode itself
+        {"kind": "corrected", "mode": "correct"},
+        {"kind": "cleared", "i": DROP, "mode": DROP},
+        {"kind": "cleared", "set": DROP, "i": DROP, "mode": DROP},
+        {"i": 0, "set": SET2.hex, "mode": "free_play"},  # a set this file does not know
+        {"later": True},  # an unknown key
+    ):
+        save = decode(changed(fmt.MISTAKES, 0, **changes))
+        assert len(save.mistakes) == 1
+
+
+def test_the_mistakes_member_is_framed_and_limited() -> None:
+    manifest, contents = unpack(encode(basic_save()))
+    line = contents[fmt.MISTAKES]
+    for content, error, message, number in (
+        (line[:-1], FramingError, "does not end in a newline", 1),
+        (line + b"\n", FramingError, "empty line", 2),
+        (b"[1]\n", RecordError, "must be an object", 1),
+    ):
+        with pytest.raises(error, match=message) as caught:
+            decode(pack(manifest, {**contents, fmt.MISTAKES: content}))
+        assert (caught.value.member, caught.value.line) == (fmt.MISTAKES, number)
+    with pytest.raises(LimitError, match="line above") as caught:
+        decode(changed(fmt.MISTAKES, 0, later="x" * fmt.MAX_LINE_BYTES))
+    assert (caught.value.member, caught.value.line) == (fmt.MISTAKES, 1)
+    with pytest.raises(FramingError, match="no checksum") as caught:
+        stored = {fmt.MISTAKES: zst(line, write_checksum=False)}
+        decode(pack(manifest, contents, stored=stored))
+    assert caught.value.member == fmt.MISTAKES
+
+
+def test_a_manifest_without_counts_mistakes_is_rejected() -> None:
+    manifest, contents = unpack(encode(basic_save()))
+    fixed = refreshed(manifest, contents)
+    del fixed["counts"]["mistakes"]
+    with pytest.raises(ManifestError, match='"mistakes" is missing'):
+        decode(pack(fixed, contents, fix=False))
 
 
 def test_attempt_records_hold_the_stored_attempt() -> None:
@@ -1127,10 +1380,10 @@ def test_a_directory_entry_is_rejected() -> None:
 
 def test_too_many_members(monkeypatch: pytest.MonkeyPatch) -> None:
     data = encode(basic_save())
-    monkeypatch.setattr(fmt, "MAX_MEMBERS", 7)
+    monkeypatch.setattr(fmt, "MAX_MEMBERS", 8)
     decode(data)
-    monkeypatch.setattr(fmt, "MAX_MEMBERS", 6)
-    with pytest.raises(ArchiveError, match="more than 6"):
+    monkeypatch.setattr(fmt, "MAX_MEMBERS", 7)
+    with pytest.raises(ArchiveError, match="more than 7"):
         decode(data)
 
 
@@ -1321,7 +1574,7 @@ def test_a_bad_frame_checksum_is_rejected() -> None:
 
 def test_a_newer_format_is_rejected_first() -> None:
     manifest, contents = unpack(encode(basic_save()))
-    newer = refreshed(manifest, contents) | {"format": 4, "app_version": "1.0.0"}
+    newer = refreshed(manifest, contents) | {"format": 5, "app_version": "1.0.0"}
     del newer["counts"]
     data = pack(newer, {**contents, "events.v2.bin": b"?"}, fix=False)
     with pytest.raises(NewerFormatError) as caught:
@@ -1392,7 +1645,7 @@ def test_members_must_list_exactly_the_other_members(listed: str) -> None:
         decode(pack(fixed, contents, fix=False))
 
 
-@pytest.mark.parametrize("member", [fmt.SETTINGS, fmt.EVENTS, "files/sets/x.wpset"])
+@pytest.mark.parametrize("member", [fmt.SETTINGS, fmt.EVENTS, fmt.MISTAKES, "files/sets/x.wpset"])
 def test_a_sha256_or_size_mismatch_is_rejected(member: str) -> None:
     manifest, contents = unpack(encode(basic_save()))
     contents[member] = contents.get(member, b"abc")
@@ -1627,6 +1880,13 @@ def test_sh_names_a_presentation_of_the_same_origin() -> None:
         (fmt.ENDGAME_ATTEMPTS, lambda r: [r[0], r[0] | {"ord": r[0]["ord"] + 1}], "repeats"),
         (fmt.ENDGAME_ATTEMPTS, lambda r: [r[0] | {"s": 4}], "repeats"),  # an event's identity
         (fmt.ENDGAME_ATTEMPTS, lambda r: [r[0] | {"o": O2.hex, "s": 1}], "repeats"),
+        (fmt.MISTAKES, lambda r: [r[0] | {"s": 8}, r[0]], "log order"),
+        (fmt.MISTAKES, lambda r: [r[0] | {"ord": r[0]["ord"] + 1}, r[0]], "log order"),
+        (fmt.MISTAKES, lambda r: [r[0], r[0] | {"ord": r[0]["ord"] + 1}], "repeats"),
+        (fmt.MISTAKES, lambda r: [r[0] | {"s": 4}], "repeats"),  # an event's identity
+        (fmt.MISTAKES, lambda r: [r[0] | {"s": 5}], "repeats"),  # an endgame attempt's
+        (fmt.MISTAKES, lambda r: [r[0] | {"s": 6}], "repeats"),  # a puzzle attempt's
+        (fmt.MISTAKES, lambda r: [r[0] | {"o": O2.hex, "s": 1}], "repeats"),  # a tombstone's
     ],
 )
 def test_order_and_uniqueness_are_checked(
@@ -1644,8 +1904,10 @@ def test_order_and_uniqueness_are_checked(
         ({"counts": {"files": 1}}, '"counts.files"'),
         ({"max_seq": {O1.hex: 4}}, '"max_seq"'),
         ({"max_seq": {O1.hex: 4, O2.hex: 1}}, '"max_seq"'),  # without the attempt
-        ({"max_seq": {O1.hex: 7, O2.hex: 1}}, '"max_seq"'),
+        ({"max_seq": {O1.hex: 6, O2.hex: 1}}, '"max_seq"'),  # without the mistake row
+        ({"max_seq": {O1.hex: 8, O2.hex: 1}}, '"max_seq"'),
         ({"counts": {"endgame_attempts": 0}}, '"counts.endgame_attempts" is 0'),
+        ({"counts": {"mistakes": 2}}, '"counts.mistakes" is 2, but the file holds 1'),
         ({"sets": {SET.hex: {"events": 4, "solved": 0}}}, '"sets"'),
         ({"sets": {}}, '"sets"'),
     ],

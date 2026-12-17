@@ -21,6 +21,10 @@ class Dialogs(Protocol):
 
     def error(self, title: str, text: str) -> None: ...
 
+    def info(self, title: str, text: str) -> None:
+        """Tell the user something; OK closes it."""
+        ...
+
 
 class QtDialogs:
     """`Dialogs` shown as Qt message boxes and file dialogs over `parent`."""
@@ -46,4 +50,11 @@ class QtDialogs:
     def error(self, title: str, text: str) -> None:
         box = QMessageBox(QMessageBox.Icon.Warning, title, text, parent=self._parent)
         box.setDefaultButton(box.addButton(tr("common.ok"), QMessageBox.ButtonRole.AcceptRole))
+        box.exec()
+
+    def info(self, title: str, text: str) -> None:
+        box = QMessageBox(QMessageBox.Icon.Information, title, text, parent=self._parent)
+        ok = box.addButton(tr("common.ok"), QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(ok)
+        box.setEscapeButton(ok)
         box.exec()

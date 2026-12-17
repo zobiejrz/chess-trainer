@@ -57,6 +57,8 @@ from chess_trainer.storage import (
     EventStore,
     EventType,
     History,
+    MistakeKind,
+    MistakeMode,
     Mode,
     Outcome,
     Reason,
@@ -223,6 +225,9 @@ def train(root: DeviceRoot, clock: ManualClock) -> None:
     clock.advance(minutes=5)
     store.record_endgame_attempt(PRACTICE)
     clock.advance(minutes=1)
+    store.record_mistake(MistakeKind.MISSED, SET_A, 1, MistakeMode.FREE_PLAY)
+    store.clear_mistakes(SET_B)
+    clock.advance(minutes=1)
 
 
 def write_files(paths: AppPaths, *, tag: str = "") -> None:
@@ -316,7 +321,13 @@ def files_of(paths: AppPaths) -> dict[str, bytes]:
 def contents(history: History) -> object:
     """The history without local ids: what a restore must keep."""
     events = [(replace(e.event, id=0, shown_id=None), e.shown_seq) for e in history.events]
-    return (events, history.known_sets, history.tombstones, history.endgame_attempts)
+    return (
+        events,
+        history.known_sets,
+        history.tombstones,
+        history.endgame_attempts,
+        history.mistakes,
+    )
 
 
 @pytest.fixture
@@ -402,6 +413,8 @@ def test_an_export_holds_the_device(desk: DeviceRoot, saved: Path, clock: Manual
     assert [r.origin for r in save.endgame_attempts] == [desk.store.device_id] * 2
     assert manifest.counts.endgame_attempts == 2
     assert [r.attempt for r in save.endgame_attempts] == desk.store.endgame_attempts()
+    assert [r.mistake for r in save.mistakes] == desk.store.mistakes()
+    assert manifest.counts.mistakes == 2
     assert {f.member for f in save.files} == {
         "files/analysis/Game one.pgn",
         f"files/opening_icons/{FOLDER_ID}.png",
@@ -550,6 +563,7 @@ def test_the_preview_counts(
     (laptop.paths.analysis_dir / "mine.pgn").write_text("kept\n", encoding="utf-8")
 
     store.record_endgame_attempt(WON)  # not in the file: removed
+    store.clear_mistakes(None)  # likewise
 
     preview = preview_restore(saved, store, laptop.paths)
     assert preview.ok and preview.manifest is not None
@@ -557,6 +571,8 @@ def test_the_preview_counts(
     assert preview.missing == 6  # with the cycle_started
     attempts = preview.attempts
     assert (attempts.in_file, attempts.here, attempts.missing) == (2, 1, 1)
+    mistakes = preview.mistakes
+    assert (mistakes.in_file, mistakes.here, mistakes.missing) == (2, 1, 1)
     by_set = {s.set_id: s for s in preview.sets}
     desk_counts = {s: (c.events, c.solved) for s, c in preview.manifest.sets.items()}
     tactics = by_set[SET_A]
@@ -578,7 +594,9 @@ def test_the_preview_counts(
     # on the device that wrote it: nothing missing, until it trains on
     own = preview_restore(saved, desk.store, desk.paths)
     assert own.ok and own.this_device and own.missing == 0 and own.attempts.missing == 0
+    assert (own.mistakes.in_file, own.mistakes.here, own.mistakes.missing) == (2, 2, 0)
     assert store.endgame_attempts() == desk.store.endgame_attempts()  # replaced by the file's
+    assert store.mistakes() == desk.store.mistakes()
     desk.store.record_puzzle_shown(SET_A, 1)
     assert preview_restore(saved, desk.store, desk.paths).missing == 1
 
@@ -604,7 +622,7 @@ def assert_unchanged(root: DeviceRoot, before: object, files: dict[str, bytes]) 
 
 @pytest.mark.parametrize(
     ("changes", "app_version"),
-    [({"format": 4}, "2.0.0"), ({"schema_version": 99}, "0.11.0")],
+    [({"format": 5}, "2.0.0"), ({"schema_version": 99}, "0.11.0")],
 )
 def test_a_newer_file_is_refused(
     laptop: DeviceRoot,
@@ -691,6 +709,15 @@ def test_a_copied_database_is_refused(desk: DeviceRoot, tmp_path: Path, clock: M
         attempt_ahead = export_to(tmp_path / "twin-attempt.wpsave", twin, twin_paths)
         assert attempt_ahead.path is not None
     refusal = preview_restore(attempt_ahead.path, desk.store, desk.paths).refusal
+    assert refusal is not None and refusal.kind is ProblemKind.COPIED_DATA
+    assert_unchanged(desk, before, files)
+
+    # a mistake row numbered beyond what the desk has: refused as well
+    with copy_database(desk, twin_paths, clock) as twin:
+        twin.clear_mistakes(None)
+        mistake_ahead = export_to(tmp_path / "twin-mistake.wpsave", twin, twin_paths)
+        assert mistake_ahead.path is not None
+    refusal = preview_restore(mistake_ahead.path, desk.store, desk.paths).refusal
     assert refusal is not None and refusal.kind is ProblemKind.COPIED_DATA
     assert_unchanged(desk, before, files)
 
@@ -872,6 +899,7 @@ def test_undo_returns_to_the_state_before(
     store.record_cycle_started(SET_A, 1, HALVING)
     solve(laptop, clock, SET_A, 0, wrong=True)
     store.record_endgame_attempt(WON)
+    store.record_mistake(MistakeKind.MISSED, SET_A, 0, MistakeMode.TRAINING)
     write_files(laptop.paths, tag="laptop")
     (laptop.paths.openings_dir / "icons" / f"{FOLDER_ID}.png").unlink()  # added by the restore
     before = (contents(store.snapshot().history), figures(store), settings_of(laptop.paths))

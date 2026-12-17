@@ -20,6 +20,8 @@ from chess_trainer.storage import (
     EventRejectedError,
     EventStore,
     EventType,
+    MistakeKind,
+    MistakeMode,
     NoCycleError,
 )
 
@@ -61,6 +63,34 @@ def test_unfinished_presentation_is_offered_again(trainer: Trainer) -> None:
     again = trainer.next_solver()
     assert again is not None and again.puzzle_index == 0
     assert again.board().fen() == chesscore.STARTING_FEN  # afresh from the pre-setup position
+
+
+def test_one_missed_row_per_presentation_with_a_mistake(
+    trainer: Trainer, store: EventStore
+) -> None:
+    trainer.start_cycle()
+    solver = trainer.next_solver()
+    assert solver is not None
+    solver.mark_shown()
+    solver.try_move(chesscore.Move.from_uci("a7a6"))
+    solver.hint()
+    solver.try_move(chesscore.Move.from_uci("h7h6"))
+    assert [(m.kind, m.puzzle_index, m.mode) for m in store.mistakes()] == [
+        (MistakeKind.MISSED, 0, MistakeMode.TRAINING)
+    ]
+    again = trainer.next_solver()  # presented afresh: a new attempt at the puzzle
+    assert again is not None
+    again.mark_shown()
+    again.hint()
+    again.hint()
+    assert again.try_move(chesscore.Move.from_uci("d7d5")) is Verdict.CORRECT
+    assert len(store.mistakes()) == 2
+    third = trainer.next_solver()
+    assert third is not None and third.puzzle_index == 0
+    solve(third)  # no mistake, no row
+    assert [m.puzzle_index for m in store.mistakes()] == [0, 0]
+    moves = store.events(trainer.set_id, types=(EventType.MOVE_ATTEMPTED,))
+    assert sum(not e.correct for e in moves) == 5  # every mistake is still an event
 
 
 def test_status_tracks_daily_progress(trainer: Trainer) -> None:

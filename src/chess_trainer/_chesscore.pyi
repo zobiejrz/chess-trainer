@@ -59,7 +59,8 @@ class RecordError(Exception):
 class EventsError(Exception):
     """A rule of SPEC §16.6 that a save file's records break: `args` is `(kind, member, line,
     message)`; kind 0 framing, 1 a size limit, 2 a record; member 0 events, 1 known sets,
-    2 tombstones, 3 endgame attempts; `line` from 1; `message` as `savefile.format` words it."""
+    2 tombstones, 3 endgame attempts, 4 puzzle attempts, 5 mistakes; `line` from 1; `message` as
+    `savefile.format` words it."""
 
 class TableError(Exception):
     """A Syzygy probe that gives no value: `args` is `(kind, message)`, kind 0 a table missing
@@ -171,12 +172,13 @@ class EventsTable:
         tombstones: Sequence[tuple[int, int, int]],
         attempts: Sequence[tuple[int, int, int]],
         puzzle_attempts: Sequence[tuple[int, int, int]],
+        mistakes: Sequence[tuple[int, int, int]],
     ) -> tuple[list[tuple[int, int]], list[tuple[int, int, int]]]:
         """The cross-checks of SPEC §16.5 and the manifest's tallies, the GIL released, once
         every line is read: `known_sets` as `(set, puzzle_count)` in the file's order,
-        `tombstones`, `attempts` and `puzzle_attempts` as `(ord, origin, s)`. Returns `max_seq`
-        as `(origin, s)` and the sets as `(set, events, solved)`, each in order of first appearance;
-        `EventsError` (kind 2) at the first failed check."""
+        `tombstones`, `attempts`, `puzzle_attempts` and `mistakes` as `(ord, origin, s)`. Returns
+        `max_seq` as `(origin, s)` and the sets as `(set, events, solved)`, each in order of first
+        appearance; `EventsError` (kind 2) at the first failed check."""
 
     def ids(self) -> list[int]:
         """The distinct ids the events name, origins and sets, as `UUID.int`."""

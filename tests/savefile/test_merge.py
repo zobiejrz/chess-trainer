@@ -52,6 +52,8 @@ from chess_trainer.storage import (
     EventStore,
     EventType,
     History,
+    MistakeKind,
+    MistakeMode,
     Mode,
     NoCycleError,
     Outcome,
@@ -183,7 +185,13 @@ def history_of(store: EventStore) -> object:
     """The database part without local ids: events by (origin, seq, ord) with their content."""
     history = store.snapshot().history
     events = [(replace(e.event, id=0, shown_id=None), e.shown_seq) for e in history.events]
-    return (events, history.known_sets, history.tombstones, history.endgame_attempts)
+    return (
+        events,
+        history.known_sets,
+        history.tombstones,
+        history.endgame_attempts,
+        history.mistakes,
+    )
 
 
 def figures(store: EventStore) -> dict[str, object]:
@@ -397,6 +405,57 @@ def test_a_deleted_run_carries_over_with_its_cycle_numbers_reused(
     first, second = queries.runs(laptop.store, SET_A)
     assert (first.cycles, second.cycles) == ((1,), (2,))
     assert set(laptop.store.first_solves(SET_A, 2)) == {2}  # the new run's, not the old one's
+
+
+def test_mistakes_merge_as_a_union_that_only_an_erase_deletes(
+    devices: Callable[[str], Device], tmp_path: Path
+) -> None:
+    desk, laptop = devices("desk"), devices("laptop")
+    install(desk, tactics(), desk.paths.sets_dir)
+    manager = desk.manager
+    manager.start_run(SET_A, Plan(HalvingStrategy(), manager.today()))
+    shown = desk.store.record_puzzle_shown(SET_A, 0)
+    desk.store.record_move(shown.id, 0, "a2a3", False, miss=True)
+    manager.archive_run(SET_A, ArchiveReason.DELETED)
+    laptop.merge(desk.export(tmp_path))
+    laptop.store.record_mistake(MistakeKind.MISSED, SET_A, 2, MistakeMode.FREE_PLAY)
+
+    desk.clock.advance(minutes=2)
+    manager.delete_run(SET_A, 1)  # a delete_run never covers mistake rows (§16.3)
+    desk.store.record_mistake(MistakeKind.CORRECTED, SET_A, 0, MistakeMode.CORRECT)
+    from_desk = desk.export(tmp_path)
+    old_file = tmp_path / "old.wpsave"
+    old_file.write_bytes(from_desk.read_bytes())
+    preview = preview_merge(from_desk, laptop.store, laptop.paths)
+    [deleting] = preview.tombstones
+    assert deleting.kind is TombstoneKind.DELETE_RUN and deleting.events > 0
+    assert deleting.mistakes == 0
+    assert (preview.mistakes.in_file, preview.mistakes.here) == (2, 2)
+    assert preview.stats.mistakes_added == 1 and preview.stats.mistakes_covered == 0
+    laptop.merge(from_desk)
+    desk.merge(laptop.export(tmp_path))
+    assert_same(desk, laptop)
+    kinds = [(m.origin, m.kind, m.mode) for m in desk.store.mistakes()]
+    assert kinds == [
+        (desk.store.device_id, MistakeKind.MISSED, MistakeMode.TRAINING),
+        (laptop.store.device_id, MistakeKind.MISSED, MistakeMode.FREE_PLAY),
+        (desk.store.device_id, MistakeKind.CORRECTED, MistakeMode.CORRECT),
+    ]  # both devices' rows, in log order; the deleted run's miss kept
+
+    desk.clock.advance(minutes=2)
+    desk.store.erase_history()
+    laptop.clock.advance(minutes=3)
+    later = laptop.store.clear_mistakes(None)  # after the erase: kept
+    preview = preview_merge(desk.export(tmp_path), laptop.store, laptop.paths)
+    [erase] = preview.tombstones
+    assert erase.kind is TombstoneKind.ERASE_ALL and erase.mistakes == 3
+    assert erase.deletes == erase.events + erase.attempts + 3
+    laptop.merge(desk.export(tmp_path))
+    desk.merge(laptop.export(tmp_path))
+    assert_same(desk, laptop)
+    assert desk.store.mistakes() == [later]
+    stale = preview_merge(old_file, desk.store, desk.paths)  # the old file brings none back
+    assert stale.stats.mistakes_covered == 2 and stale.stats.mistakes_added == 0
 
 
 def test_a_run_whose_program_cycles_fall_after_a_merge_ends_at_its_completed_cycle(
@@ -846,16 +905,17 @@ class Simulation:
     def solve(self, root: Device) -> None:
         if (shown := self._shown(root)) is not None:
             if self.random.random() < 0.3:
-                root.store.record_move(shown, 0, "a2a3", False)
+                root.store.record_move(shown, 0, "a2a3", False, miss=True)
             root.store.record_move(shown, 0, "h2h3", True, solves=True)
 
     def wrong(self, root: Device) -> None:
         if (shown := self._shown(root)) is not None:
-            root.store.record_move(shown, 0, "a2a3", False)
+            root.store.record_move(shown, 0, "a2a3", False, miss=True)
 
     def hint(self, root: Device) -> None:
         if (shown := self._shown(root)) is not None:
-            root.store.record_move(shown, 0, "h2h3", False, hint=self.random.choice((1, 2)))
+            hint = self.random.choice((1, 2))
+            root.store.record_move(shown, 0, "h2h3", False, hint=hint, miss=True)
 
     def cycle(self, root: Device) -> None:
         manager = root.manager

@@ -110,6 +110,7 @@ def test_the_section_shows_a_rated_row_and_a_practice_row(harness: Harness) -> N
     assert card.rated_row.isAncestorOf(view.mode_buttons[Mode.HARD])
     assert card.practice_row.isAncestorOf(view.practice_spin)
     assert card.practice_row.isAncestorOf(view.practice_button)
+    assert card.correct_row is None and card.correct_button is None  # puzzles only (§17.6)
     assert [b.objectName() for b in view.mode_buttons.values()] == ["segment"] * 3
     assert view.play_button.accessibleName() == "Play rated endgames"
     assert view.rated_section.isAncestorOf(view.stats_button)

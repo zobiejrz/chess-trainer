@@ -2,10 +2,11 @@
 
 `RatedPlay` is free play (§7.3) over the bundled pool, with the next puzzle chosen by
 `picker.pick` instead of a shuffle. Its solvers judge moves strictly, as in training, through
-`AttemptRecorder`, which stores no events: the first wrong move or hint of a presentation
-decides a failure, a solve without either a success, and that decision is one
-`puzzle_attempts` row (§5.4). Play goes on after a failure until the line is solved; nothing
-more is recorded. Leaving before the decision records nothing.
+`solving.DecisionRecorder`, which stores no events: the first wrong move or hint of a
+presentation (or Show solution) decides a failure, a solve without either a success, and that
+decision is one `puzzle_attempts` row (§5.4), with a failure's `missed` row of the mistakes log
+in the same transaction. Play goes on after a failure until the line is solved; nothing more is
+recorded. Leaving before the decision records nothing.
 
 The puzzle rating is Glicko-2 over the rated attempts, as the endgame rating (§12.11), derived
 with `endgames.rating` and never stored; so is the rated-puzzle streak (§5.5, `stats.streak`).
@@ -14,20 +15,16 @@ with `endgames.rating` and never stored; so is the rated-puzzle streak (§5.5, `
 from __future__ import annotations
 
 import random
-import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from chess_trainer import chesscore
-from chess_trainer.clock import Clock
 from chess_trainer.endgames import rating as glicko
 from chess_trainer.rated_puzzles.picker import pick, practice_rating, served, target_rating
 from chess_trainer.rated_puzzles.pool import Pool
 from chess_trainer.solving.free_play import FreePlay
-from chess_trainer.solving.review import NullRecorder
 from chess_trainer.solving.solver import PuzzleSolver
 from chess_trainer.stats.streak import Streak, rated_streak
-from chess_trainer.storage import Event, EventStore
+from chess_trainer.storage import EventStore
 from chess_trainer.storage.endgame_attempts import Mode, Outcome
 from chess_trainer.storage.puzzle_attempts import (
     MAX_RATING,
@@ -57,61 +54,6 @@ class Decision:
         return self.after.shown - self.before.shown
 
 
-class AttemptRecorder(NullRecorder):
-    """A solver's recorder for one rated puzzle: no events, one attempt row at the decision."""
-
-    def __init__(self, clock: Clock, decide: Callable[[Outcome, PuzzleReason, int], None]) -> None:
-        super().__init__(clock)
-        self._decide = decide
-        self._shown_ms: int | None = None
-        self._forfeit_pending = False
-        self.decided = False
-
-    def forfeit(self, elapsed_ms: int) -> None:
-        """The solution is shown before the decision: a failure, as a hint (§17.3), timed
-        `elapsed_ms` (the solver's time, pauses left out). Before the puzzle is shown (its setup
-        move still to come) the failure is decided as it is shown, timed 0."""
-        if self.decided:
-            return
-        if self._shown_ms is None:
-            self._forfeit_pending = True
-            return
-        self.decided = True
-        self._decide(Outcome.FAILURE, PuzzleReason.HINT, max(0, elapsed_ms))
-
-    def record_puzzle_shown(self, set_id: uuid.UUID, puzzle_index: int) -> Event:
-        event = super().record_puzzle_shown(set_id, puzzle_index)
-        self._shown_ms = event.at.ts_ms
-        if self._forfeit_pending and not self.decided:
-            self.decided = True
-            self._decide(Outcome.FAILURE, PuzzleReason.HINT, 0)
-        return event
-
-    def record_move(
-        self,
-        shown_id: int,
-        ply: int,
-        move: chesscore.Move | str,
-        correct: bool,
-        *,
-        solves: bool = False,
-        hint: int | None = None,
-        shift_ms: int = 0,
-    ) -> tuple[Event, ...]:
-        events = super().record_move(
-            shown_id, ply, move, correct, solves=solves, hint=hint, shift_ms=shift_ms
-        )
-        if not self.decided and (solves or not correct):
-            self.decided = True
-            duration = max(0, events[-1].at.ts_ms - (self._shown_ms or events[-1].at.ts_ms))
-            if correct:
-                self._decide(Outcome.SUCCESS, PuzzleReason.SOLVED, duration)
-            else:
-                reason = PuzzleReason.MISTAKE if hint is None else PuzzleReason.HINT
-                self._decide(Outcome.FAILURE, reason, duration)
-        return events
-
-
 class RatedPlay(FreePlay):
     """Rated puzzles in `mode` (Normal, Hard, Harder), or practice at `practice_at`."""
 
@@ -129,7 +71,7 @@ class RatedPlay(FreePlay):
             raise ValueError("practice, and only practice, takes a rating")
         if mode not in (Mode.NORMAL, Mode.HARD, Mode.HARDER, Mode.PRACTICE):
             raise ValueError(f"no rated puzzles in mode {mode.value}")
-        super().__init__(pool.puzzle_set, store.clock, rng)
+        super().__init__(pool.puzzle_set, store.clock, rng)  # its own rows write `missed`
         self.pool = pool
         self.store = store
         self.mode = mode
@@ -138,17 +80,10 @@ class RatedPlay(FreePlay):
         self.decision: Decision | None = None
         """The latest decided attempt of this run."""
         self._current: int | None = None
-        self._recorder: AttemptRecorder | None = None
 
     @property
     def rated(self) -> bool:
         return self.mode is not Mode.PRACTICE
-
-    def forfeit(self, elapsed_ms: int = 0) -> None:
-        """Show solution on the puzzle on the board: it fails if not decided yet, also when its
-        setup move is still to come (§17.3); `elapsed_ms` is the solver's time so far."""
-        if self._recorder is not None:
-            self._recorder.forfeit(elapsed_ms)
 
     def rating(self) -> glicko.Rating:
         """The user's puzzle rating now, as the next rated attempt plays it."""
@@ -176,7 +111,6 @@ class RatedPlay(FreePlay):
         assert index is not None  # the pool is never empty (Pool.of)
         self._current = index
         self._played += 1
-        puzzle = self.pool.puzzle(index)
         puzzle_rating_ = self.pool.ratings[index]
 
         def decide(outcome: Outcome, reason: PuzzleReason, duration_ms: int) -> None:
@@ -198,5 +132,4 @@ class RatedPlay(FreePlay):
             if self.on_decided is not None:
                 self.on_decided(self.decision)
 
-        self._recorder = AttemptRecorder(self.clock, decide)
-        return PuzzleSolver(self._recorder, self.set_id, index, puzzle)
+        return self._serve(index, decide)

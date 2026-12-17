@@ -56,7 +56,7 @@ def test_an_attempt_shares_the_counter_and_the_clock(store: EventStore, clock: M
     assert attempt.ts_ms == clock.now().ts_ms
     assert attempt.rated and attempt.position_rating == 1180 and not attempt.success
     assert store.puzzle_attempts() == [attempt]
-    assert store.max_seqs()[store.device_id] == attempt.origin_seq
+    assert store.max_seqs()[store.device_id] == attempt.origin_seq + 1  # its missed row
 
 
 def test_practice_is_never_rated(store: EventStore) -> None:

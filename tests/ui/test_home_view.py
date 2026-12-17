@@ -1,6 +1,6 @@
 import shutil
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -11,6 +11,7 @@ from pytestqt.qtbot import QtBot
 
 from chess_trainer import chesscore
 from chess_trainer.clock import ManualClock
+from chess_trainer.mistakes import counts
 from chess_trainer.scheduling import (
     CustomStrategy,
     CycleManager,
@@ -24,7 +25,16 @@ from chess_trainer.setfile import Puzzle, PuzzleSet, Section, dumps, normalize_b
 from chess_trainer.settings import SettingsStore
 from chess_trainer.solving import Trainer, Verdict
 from chess_trainer.stats import Streak
-from chess_trainer.storage import EventStore, EventType, SetEntry, SetLibrary, queries
+from chess_trainer.storage import (
+    EventStore,
+    EventType,
+    MistakeKind,
+    MistakeMode,
+    SetEntry,
+    SetLibrary,
+    StorageError,
+    queries,
+)
 from chess_trainer.storage.set_info import SetInfo
 from chess_trainer.ui.home_view import RESCAN_DELAY_MS, HomeView, SetCard, SetRow
 from chess_trainer.ui.plan_dialog import PlanRequest
@@ -49,6 +59,7 @@ class FakeDialogs:
         self.answers: list[bool] = []
         self.questions: list[str] = []
         self.errors: list[str] = []
+        self.infos: list[str] = []
 
     def choose_set_file(self) -> Path | None:
         return self.file
@@ -59,6 +70,9 @@ class FakeDialogs:
 
     def error(self, title: str, text: str) -> None:
         self.errors.append(text)
+
+    def info(self, title: str, text: str) -> None:
+        self.infos.append(text)
 
 
 class Planner:
@@ -731,3 +745,132 @@ def test_about_in_the_card_and_row_menus(
     assert info.technical.size == len(wpset(DEFAULT_ID, "Default", 3))
     assert info.technical.first_seen_ms == store.first_seen_ms(DEFAULT_ID)
     view.close()
+
+
+# --- Correct mistakes (§7.5, §8) ----------------------------------------------------------------
+
+
+def mistakes_home(
+    qtbot: QtBot,
+    library: SetLibrary,
+    store: EventStore,
+    settings: SettingsStore,
+    dialogs: FakeDialogs,
+    reads: list[int] | None = None,
+    shown: list[object] | None = None,
+) -> HomeView:
+    """A home screen counting the store's mistakes; each read of the counts appends to `reads`."""
+
+    def mistake_counts(sizes: Mapping[uuid.UUID, int]) -> Mapping[uuid.UUID, int]:
+        if reads is not None:
+            reads.append(len(sizes))
+        return counts(store.mistakes(), sizes)
+
+    view = HomeView(
+        library,
+        lambda puzzle_set: Trainer(store, CycleManager(store), puzzle_set),
+        settings,
+        dialogs=dialogs,
+        show_info=(shown if shown is not None else []).append,
+        mistake_counts=mistake_counts,
+        rated_mistakes=lambda: 4,
+        clear_mistakes=store.clear_mistakes,
+    )
+    qtbot.addWidget(view)
+    view.refresh()
+    return view
+
+
+def test_correct_mistakes_leads_the_row_menu_with_its_count(
+    qtbot: QtBot,
+    library: SetLibrary,
+    store: EventStore,
+    settings: SettingsStore,
+    dialogs: FakeDialogs,
+    tmp_path: Path,
+) -> None:
+    reads: list[int] = []
+    view = mistakes_home(qtbot, library, store, settings, dialogs, reads)
+    add_user_set(view, tmp_path, dialogs)
+    reads.clear()
+    for index in (0, 2, 9):  # 9 is outside the set: not counted
+        store.record_mistake(MistakeKind.MISSED, DEFAULT_ID, index, MistakeMode.TRAINING)
+    view.refresh()
+    assert reads == [2]  # one read for every set
+    menu = row(view, DEFAULT_ID).menu
+    texts = [action.text() for action in menu.actions()]
+    assert texts[:3] == ["Correct mistakes (2)", "", "Plan training cycle…"]
+    assert menu.actions()[1].isSeparator()
+    assert row(view, USER_ID).correct_action.text() == "Correct mistakes"  # none: no count
+    entry = row(view, DEFAULT_ID).entry
+    with qtbot.waitSignal(view.correct_requested) as requested:
+        row(view, DEFAULT_ID).correct_action.trigger()
+    assert requested.args == [entry]
+    view.close()
+
+
+def test_the_rated_row_asks_to_correct_through_the_home_screen(
+    qtbot: QtBot,
+    library: SetLibrary,
+    store: EventStore,
+    settings: SettingsStore,
+    dialogs: FakeDialogs,
+) -> None:
+    view = mistakes_home(qtbot, library, store, settings, dialogs)
+    assert view.rated.correct_hint.text() == "4 to correct"
+    with qtbot.waitSignal(view.rated_correct_requested):
+        view.rated.correct_button.click()
+    view.close()
+
+
+def test_the_about_shows_and_clears_the_sets_mistakes(
+    qtbot: QtBot,
+    library: SetLibrary,
+    store: EventStore,
+    settings: SettingsStore,
+    dialogs: FakeDialogs,
+) -> None:
+    shown: list[object] = []
+    view = mistakes_home(qtbot, library, store, settings, dialogs, shown=shown)
+    other = uuid.UUID("07e70000-0000-4000-8000-000000000000")
+    store.record_mistake(MistakeKind.MISSED, DEFAULT_ID, 1, MistakeMode.FREE_PLAY)
+    store.record_mistake(MistakeKind.MISSED, other, 1, MistakeMode.FREE_PLAY)
+    view.refresh()
+    row(view, DEFAULT_ID).about_action.trigger()
+    info = shown[-1]
+    assert isinstance(info, SetInfo) and info.mistakes is not None
+    assert info.mistakes.to_correct == 1 and info.mistakes.clear is not None
+    assert info.mistakes.clear()
+    assert row(view, DEFAULT_ID).correct_action.text() == "Correct mistakes"
+    assert counts(store.mistakes(), {DEFAULT_ID: 3, other: 3}) == {DEFAULT_ID: 0, other: 1}
+    assert dialogs.errors == []
+    view.close()
+
+
+def test_a_clear_that_fails_is_reported(
+    qtbot: QtBot,
+    library: SetLibrary,
+    store: EventStore,
+    settings: SettingsStore,
+    dialogs: FakeDialogs,
+) -> None:
+    def broken(_set_id: uuid.UUID) -> None:
+        raise StorageError("disk full")
+
+    view = HomeView(
+        library,
+        lambda puzzle_set: Trainer(store, CycleManager(store), puzzle_set),
+        settings,
+        dialogs=dialogs,
+        clear_mistakes=broken,
+    )
+    qtbot.addWidget(view)
+    view.refresh()
+    assert not view.clear_mistakes(row(view, DEFAULT_ID).entry)
+    assert dialogs.errors == ["Your mistakes could not be cleared:\n\ndisk full"]
+    view.close()
+
+
+def test_without_a_mistakes_source_the_counts_are_zero(home: HomeView) -> None:
+    assert row(home, DEFAULT_ID).correct_action.text() == "Correct mistakes"
+    assert home.rated.correct_hint.text() == ""

@@ -14,11 +14,13 @@ codec, native DESIGN §14.7): one call per member or file. The native fast path 
 event lines; every other line (one with `d`, anything unusual, every line in error) is read
 here by `_parse` and `_event_fields`, which word every per-line error.
 
-Writers write format 3 (§16.5): member 5 is `endgame_attempts.jsonl.zst`, member 6
-`puzzle_attempts.jsonl.zst`. Readers also read format 2 (schema 7), which has no member 6 and
-reads as a file without puzzle attempts, and format 1 (schema 6), whose member 5
-`endgames.jsonl.zst` (the themed trainer's statistics) is checked only as a member and ignored:
-such a file reads as one without endgame or puzzle attempts.
+Writers write format 4 (§16.5): member 5 is `endgame_attempts.jsonl.zst`, member 6
+`puzzle_attempts.jsonl.zst`, member 7 `mistakes.jsonl.zst`. Readers also read format 3
+(schema 8), which has no member 7 and reads as a file without mistakes; format 2 (schema 7),
+which has neither member 6 nor 7 and reads as a file without puzzle attempts or mistakes; and
+format 1 (schema 6), whose member 5 `endgames.jsonl.zst` (the themed trainer's statistics) is
+checked only as a member and ignored: such a file reads as one without endgame or puzzle
+attempts or mistakes.
 """
 
 from __future__ import annotations
@@ -62,22 +64,33 @@ from chess_trainer.storage.endgame_attempts import (
 )
 from chess_trainer.storage.events import EventType
 from chess_trainer.storage.events import TombstoneKind as TombstoneKind
+from chess_trainer.storage.mistakes import Mistake, MistakeError, MistakeKind, MistakeMode
 from chess_trainer.storage.puzzle_attempts import PuzzleAttempt, PuzzleReason
 from chess_trainer.storage.sync_meta import DeviceNameError, check_device_name
 
-FORMAT = 3
+FORMAT = 4
 """The container format this module writes, and the newest it reads (§16.16)."""
+FORMAT_3 = 3
+"""The format before the mistakes log, which readers still read (§16.5)."""
 FORMAT_2 = 2
 """The format before rated puzzles, which readers still read (§16.5)."""
 FORMAT_1 = 1
 """The format before rated endgames, which readers still read (§16.5)."""
-FORMATS = (FORMAT_1, FORMAT_2, FORMAT)
+FORMATS = (FORMAT_1, FORMAT_2, FORMAT_3, FORMAT)
 FORMAT_1_SCHEMA_VERSION = 6
 """The schema a format-1 file records."""
 FORMAT_2_SCHEMA_VERSION = 7
 """The schema a format-2 file records."""
-MIN_SCHEMA_VERSION = 8
-"""The oldest database schema a format-3 file records (§16.5)."""
+FORMAT_3_SCHEMA_VERSION = 8
+"""The schema a format-3 file records."""
+MIN_SCHEMA_VERSION = 9
+"""The oldest database schema a format-4 file records (§16.5)."""
+_OLD_SCHEMA_VERSIONS = {
+    FORMAT_1: FORMAT_1_SCHEMA_VERSION,
+    FORMAT_2: FORMAT_2_SCHEMA_VERSION,
+    FORMAT_3: FORMAT_3_SCHEMA_VERSION,
+}
+"""The one schema each older format records."""
 SUFFIX = ".wpsave"
 
 MANIFEST = "manifest.json"
@@ -86,6 +99,7 @@ KNOWN_SETS = "known_sets.jsonl.zst"
 TOMBSTONES = "tombstones.jsonl.zst"
 ENDGAME_ATTEMPTS = "endgame_attempts.jsonl.zst"
 PUZZLE_ATTEMPTS = "puzzle_attempts.jsonl.zst"
+MISTAKES = "mistakes.jsonl.zst"
 FORMAT_1_ENDGAMES = "endgames.jsonl.zst"
 """Member 5 of a format-1 file: the themed trainer's statistics, read as a member and ignored."""
 SETTINGS = "settings.json"
@@ -98,11 +112,14 @@ MEMBERS = (
     TOMBSTONES,
     ENDGAME_ATTEMPTS,
     PUZZLE_ATTEMPTS,
+    MISTAKES,
     SETTINGS,
     OPENINGS,
 )
 """The members of §16.5 in their order; then the `files/` members, sorted by name."""
 REQUIRED_MEMBERS = MEMBERS[:-1]
+FORMAT_3_MEMBERS = tuple(name for name in MEMBERS if name != MISTAKES)
+"""The members of a format-3 file."""
 FORMAT_2_MEMBERS = (MANIFEST, EVENTS, KNOWN_SETS, TOMBSTONES, ENDGAME_ATTEMPTS, SETTINGS, OPENINGS)
 """The members of a format-2 file."""
 FORMAT_1_MEMBERS = (MANIFEST, EVENTS, KNOWN_SETS, TOMBSTONES, FORMAT_1_ENDGAMES, SETTINGS, OPENINGS)
@@ -849,6 +866,37 @@ class PuzzleAttemptRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class MistakeRecord:
+    """One line of `mistakes.jsonl.zst` (§16.5, format 4): a `mistakes` row, as
+    `storage.Mistake`, with the table's checks and those of an event's `s`, `ts`, `ord` and
+    `off`."""
+
+    mistake: Mistake
+
+    def __post_init__(self) -> None:
+        m = self.mistake
+        try:
+            _check_int('"s"', m.origin_seq, 1)
+            _check_int('"ts"', m.ts_ms, 0, MAX_TS_MS)
+            _check_int('"ord"', m.ord, m.ts_ms, MAX_TS_MS)
+            _check_offset('"off"', m.utc_offset_s)
+        except _Invalid as exc:
+            raise RecordError(str(exc)) from None
+
+    @property
+    def origin(self) -> uuid.UUID:
+        return self.mistake.origin
+
+    @property
+    def origin_seq(self) -> int:
+        return self.mistake.origin_seq
+
+    @property
+    def log_key(self) -> tuple[int, bytes, int]:
+        return self.mistake.log_key
+
+
+@dataclass(frozen=True, slots=True)
 class SettingsDoc:
     """`settings.json` (§16.5): the synced settings, without the device-local keys (§9.1)."""
 
@@ -941,6 +989,8 @@ class Counts:
     files: int
     puzzle_attempts: int = 0
     """The records of member 6 (none before format 3)."""
+    mistakes: int = 0
+    """The records of member 7 (none before format 4)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -996,7 +1046,7 @@ class Manifest:
         except DeviceNameError as exc:
             raise _Invalid(f'"device.name": {exc}') from None
         if self.format != FORMAT:
-            schema = FORMAT_1_SCHEMA_VERSION if self.format == FORMAT_1 else FORMAT_2_SCHEMA_VERSION
+            schema = _OLD_SCHEMA_VERSIONS[self.format]
             _check_int('"schema_version"', self.schema_version, schema, schema)
         else:
             _check_int('"schema_version"', self.schema_version, MIN_SCHEMA_VERSION, SCHEMA_VERSION)
@@ -1030,7 +1080,8 @@ def _manifest_json(m: Manifest) -> dict[str, object]:
             "tombstones": m.counts.tombstones,
             "known_sets": m.counts.known_sets,
             _attempts_key(m.format): m.counts.endgame_attempts,
-            **({"puzzle_attempts": m.counts.puzzle_attempts} if m.format >= FORMAT else {}),
+            **({"puzzle_attempts": m.counts.puzzle_attempts} if m.format >= FORMAT_3 else {}),
+            **({"mistakes": m.counts.mistakes} if m.format >= FORMAT else {}),
             "files": m.counts.files,
         },
         "max_seq": {origin.hex: seq for origin, seq in m.max_seq.items()},
@@ -1041,8 +1092,12 @@ def _manifest_json(m: Manifest) -> dict[str, object]:
 
 def _count_keys(format_: int) -> tuple[str, ...]:
     """The `Counts` fields a file of `format_` lists in its manifest."""
-    keys = ("events", "tombstones", "known_sets", "endgame_attempts", "files")
-    return (*keys, "puzzle_attempts") if format_ >= FORMAT else keys
+    keys: tuple[str, ...] = ("events", "tombstones", "known_sets", "endgame_attempts", "files")
+    if format_ >= FORMAT_3:
+        keys += ("puzzle_attempts",)
+    if format_ >= FORMAT:
+        keys += ("mistakes",)
+    return keys
 
 
 def _attempts_key(format_: int) -> str:
@@ -1105,7 +1160,8 @@ def _manifest_from_json(obj: Mapping[str, object]) -> Manifest:
             known_sets=_int(counts, "known_sets"),
             endgame_attempts=_int(counts, _attempts_key(format_)),
             files=_int(counts, "files"),
-            puzzle_attempts=_int(counts, "puzzle_attempts") if format_ >= FORMAT else 0,
+            puzzle_attempts=_int(counts, "puzzle_attempts") if format_ >= FORMAT_3 else 0,
+            mistakes=_int(counts, "mistakes") if format_ >= FORMAT else 0,
         ),
         max_seq=max_seq,
         sets=sets,
@@ -1192,6 +1248,7 @@ _NATIVE_MEMBERS = {
     chesscore.EventsError.TOMBSTONES: TOMBSTONES,
     chesscore.EventsError.ENDGAME_ATTEMPTS: ENDGAME_ATTEMPTS,
     chesscore.EventsError.PUZZLE_ATTEMPTS: PUZZLE_ATTEMPTS,
+    chesscore.EventsError.MISTAKES: MISTAKES,
 }
 
 
@@ -1445,6 +1502,43 @@ def _puzzle_attempt_from_json(obj: Mapping[str, object]) -> PuzzleAttemptRecord:
     return PuzzleAttemptRecord(attempt)
 
 
+def _mistake_json(r: MistakeRecord) -> dict[str, object]:
+    m = r.mistake
+    obj: dict[str, object] = {
+        "o": m.origin.hex,
+        "s": m.origin_seq,
+        "ord": m.ord,
+        "ts": m.ts_ms,
+        "off": m.utc_offset_s,
+        "kind": m.kind.value,
+    }
+    if m.set_id is not None:
+        obj["set"] = m.set_id.hex
+    if m.puzzle_index is not None:
+        obj["i"] = m.puzzle_index
+    if m.mode is not None:
+        obj["mode"] = m.mode.value
+    return obj
+
+
+def _mistake_from_json(obj: Mapping[str, object]) -> MistakeRecord:
+    try:
+        mistake = Mistake(
+            origin=_id(obj, "o"),
+            origin_seq=_int(obj, "s"),
+            ord=_int(obj, "ord"),
+            ts_ms=_int(obj, "ts"),
+            utc_offset_s=_int(obj, "off"),
+            kind=_choice(obj, "kind", MistakeKind),
+            set_id=_id(obj, "set") if "set" in obj else None,
+            puzzle_index=_opt_int(obj, "i"),
+            mode=_choice(obj, "mode", MistakeMode) if "mode" in obj else None,
+        )
+    except MistakeError as exc:
+        raise _Invalid(str(exc)) from None
+    return MistakeRecord(mistake)
+
+
 def _openings_from_json(obj: object) -> OpeningsDoc:
     if not isinstance(obj, dict):
         raise _Invalid("must be an object")
@@ -1471,6 +1565,8 @@ class SaveFile:
     """Sorted by member name (code point)."""
     puzzle_attempts: tuple[PuzzleAttemptRecord, ...] = ()
     """Empty before format 3."""
+    mistakes: tuple[MistakeRecord, ...] = ()
+    """Empty before format 4."""
     _encoded: _Encoded | None = field(default=None, init=False, repr=False, compare=False)
     """What `build` worked out from the records, for `encode` to reuse."""
 
@@ -1491,20 +1587,24 @@ class SaveFile:
         openings: OpeningsDoc | None = None,
         files: Iterable[FileEntry] = (),
         puzzle_attempts: Iterable[PuzzleAttemptRecord] = (),
+        mistakes: Iterable[MistakeRecord] = (),
     ) -> SaveFile:
-        """A format-3 save of these records, with its manifest. Records must already be in the
+        """A format-4 save of these records, with its manifest. Records must already be in the
         file's order (§16.5): `encode` checks it; files are sorted here."""
         events_ = tuple(events)
         known_sets_ = tuple(known_sets)
         tombstones_ = tuple(tombstones)
         attempts_ = tuple(endgame_attempts)
         puzzles_ = tuple(puzzle_attempts)
+        mistakes_ = tuple(mistakes)
         settings_ = SettingsDoc() if settings is None else settings
         files_ = tuple(sorted(files, key=lambda f: f.member))
         contents = _contents(
-            events_, known_sets_, tombstones_, attempts_, puzzles_, settings_, openings
+            events_, known_sets_, tombstones_, attempts_, puzzles_, mistakes_, settings_, openings
         )
-        max_seq, sets = _tallies(map(_EVENT_VIEW, events_), tombstones_, attempts_, puzzles_)
+        max_seq, sets = _tallies(
+            map(_EVENT_VIEW, events_), tombstones_, attempts_, puzzles_, mistakes_
+        )
         members = _members(contents, files_)
         header = _Header(app_version, created_ms, utc_offset_s, device, schema_version)
         counts = Counts(
@@ -1514,6 +1614,7 @@ class SaveFile:
             len(attempts_),
             len(files_),
             len(puzzles_),
+            len(mistakes_),
         )
         manifest = header.manifest(counts, max_seq, sets, members)
         save = cls(
@@ -1526,6 +1627,7 @@ class SaveFile:
             openings,
             files_,
             puzzles_,
+            mistakes_,
         )
         encoded = _Encoded(_sources(save), contents, members)
         object.__setattr__(save, "_encoded", encoded)
@@ -1540,6 +1642,7 @@ def _sources(save: SaveFile) -> tuple[object, ...]:
         save.tombstones,
         save.endgame_attempts,
         save.puzzle_attempts,
+        save.mistakes,
         save.settings,
         save.openings,
         save.files,
@@ -1548,7 +1651,7 @@ def _sources(save: SaveFile) -> tuple[object, ...]:
 
 @dataclass(frozen=True, slots=True)
 class _Encoded:
-    """A save's contents (members 2 to 8) and its manifest's digests, made by `SaveFile.build`.
+    """A save's contents (members 2 to 9) and its manifest's digests, made by `SaveFile.build`.
     `encode` reuses them while the save holds the very objects they were made from, so an export
     encodes every line once."""
 
@@ -1600,6 +1703,7 @@ def _tallies(
     tombstones: Sequence[TombstoneRecord],
     attempts: Sequence[EndgameAttemptRecord],
     puzzles: Sequence[PuzzleAttemptRecord] = (),
+    mistakes: Sequence[MistakeRecord] = (),
 ) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, SetCounts]]:
     """The manifest's `max_seq` and `sets` of these records (the events as their views), for
     `SaveFile.build`; `encode` and the readers have the events codec's (`_check_table`)."""
@@ -1618,6 +1722,7 @@ def _tallies(
         ((t.origin.int, t.origin_seq) for t in tombstones),
         ((a.origin.int, a.origin_seq) for a in attempts),
         ((p.origin.int, p.origin_seq) for p in puzzles),
+        ((m.origin.int, m.origin_seq) for m in mistakes),
     )
     for origin, seq in identities:
         if seq > max_seq.get(origin, 0):
@@ -1644,16 +1749,18 @@ def _contents(
     tombstones: Sequence[TombstoneRecord],
     attempts: Sequence[EndgameAttemptRecord],
     puzzles: Sequence[PuzzleAttemptRecord],
+    mistakes: Sequence[MistakeRecord],
     settings: SettingsDoc,
     openings: OpeningsDoc | None,
 ) -> dict[str, bytes]:
-    """The contents of members 2 to 8 (§16.5), in order; `openings.json` only when present."""
+    """The contents of members 2 to 9 (§16.5), in order; `openings.json` only when present."""
     contents = {
         EVENTS: _events_content(events),
         KNOWN_SETS: _jsonl(map(_known_set_json, known_sets), KNOWN_SETS),
         TOMBSTONES: _jsonl(map(_tombstone_json, tombstones), TOMBSTONES),
         ENDGAME_ATTEMPTS: _jsonl(map(_attempt_json, attempts), ENDGAME_ATTEMPTS),
         PUZZLE_ATTEMPTS: _jsonl(map(_puzzle_attempt_json, puzzles), PUZZLE_ATTEMPTS),
+        MISTAKES: _jsonl(map(_mistake_json, mistakes), MISTAKES),
         SETTINGS: canonical_json(settings.values),
     }
     if openings is not None:
@@ -1684,12 +1791,13 @@ def _check_table(
     tombstones: Sequence[TombstoneRecord],
     attempts: Sequence[EndgameAttemptRecord],
     puzzles: Sequence[PuzzleAttemptRecord] = (),
+    mistakes: Sequence[MistakeRecord] = (),
 ) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, SetCounts]]:
     """The cross-checks of §16.5 over the events member read into `table` and the other
     records, natively: the known sets sorted and unique; the events in strictly ascending log
     order, `(o, s)` unique, each set known and each index below its count, every `sh`; then the
-    tombstones, the endgame and the puzzle attempts in log order, their identities unique with
-    the events'.
+    tombstones, the endgame and the puzzle attempts and the mistake rows in log order, their
+    identities unique with the events'.
     Returns the manifest's `max_seq` and `sets` of the records."""
     try:
         max_seq, sets = table.check(
@@ -1697,6 +1805,7 @@ def _check_table(
             [(t.ord, t.origin.int, t.origin_seq) for t in tombstones],
             [(a.attempt.ord, a.attempt.origin.int, a.attempt.origin_seq) for a in attempts],
             [(p.attempt.ord, p.attempt.origin.int, p.attempt.origin_seq) for p in puzzles],
+            [(m.mistake.ord, m.mistake.origin.int, m.mistake.origin_seq) for m in mistakes],
         )
     except chesscore.EventsError as exc:
         raise _native_error(exc) from None
@@ -1720,7 +1829,7 @@ def _compress(content: bytes) -> bytes:
 
 
 def encode(save: SaveFile) -> bytes:
-    """The save file's bytes (§16.4), always format 3: deterministic for one zstd version.
+    """The save file's bytes (§16.4), always format 4: deterministic for one zstd version.
 
     Raises `SaveFileError` when the records break §16.5 or the manifest does not match them (so
     a format-1 file read is never written again)."""
@@ -1735,17 +1844,24 @@ def encode(save: SaveFile) -> bytes:
             save.tombstones,
             save.endgame_attempts,
             save.puzzle_attempts,
+            save.mistakes,
             save.settings,
             save.openings,
         )
     events, tombstones, attempts = save.events, save.tombstones, save.endgame_attempts
-    puzzles = save.puzzle_attempts
+    puzzles, mistakes = save.puzzle_attempts, save.mistakes
     table, _ = _read_events(contents[EVENTS], keep=False)  # the lines read back as a reader would
-    max_seq, sets = _check_table(table, save.known_sets, tombstones, attempts, puzzles)
+    max_seq, sets = _check_table(table, save.known_sets, tombstones, attempts, puzzles, mistakes)
     files = sorted(save.files, key=lambda f: f.member)
     digests = encoded.members if encoded is not None else _members(contents, files)
     counts = Counts(
-        len(events), len(tombstones), len(save.known_sets), len(attempts), len(files), len(puzzles)
+        len(events),
+        len(tombstones),
+        len(save.known_sets),
+        len(attempts),
+        len(files),
+        len(puzzles),
+        len(mistakes),
     )
     expected = _Header.of(save.manifest).manifest(counts, max_seq, sets, digests)
     if expected != save.manifest:
@@ -1894,6 +2010,8 @@ class _Archive:
             if format_ == FORMAT_1
             else FORMAT_2_MEMBERS
             if format_ == FORMAT_2
+            else FORMAT_3_MEMBERS
+            if format_ == FORMAT_3
             else MEMBERS
         )
         """§16.5's members of the file's format."""
@@ -2160,8 +2278,11 @@ def _read_save(zip_archive: zipfile.ZipFile, *, keep_events: bool = True) -> Sav
         attempts = _records(archive, ENDGAME_ATTEMPTS, _attempt_from_json)
         format_1_rows = None
     puzzles: tuple[PuzzleAttemptRecord, ...] = ()
-    if manifest.format >= FORMAT:
+    if manifest.format >= FORMAT_3:
         puzzles = _records(archive, PUZZLE_ATTEMPTS, _puzzle_attempt_from_json)
+    mistakes: tuple[MistakeRecord, ...] = ()
+    if manifest.format >= FORMAT:
+        mistakes = _records(archive, MISTAKES, _mistake_from_json)
 
     settings_value = _document(archive, SETTINGS)
     if not isinstance(settings_value, dict):
@@ -2184,7 +2305,7 @@ def _read_save(zip_archive: zipfile.ZipFile, *, keep_events: bool = True) -> Sav
             FileEntry(archive.kinds[name], name.rsplit("/", 1)[1], b"".join(archive.content(name)))
         )
 
-    max_seq, sets = _check_table(table, known_sets, tombstones, attempts, puzzles)
+    max_seq, sets = _check_table(table, known_sets, tombstones, attempts, puzzles, mistakes)
     found = Counts(
         len(table),
         len(tombstones),
@@ -2192,6 +2313,7 @@ def _read_save(zip_archive: zipfile.ZipFile, *, keep_events: bool = True) -> Sav
         len(attempts) if format_1_rows is None else format_1_rows,
         len(files),
         len(puzzles),
+        len(mistakes),
     )
     _compare_manifest(manifest, found, max_seq, sets)
     events = _event_records(table, records) if keep_events else ()
@@ -2205,6 +2327,7 @@ def _read_save(zip_archive: zipfile.ZipFile, *, keep_events: bool = True) -> Sav
         openings,
         tuple(files),
         puzzles,
+        mistakes,
     )
 
 
@@ -2225,7 +2348,7 @@ def _compare_manifest(
             )
     if manifest.max_seq != max_seq:
         raise RecordError(
-            '"max_seq" does not match the events, attempts and tombstones',
+            '"max_seq" does not match the events, attempts, mistakes and tombstones',
             member=MANIFEST,
         )
     if manifest.sets != sets:

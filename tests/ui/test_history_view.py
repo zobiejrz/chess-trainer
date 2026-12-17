@@ -41,6 +41,9 @@ class FakeDialogs:
     def error(self, title: str, text: str) -> None:
         self.errors.append(text)
 
+    def info(self, title: str, text: str) -> None:
+        self.errors.append(text)
+
 
 class History:
     """Stands in for the event log: the rows, and the runs deleted."""

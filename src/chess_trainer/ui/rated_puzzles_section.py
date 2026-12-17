@@ -1,17 +1,19 @@
 """The puzzle page's "Rated puzzles" section. See SPEC.md §17.6.
 
-One card with two rows (`ui/rated_card.py`): the user's puzzle rating (provisional marked, the
+One card with three rows (`ui/rated_card.py`): the user's puzzle rating (provisional marked, the
 RD as a tooltip) and rated-puzzle streak (§5.5, once there is one) with a compact Normal / Hard /
-Harder segmented choice (Normal first; kept for the run of the app) and a play button; and
+Harder segmented choice (Normal first; kept for the run of the app) and a play button;
 "Practice at a fixed rating", a spin box (it follows the rating, rounded to its steps, until the
-user changes it in that run) with a play button. The rating and the streak come from the
-caller's sources (derived from the attempt rows, §5.5, §17.5); the buttons only ask for a run
-(`play_requested`).
+user changes it in that run) with a play button; and "Correct mistakes", how many of the pool's
+puzzles are to correct (§7.5) with a play button. The rating, the streak and that count come from
+the caller's sources (derived from the attempt and mistake rows, §5.4, §5.5, §17.5); the buttons
+only ask for a run (`play_requested`, `correct_requested`).
 
 With a `pool_check` (the app's: reading the bundled pool, §17.2), the section runs it in a worker
 thread when first shown, as the endgame page checks its pool (§12.14): meanwhile the play buttons
 are disabled with "Loading the puzzles…"; a pool that does not read keeps them disabled and says
-so, with a request to reinstall the app. Results reach the widget only through its slots.
+so, with a request to reinstall the app. The count of mistakes is read only once the pool has
+(it needs the pool's size). Results reach the widget only through its slots.
 """
 
 from __future__ import annotations
@@ -53,12 +55,17 @@ KEYS = CardKeys(
     practice_hint=tr_key("rated_puzzles.practice_hint"),
     practice_rating_tip=tr_key("rated_puzzles.practice_rating_tip"),
     practice=tr_key("rated_puzzles.practice"),
+    correct_title=tr_key("rated_puzzles.correct_title"),
+    correct_hint=tr_key("rated_puzzles.correct_hint"),
+    correct=tr_key("rated_puzzles.correct"),
 )
 
 type RatingSource = Callable[[], glicko.Rating]
 type StreakSource = Callable[[], Streak]
 type PoolCheck = Callable[[], object]
 """Reads the pool; raises `PoolError` when it does not read."""
+type CorrectSource = Callable[[], int]
+"""How many of the pool's puzzles are to correct; called once the pool has read."""
 
 CHECK_WAIT_MS = 2000
 """How long closing waits for a running pool check (it only reads a bundled file)."""
@@ -93,6 +100,8 @@ class RatedPuzzlesSection(QWidget):
 
     play_requested = Signal(object, object)
     """`(Mode, practice rating or None)`."""
+    correct_requested = Signal()
+    """Correct the pool's mistakes (§7.5)."""
 
     def __init__(
         self,
@@ -101,14 +110,19 @@ class RatedPuzzlesSection(QWidget):
         parent: QWidget | None = None,
         *,
         streak_source: StreakSource | None = None,
+        correct_source: CorrectSource | None = None,
     ) -> None:
-        """`streak_source` reads the rated-puzzle streak (default: none, no streak shown)."""
+        """`streak_source` reads the rated-puzzle streak (default: none, no streak shown),
+        `correct_source` the count of puzzles to correct (default: none, no count shown)."""
         super().__init__(parent)
         self._rating_source = rating_source
         self._streak_source = streak_source
+        self._correct_source = correct_source
         self._pool_check = pool_check
         self.rating = glicko.Rating()
         self.streak = Streak()
+        self.to_correct: int | None = None
+        """The pool's puzzles to correct; `None` until read."""
         self.pool_ready: bool | None = True if pool_check is None else None
         """Whether the pool reads: `None` until checked."""
         self.pool_problem: str | None = None
@@ -126,8 +140,12 @@ class RatedPuzzlesSection(QWidget):
         self.play_button = self.card.play_button
         self.practice_spin = self.card.practice_spin
         self.practice_button = self.card.practice_button
+        assert self.card.correct_button is not None and self.card.correct_hint is not None
+        self.correct_button = self.card.correct_button
+        self.correct_hint = self.card.correct_hint
         self.play_button.clicked.connect(self.play)
         self.practice_button.clicked.connect(self.practice)
+        self.correct_button.clicked.connect(self.correct)
         self.status_label = label("muted")
         self.status_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
@@ -162,6 +180,18 @@ class RatedPuzzlesSection(QWidget):
             _log.exception("reading the puzzle streak failed")
             self.streak = Streak()
         self._show_streak()
+        self._read_to_correct()
+
+    def _read_to_correct(self) -> None:
+        """The pool's puzzles to correct, once the pool has read (§17.6)."""
+        if self._correct_source is None or not self.pool_ready:
+            return
+        try:
+            self.to_correct = self._correct_source()
+        except Exception:  # as for the rating
+            _log.exception("reading the rated puzzles' mistakes failed")
+            self.to_correct = None
+        self.card.show_to_correct(self.to_correct)
 
     def retranslate(self) -> None:
         self._texts.apply()
@@ -181,6 +211,11 @@ class RatedPuzzlesSection(QWidget):
         """Ask for a run of practice at the spin box's rating (nothing is rated)."""
         if self.pool_ready:
             self.play_requested.emit(Mode.PRACTICE, self.card.practice_value)
+
+    def correct(self) -> None:
+        """Ask to correct the pool's mistakes (§7.5)."""
+        if self.pool_ready:
+            self.correct_requested.emit()
 
     # --- the pool check -------------------------------------------------------------------------
 
@@ -208,6 +243,7 @@ class RatedPuzzlesSection(QWidget):
         if problem is not None:
             _log.error("the rated-puzzle pool does not read: %s", problem)
         self._show_status()
+        self._read_to_correct()
 
     @Slot()
     def _on_check_thread_finished(self) -> None:
@@ -227,6 +263,7 @@ class RatedPuzzlesSection(QWidget):
         ready = bool(self.pool_ready)
         self.play_button.setEnabled(ready)
         self.practice_button.setEnabled(ready)
+        self.correct_button.setEnabled(ready)
         if self.pool_ready is None:
             self.status_label.setText(tr("rated_puzzles.loading"))
         elif self.pool_problem is not None:

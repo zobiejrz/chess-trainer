@@ -19,6 +19,7 @@ CORE_PACKAGES = [
     "chess_trainer.updates",
     "chess_trainer.endgames",
     "chess_trainer.rated_puzzles",
+    "chess_trainer.mistakes",
     "chess_trainer.pure_endgames",
     "chess_trainer.engines",
     "chess_trainer.engines.maia",

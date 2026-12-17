@@ -3,7 +3,9 @@ training streak. See SPEC.md §5.5, §6, §7.
 
 Puzzles are presented strictly in set order: the next one is the lowest index not yet solved in
 the current cycle (§5.5). The daily quota is a target, not a gate (§6.4). Reaching it is
-celebrated once per local day per set, recorded as a `goal_reached` event (§5.4, §8).
+celebrated once per local day per set, recorded as a `goal_reached` event (§5.4, §8). The first
+wrong move or hint of each presentation also appends the puzzle's `missed` row, a mistake to
+correct (§5.4 *Mistakes*), through the solvers' `MissRecorder`.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date
 
+from chess_trainer import chesscore
 from chess_trainer.clock import Clock
 from chess_trainer.scheduling import (
     CycleManager,
@@ -24,7 +27,7 @@ from chess_trainer.scheduling import (
 from chess_trainer.setfile import PuzzleSet, Section
 from chess_trainer.solving.solver import PuzzleSolver
 from chess_trainer.stats.streak import Streak, training_streak
-from chess_trainer.storage import ArchiveReason, EventStore, EventType, queries
+from chess_trainer.storage import ArchiveReason, Event, EventStore, EventType, queries
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +114,37 @@ def locate(puzzle_set: PuzzleSet, puzzle_index: int) -> PuzzleLocation:
     )
 
 
+class MissRecorder:
+    """The event store as one training presentation's recorder: its first wrong move or hint
+    also appends the puzzle's `missed` row, in the same transaction (§5.4 *Mistakes*), so each
+    presentation with a mistake records exactly one."""
+
+    def __init__(self, store: EventStore) -> None:
+        self._store = store
+        self._missed = False
+
+    def record_puzzle_shown(self, set_id: uuid.UUID, puzzle_index: int) -> Event:
+        return self._store.record_puzzle_shown(set_id, puzzle_index)
+
+    def record_move(
+        self,
+        shown_id: int,
+        ply: int,
+        move: chesscore.Move | str,
+        correct: bool,
+        *,
+        solves: bool = False,
+        hint: int | None = None,
+        shift_ms: int = 0,
+    ) -> tuple[Event, ...]:
+        miss = not correct and not self._missed
+        events = self._store.record_move(
+            shown_id, ply, move, correct, solves=solves, hint=hint, shift_ms=shift_ms, miss=miss
+        )
+        self._missed = self._missed or miss
+        return events
+
+
 class Trainer:
     """Cycle control and puzzle selection for one loaded set."""
 
@@ -169,13 +203,15 @@ class Trainer:
     def next_solver(self) -> PuzzleSolver | None:
         """A solver for the next unsolved puzzle; `None` without a cycle or once it is complete.
 
-        Nothing is recorded until the solver's `mark_shown`.
+        Nothing is recorded until the solver's `mark_shown`; its first wrong move or hint is a
+        mistake to correct (§5.4 *Mistakes*).
         """
         cycle = self._cycles.state(self.set_id)
         if cycle is None or cycle.next_index is None:
             return None
         index = cycle.next_index
-        return PuzzleSolver(self._store, self.set_id, index, self.puzzle_set.puzzles[index])
+        puzzle = self.puzzle_set.puzzles[index]
+        return PuzzleSolver(MissRecorder(self._store), self.set_id, index, puzzle)
 
     def goal_reached_today(self) -> bool:
         """Whether today's goal for this set has already been celebrated (any cycle)."""

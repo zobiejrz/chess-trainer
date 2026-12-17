@@ -1,9 +1,10 @@
-"""What a set's About dialog shows: its metadata and its technical details. See SPEC.md §8 and
-§14.10.
+"""What a set's About dialog shows: its metadata and its technical details, and for a puzzle set
+its mistakes. See SPEC.md §8 and §14.10.
 
 Shared by puzzle sets and openings (an opening is a set, §14.1). Everything is read from the
 loaded `SetEntry`, the file on disk and `known_sets`; a user file is untrusted, so a failure to
-stat it is a missing value (`None`), never an exception.
+stat it is a missing value (`None`), never an exception. A puzzle set's mistakes (how many
+puzzles are to correct, §5.4 *Mistakes*, and what clears them) are the caller's.
 """
 
 from __future__ import annotations
@@ -75,11 +76,24 @@ class TechnicalInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class MistakesInfo:
+    """A puzzle set's Mistakes section and its danger zone (§8)."""
+
+    to_correct: int
+    """The set's puzzles to correct (§5.5)."""
+    clear: Callable[[], bool] | None = None
+    """Clears the set's mistakes once the user has confirmed; whether it did. `None`: no Clear
+    button (the About shown from the solving page)."""
+
+
+@dataclass(frozen=True, slots=True)
 class SetInfo:
-    """A puzzle set's (or an opening's) General and Technical sections."""
+    """A puzzle set's (or an opening's) General and Technical sections, and a puzzle set's
+    mistakes (`None` for an opening)."""
 
     general: GeneralInfo
     technical: TechnicalInfo
+    mistakes: MistakesInfo | None = None
 
     @property
     def name(self) -> str:
@@ -128,6 +142,12 @@ def technical_info(entry: SetEntry, first_seen_ms: int | None) -> TechnicalInfo:
     )
 
 
-def set_info(entry: SetEntry, first_seen: Callable[[uuid.UUID], int | None]) -> SetInfo:
-    """The About of a loaded set; `first_seen` reads `known_sets` (`EventStore.first_seen_ms`)."""
-    return SetInfo(general_info(entry), technical_info(entry, first_seen(entry.set_id)))
+def set_info(
+    entry: SetEntry,
+    first_seen: Callable[[uuid.UUID], int | None],
+    mistakes: MistakesInfo | None = None,
+) -> SetInfo:
+    """The About of a loaded set; `first_seen` reads `known_sets` (`EventStore.first_seen_ms`).
+    `mistakes` are a puzzle set's (none for an opening)."""
+    general, technical = general_info(entry), technical_info(entry, first_seen(entry.set_id))
+    return SetInfo(general, technical, mistakes)

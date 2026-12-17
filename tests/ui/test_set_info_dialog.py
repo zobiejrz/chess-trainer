@@ -13,6 +13,7 @@ from chess_trainer.openings.about import EcoInfo, EcoName, FolderInfo, OpeningIn
 from chess_trainer.storage.set_info import (
     DEFINED_KEYS,
     GeneralInfo,
+    MistakesInfo,
     SectionInfo,
     SetInfo,
     TechnicalInfo,
@@ -160,6 +161,63 @@ def test_a_folder(qtbot: QtBot, tmp_path: Path) -> None:
     icon = tmp_path / "icons" / f"{FOLDER_ID}.png"
     with_icon = FolderInfo(FOLDER_ID, "Main", 1, 0, 1, 0, icon, info.file, tmp_path)
     assert dialog(qtbot, with_icon).value("icon") == str(icon)
+
+
+class Clearing:
+    """The confirmation (answering `answer`) and the clear (answering `cleared`)."""
+
+    def __init__(self, *, answer: bool = True, cleared: bool = True) -> None:
+        self.answer, self.cleared = answer, cleared
+        self.questions: list[tuple[str, str, str]] = []
+        self.clears = 0
+
+    def confirm(self, title: str, text: str, action: str) -> bool:
+        self.questions.append((title, text, action))
+        return self.answer
+
+    def clear(self) -> bool:
+        self.clears += 1
+        return self.cleared
+
+
+def test_a_puzzle_set_shows_its_mistakes_and_a_danger_zone(qtbot: QtBot) -> None:
+    """§8: "To correct: n puzzles", and at the bottom "Clear mistakes…" after a confirmation."""
+    clearing = Clearing()
+    content = SetInfo(general(), technical(None), MistakesInfo(7, clearing.clear))
+    shown = SetInfoDialog(content, confirm=clearing.confirm)
+    qtbot.addWidget(shown)
+    titles = [title.text() for title in shown.section_titles]
+    assert titles == ["General", "Mistakes", "Technical"]
+    assert shown.value("to_correct") == "7 puzzles"
+    button = shown.clear_button
+    assert button is not None and button.isEnabled() and button.text() == "Clear mistakes…"
+    assert button.objectName() == "dangerButton"
+    button.click()
+    [(title, text, action)] = clearing.questions
+    assert (title, action) == ("Clear mistakes", "Clear mistakes")
+    assert text.startswith("Clear the mistakes of “Tactics”?")
+    assert "training history is kept" in text and "cannot be undone" in text
+    assert "other computers" in text
+    assert clearing.clears == 1
+    assert shown.value("to_correct") == "0 puzzles" and not button.isEnabled()
+
+
+def test_a_declined_or_failed_clear_changes_nothing(qtbot: QtBot) -> None:
+    for clearing in (Clearing(answer=False), Clearing(cleared=False)):
+        content = SetInfo(general(), technical(None), MistakesInfo(1, clearing.clear))
+        shown = SetInfoDialog(content, confirm=clearing.confirm)
+        qtbot.addWidget(shown)
+        shown.clear_mistakes()
+        assert clearing.clears == (0 if not clearing.answer else 1)
+        assert shown.value("to_correct") == "1 puzzle"
+
+
+def test_without_a_clear_there_is_no_danger_zone(qtbot: QtBot) -> None:
+    """From the solving page's "i": the count, but no Clear button."""
+    shown = dialog(qtbot, SetInfo(general(), technical(None), MistakesInfo(3)))
+    assert shown.value("to_correct") == "3 puzzles" and shown.clear_button is None
+    plain = dialog(qtbot, SetInfo(general(), technical(None)))  # an opening's set: no section
+    assert "to_correct" not in plain.values and plain.clear_button is None
 
 
 def test_close_closes(qtbot: QtBot) -> None:

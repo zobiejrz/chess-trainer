@@ -576,6 +576,7 @@ class SettingsDialog(QDialog):
         choose_colour: ColourChooser | None = None,
         open_folder: Callable[[Path], object] = open_in_file_manager,
         erase_data: Callable[[], object] | None = None,
+        clear_mistakes: Callable[[], object] | None = None,
         data: DataContext | None = None,
         confirm: Confirm | None = None,
         ask_close: Callable[[], CloseChoice] | None = None,
@@ -594,7 +595,8 @@ class SettingsDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         """`piece_sets` rescans the installed piece sets; `pieces_dir` is the user folder;
-        `erase_data` deletes the training history (no Erase button without it); `data` is what
+        `erase_data` deletes the training history (no Erase button without it), `clear_mistakes`
+        clears every set's mistakes (no Clear mistakes button without it); `data` is what
         the Data tab's save-file actions act on (no such section without it). `players`
         and `validate_player` enable the player list; `delete_player_data` removes a
         player's cached games and reports when the user asks for it. `preview_sound` plays
@@ -639,7 +641,13 @@ class SettingsDialog(QDialog):
             general.addWidget(_section(self._texts, tr_key("updates.section")))
             general.addWidget(self.updates_section)
 
-        self.data_tab = DataTab(data, erase_data=erase_data, confirm=self._confirm, edit=self._edit)
+        self.data_tab = DataTab(
+            data,
+            erase_data=erase_data,
+            clear_mistakes=clear_mistakes,
+            confirm=self._confirm,
+            edit=self._edit,
+        )
         self.erase_button = self.data_tab.erase_button
         self.players_tab = PlayersTab(
             edit=self._edit,

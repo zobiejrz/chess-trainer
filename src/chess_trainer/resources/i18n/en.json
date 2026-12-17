@@ -471,6 +471,13 @@
       "practice_hint": "Not rated: puzzles at or near the rating you choose.",
       "practice_rating_tip": "The rating of the puzzles",
       "practice": "Practice",
+      "correct_title": "Correct mistakes",
+      "correct_hint": {
+        "zero": "Nothing to correct",
+        "one": "{count:,} to correct",
+        "other": "{count:,} to correct"
+      },
+      "correct": "Correct the rated puzzles you missed",
       "label_rated": "Rated puzzles · {mode}",
       "label_practice": "Practice · {rating}",
       "progress": {
@@ -536,9 +543,14 @@
       "end_run_confirm": "Save and complete",
       "cycles_title": "Training cycles",
       "cycles_empty": "Start a training cycle from the “⋯” menu of a puzzle set below.",
-      "play_tip": "Play the puzzles in random order. Nothing is recorded.",
+      "play_tip": "Play the puzzles in random order. Training cycles are not affected; mistakes go to Correct mistakes.",
       "play_name": "Play {set}",
       "train_action": "Plan training cycle…",
+      "correct_action": {
+        "zero": "Correct mistakes",
+        "one": "Correct mistakes ({count:,})",
+        "other": "Correct mistakes ({count:,})"
+      },
       "history": "History",
       "history_tip": "Training cycles that have ended, with their statistics",
       "delete_action": "Delete training cycle…",
@@ -595,7 +607,25 @@
       "progress": {
         "one": "{played:,} of {count:,} puzzle this round",
         "other": "{played:,} of {count:,} puzzles this round"
-      }
+      },
+      "note": "Training cycles are not affected; mistakes go to Correct mistakes"
+    },
+    "mistakes": {
+      "label": "Correct mistakes",
+      "label_rated": "Correct mistakes · Rated puzzles",
+      "note": "A puzzle solved without a mistake, hint or Show solution is corrected",
+      "left": {
+        "one": "{count:,} mistake left",
+        "other": "{count:,} mistakes left"
+      },
+      "corrected": "Corrected",
+      "not_yet": "Not yet: it comes back later",
+      "all_corrected": "All mistakes corrected!",
+      "none_title": "No mistakes to correct",
+      "none_text": "You have no mistakes to correct in “{set}”.",
+      "none_rated": "You have no mistakes to correct in the rated puzzles.",
+      "clear_failed_title": "Mistakes not cleared",
+      "clear_failed": "Your mistakes could not be cleared:\n\n{error}"
     },
     "review": {
       "label": "Review · #{number} · {set}",
@@ -679,11 +709,14 @@
       "ua_email_hint": "email",
       "ua_note": "Sent with every request to Chess.com and Lichess, which ask apps to say who is downloading and how to reach them. Player evaluation cannot download anything until both are filled in.",
       "danger_zone": "Danger zone",
-      "erase_note": "Permanently delete all progress history, cycles, rated puzzle attempts and endgame attempts. Your settings and puzzle sets are kept.",
+      "erase_note": "Permanently delete all progress history, cycles, rated puzzle attempts, endgame attempts and mistakes. Your settings and puzzle sets are kept.",
       "erase": "Erase data",
-      "erase_text": "Are you sure?\n\nAll your progress history, cycles, rated puzzle attempts and endgame attempts will be permanently deleted. Your settings and puzzle sets are kept. This cannot be undone.\n\nThe erase also reaches your other computers: one that merges a save file exported from this computer afterwards erases its progress up to now too.",
+      "erase_text": "Are you sure?\n\nAll your progress history, cycles, rated puzzle attempts, endgame attempts and mistakes will be permanently deleted. Your settings and puzzle sets are kept. This cannot be undone.\n\nThe erase also reaches your other computers: one that merges a save file exported from this computer afterwards erases its progress up to now too.",
       "erase_failed_title": "Data not erased",
       "erase_failed": "Your data could not be erased:\n\n{error}",
+      "clear_mistakes_note": "Forget every puzzle to correct, in every puzzle set and in the rated puzzles. Your progress history, cycles and ratings are kept.",
+      "clear_mistakes": "Clear mistakes",
+      "clear_mistakes_text": "Are you sure?\n\nEvery puzzle to correct will be forgotten, in every puzzle set and in the rated puzzles. Your progress history, cycles and ratings are kept. This cannot be undone.\n\nThe clear also reaches your other computers: one that merges a save file exported from this computer afterwards forgets its mistakes up to now too.",
       "players": {
         "tab": "Players",
         "note": "Your own Chess.com and Lichess accounts, for player evaluation. Players are saved at once; the download choice when you apply it."
@@ -892,6 +925,10 @@
           "one": "{what}: removes {count} event or attempt from this computer",
           "other": "{what}: removes {count:,} events and attempts from this computer"
         },
+        "tombstone_removes_records": {
+          "one": "{what}: removes {count} record from this computer",
+          "other": "{what}: removes {count:,} events, attempts and mistake records from this computer"
+        },
         "tombstone_nothing": "{what}: removes nothing from this computer",
         "endgame_attempts": "Endgame attempts: {in_file:,} in the file, {here:,} on this computer",
         "endgame_attempts_merge": "Endgame attempts: {in_file:,} in the file, {here:,} on this computer; adds {adds:,}",
@@ -916,6 +953,20 @@
         "puzzle_attempts_covered": {
           "one": "{count} of the file’s rated puzzle attempts was deleted (Erase data) and is not brought back.",
           "other": "{count:,} of the file’s rated puzzle attempts were deleted (Erase data) and are not brought back."
+        },
+        "mistakes": "Mistake records: {in_file:,} in the file, {here:,} on this computer",
+        "mistakes_merge": "Mistake records: {in_file:,} in the file, {here:,} on this computer; adds {adds:,}",
+        "mistakes_warning": {
+          "one": "This computer has {count} mistake record that is not in the file. Restoring removes it; it is kept in the automatic backup.",
+          "other": "This computer has {count:,} mistake records that are not in the file. Restoring removes them; they are kept in the automatic backup."
+        },
+        "undo_mistakes_warning": {
+          "one": "This computer has {count} mistake record that is not in the backup: merged, or recorded since. Undoing removes it; it is kept in the automatic backup.",
+          "other": "This computer has {count:,} mistake records that are not in the backup: merged, or recorded since. Undoing removes them; they are kept in the automatic backup."
+        },
+        "mistakes_covered": {
+          "one": "{count} of the file’s mistake records was deleted (Erase data) and is not brought back.",
+          "other": "{count:,} of the file’s mistake records were deleted (Erase data) and are not brought back."
         },
         "attempts_covered": {
           "one": "{count} of the file’s endgame attempts was deleted (Erase data) and is not brought back.",
@@ -2003,6 +2054,14 @@
       "first_seen": "First seen",
       "content_digest": "Content digest",
       "lines_digest": "Lines digest",
+      "mistakes": "Mistakes",
+      "to_correct": "To correct",
+      "danger_zone": "Danger zone",
+      "clear_note": "Forget the puzzles of this set to correct. Your training history is kept.",
+      "clear_mistakes": "Clear mistakes…",
+      "clear_title": "Clear mistakes",
+      "clear_text": "Clear the mistakes of “{set}”?\n\nIts puzzles to correct will be forgotten; your training history is kept. This cannot be undone.\n\nThe clear also reaches your other computers: one that merges a save file exported from this computer afterwards forgets the set’s mistakes up to now too.",
+      "clear_confirm": "Clear mistakes",
       "copy": "Copy",
       "copy_tip": "Copy the whole value",
       "totals": "Totals",

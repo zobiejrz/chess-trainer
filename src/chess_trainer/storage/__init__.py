@@ -1,6 +1,6 @@
 """SQLite event log, set library and derived metrics. See SPEC.md §4.2 and §5."""
 
-from chess_trainer.storage import endgame_attempts, puzzle_attempts, queries, tombstones
+from chess_trainer.storage import endgame_attempts, mistakes, puzzle_attempts, queries, tombstones
 from chess_trainer.storage.db import SCHEMA_VERSION, SchemaVersionError
 from chess_trainer.storage.endgame_attempts import (
     AttemptError,
@@ -47,6 +47,7 @@ from chess_trainer.storage.library import (
     read_bundled_sets,
     set_file_name,
 )
+from chess_trainer.storage.mistakes import Mistake, MistakeError, MistakeKind, MistakeMode
 from chess_trainer.storage.puzzle_attempts import PuzzleAttempt, PuzzleAttemptResult, PuzzleReason
 
 __all__ = [
@@ -67,6 +68,10 @@ __all__ = [
     "LibraryScan",
     "LogEntry",
     "MergeStats",
+    "Mistake",
+    "MistakeError",
+    "MistakeKind",
+    "MistakeMode",
     "Mode",
     "NoCycleError",
     "OrdExhaustedError",
@@ -92,6 +97,7 @@ __all__ = [
     "TombstoneKind",
     "UnknownSetError",
     "endgame_attempts",
+    "mistakes",
     "puzzle_attempts",
     "queries",
     "read_bundled_default",

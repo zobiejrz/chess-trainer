@@ -13,7 +13,8 @@ the folder and the export on quit, as pending edits of the dialog (§9.1), and "
 `TransferSync` round (§16.14); its status line says when this computer last wrote its file there
 and lists the folder's problems, looking again whether the folder is there whenever the tab shows
 or the app becomes active (a drive plugged in or out meanwhile). *Danger zone* erases all training
-history after a confirmation.
+history, or clears every set's mistakes (§5.4 *Mistakes*; the rated puzzles' are cleared only
+here), each after a confirmation.
 """
 
 from __future__ import annotations
@@ -116,8 +117,9 @@ def _label(object_name: str) -> QLabel:
 
 class DataTab(QWidget):
     """The Data tab's sections; without a `DataContext` only the danger zone (and without
-    `erase_data` not even that). `edit` makes pending edits of the dialog (`transfer_folder`,
-    `transfer_export_on_quit`); the dialog shows its draft with `show_transfer`."""
+    `erase_data` and `clear_mistakes` not even that). `edit` makes pending edits of the dialog
+    (`transfer_folder`, `transfer_export_on_quit`); the dialog shows its draft with
+    `show_transfer`."""
 
     def __init__(
         self,
@@ -126,11 +128,13 @@ class DataTab(QWidget):
         erase_data: Callable[[], object] | None,
         confirm: Confirm,
         edit: Callable[..., object] | None = None,
+        clear_mistakes: Callable[[], object] | None = None,
     ) -> None:
         super().__init__()
         self._texts = Texts()
         self._data = data
         self._erase_data = erase_data
+        self._clear_mistakes = clear_mistakes
         self._confirm = confirm
         self._edit = edit
         self._dialogs: SaveDialogs | None = None
@@ -167,8 +171,13 @@ class DataTab(QWidget):
         self.computer.setVisible(data is not None)
         self.save_file.setVisible(data is not None)
         self.transfer.setVisible(data is not None and data.transfer is not None)
-        self.danger.setVisible(erase_data is not None)
-        self.erase_button.setVisible(erase_data is not None)
+        self.danger.setVisible(erase_data is not None or clear_mistakes is not None)
+        for row, button, action in (
+            (self.erase_row, self.erase_button, erase_data),
+            (self.clear_mistakes_row, self.clear_mistakes_button, clear_mistakes),
+        ):
+            row.setVisible(action is not None)
+            button.setVisible(action is not None)
 
         if data is not None:
             data.save_files.started.connect(self._on_started)
@@ -310,20 +319,37 @@ class DataTab(QWidget):
         return column
 
     def _build_danger_zone(self) -> QVBoxLayout:
-        note = _label("muted")
-        self._texts.bind(note.setText, "settings.erase_note")
-        self.erase_button = QPushButton()
-        self.erase_button.setObjectName("dangerButton")
-        self.erase_button.setAutoDefault(False)
-        self._texts.bind(self.erase_button.setText, "settings.erase")
-        self.erase_button.clicked.connect(self.erase_data)
-        row = QHBoxLayout()
-        row.addWidget(note, 1)
-        row.addWidget(self.erase_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.erase_row, self.erase_button = self._danger_row(
+            tr_key("settings.erase_note"), tr_key("settings.erase"), self.erase_data
+        )
+        self.clear_mistakes_row, self.clear_mistakes_button = self._danger_row(
+            tr_key("settings.clear_mistakes_note"),
+            tr_key("settings.clear_mistakes"),
+            self.clear_mistakes,
+        )
         column = QVBoxLayout()
         column.addWidget(self._section(tr_key("settings.danger_zone"), "dangerTitle"))
-        column.addLayout(row)
+        column.addWidget(self.clear_mistakes_row)
+        column.addWidget(self.erase_row)
         return column
+
+    def _danger_row(
+        self, note_key: str, action_key: str, action: Callable[[], object]
+    ) -> tuple[QWidget, QPushButton]:
+        """A note and its red button."""
+        note = _label("muted")
+        self._texts.bind(note.setText, note_key)
+        button = QPushButton()
+        button.setObjectName("dangerButton")
+        button.setAutoDefault(False)
+        self._texts.bind(button.setText, action_key)
+        button.clicked.connect(lambda _checked=False: action())
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(note, 1)
+        layout.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
+        return row, button
 
     # -- state ------------------------------------------------------------------------------
 
@@ -369,6 +395,7 @@ class DataTab(QWidget):
             self.merge_button,
             self.choose_folder_button,
             self.erase_button,
+            self.clear_mistakes_button,
         ):
             widget.setEnabled(enabled)
         if enabled:
@@ -708,3 +735,12 @@ class DataTab(QWidget):
             return
         if self._confirm(tr("settings.erase"), tr("settings.erase_text"), tr("settings.erase")):
             self._erase_data()
+
+    def clear_mistakes(self) -> None:
+        """Ask "Are you sure?" (Cancel by default), then clear every set's mistakes, the rated
+        puzzles' included (§5.4 *Mistakes*)."""
+        if self._clear_mistakes is None or self.busy:
+            return
+        title = tr("settings.clear_mistakes")
+        if self._confirm(title, tr("settings.clear_mistakes_text"), title):
+            self._clear_mistakes()

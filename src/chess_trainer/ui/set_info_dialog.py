@@ -1,12 +1,14 @@
 """The About dialog of a puzzle set, an opening or an opening folder. See SPEC.md §8 and §14.10.
 
-Read-only and modal: "About <name>", its sections stacked in a scroll area, and Close. The
-contents come from the Qt-free builders (`storage.set_info`, `openings.about`); this dialog only
-lays them out. A defined field the file lacks shows "—". Every value but the description (prose,
-word-wrapped) is one line per item, elided to the width it has (re-elided on every resize; a path
-in the middle, so its file name stays) with the whole value in the tooltip; digests show their
-start. The copy and file-manager buttons stay at the right of their row, and the dialog never
-scrolls sideways. Not the app's own About (`about_dialog.py`).
+Modal: "About <name>", its sections stacked in a scroll area, and Close. The contents come from
+the Qt-free builders (`storage.set_info`, `openings.about`); this dialog only lays them out. It
+changes nothing, except a puzzle set's mistakes: its Mistakes section counts the puzzles to
+correct, and a danger zone at the bottom (unless the caller gives no way to clear them) clears
+them after asking. A defined field the file lacks shows "—". Every value but the description
+(prose, word-wrapped) is one line per item, elided to the width it has (re-elided on every
+resize; a path in the middle, so its file name stays) with the whole value in the tooltip;
+digests show their start. The copy and file-manager buttons stay at the right of their row, and
+the dialog never scrolls sideways. Not the app's own About (`about_dialog.py`).
 """
 
 from __future__ import annotations
@@ -34,13 +36,17 @@ from PySide6.QtWidgets import (
 from chess_trainer import chesscore
 from chess_trainer.i18n import format_day_month_year_time, tr, tr_key
 from chess_trainer.openings.about import FolderInfo, OpeningInfo
-from chess_trainer.storage.set_info import SetInfo
+from chess_trainer.storage.set_info import MistakesInfo, SetInfo
+from chess_trainer.ui.appearance import BAD
+from chess_trainer.ui.dialogs import QtDialogs
 from chess_trainer.ui.formatting import format_size
 
 type AboutContent = SetInfo | OpeningInfo | FolderInfo
 """What the dialog shows: a puzzle set, an opening or an opening folder."""
 type InfoViewer = Callable[[AboutContent], object]
 """Shows an About (the modal dialog; tests pass a recorder)."""
+type Confirm = Callable[[str, str, str], bool]
+"""`(title, text, action)` → whether the user accepted; Cancel is the default."""
 
 MISSING = "—"
 """A defined value the file lacks, or one that cannot be read."""
@@ -53,9 +59,10 @@ CUSTOM_FIELD_FORMAT = "custom:{}"
 WIDTH = 560
 HEIGHT = 600
 
-_STYLE = """
-#sectionTitle { font-size: 15px; font-weight: 600; }
-#fieldName { color: palette(placeholder-text); }
+_STYLE = f"""
+#sectionTitle {{ font-size: 15px; font-weight: 600; }}
+#dangerTitle {{ font-size: 15px; font-weight: 600; color: {BAD}; }}
+#fieldName {{ color: palette(placeholder-text); }}
 """
 
 DEFINED_NAMES = {
@@ -95,6 +102,11 @@ class ElidedLabel(QLabel):
 
     def full_text(self) -> str:
         return self._full
+
+    def set_full_text(self, text: str) -> None:
+        self._full = text
+        self.setToolTip(text)
+        self._elide()
 
     def sizeHint(self) -> QSize:
         metrics = self.fontMetrics()
@@ -140,7 +152,8 @@ def qt_info_viewer(
 
 class SetInfoDialog(QDialog):
     """The About of a set, an opening or a folder. Each value label is in `values` and each
-    copy button in `copy_buttons`, both by field (e.g. "set_id", "custom:event")."""
+    copy button in `copy_buttons`, both by field (e.g. "set_id", "custom:event"). `confirm`
+    asks before the mistakes are cleared (default: a Qt message box)."""
 
     def __init__(
         self,
@@ -148,14 +161,20 @@ class SetInfoDialog(QDialog):
         parent: QWidget | None = None,
         *,
         open_folder: Callable[[Path], object] = open_in_file_manager,
+        confirm: Confirm | None = None,
     ) -> None:
         super().__init__(parent)
         self._open_folder = open_folder
+        self._confirm = confirm or QtDialogs(self).confirm
+        self._name = content.name
         self.values: dict[str, QLabel] = {}
         self.copy_buttons: dict[str, QPushButton] = {}
         self.section_titles: list[QLabel] = []
         self.show_button: QPushButton | None = None
         """"Show in file manager"; `None` for a built-in set."""
+        self.clear_button: QPushButton | None = None
+        """The danger zone's "Clear mistakes…"; `None` without one."""
+        self._mistakes: MistakesInfo | None = None
         self.setWindowTitle(tr("set_info.title", name=content.name))
         self.setStyleSheet(_STYLE)
         self.resize(WIDTH, HEIGHT)
@@ -177,7 +196,11 @@ class SetInfoDialog(QDialog):
             self._technical(content.set, opening=True)
         else:
             self._general(content, None)
+            if content.mistakes is not None:
+                self._show_mistakes(content.mistakes)
             self._technical(content, opening=False)
+            if content.mistakes is not None and content.mistakes.clear is not None:
+                column_layout.addLayout(self._danger_zone())
         column_layout.addStretch(1)
 
         self.scroll_area = QScrollArea()
@@ -236,6 +259,58 @@ class SetInfoDialog(QDialog):
         self._row("sections", tr("set_info.sections"), sections)
         for key, value in general.custom:
             self._row(CUSTOM_FIELD_FORMAT.format(key), key, value)
+
+    def _show_mistakes(self, mistakes: MistakesInfo) -> None:
+        """The Mistakes section: the set's puzzles to correct (§5.5), its only statistic."""
+        self._mistakes = mistakes
+        self._section(tr("set_info.mistakes"))
+        count = tr("set_info.puzzle_count", count=mistakes.to_correct)
+        self._row("to_correct", tr("set_info.to_correct"), count)
+
+    def _danger_zone(self) -> QVBoxLayout:
+        """ "Clear mistakes…" under a red title, at the bottom (§8)."""
+        title = QLabel(tr("set_info.danger_zone"))
+        title.setObjectName("dangerTitle")
+        title.setContentsMargins(0, 20, 0, 2)
+        note = QLabel(tr("set_info.clear_note"))
+        note.setObjectName("fieldName")
+        note.setWordWrap(True)
+        button = self.clear_button = QPushButton(tr("set_info.clear_mistakes"))
+        button.setObjectName("dangerButton")
+        button.setAutoDefault(False)
+        button.clicked.connect(self.clear_mistakes)
+        self._show_clear()
+        row = QHBoxLayout()
+        row.addWidget(note, 1)
+        row.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
+        column = QVBoxLayout()
+        column.addWidget(title)
+        column.addLayout(row)
+        return column
+
+    def clear_mistakes(self) -> None:
+        """Ask (Cancel by default), then clear the set's mistakes and show the count of none."""
+        mistakes = self._mistakes
+        if mistakes is None or mistakes.clear is None:
+            return
+        if not self._confirm(
+            tr("set_info.clear_title"),
+            tr("set_info.clear_text", set=self._name),
+            tr("set_info.clear_confirm"),
+        ):
+            return
+        if not mistakes.clear():
+            return
+        self._mistakes = MistakesInfo(0, mistakes.clear)
+        label = self.values["to_correct"]
+        assert isinstance(label, ElidedLabel)
+        label.set_full_text(tr("set_info.puzzle_count", count=0))
+        self._show_clear()
+
+    def _show_clear(self) -> None:
+        """Clear is offered while there is something to clear."""
+        if self.clear_button is not None and self._mistakes is not None:
+            self.clear_button.setEnabled(self._mistakes.to_correct > 0)
 
     def _eco(self, opening: OpeningInfo) -> None:
         eco = opening.eco

@@ -510,6 +510,8 @@ def tombstone_text(tombstone: TombstoneMerge, clock: Clock) -> str:
     else:
         name = tombstone.set_name or ("" if tombstone.set_id is None else tombstone.set_id.hex)
         what = tr("data.preview.run_tombstone", set=name, date=day)
+    if tombstone.mistakes:
+        return tr("data.preview.tombstone_removes_records", what=what, count=tombstone.deletes)
     if tombstone.attempts:
         return tr("data.preview.tombstone_removes_attempts", what=what, count=tombstone.deletes)
     if tombstone.events:
@@ -558,6 +560,8 @@ class PreviewDialog(QDialog):
         """A restore or undo: this computer's endgame attempts it removes."""
         self.puzzle_attempts_warning: QLabel | None = None
         """A restore or undo: this computer's rated puzzle attempts it removes."""
+        self.mistakes_warning: QLabel | None = None
+        """A restore or undo: this computer's mistake records it removes."""
         self.sets_table: QTableWidget | None = None
         self.refusal: QLabel | None = None
         self.accept_button: QPushButton | None = None
@@ -734,6 +738,16 @@ class PreviewDialog(QDialog):
             self.puzzle_attempts_warning.setObjectName("previewWarning")
             self.puzzle_attempts_warning.setWordWrap(True)
             content.addWidget(self.puzzle_attempts_warning)
+        mistakes = preview.mistakes
+        if mistakes.missing > 0:
+            self.mistakes_warning = QLabel(
+                tr("data.preview.undo_mistakes_warning", count=mistakes.missing)
+                if undoing
+                else tr("data.preview.mistakes_warning", count=mistakes.missing)
+            )
+            self.mistakes_warning.setObjectName("previewWarning")
+            self.mistakes_warning.setWordWrap(True)
+            content.addWidget(self.mistakes_warning)
 
         lines = file_lines(preview)
         if attempts.in_file or attempts.here:
@@ -744,6 +758,8 @@ class PreviewDialog(QDialog):
             lines.append(
                 tr("data.preview.puzzle_attempts", in_file=puzzles.in_file, here=puzzles.here)
             )
+        if mistakes.in_file or mistakes.here:
+            lines.append(tr("data.preview.mistakes", in_file=mistakes.in_file, here=mistakes.here))
         if preview.openings is OpeningsAction.WRITE:
             lines.append(tr("data.preview.openings_replaced"))
         lines += [problem_text(note) for note in preview.notes]
@@ -823,6 +839,16 @@ class PreviewDialog(QDialog):
                         adds=preview.stats.puzzle_attempts_added,
                     )
                 )
+            mistakes = preview.mistakes
+            if mistakes.in_file or mistakes.here:
+                lines.append(
+                    tr(
+                        "data.preview.mistakes_merge",
+                        in_file=mistakes.in_file,
+                        here=mistakes.here,
+                        adds=preview.stats.mistakes_added,
+                    )
+                )
             if preview.openings is MergeOpeningsAction.REPLACE:
                 lines.append(tr("data.preview.openings_newer"))
             elif preview.openings is MergeOpeningsAction.KEEP_NEWER:
@@ -835,6 +861,9 @@ class PreviewDialog(QDialog):
         if preview.stats.puzzle_attempts_covered:
             count = preview.stats.puzzle_attempts_covered
             lines.append(tr("data.preview.puzzle_attempts_covered", count=count))
+        if preview.stats.mistakes_covered:
+            count = preview.stats.mistakes_covered
+            lines.append(tr("data.preview.mistakes_covered", count=count))
         if preview.left_out:
             lines.append(tr("data.preview.merge_left_out", count=preview.left_out))
         lines += [

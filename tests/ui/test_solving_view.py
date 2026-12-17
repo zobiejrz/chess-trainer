@@ -2,6 +2,7 @@ import dataclasses
 import random
 import shutil
 import sqlite3
+import uuid
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from pytestqt.qtbot import QtBot
 from chess_trainer import chesscore
 from chess_trainer.analysis import Opened
 from chess_trainer.clock import ManualClock
+from chess_trainer.mistakes import CorrectionPlay
 from chess_trainer.pieceset import scan_piece_sets
 from chess_trainer.pieceset.folder import bundled_pieces_root
 from chess_trainer.rated_puzzles import Pool, RatedPlay
@@ -32,6 +34,8 @@ from chess_trainer.storage import (
     ArchiveReason,
     EventStore,
     EventType,
+    MistakeKind,
+    MistakeMode,
     Mode,
     PuzzleReason,
     queries,
@@ -1683,3 +1687,112 @@ def test_rated_show_solution_that_cannot_be_recorded_stops_the_puzzle(
     view.show_solution_button.click()
     assert view.status_text() == "Could not record: disk I/O error"
     assert not view.board.is_interactive()
+
+
+# --- Correct mistakes (§7.5) ----------------------------------------------------------------
+
+
+def missed(store: EventStore, set_id: uuid.UUID, *indexes: int) -> None:
+    for index in indexes:
+        store.record_mistake(MistakeKind.MISSED, set_id, index, MistakeMode.TRAINING)
+
+
+def correction(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore, *, rated_pool: bool = False
+) -> CorrectionPlay:
+    session = CorrectionPlay(puzzle_set, store, rated_pool=rated_pool)
+    view.set_free_play(session)
+    view.load_next()
+    return session
+
+
+def test_free_play_records_its_mistakes_only(
+    qtbot: QtBot, view: SolvingView, puzzle_set: PuzzleSet, store: EventStore, clock: ManualClock
+) -> None:
+    view.set_free_play(FreePlay(puzzle_set, clock, random.Random(3), store=store))
+    view.load_next()
+    assert view.review_note.text() == (
+        "Training cycles are not affected; mistakes go to Correct mistakes"
+    )
+    solver = view.solver
+    assert solver is not None
+    view.show_solution_button.click()  # a failure, for any free play
+    qtbot.waitUntil(lambda: solver.phase is SolvePhase.SOLVED)
+    [mistake] = store.mistakes()
+    assert (mistake.puzzle_index, mistake.mode) == (solver.puzzle_index, MistakeMode.FREE_PLAY)
+    assert attempts(store, puzzle_set) == [] and store.puzzle_attempts() == []
+
+
+def test_correcting_a_sets_mistakes(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore
+) -> None:
+    missed(store, puzzle_set.set_id, 2, 0)
+    session = correction(view, puzzle_set, store)
+    assert view.review_label.text() == "Correct mistakes"
+    assert view.review_note.text() == (
+        "A puzzle solved without a mistake, hint or Show solution is corrected"
+    )
+    assert view.practice_label.text() == "2 mistakes left"
+    assert view.puzzle_label.isVisible() and view.puzzle_label.text() == "#3 of 3"
+    assert view.info_button.isVisible() and view.analysis_button.isVisible()
+    assert not view.cycle_label.isVisible() and not view.streak_label.isVisible()
+    play(view, "g7g8q")  # wrong: not yet
+    assert view.practice_label.text() == "2 mistakes left\nNot yet: it comes back later"
+    play(view, "g7g8n")
+    assert view.next_button.isEnabled()
+    view.next_button.click()
+    assert view.solver is not None and view.solver.puzzle_index == 0
+    solve(view)  # perfect: corrected
+    assert view.practice_label.text() == "1 mistake left\nCorrected"
+    assert view.status_text() == "Solved" and view.next_button.isEnabled()
+    view.next_button.click()
+    assert view.solver is not None and view.solver.puzzle_index == 2  # back in round 2
+    solve(view)
+    assert view.status_text() == "All mistakes corrected!"
+    assert not view.next_button.isEnabled()
+    assert view.practice_label.text() == "0 mistakes left\nCorrected"
+    assert session.remaining == 0
+    assert attempts(store, puzzle_set) == []  # no events: no cycle, quota or statistics
+
+
+def test_a_correction_with_nothing_left_is_done(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore
+) -> None:
+    missed(store, puzzle_set.set_id, 1)
+    correction(view, puzzle_set, store)
+    store.clear_mistakes(None)  # Settings > Data, meanwhile
+    view.load_next()
+    assert view.solver is None
+    assert view.status_text() == "All mistakes corrected!"
+    assert not view.next_button.isEnabled() and not view.show_solution_button.isVisible()
+    assert not view.hint_button.isEnabled()
+    assert view.practice_label.text() == "0 mistakes left"
+
+
+def test_correcting_the_rated_pools_mistakes(
+    view: SolvingView, puzzle_set: PuzzleSet, store: EventStore
+) -> None:
+    store.record_mistake(MistakeKind.MISSED, puzzle_set.set_id, 0, MistakeMode.RATED)
+    correction(view, puzzle_set, store, rated_pool=True)
+    assert view.review_label.text() == "Correct mistakes · Rated puzzles"
+    assert not view.puzzle_label.isVisible() and not view.section_label.isVisible()
+    assert not view.info_button.isVisible() and not view.analysis_button.isVisible()
+    assert view.rating_label.isVisible() and view.review_note.isVisible()
+    solve(view)
+    assert view.status_text() == "All mistakes corrected!"
+    assert store.puzzle_attempts() == []  # no rating, no streak
+
+
+def test_a_correction_show_solution_keeps_the_mistake(
+    qtbot: QtBot, view: SolvingView, puzzle_set: PuzzleSet, store: EventStore
+) -> None:
+    missed(store, puzzle_set.set_id, 1)
+    session = correction(view, puzzle_set, store)
+    solver = view.solver
+    assert solver is not None
+    view.show_solution_button.click()
+    qtbot.waitUntil(lambda: solver.phase is SolvePhase.SOLVED)
+    assert view.practice_label.text() == "1 mistake left\nNot yet: it comes back later"
+    assert view.next_button.isEnabled() and session.remaining == 1
+    view.next_button.click()
+    assert view.solver is not None and view.solver.puzzle_index == 1  # the only one: again

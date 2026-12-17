@@ -1,13 +1,14 @@
-"""The two-row rated card shared by the home screen's Rated puzzles (SPEC.md §17.6) and the
-endgame page's Rated endgames (§12.14).
+"""The rated card shared by the home screen's Rated puzzles (SPEC.md §17.6) and the endgame
+page's Rated endgames (§12.14).
 
 One card styled as the puzzle-set table (`#setTable`, rows `#setRow`): the rated row (name,
 caption, the rating, provisional marked with the RD as a tooltip, a compact Normal / Hard /
 Harder segmented choice, Normal first and kept for the run, and a play button; a streak line
 under the caption once the owner shows one) and the practice
 row ("Practice at a fixed rating", a spin box that follows the rating, rounded to its steps,
-until the user changes it in that run, and a play button). The owner supplies the message keys
-and connects the buttons.
+until the user changes it in that run, and a play button). With the keys of one, a third row
+corrects the mistakes ("Correct mistakes", a muted hint with how many there are, and a play
+button; Rated puzzles only, §7.5). The owner supplies the message keys and connects the buttons.
 """
 
 from __future__ import annotations
@@ -83,6 +84,12 @@ class CardKeys:
     practice: str
     mode_tip_params: Mapping[Mode, Mapping[str, object]] = field(default_factory=dict)
     """Parameters of each mode's tooltip (e.g. its rating offset)."""
+    correct_title: str | None = None
+    """The third row's title; `None`: no third row (§17.6)."""
+    correct_hint: str = ""
+    """The third row's hint, with the `count` of puzzles to correct."""
+    correct: str = ""
+    """The third row's play button (tooltip and accessible name)."""
 
 
 def rating_text(rating: glicko.Rating) -> str:
@@ -101,7 +108,8 @@ def label(name: str | None = None) -> QLabel:
 
 
 class RatedCard(QFrame):
-    """The card of two rows; the owner connects `play_button` and `practice_button`."""
+    """The card of two rows, or three; the owner connects `play_button`, `practice_button` and
+    `correct_button`."""
 
     def __init__(self, keys: CardKeys, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -196,6 +204,32 @@ class RatedCard(QFrame):
         rows.setSpacing(0)
         rows.addWidget(self.rated_row)
         rows.addWidget(self.practice_row)
+
+        # The correction row: the mistakes to correct, if the owner has one.
+        self.correct_row: QFrame | None = None
+        self.correct_hint: QLabel | None = None
+        self.correct_button: PlayButton | None = None
+        self._to_correct: int | None = None
+        if keys.correct_title is not None:
+            self.correct_row = QFrame()
+            self.correct_row.setObjectName("setRow")
+            self.correct_row.setProperty("first", False)
+            correct_name = label("setName")
+            self._texts.bind(correct_name.setText, keys.correct_title)
+            self.correct_hint = label("muted")
+            self.correct_button = PlayButton()
+            self._texts.bind(self.correct_button.setToolTip, keys.correct)
+            self._texts.bind(self.correct_button.setAccessibleName, keys.correct)
+            correct_details = QVBoxLayout()
+            correct_details.setSpacing(2)
+            correct_details.addWidget(correct_name)
+            correct_details.addWidget(self.correct_hint)
+            correct_row = QHBoxLayout(self.correct_row)
+            correct_row.setContentsMargins(18, 14, 12, 14)
+            correct_row.setSpacing(12)
+            correct_row.addLayout(correct_details, 1)
+            correct_row.addWidget(self.correct_button)
+            rows.addWidget(self.correct_row)
         on_language_changed(self, self.retranslate)
         self._show_rating()
 
@@ -223,9 +257,17 @@ class RatedCard(QFrame):
         self.streak_label.setText(text or "")
         self.streak_label.setVisible(text is not None)
 
+    def show_to_correct(self, count: int | None) -> None:
+        """The third row's hint: how many puzzles are to correct; `None`: not known yet."""
+        self._to_correct = count
+        if self.correct_hint is not None:
+            hint = "" if count is None else tr(self._keys.correct_hint, count=count)
+            self.correct_hint.setText(hint)
+
     def retranslate(self) -> None:
         self._texts.apply()
         self._show_rating()
+        self.show_to_correct(self._to_correct)
 
     def _on_practice_edited(self, _value: int) -> None:
         self._practice_touched = True

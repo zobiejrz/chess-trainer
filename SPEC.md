@@ -503,9 +503,9 @@ the About dialog shows the PNG unchanged.
 
 ### 5.1 Principles
 
-- The log is three **append-only** tables: `events` (puzzle and opening training, §5.4),
-  `endgame_attempts` (rated endgames, §12.10) and `puzzle_attempts` (rated puzzles, §17.3), in one
-  log order (§5.2). Rows are never
+- The log is four **append-only** tables: `events` (puzzle and opening training, §5.4),
+  `endgame_attempts` (rated endgames, §12.10), `puzzle_attempts` (rated puzzles, §17.3) and
+  `mistakes` (the puzzles to correct, §5.4 *Mistakes*), in one log order (§5.2). Rows are never
   updated; triggers enforce this. Rows are deleted only by these explicit user actions, each one
   transaction that lifts and restores the delete trigger, after which the file
   is vacuumed so no deleted row lingers. Foreign keys are not enforced in such a
@@ -513,8 +513,8 @@ the About dialog shows the PNG unchanged.
   violation rolling it back: enforced, every deleted event would look up the
   moves naming it one by one (`shown_id` has no index), which grows with the
   square of the log (20 s for 25,000 events):
-  - **Erase data** (§8): every event and every endgame and puzzle attempt is deleted at once;
-    `known_sets` is kept. From M2 an `erase_all` tombstone (§16.3) is written in the same
+  - **Erase data** (§8): every event, every endgame and puzzle attempt and every mistake row is
+    deleted at once; `known_sets` is kept. From M2 an `erase_all` tombstone (§16.3) is written in the same
     transaction.
   - **Deleting a run from the History** (§8): every event of one ended run of
     one set (all events of the set whose `cycle` is one of the run's) is
@@ -522,21 +522,23 @@ the About dialog shows the PNG unchanged.
     was ended only by the deleted one starting (§5.4), a `run_archived`
     (`{"reason": "deleted"}`) is appended for it in the same transaction, so
     it does not become active again. From M2 a `delete_run` tombstone (§16.3)
-    is written in the same transaction, before that `run_archived`.
+    is written in the same transaction, before that `run_archived`. Attempts and mistake rows
+    belong to no run and are kept.
   - **Applying a received tombstone** (merge, §16.3, §16.12): one of the two
     actions above, as the user did it on another device, replayed here: the
-    events (and, for an erase, endgame and puzzle attempts) it covers are deleted.
+    events (and, for an erase, endgame and puzzle attempts and mistake rows) it covers are
+    deleted.
   - **Restore** and **Undo** (§16.11, §16.13): the whole log is replaced by a
     save file's, after an automatic backup of it (§16.8).
 
-  Single events and single attempts are never removed on their own.
+  Single events, attempts and mistake rows are never removed on their own.
 - **All metrics are derived from events** (§5.5). Any other table is either
   metadata (`known_sets`; `sync_meta`, this device's identity, §16.1; and
   `sync_tombstones`, the deletions to replay, §16.3) or a disposable cache that
   can be rebuilt from events at any time. (Until schema 7 the themed endgame trainer kept
   aggregates in `endgame_stats`, which no events backed; migration 7 dropped it, §5.3.) The
   endgame rating is derived from the endgame attempts (§12.11), the puzzle rating from the puzzle
-  attempts (§17.5).
+  attempts (§17.5), the puzzles to correct from the mistake rows (§5.4 *Mistakes*).
 - Every attempt is recorded, including every retry of a wrong move.
 - Events that belong together (e.g. the final correct move and
   `puzzle_solved`) are written in one transaction.
@@ -567,11 +569,12 @@ the About dialog shows the PNG unchanged.
   event, so local days can be derived later regardless of travel or DST.
   Durations are differences of `ts_ms`, clamped at 0.
 - **Log order** is ascending `(ord, origin, origin_seq)` (§16.1), the same on
-  every device, over the events, the endgame attempts and the tombstones together; never
+  every device, over the events, the endgame and puzzle attempts, the mistake rows and the
+  tombstones together; never
   `ts_ms`, and never `id` (a local row id, which after a merge no longer follows the log
   order).
 
-### 5.3 Schema (version 8)
+### 5.3 Schema (version 9)
 
 Version 1 had the same tables with only the first five event types; migration
 2 added `goal_reached`, migration 3 `run_archived`, migration 4 the
@@ -599,6 +602,12 @@ Migration 7 (rated endgames, §12) drops `endgame_stats` — the themed trainer'
 which cannot become attempts and are not kept — and creates `endgame_attempts` with its index
 and triggers. Nothing else changes. Being a pending migration, it is preceded by the backup of
 §5.2, which keeps the dropped rows.
+
+Migration 8 (rated puzzles, §17) creates `puzzle_attempts` with its index and triggers.
+
+Migration 9 (Correct mistakes) creates the empty `mistakes` log with its index and triggers,
+preceded by the backup of §5.2; nothing else changes. No earlier history is read into it: a
+puzzle failed before it is not a mistake to correct, and the list of mistakes starts empty.
 
 ```sql
 CREATE TABLE known_sets (
@@ -698,6 +707,31 @@ CREATE TRIGGER puzzle_attempts_no_update BEFORE UPDATE ON puzzle_attempts
     BEGIN SELECT RAISE(ABORT, 'puzzle attempts are append-only'); END;
 CREATE TRIGGER puzzle_attempts_no_delete BEFORE DELETE ON puzzle_attempts
     BEGIN SELECT RAISE(ABORT, 'puzzle attempts are append-only'); END;
+
+CREATE TABLE mistakes (                            -- migration 9, §5.4 Mistakes
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,  -- local row id
+    origin       BLOB    NOT NULL CHECK (length(origin) = 16),
+    origin_seq   INTEGER NOT NULL CHECK (origin_seq >= 1),
+    ord          INTEGER NOT NULL,
+    ts_ms        INTEGER NOT NULL,
+    utc_offset_s INTEGER NOT NULL,
+    kind         TEXT    NOT NULL CHECK (kind IN ('missed', 'corrected', 'cleared')),
+    set_id       BLOB    CHECK (set_id IS NULL OR length(set_id) = 16),  -- a library set or the rated pool
+    puzzle_index INTEGER CHECK (puzzle_index IS NULL OR puzzle_index BETWEEN 0 AND 999999),
+    mode         TEXT    CHECK (mode IS NULL OR mode IN (
+                     'training', 'free_play', 'rated', 'practice', 'correct')),
+    UNIQUE (origin, origin_seq),
+    CHECK ((kind = 'missed'    AND set_id IS NOT NULL AND puzzle_index IS NOT NULL
+                               AND mode IS NOT NULL)
+        OR (kind = 'corrected' AND set_id IS NOT NULL AND puzzle_index IS NOT NULL
+                               AND mode = 'correct')
+        OR (kind = 'cleared'   AND puzzle_index IS NULL AND mode IS NULL))  -- set_id NULL: every set
+);
+CREATE INDEX mistakes_by_ord ON mistakes (ord, origin, origin_seq);
+CREATE TRIGGER mistakes_no_update BEFORE UPDATE ON mistakes
+    BEGIN SELECT RAISE(ABORT, 'mistakes are append-only'); END;
+CREATE TRIGGER mistakes_no_delete BEFORE DELETE ON mistakes
+    BEGIN SELECT RAISE(ABORT, 'mistakes are append-only'); END;
 
 CREATE TABLE sync_meta (                           -- migration 6, §16.1
     key           TEXT PRIMARY KEY,                -- device_id, device_name, next_seq, merged:<id>
@@ -835,6 +869,46 @@ from the same counter and clock, every row counting, a merged log their union. C
 | `user_rating` | the rating it was served at: the user's shown rating (§17.4), or practice's rating |
 | `duration_ms` | the time from the setup move to the decision, pauses left out (§7.4) |
 
+**Mistakes** are rows of `mistakes`, the log of the puzzles to correct. A puzzle is identified as
+`(set_id, puzzle_index)`: a library set's, or the rated pool's (§17.2). Each row is appended like
+an attempt, with `origin`, `origin_seq` and `ord` from the same counter and clock (§16.1) and
+`ts_ms` the time of what it records; a merged log is their union by `(origin, origin_seq)`. Rows
+outlive the runs and sets they came from: deleting a training cycle, removing a set and deleting
+a run from the History (§5.1) keep them. Only Erase data and the Clear mistakes actions remove
+mistakes; a Clear action appends a `cleared` row, and rows are deleted only as §5.1 says.
+Columns (§5.3):
+
+| Column | Meaning |
+|---|---|
+| `kind` | `missed`: the puzzle was failed (a wrong move, a hint or Show solution). `corrected`: it was solved perfectly (no wrong move, hint or Show solution) in Correct mistakes mode. `cleared`: a Clear mistakes action, for one set or every set |
+| `set_id`, `puzzle_index` | the puzzle; a `cleared` row has no index, and no set when it cleared every set |
+| `mode` | where it was played: `training` (a cycle), `free_play`, `rated` or `practice` (rated puzzles, §17.4), `correct` (Correct mistakes); a `corrected` row's is always `correct`, a `cleared` row has none |
+
+The puzzles to correct are derived, never stored (§5.5 *Mistakes to correct*): for each puzzle,
+its latest row in log order that comes after the latest `cleared` row of its set or of every set
+decides; it is to be corrected if that row is `missed`. So a new mistake anywhere adds a puzzle
+back, and a failure in Correct mistakes mode keeps it. A failure is a wrong move (a wrong premove
+included), a hint or Show solution; leaving a puzzle before anything is decided writes nothing.
+The writers:
+
+- **Training** (§7): the first wrong move or hint of each presentation appends the puzzle's
+  `missed` row (mode `training`, the move's `ts_ms`) in the transaction of the `move_attempted`
+  it records (the store's `record_move(miss=True)`), so a presentation with mistakes writes
+  exactly one, and a presentation shown again (§7 rule 8) is a new attempt. Openings (§14) and
+  endgames (§12) write none.
+- **Free play** (§7.3): the presentation's failure appends a `missed` row (mode `free_play`) in
+  its own transaction; a success writes nothing.
+- **Rated puzzles** (§17.3): a failed rated or practice puzzle appends its `missed` row (mode
+  `rated` or `practice`, `set_id` the pool's) in the attempt's transaction.
+- **Correct mistakes** (§7.5): at the decision a perfect solve appends `corrected`, a failure
+  `missed`, both of mode `correct`, in their own transaction.
+- **Clear mistakes**: the About of a puzzle set (§8) appends a `cleared` row with its `set_id`;
+  Settings > Data > *Danger zone* (§8) one with no set, which also clears the rated puzzles' (the
+  only way to). Either applies to every row before it in log order, so through a merge (§16.12)
+  it also clears what another device had recorded before it.
+
+Review (§7.1) and repertoire practice (§14.8) write none.
+
 ### 5.5 Derived metrics (non-exhaustive)
 
 All per set and cycle unless stated, over the effective log (§5.4). "First"
@@ -874,7 +948,8 @@ not `ts_ms` and not `id`; in a log written by one device it is the `id` order.
     first-try correct in the cycle (judged over the whole cycle, so in a merged log another
     device's mistake on it in that cycle denies the hit, as it denies first-try correct,
     §16.2). A later solve of a puzzle already missed or already solved in the cycle neither
-    extends nor breaks it; review and free play record nothing, so they never touch it.
+    extends nor breaks it; review, free play and Correct mistakes record no events, so they
+    never touch it.
   - **Rated-puzzle streak**, over the puzzle attempts (§17.3) with `rated = 1`, in log order: a
     `success` is a hit, a `failure` a miss. Practice attempts neither extend nor break it.
   - **Rated-endgame streak**, over the endgame attempts (§12.10) with `rated = 1`, in log
@@ -889,6 +964,14 @@ not `ts_ms` and not `id`; in a log written by one device it is the `id` order.
   A Pure Endgames card also counts positions solved in a row, in memory only (§12.19).
   Streaks are shown as text only (§8, §12.14–§12.16, §12.19, §14.4–§14.6, §17.6): a new best
   has no popup and no sound.
+- **Mistakes to correct**, per set (a library set's or the rated pool's), over the mistakes log
+  (§5.4 *Mistakes*), not per cycle and not over the effective log: rows before the latest
+  `cleared` row of the set or of every set are ignored; of the rest, each puzzle's latest
+  `missed` or `corrected` row decides, and `missed` means it is to be corrected. They are ordered
+  by each puzzle's latest `missed` row, oldest first; an index not below the set's puzzle count
+  (a set file with fewer puzzles than the log knows of) is dropped. Deleting a run or removing a
+  set leaves them; Erase data, a restore and Undo re-derive them (§5.1). `mistakes/outstanding.py`:
+  `to_correct` for one set, `counts` for every set in one pass.
 - **Solved today**, per-tier/section breakdowns, cycle-over-cycle
   comparisons.
 - **Endgames** (over every endgame attempt, in log order): the endgame rating and its history
@@ -1039,8 +1122,8 @@ quota          = ceil(remaining / remaining_days)        # default
    (whose autoplay nothing else holds back): it advances after the delay or no longer does. Review
    (§7.1) and rated endgames (§12.15) have no autoplay.
 7. Puzzles are presented strictly in set order (§5.5 "Next puzzle"; openings: §14.5). There is
-   no skip or reveal in v1 (outside review, §7.1, free play, §7.3, and the opening
-   modes, §14.5).
+   no skip or reveal in v1 (outside review, §7.1, free play, §7.3, Correct mistakes, §7.5, and
+   the opening modes, §14.5).
 8. Closing the app mid-puzzle loses nothing already recorded; on return the
    puzzle is presented afresh from the pre-setup position.
 9. **Hint**: while the user is to move at the live position (§7.2) and the
@@ -1054,7 +1137,8 @@ quota          = ceil(remaining / remaining_days)        # default
    the attempt has a mistake (§14.3). Asking again after level 2 shows it again
    and records nothing; the next move starts again at level 1. The status line
    is unchanged (an opening in practice mode does not name the move). In
-   review (§7.1) and free play (§7.3) hints work the same and record nothing. Rated endgames have
+   review (§7.1) hints work the same and record nothing; in free play (§7.3) and Correct mistakes
+   (§7.5) they record no event either, but fail the puzzle (a mistake, §5.4 *Mistakes*). Rated endgames have
    their own hints with the same two levels, the first of which fails the attempt (§12.10).
 
 ### 7.1 Review
@@ -1102,10 +1186,11 @@ display only; nothing is recorded and the solver is not affected.
 ### 7.3 Free play
 
 Any set can be played without training it: its puzzles in random order,
-recording nothing. A free-play session, like a review (§7.1), holds the set and
-a clock but **no event store**: no events, no change to statistics, quota,
-cycles or the daily goal, no `goal_reached`, and it neither needs nor starts a
-run. It does not change `active_set_id` (§9.1).
+recording only its mistakes. A free-play session, like a review (§7.1), holds the set and
+a clock, and writes **no events**: no change to statistics, quota,
+cycles, the daily goal or the training streak, no `goal_reached`, and it neither needs nor starts a
+run. It does not change `active_set_id` (§9.1). It records a puzzle's failure in the mistakes
+log, as training does, so the puzzle can be corrected (§5.4 *Mistakes*, §7.5).
 
 1. Puzzles come in *rounds*. A round is a fresh random order of the whole set,
    so no puzzle comes twice before every other one has come once; after the
@@ -1113,11 +1198,17 @@ run. It does not change `active_set_id` (§9.1).
    that ended the previous one (unless the set has only one). Each session
    starts a new first round; nothing about the order is kept.
 2. Each puzzle is presented and solved by §7 rules 1–6 (premoves and hints
-   included); moves are judged but not recorded.
+   included); moves are judged but not recorded as events.
 3. A solve advances to the next puzzle as in training (autoplay with the puzzles' choice, §7
    rule 6, else "Next"). **Show solution** (while unsolved) plays the rest of the line as in
    review (§7.1 rule 3); the puzzle then stays until "Next".
-4. Leaving free play (back, the sidebar) simply ends it.
+4. Each presentation is decided once, as a rated puzzle is (§17.3): its first wrong move (a wrong
+   premove included) or hint, or Show solution (asked before the setup move has been played, as
+   the puzzle is shown), is a failure and appends the puzzle's `missed` row of mode `free_play`
+   (§5.4 *Mistakes*); solving it without any of these is a success and writes nothing. Play goes
+   on after a failure as before; nothing more is recorded.
+5. Leaving free play (back, the sidebar) simply ends it; a puzzle left before its decision writes
+   nothing.
 
 ### 7.4 Pause
 
@@ -1144,6 +1235,35 @@ included; it is disabled otherwise. Rated endgames have no pause.
    time as for any append (§16.1). A pause across the rollover hour may put the
    events on the previous local day (§6.1).
 
+### 7.5 Correcting mistakes
+
+A puzzle failed anywhere (training, free play, rated puzzles or practice) is a *mistake to
+correct* until it is solved perfectly here (§5.4 *Mistakes*, §5.5 *Mistakes to correct*). A
+**Correct mistakes** session plays the puzzles of one set to correct: a library set's, from its
+row menu on the home screen, or the rated pool's (§17.2), from the Rated puzzles card (§17.6). It
+plays on the solving page as free play does (§7.3; `mistakes/session.py`, `CorrectionPlay`),
+writing no events, with these differences:
+
+1. With nothing to correct the session does not start: an information popup ("No mistakes to
+   correct": "You have no mistakes to correct in “*set*”.", or "… in the rated puzzles.") with
+   OK, and the screen stays as it is.
+2. Puzzles come in *rounds*. A round serves the set's list as it is when the round starts, in its
+   order (each puzzle's latest `missed` row, oldest first); a puzzle no longer to correct when its
+   turn comes (corrected or cleared meanwhile, e.g. by a merge) is skipped. A puzzle failed again
+   stays on the list, so it comes back in the next round; a round never starts with the puzzle
+   served last while another is left (the first two swap). A list of one serves it again.
+3. Each presentation is decided once (as §7.3 rule 4): a **perfect** solve (no wrong move, a
+   wrong premove included, no hint and no Show solution) appends the puzzle's `corrected` row; a
+   failure appends its `missed` row; both of mode `correct`, each in its own transaction. A row
+   that cannot be written stops the puzzle with the reason, as in training. Leaving before the
+   decision writes nothing.
+4. A solve advances as in free play (autoplay with the puzzles' choice, else "Next"). When the
+   last puzzle to correct is corrected, or nothing is left when the next one is due, the status
+   line says "All mistakes corrected!" and Next is disabled.
+5. Like free play it touches no cycle, quota, statistics, daily goal or training streak, and a
+   rated-pool session no puzzle rating or rated-puzzle streak (it writes no puzzle attempt). It
+   does not change `active_set_id`. Openings and endgames have no mistakes to correct.
+
 ---
 
 ## 8. User interface
@@ -1153,13 +1273,13 @@ included; it is disabled otherwise. Rated endgames have no pause.
   view*, the *statistics view*, the *History* (ended training cycles), the *opening training* page, its libraries and the *opening
   statistics* page (§14.4, §14.6, §14.9), the *endgame training* page, the *endgame
   session* view and the *endgame statistics* page (§12.14–§12.16), the *player evaluation* page (§13.12) and the *analysis board* (§15). The app
-  starts on the home screen; opening a set (training it, or playing it freely,
-  §7.3) switches to the solving view, a card's "Statistics" button to that
+  starts on the home screen; opening a set (training it, playing it freely,
+  §7.3, or correcting its mistakes, §7.5) switches to the solving view, a card's "Statistics" button to that
   set's statistics view, and the History button to the History. Each has a
   "← Puzzle sets" button (or the platform Back shortcut) that returns home
   (the statistics of a run opened from the History return there instead). Leaving a puzzle unfinished is
   allowed; it is presented afresh next time (§7 rule 8). Opening a set to
-  train it makes it the `active_set_id` (§9.1); free play does not. The *settings dialog* opens from the
+  train it makes it the `active_set_id` (§9.1); free play and Correct mistakes do not. The *settings dialog* opens from the
   sidebar's gear and from Ctrl+, (Cmd+, on macOS) on any screen; the *About
   dialog* from the sidebar's question mark. A puzzle's play button in the statistics opens it
   in the solving view in *review* (§7.1); its back button (and the platform
@@ -1249,8 +1369,11 @@ included; it is disabled otherwise. Rated endgames have no pause.
   **Puzzle sets** (below, with "Import set…" beside its title): a table with
   one row per loadable set, trained or not: the set name (its puzzle count
   and source as the tooltip), a round green play button that starts free play
-  (§7.3; tooltip "Play the puzzles in random order. Nothing is recorded.",
-  accessible name "Play *set*") and a menu offering "Plan training cycle…"
+  (§7.3; tooltip "Play the puzzles in random order. Training cycles are not affected; mistakes
+  go to Correct mistakes.", accessible name "Play *set*") and a menu offering, first, "Correct
+  mistakes (*n*)", *n* the set's puzzles to correct (§5.5), or "Correct mistakes" without a count
+  at 0 (it starts a Correct mistakes session, §7.5, or with nothing to correct shows the "No
+  mistakes to correct" popup and stays), then after a separator "Plan training cycle…"
   (only without an active run, as a set has one run at a time: it opens the
   *plan dialog*; confirming records the run and returns to the home screen
   with the set's new card ready — **planning never opens the set straight
@@ -1263,13 +1386,24 @@ included; it is disabled otherwise. Rated endgames have no pause.
   they are. When the active set has no card, its row's play button has the
   keyboard focus. "Import set…" opens a file picker and adds the file (§4.2);
   a refused file is reported with its error. Files in `sets/` that do not
-  load are listed under "Not loaded" with their error and a Remove button.
+  load are listed under "Not loaded" with their error and a Remove button. The counts of
+  mistakes are read once per refresh of the screen, for every set in one pass over the
+  mistakes log, so they are new whenever the screen is shown again.
 
   **About a puzzle set** (`ui/set_info_dialog.py`, built by `storage/set_info.py`): the
-  read-only dialog of §14.10 with a puzzle set's *General* section (name, description, source,
+  dialog of §14.10 with a puzzle set's *General* section (name, description, source,
   author, licence, created, its sections each with its tier label and puzzle count, and any
-  other metadata keys) and the same *Technical* section as an opening's; no ECO names, themes
-  or ratings.
+  other metadata keys), a *Mistakes* section ("To correct: *n* puzzles", §5.5; its only
+  statistic) and the same *Technical* section as an opening's; no ECO names, themes
+  or ratings. Opened from the home screen (a card's or a row's menu) it ends with a set-specific
+  **Danger zone**: a note ("Forget the puzzles of this set to correct. Your training history is
+  kept.") and a red "Clear mistakes…" button, enabled while there is something to correct. It
+  asks first ("Clear the mistakes of “*set*”?", saying the puzzles to correct are forgotten and
+  the training history kept, that it cannot be undone, and that the clear reaches the user's
+  other computers when they merge a save file exported afterwards; Cancel is the default), then
+  appends the set's `cleared` row (§5.4 *Mistakes*): the dialog shows 0 and the home screen's
+  counts are read again. Opened from the solving page's "i" button, the count shows but there is
+  no danger zone. This is the only thing the dialog changes.
   The screen rescans when shown and when the sets folder changes.
 - **History**: "← Puzzle sets" (or the platform Back shortcut) returns home;
   the sidebar marks Puzzle sets. A table, newest first (by start), with one
@@ -1389,10 +1523,19 @@ included; it is disabled otherwise. Rated endgames have no pause.
   "Review · #*n* · *set*" label and a note that nothing is recorded, hides
   the cycle, today's progress, Next and the Autoplay row, and offers Show solution, Reset and
   (once solved) Back to statistics; its back button reads "← Statistics". In
-  free play (§7.3) the panel shows a "Free play" label, the same note, and how
+  free play (§7.3) the panel shows a "Free play" label, a note ("Training cycles are not
+  affected; mistakes go to Correct mistakes"), and how
   far the round is ("*n* of *N* puzzles this round") instead of the cycle and
   today's progress; it offers Hint, Show solution (while unsolved), Next and
-  *Open in analysis board* (§15.6); its back button reads "← Puzzle sets".
+  *Open in analysis board* (§15.6); its back button reads "← Puzzle sets". In Correct
+  mistakes (§7.5) the panel is free play's with the label "Correct mistakes" (for the rated pool
+  "Correct mistakes · Rated puzzles"), the note "A puzzle solved without a mistake, hint or Show
+  solution is corrected", and in place of the round "*n* mistakes left" (re-read after each
+  decision) and, once a puzzle is decided, "Corrected" or "Not yet: it comes back later" under it
+  until the next decision; once nothing is left the status line says "All mistakes corrected!"
+  and Next is disabled. A correction of a library set shows the puzzle number, the "i" and the
+  analysis button as free play does; one of the rated pool hides them as rated puzzles do
+  (§17.6), and shows the puzzle's rating.
 - **Daily goal**: when a solve brings today's progress up to the quota (a
   quota of at least 1, §6.4) and the set has no `goal_reached` event on
   today's local day yet, the event is recorded and, once the final move's
@@ -1634,10 +1777,16 @@ included; it is disabled otherwise. Rated endgames have no pause.
       whenever the tab is shown and when the app becomes active, so a drive plugged in or out
       meanwhile shows at once. The Data tab follows up only the operations it started itself: the transfer
       folder's previews and merges never open its own dialogs.
-    - *Danger zone*: **Erase data** asks "Are you sure?", explaining that all
-      progress history, cycles, rated puzzle attempts and endgame attempts will be
+    - *Danger zone*: **Clear mistakes** (with a note: every puzzle to correct is forgotten, in
+      every puzzle set and in the rated puzzles; the history, cycles and ratings are kept) asks
+      "Are you sure?", saying so, that it cannot be undone and that it reaches the user's other
+      computers when they merge a save file exported afterwards; Cancel is the default.
+      Confirming appends one `cleared` row with no set (§5.4 *Mistakes*), the only way to clear
+      the rated puzzles' mistakes, and the home screen's counts and a Correct mistakes session's
+      are read again. **Erase data** asks "Are you sure?", explaining that all
+      progress history, cycles, rated puzzle attempts, endgame attempts and mistakes will be
       permanently deleted while settings and puzzle sets are kept; Cancel is the default.
-      Confirming erases the whole event log, endgame and puzzle attempts included, at once
+      Confirming erases the whole event log, endgame and puzzle attempts and mistakes included, at once
       (§5.1) and every view rereads them; it is an action, not a pending edit.
       From M2 the confirmation also says that the erase reaches other devices
       when they merge this computer's save file (§16.3).
@@ -4766,12 +4915,15 @@ It lands in milestones; each part names the card that implements it:
 | **M4** automatic sync | later | direction only (§16.16, DESIGN §13) |
 | **Rated endgames** | events, migration, Glicko, `.wpsave` (endgames DESIGN §19 WP 2c) | §5.3 schema 7; endgame attempts in §16.1, §16.3, §16.9–§16.12, §16.14; format 2 (§16.5–§16.7, §16.16) |
 | **Rated puzzles** | puzzle attempts, migration, `.wpsave` (§17) | §5.3 schema 8; puzzle attempts wherever endgame attempts are (§16.1, §16.3, §16.9–§16.12, §16.14); format 3 (§16.5–§16.7, §16.16) |
+| **Correct mistakes** | mistakes log, migration, `.wpsave` (phase 1) | §5.3 schema 9; §5.4 *Mistakes*; mistake rows wherever endgame attempts are (§16.1, §16.3, §16.9–§16.12, §16.14); format 4 (§16.5–§16.7, §16.16) |
 
-**Puzzle attempts** (rated puzzles, §17.3) are handled exactly as endgame attempts throughout this
-section: wherever it names endgame attempts (their append, log order and counter, §16.1; an
-`erase_all` covering them, and a `delete_run` never, §16.3; export, previews, restore, merge and
-the transfer folder's `max_seq`, §16.9–§16.14), puzzle attempts are meant too, with their own
-member (§16.5) and their own counts in the previews (§16.10).
+**Puzzle attempts** (rated puzzles, §17.3) and **mistake rows** (§5.4 *Mistakes*) are handled
+exactly as endgame attempts throughout this section: wherever it names endgame attempts (their
+append, log order and counter, §16.1; an `erase_all` covering them, and a `delete_run` never,
+§16.3; export, previews, restore, merge, *copied data* and the transfer folder's `max_seq`,
+§16.9–§16.14), puzzle attempts and mistake rows are meant too, each with their own member (§16.5)
+and their own counts in the previews (§16.10: "Mistake records", in the file and here, those a
+restore removes and those a merge adds).
 
 Device ids, origins and set ids written as text (save files, `sync_meta` keys) are 32 lowercase
 hexadecimal digits (`uuid.UUID.hex` byte order for sets, §3.2); digests are 64.
@@ -4785,28 +4937,32 @@ A *device* is one installation's database (§5.2): copying the database copies i
 |---|---|---|
 | `device_id` | 16-byte BLOB | `randomblob(16)`, made by migration 6 (also when a new database is created). Never changes and is never taken from a save file. |
 | `device_name` | TEXT | Written when the store opens a database without one: `platform.node()` without surrounding white space, cut to 64 characters, or `This computer` if that is empty or not a valid name. Valid: 1–64 characters after trimming, no control character (Unicode category Cc) and no lone surrogate (Cs); stored trimmed. Edited in the Data tab (§8). It labels the device in save files and previews; two devices may share a name. |
-| `next_seq` | INTEGER ≥ 1 | The `origin_seq` of this device's next event or tombstone. Never decreases. |
+| `next_seq` | INTEGER ≥ 1 | The `origin_seq` of this device's next event, attempt, mistake row or tombstone. Never decreases. |
 | `merged:<device id>` | INTEGER | The `created_ms` of the newest save file of that device merged, or found to hold nothing new (§16.12, §16.14). |
 
 **Identity.** An event's *global identity* is `(origin, origin_seq)`: the id of the device that
 appended it and that device's sequence number. Its `id` stays a local row id: `shown_id` refers
 to local ids, rows are never renumbered, and ids mean nothing on another device. A save file
-names a presentation by its `origin_seq` (§16.5). Endgame attempts (§5.4) and tombstones (§16.3)
-take their `origin_seq` from the same counter, so no event, attempt and tombstone of one origin
-share a number; an attempt's global identity is `(origin, origin_seq)` too.
+names a presentation by its `origin_seq` (§16.5). Endgame and puzzle attempts and mistake rows
+(§5.4) and tombstones (§16.3) take their `origin_seq` from the same counter, so no event,
+attempt, mistake row and tombstone of one origin share a number; an attempt's or a mistake row's
+global identity is `(origin, origin_seq)` too.
 
-**Local append.** In the transaction of every append (events, endgame attempts and tombstones): `origin =
+**Local append.** In the transaction of every append (events, attempts, mistake rows and
+tombstones): `origin =
 device_id`; `origin_seq = next_seq`, and `next_seq` becomes `next_seq + 1`; `ts_ms` is the
 clock's time as before (§5.2), moved back by a pause (§7.4); `ord = max(T, H + 1)`, where T is
 the clock's time, never moved back by a pause, and H is the largest `ord` of the database's
-events, endgame attempts and tombstones (none: `ord = T`). So `ord ≥ ts_ms` always holds. An
+events, endgame and puzzle attempts, mistake rows and tombstones (none: `ord = T`). So `ord ≥
+ts_ms` always holds, and rows appended in one transaction (a move and its solve, a wrong move and
+its `missed` row) take consecutive values when their clock time is the same. An
 append whose `ord` would pass 32503679999999 (the last millisecond before the year 3000 UTC,
 the largest value a save file holds, §16.4) is refused with an error instead: only a log merged
 from a damaged file gets there, and restoring a backup or undoing that merge mends it.
 
 **Log order** is ascending `(ord, origin, origin_seq)`, `origin` compared as bytes. It is a total
 order, the same on every device that holds the same events, and replaces `id` wherever an order
-of events or endgame attempts is meant (§5.4 runs, §5.5 "first" and "last", every read of `EventStore`). `ord` is a
+of events, attempts or mistake rows is meant (§5.4 runs, §5.5 "first" and "last", every read of `EventStore`). `ord` is a
 hybrid logical clock: a device's own events are in append order; an event appended after a merge
 sorts after everything merged; `ord ≥ ts_ms`; with clocks in step it equals `ts_ms` save for
 events in one millisecond (DESIGN §4). `ts_ms` stays the wall clock: local days and durations
@@ -4854,8 +5010,8 @@ that merges replay it on every device instead of bringing the deleted events bac
   Tombstones are never changed or deleted, except that a restore replaces the table (§16.11).
   Deletions made before M2 wrote none, and do not propagate.
 - **Coverage**, with key(x) = (`ord`, `origin`, `origin_seq`):
-  - an `erase_all` T covers every event and every endgame attempt e with key(e) < key(T), of
-    any origin;
+  - an `erase_all` T covers every event, every endgame and puzzle attempt and every mistake row
+    e with key(e) < key(T), of any origin;
   - a `delete_run` T covers every event e of `set_id` whose `cycle` is in `cycles` and with
     key(e) < key(T) (cycle numbers are reused after a deletion, §5.4, so a later run's events,
     which sort after T, are not covered);
@@ -4863,13 +5019,15 @@ that merges replay it on every device instead of bringing the deleted events bac
     `shown_id` dangles.
 - **Applying** a tombstone deletes what it covers, in one transaction that lifts and restores the
   delete trigger; the file is vacuumed afterwards (§5.1). A local deletion is the same with a new
-  tombstone: Erase data deletes every event and every endgame attempt; Delete run deletes
-  the run's events, and the `run_archived` it may append (§5.1) is written after the tombstone.
+  tombstone: Erase data deletes every event, every attempt and every mistake row; Delete run
+  deletes the run's events, and the `run_archived` it may append (§5.1) is written after the
+  tombstone.
 - **Received** tombstones (merge) are stored, by `(origin, origin_seq)`, and applied. An imported
-  event or endgame attempt covered by any stored tombstone is skipped, so a deletion stays deleted
-  whatever order files are merged in.
+  event, attempt or mistake row covered by any stored tombstone is skipped, so a deletion stays
+  deleted whatever order files are merged in.
 - An `erase_all` deletes nothing that sorts after it: progress another device recorded after the
-  erase survives. A `delete_run` never covers endgame attempts. (Format-1 save files, §16.5,
+  erase survives. A `delete_run` never covers endgame or puzzle attempts or mistake rows: they
+  belong to no run, so mistakes survive a run deleted on any device (§5.4 *Mistakes*). (Format-1 save files, §16.5,
   hold the themed trainer's endgame rows, which this app ignores: tombstones no longer apply to
   them.)
 
@@ -4917,17 +5075,21 @@ that merges replay it on every device instead of bringing the deleted events bac
 | 4 | `tombstones.jsonl.zst` | JSONL | every tombstone, in log order |
 | 5 | `endgame_attempts.jsonl.zst` | JSONL | every endgame attempt, in log order (format 2) |
 | 6 | `puzzle_attempts.jsonl.zst` | JSONL | every rated-puzzle attempt, in log order (format 3) |
-| 7 | `settings.json` | JSON | the synced settings |
-| 8 | `openings.json` | JSON | the opening folders and pins; optional |
-| 9… | `files/…` | bytes | the user's files, byte for byte; optional |
+| 7 | `mistakes.jsonl.zst` | JSONL | every mistake row, in log order (format 4) |
+| 8 | `settings.json` | JSON | the synced settings |
+| 9 | `openings.json` | JSON | the opening folders and pins; optional |
+| 10… | `files/…` | bytes | the user's files, byte for byte; optional |
 
-Members 1–7 are required. This is **format 3**, which writers write. A **format-2** file (written
-before rated puzzles, schema 7) has no member 6 (its `settings.json` and `openings.json` follow
-member 5) and no `counts.puzzle_attempts`; readers read it as a file without puzzle attempts. A
-**format-1** file (written before rated endgames, schema 6) has `endgames.jsonl.zst` as member 5
-instead — one line per row of the themed trainer's `endgame_stats`, which migration 7 dropped —
-and no member 6, and its manifest counts member 5 as `endgame_rows`; readers read such files
-(§16.6) and ignore that member. The `files/` members:
+Members 1–8 are required. This is **format 4**, which writers write. A **format-3** file (written
+before the mistakes log, schema 8) has no member 7 (its `settings.json` and `openings.json` follow
+member 6) and no `counts.mistakes`; readers read it as a file without mistake rows. A
+**format-2** file (written before rated puzzles, schema 7) has neither member 6 nor 7 (its
+`settings.json` and `openings.json` follow member 5) and neither count; readers read it as a file
+without puzzle attempts or mistake rows. A **format-1** file (written before rated endgames,
+schema 6) has `endgames.jsonl.zst` as member 5 instead — one line per row of the themed trainer's
+`endgame_stats`, which migration 7 dropped — and no member 6 or 7, and its manifest counts member
+5 as `endgame_rows`; readers read such files (§16.6) and ignore that member. The `files/`
+members:
 
 | Member | Source (§4.1) | Which files |
 |---|---|---|
@@ -4946,13 +5108,13 @@ tablebases and everything under `user_cache_dir` never are.
 
 ```json
 {
-  "format": 3,
-  "app_version": "0.14.0",
+  "format": 4,
+  "app_version": "0.15.0",
   "created_ms": 1793836860000,
   "utc_offset_s": 3600,
   "device": {"id": "00112233445566778899aabbccddeeff", "name": "Desk"},
-  "schema_version": 8,
-  "counts": {"events": 25695, "endgame_attempts": 412, "puzzle_attempts": 960, "tombstones": 1, "known_sets": 9, "files": 14},
+  "schema_version": 9,
+  "counts": {"events": 25695, "endgame_attempts": 412, "puzzle_attempts": 960, "mistakes": 518, "tombstones": 1, "known_sets": 9, "files": 14},
   "max_seq": {"00112233445566778899aabbccddeeff": 25012, "9c4e0b6f2a1d47e8b35f6a7c8d9e0f12": 731},
   "sets": {"0f0e0d0c0b0a09080706050403020100": {"events": 20211, "solved": 4380}},
   "members": {
@@ -4964,13 +5126,13 @@ tablebases and everything under `user_cache_dir` never are.
 
 | Key | Value |
 |---|---|
-| `format` | `3` (`2` in files written before rated puzzles, `1` before rated endgames). |
+| `format` | `4` (`3` in files written before the mistakes log, `2` before rated puzzles, `1` before rated endgames). |
 | `app_version` | The writer's `chess_trainer.__version__`; at most 100 characters. |
 | `created_ms`, `utc_offset_s` | The writer's clock when the export began. |
 | `device` | The writer's `device_id` and `device_name` (§16.1). |
-| `schema_version` | The writer's database schema version (§5.2): ≥ 8 in format 3; 7 in format 2; 6 in format 1. |
-| `counts` | Records in `events`, `endgame_attempts`, `puzzle_attempts`, `tombstones` and `known_sets`, and the number of `files/` members (format 2: no `puzzle_attempts`; format 1: neither, and `endgame_rows`, the records of `endgames`, instead of `endgame_attempts`). |
-| `max_seq` | For every origin with an event, endgame or puzzle attempt, or tombstone in the file, the largest `origin_seq` among them. |
+| `schema_version` | The writer's database schema version (§5.2): ≥ 9 in format 4; 8 in format 3; 7 in format 2; 6 in format 1. |
+| `counts` | Records in `events`, `endgame_attempts`, `puzzle_attempts`, `mistakes`, `tombstones` and `known_sets`, and the number of `files/` members (format 3: no `mistakes`; format 2: neither `mistakes` nor `puzzle_attempts`; format 1: none of these, and `endgame_rows`, the records of `endgames`, instead of `endgame_attempts`). |
+| `max_seq` | For every origin with an event, endgame or puzzle attempt, mistake row or tombstone in the file, the largest `origin_seq` among them. |
 | `sets` | For every set with an event in the file: its `events` and its `puzzle_solved` events (`solved`), for previews. |
 | `members` | Every member but the manifest, with its content's `size` in bytes and `sha256` (hex). |
 
@@ -4998,8 +5160,9 @@ A key the event's type does not use is absent. `d` holds what §5.4 allows: `cyc
 `mode` (`learn` or `practice`); `move_attempted`: `hint` (1 or 2, with `ok` 0); `run_archived`:
 optionally `reason` (`deleted` or `set_removed`); `goal_reached`: `quota` and `solved_today`
 (integers ≥ 0). Other keys inside `d` are kept as they are. Across lines: keys strictly ascending
-in log order; `(o, s)` unique over events, endgame and puzzle attempts, and tombstones; every `sh` names an earlier line of the
-same origin that is a `puzzle_shown` of the same set, cycle and puzzle index.
+in log order; `(o, s)` unique over events, endgame and puzzle attempts, mistake rows and
+tombstones; every `sh` names an earlier line of the same origin that is a `puzzle_shown` of the
+same set, cycle and puzzle index.
 
 **`known_sets.jsonl.zst`**, one line per row, sorted by `set`, sets unique: `set`, `digest`,
 `lines_digest` (when not `NULL`), `name` (non-empty), `puzzle_count` (1–1,000,000) and
@@ -5021,6 +5184,14 @@ ascending, `(o, s)` unique as above): `o`, `s`, `ord` (≥ `ts`), `ts`, `off` as
 columns of §5.3 — `pool` (`pool_id`, 32 lowercase hexadecimal digits), `i` (`puzzle_index`),
 `mode`, `rated`, `outcome`, `reason`, `puzzle_rating`, `user_rating`, `duration_ms` — every one
 present, with the table's checks.
+
+**`mistakes.jsonl.zst`** (format 4), one line per mistake row, in log order (keys strictly
+ascending, `(o, s)` unique as above): `o`, `s`, `ord` (≥ `ts`), `ts`, `off` as in events, `kind`
+(`missed`, `corrected` or `cleared`), and, present exactly when the row has them (absent for
+`NULL`, never `null`), `set` (`set_id`, 32 lowercase hexadecimal digits), `i` (`puzzle_index`,
+0–999,999) and `mode`, with the table's checks: `missed` has all three, `corrected` all three
+with `mode` `correct`, `cleared` neither `i` nor `mode`. `set` need not be in
+`known_sets.jsonl.zst` (the rated pool's is not, §17.2), and `i` is not checked against a set.
 
 **`endgames.jsonl.zst`** (format 1 only) is read as a member (§16.6 rules 1–3 and its manifest
 size and digest); its records are not parsed and nothing uses them, but its lines are counted:
@@ -5051,9 +5222,9 @@ rejected for:
    256 MiB; a `.zst` member that is not one frame with its content size and a checksum that
    holds; a line above 1 MiB (before its `\n`); a non-empty JSONL member not ending in `\n`, or
    with an empty line.
-4. **Manifest**: a `format` that is not an integer, or above 3 (*newer format*), or below 1; a
-   `schema_version` above this app's (*newer schema*), other than 6 in format 1 or 7 in format 2,
-   or below 8 in format 3; a field of the wrong type or range; `members` not listing exactly the other members
+4. **Manifest**: a `format` that is not an integer, or above 4 (*newer format*), or below 1; a
+   `schema_version` above this app's (*newer schema*), other than 6 in format 1, 7 in format 2 or
+   8 in format 3, or below 9 in format 4; a field of the wrong type or range; `members` not listing exactly the other members
    (of its format); a size or SHA-256 that does not match.
 5. **Records**: not UTF-8 or not JSON, an object with a repeated key, `NaN` or `Infinity`, a
    field of the wrong type or out of range, a required field missing or one the record does not
@@ -5067,7 +5238,7 @@ format); device-local keys found in `settings.json` are dropped. A manifest's
 so a file of a newer version is reported as one (§16.11) whatever else it holds. The transfer
 folder's offers (§16.14) first read a manifest alone, with checks 1–4 for that member; the full
 read comes before anything is merged. Readers accept format 1 with schema 6, format 2 with schema
-7 and format 3 with every `schema_version` from 8 to their own (§16.16).
+7, format 3 with schema 8 and format 4 with every `schema_version` from 9 to their own (§16.16).
 
 ### 16.7 Test vectors
 
@@ -5148,10 +5319,29 @@ format-2 tiny save's records plus that attempt as its `puzzle_attempts.jsonl.zst
 {"app_version":"0.14.0","counts":{"endgame_attempts":1,"events":1,"files":0,"known_sets":1,"puzzle_attempts":1,"tombstones":0},"created_ms":1793836960000,"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":3,"max_seq":{"00112233445566778899aabbccddeeff":6},"members":{"endgame_attempts.jsonl.zst":{"sha256":"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},"events.jsonl.zst":{"sha256":"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},"known_sets.jsonl.zst":{"sha256":"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},"puzzle_attempts.jsonl.zst":{"sha256":"bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7","size":271},"settings.json":{"sha256":"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},"tombstones.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},"schema_version":8,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},"utc_offset_s":3600}
 ```
 
+Those are format 3, which readers still read (without its member 7: no mistake rows). In
+**format 4**, the `missed` row that attempt's failure writes (`origin_seq` 7, `ts_ms`
+1793836950000, `ord` 1793836950001, offset 3600, set `5c1f0f7e9d0a4b8ea6f42f3c8f1d7a91` — the
+pool's — puzzle 4242, mode rated) is this line, 178 bytes with its `\n`, SHA-256
+`d31d2638681c359d2dbd76e1de1fc445f17c8e3964557407765ad1ad18f30a36`:
+
+```
+{"i":4242,"kind":"missed","mode":"rated","o":"00112233445566778899aabbccddeeff","off":3600,"ord":1793836950001,"s":7,"set":"5c1f0f7e9d0a4b8ea6f42f3c8f1d7a91","ts":1793836950000}
+```
+
+The tiny save in format 4 (app 0.15.0, schema 9, exported at 1793836960000, offset 3600), with the
+format-3 tiny save's records plus that row as its `mistakes.jsonl.zst` content, has this
+`manifest.json`, 1,190 bytes, SHA-256
+`1d770f0f8fd0f488ff54cc5aaf7db4187f82235294b698a28693991ab6e13d68`:
+
+```
+{"app_version":"0.15.0","counts":{"endgame_attempts":1,"events":1,"files":0,"known_sets":1,"mistakes":1,"puzzle_attempts":1,"tombstones":0},"created_ms":1793836960000,"device":{"id":"00112233445566778899aabbccddeeff","name":"Test"},"format":4,"max_seq":{"00112233445566778899aabbccddeeff":7},"members":{"endgame_attempts.jsonl.zst":{"sha256":"101390cfef62f50f2961f2874c13ab81655871ecb398793f6836b0cbeedffa58","size":348},"events.jsonl.zst":{"sha256":"2f561f7bb9cb0f7267564f3f020b13298dbbca5c613384871d10e9c689de2f16","size":218},"known_sets.jsonl.zst":{"sha256":"deca1d27096557cde736c98f9bca0a2a1dc39e09ae8c8fcbb55c5193be1836aa","size":267},"mistakes.jsonl.zst":{"sha256":"d31d2638681c359d2dbd76e1de1fc445f17c8e3964557407765ad1ad18f30a36","size":178},"puzzle_attempts.jsonl.zst":{"sha256":"bdb5bf928df28af0fdb88edc7483d451b2ec9395acbfc0672d9466d0f6c0f3e7","size":271},"settings.json":{"sha256":"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356","size":3},"tombstones.jsonl.zst":{"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","size":0}},"schema_version":9,"sets":{"0f0e0d0c0b0a09080706050403020100":{"events":1,"solved":0}},"utc_offset_s":3600}
+```
+
 These vectors MUST be covered by unit tests, together with round trips (export, read, the same
 records; the same data, the same bytes), reading the format-1 tiny save (its endgame member
-ignored) and the format-2 tiny save (no puzzle attempts), and a rejection test for each rule of
-§16.6.
+ignored), the format-2 tiny save (no puzzle attempts or mistake rows) and the format-3 tiny save
+(no mistake rows), and a rejection test for each rule of §16.6.
 
 ### 16.8 Backups
 
@@ -5178,8 +5368,9 @@ Nothing else in the folder is written or deleted.
 
 *Card: export, restore, undo core (M1).* "Export…" (§8) writes this device's save file:
 
-- The database part — `sync_meta`, the events and the endgame attempts in log order, the known
-  sets and tombstones — is read in one read transaction, so it is consistent; then the settings,
+- The database part — `sync_meta`, the events, the endgame and puzzle attempts and the mistake
+  rows in log order, the known sets and tombstones — is read in one read transaction, so it is
+  consistent; then the settings,
   `openings.json` with its modification time and the files (§16.5) are read. Events appended
   meanwhile are simply not in the file.
 - Each file is taken under its NFC-normalised name (a name stored decomposed, as on HFS+, is
@@ -5420,12 +5611,16 @@ exception reaching it; each is logged:
   files as *newer format*. **Format 3** (rated puzzles) added member 6,
   `puzzle_attempts.jsonl.zst`, and `counts.puzzle_attempts`; readers read format 2 as a file
   without puzzle attempts, and apps before format 3 refuse format-3 files as *newer format*.
+  **Format 4** (Correct mistakes) added member 7, `mistakes.jsonl.zst`, and `counts.mistakes`;
+  readers read format 3 as a file without mistake rows, and apps before format 4 refuse format-4
+  files as *newer format*.
 - `schema_version` versions what the event log may hold. A migration after which the log may hold
   something a schema-6 reader rejects (an event type, a strategy kind, a meaning of `data`) makes
   writers record its version, so older apps refuse those files (*newer schema*). Migration 7
   (schema 7) let the log hold endgame attempts; its files are format 2. Migration 8 (schema 8)
-  let it hold rated-puzzle attempts; its files are format 3. Readers accept schema 6 (format 1),
-  7 (format 2) and every version from 8 up to their own (format 3); how a file of an older version
+  let it hold rated-puzzle attempts; its files are format 3. Migration 9 (schema 9) let it hold
+  mistake rows; its files are format 4. Readers accept schema 6 (format 1), 7 (format 2), 8
+  (format 3) and every version from 9 up to their own (format 4); how a file of an older version
   is read is specified with each later migration.
 - **M4** (direction only, DESIGN §13): automatic background sync over the same files — each device
   keeps its own save file in the shared folder and merges the others' without asking, which the
@@ -5464,7 +5659,8 @@ is sorted. The current pool holds 77,397 puzzles (1.6 MB); bands 700–2549 are 
 at the ends thinner.
 
 The pool is not a library set (§4.2): it is never listed, trained in cycles, registered in
-`known_sets` or offered for free play. It is read once per run, in a worker thread, when the home
+`known_sets` or offered for free play. Its puzzles failed in rated puzzles or practice may be
+corrected (§7.5), from the card's third row (§17.6). It is read once per run, in a worker thread, when the home
 screen's Rated puzzles section is first shown (§17.6; the About dialog's credit, §9.3, takes it
 from there, waiting for that read if it is still going). A pool that does not read is logged, and
 the section says so (§17.6). A puzzle is identified as `(pool set id, index)`.
@@ -5478,7 +5674,7 @@ rating shown (§8):
 - The **decision** is the first of: a wrong move (failure, `mistake`), a hint (failure, `hint`),
   **Show solution** (failure, `hint`; asked before the setup move has been played, the failure is
   decided as the puzzle is shown, timed 0), or solving the line without any of these (success,
-  `solved`). A row that cannot be written stops the puzzle with the reason, as in training. The attempt's row (§5.4) is written then. After a failure play goes on until the line
+  `solved`). A row that cannot be written stops the puzzle with the reason, as in training. The attempt's row (§5.4) is written then; with a failure, in the same transaction, the puzzle's `missed` row of the mistakes log (mode `rated`, or `practice` in practice; §5.4 *Mistakes*). After a failure play goes on until the line
   is solved or shown; nothing more is recorded. Leaving before the decision records nothing.
 - Recorded: the pool and puzzle index, the mode, the rated flag, outcome and reason, the puzzle's
   rating, the rating it was served at, and the time from the setup move to the decision (pauses
@@ -5508,7 +5704,7 @@ while RD > 110), computed by the same code over the puzzle attempts.
 ### 17.6 The page
 
 The home screen's **Rated puzzles** section (§8; `ui/rated_puzzles_section.py`), title "Rated
-puzzles", holds one card with two rows (styled as the Puzzle sets table):
+puzzles", holds one card with three rows (styled as the Puzzle sets table):
 
 - **Puzzle rating**: the user's rating (provisional marked; the RD as a tooltip), once there is
   one (best at least 1) the rated-puzzle streak (§5.5) under the caption ("Streak *n* · best *b*"
@@ -5518,6 +5714,11 @@ puzzles", holds one card with two rows (styled as the Puzzle sets table):
 - **Practice at a fixed rating** ("Not rated: puzzles at or near the rating you choose."): a spin
   box (600–2600, steps of 25; it follows the rating, rounded to the steps, until the user changes
   it in that run) and a play button that opens a practice run at that rating.
+- **Correct mistakes**: a muted hint with the pool's puzzles to correct (§5.5; "*n* to correct",
+  "Nothing to correct" at 0), read once the pool has read (it needs the pool's size) and again
+  whenever the home screen is, and a play button (tooltip "Correct the rated puzzles you missed")
+  that starts a Correct mistakes session of the pool (§7.5), or with nothing to correct shows the
+  "No mistakes to correct" popup. The endgame page's card (§12.14) has no such row.
 
 On the solving page a run is labelled "Rated puzzles · *mode*" or "Practice · *rating*"; the panel
 counts the puzzles played and, after each decision, says "Solved" or "Failed" with, in a rated
@@ -5525,11 +5726,11 @@ mode, the new rating and its change (e.g. "Failed · rating 987 (−13)"); in a 
 practice) a last line gives the rated-puzzle streak as on the card, from the first puzzle on
 ("Streak 0 · best 0"), so a new best shows the moment it is reached. The puzzle's rating is
 shown ("Rated 983"); its place in the pool, the About button, the analysis button and free play's
-"nothing is recorded" note are not. Back returns to the home screen, which
-reads the rating and the streak afresh.
+note are not. Back returns to the home screen, which
+reads the rating, the streak and the count of mistakes afresh.
 
 The section reads the pool (§17.2) in a worker thread when first shown, as the endgame page checks
-its pool (§12.14). Until it has read, both play buttons are disabled and the section says "Loading
+its pool (§12.14). Until it has read, the three play buttons are disabled and the section says "Loading
 the puzzles…"; a pool that does not read keeps them disabled and shows "Rated puzzles are
 unavailable", the reason and a request to reinstall the app. Closing the window waits briefly
 for a read still going.

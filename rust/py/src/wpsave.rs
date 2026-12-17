@@ -21,7 +21,8 @@ create_exception!(
     PyException,
     "A rule of SPEC §16.6 that a save file's records break: `args` is `(kind, member, line, \
      message)`; kind 0 framing, 1 a size limit, 2 a record; member 0 events, 1 known sets, \
-     2 tombstones, 3 endgame attempts, 4 puzzle attempts; `line` from 1; `message` as `savefile.format` words it."
+     2 tombstones, 3 endgame attempts, 4 puzzle attempts, 5 mistakes; `line` from 1; `message` \
+     as `savefile.format` words it."
 );
 
 fn events_error(error: CoreError) -> PyErr {
@@ -36,6 +37,7 @@ fn events_error(error: CoreError) -> PyErr {
         Member::Tombstones => 2,
         Member::EndgameAttempts => 3,
         Member::PuzzleAttempts => 4,
+        Member::Mistakes => 5,
     };
     PyErr::new::<EventsError, _>((kind, member, error.line, error.message))
 }
@@ -131,10 +133,10 @@ impl EventsTable {
     }
 
     /// The cross-checks of SPEC §16.5 and the manifest's tallies, the GIL released, once every
-    /// line is read: `known_sets` as `(set, puzzle_count)` in the file's order, `tombstones`
-    /// `attempts` and `puzzle_attempts` as `(ord, origin, s)`. Returns `max_seq` as `(origin, s)` and the sets as
-    /// `(set, events, solved)`, each in order of first appearance; `EventsError` (kind 2) at
-    /// the first failed check.
+    /// line is read: `known_sets` as `(set, puzzle_count)` in the file's order, `tombstones`,
+    /// `attempts`, `puzzle_attempts` and `mistakes` as `(ord, origin, s)`. Returns `max_seq` as
+    /// `(origin, s)` and the sets as `(set, events, solved)`, each in order of first appearance;
+    /// `EventsError` (kind 2) at the first failed check.
     #[allow(clippy::type_complexity)]
     fn check(
         &self,
@@ -143,10 +145,19 @@ impl EventsTable {
         tombstones: Vec<(i64, u128, i64)>,
         attempts: Vec<(i64, u128, i64)>,
         puzzle_attempts: Vec<(i64, u128, i64)>,
+        mistakes: Vec<(i64, u128, i64)>,
     ) -> PyResult<(Vec<(u128, i64)>, Vec<(u128, i64, i64)>)> {
         let table = &self.table;
         let tallies = py
-            .detach(|| table.check(&known_sets, &tombstones, &attempts, &puzzle_attempts))
+            .detach(|| {
+                table.check(
+                    &known_sets,
+                    &tombstones,
+                    &attempts,
+                    &puzzle_attempts,
+                    &mistakes,
+                )
+            })
             .map_err(usage_error)?
             .map_err(events_error)?;
         Ok((tallies.max_seq, tallies.sets))

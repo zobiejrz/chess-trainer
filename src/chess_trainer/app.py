@@ -323,7 +323,9 @@ class MainWindow(QMainWindow):
         self._on_updates_changed()
         home.open_requested.connect(self.open_set)
         home.play_requested.connect(self.open_free_play)
+        home.correct_requested.connect(self.open_correction)
         home.rated_requested.connect(self.open_rated_play)
+        home.rated_correct_requested.connect(self.open_rated_correction)
         home.stats_requested.connect(self.open_stats)
         home.history_requested.connect(self.show_history)
         solving.home_requested.connect(self._solving_back)
@@ -574,6 +576,7 @@ class MainWindow(QMainWindow):
                 self.rescan_piece_sets,
                 pieces_dir=self._pieces_dir,
                 erase_data=self.erase_data,
+                clear_mistakes=self.clear_mistakes,
                 data=(
                     None
                     if save_files is None
@@ -618,6 +621,23 @@ class MainWindow(QMainWindow):
             return False
         _log.info("training history erased")
         self.refresh_views()
+        return True
+
+    def clear_mistakes(self) -> bool:
+        """Clear every set's mistakes, the rated puzzles' included (§5.4 *Mistakes*, §8): the
+        home screen's counts and a correction's are read again; whether it worked."""
+        try:
+            self._store.clear_mistakes(None)
+        except (sqlite3.Error, StorageError) as exc:
+            _log.exception("clearing the mistakes failed")
+            self._dialogs.error(
+                tr("mistakes.clear_failed_title"), tr("mistakes.clear_failed", error=exc)
+            )
+            return False
+        _log.info("mistakes cleared")
+        self.home.show_mistakes()
+        if self.solving.free_play is not None:
+            self.solving.refresh_status()
         return True
 
     def save_files(self) -> SaveFiles | None:
@@ -749,8 +769,10 @@ class MainWindow(QMainWindow):
         may have replaced with another version (§16.11, §16.12)."""
         scan = self.home.refresh()
         review, opening = self.solving.review, self.solving.opening
-        if self.solving.practice is not None or self.solving.free_play is not None:
-            pass  # repertoire practice and free play read nothing from the log (§14.8, §7.3)
+        if self.solving.free_play is not None:
+            self.solving.refresh_status()  # rated puzzles' rating, mistakes left (§17.6, §7.5)
+        elif self.solving.practice is not None:
+            pass  # repertoire practice reads nothing from the log (§14.8)
         elif opening is not None:
             pset = opening.puzzle_set
             found = None if self._opening_now is None else self._opening_now(pset.set_id)
@@ -1033,8 +1055,9 @@ class MainWindow(QMainWindow):
         """The solving view's "i" (it paused the puzzle): the About of the practised folder,
         the opening being trained or the puzzle set (§8, §14.10). Nothing if it is no longer
         loaded."""
+        from chess_trainer.mistakes import to_correct
         from chess_trainer.openings.about import folder_info, opening_info
-        from chess_trainer.storage.set_info import set_info
+        from chess_trainer.storage.set_info import MistakesInfo, set_info
 
         solving = self.solving
         review, openings, folders = solving.review, self._openings, self._folders
@@ -1062,7 +1085,10 @@ class MainWindow(QMainWindow):
             if entry is None:
                 _log.info("puzzle set %s is not loaded: no About", pset.set_id)
                 return
-            self.show_info(set_info(entry, library.first_seen_ms))
+            count = len(entry.puzzle_set.puzzles)
+            mistakes = to_correct(self._store.mistakes(), entry.set_id, count)
+            # the count without the danger zone: clearing is for the home screen (§8)
+            self.show_info(set_info(entry, library.first_seen_ms, MistakesInfo(len(mistakes))))
 
     @staticmethod
     def _loaded_opening(openings: OpeningLibrary, set_id: uuid.UUID) -> Opening | None:
@@ -1149,11 +1175,48 @@ class MainWindow(QMainWindow):
         self.solving.load_next()
 
     def open_free_play(self, entry: SetEntry) -> None:
-        """Play `entry`'s puzzles in random order, recording nothing (§7.3); the active set
-        stays as it is."""
-        self.solving.set_free_play(FreePlay(entry.puzzle_set, self._store.clock))
+        """Play `entry`'s puzzles in random order, recording only mistakes (§7.3); the active
+        set stays as it is."""
+        play = FreePlay(entry.puzzle_set, self._store.clock, store=self._store)
+        self.solving.set_free_play(play)
         self._show_view(self.solving)
         self._set_title(tr_key("app.title_set"), entry.name)
+        self.solving.load_next()
+
+    def open_correction(self, entry: SetEntry) -> None:
+        """Correct `entry`'s mistakes (§7.5); with none, say so and stay. The active set stays
+        as it is."""
+        from chess_trainer.mistakes import CorrectionPlay
+
+        play = CorrectionPlay(entry.puzzle_set, self._store)
+        if not play.outstanding():
+            text = tr("mistakes.none_text", set=entry.name)
+            self._dialogs.info(tr("mistakes.none_title"), text)
+            return
+        self.solving.set_free_play(play)
+        self._show_view(self.solving)
+        self._set_title(tr_key("app.title_set"), entry.name)
+        self.solving.load_next()
+
+    def open_rated_correction(self) -> None:
+        """Correct the rated puzzles' mistakes (§7.5, §17.6); with none, say so and stay. The
+        pool is taken as `open_rated_play` takes it."""
+        from chess_trainer.mistakes import CorrectionPlay
+        from chess_trainer.rated_puzzles import PoolError, load_pool
+
+        try:
+            pool = load_pool()
+        except PoolError as exc:
+            _log.exception("the rated-puzzle pool does not read")
+            self._dialogs.error(tr("rated_puzzles.unavailable_title"), str(exc))
+            return
+        play = CorrectionPlay(pool.puzzle_set, self._store, rated_pool=True)
+        if not play.outstanding():
+            self._dialogs.info(tr("mistakes.none_title"), tr("mistakes.none_rated"))
+            return
+        self.solving.set_free_play(play)
+        self._show_view(self.solving)
+        self._set_title(None)
         self.solving.load_next()
 
     def open_rated_play(self, mode: Mode, practice_at: int | None) -> None:
@@ -1378,6 +1441,18 @@ def create_main_window(
 
             return rated_streak(store.puzzle_attempts())
 
+        def mistake_counts(sizes: Mapping[uuid.UUID, int]) -> Mapping[uuid.UUID, int]:
+            from chess_trainer.mistakes import counts
+
+            return counts(store.mistakes(), sizes)
+
+        def rated_mistakes() -> int:
+            from chess_trainer.mistakes import to_correct
+            from chess_trainer.rated_puzzles import load_pool
+
+            pool = load_pool()  # read already: the section asks once its check has read it
+            return len(to_correct(store.mistakes(), pool.puzzle_set.set_id, len(pool)))
+
         home = HomeView(
             library,
             trainer_for,
@@ -1387,6 +1462,9 @@ def create_main_window(
             puzzle_rating=current_puzzle_rating,
             puzzle_streak=current_puzzle_streak,
             puzzle_pool_check=read_puzzle_pool,
+            mistake_counts=mistake_counts,
+            rated_mistakes=rated_mistakes,
+            clear_mistakes=store.clear_mistakes,
         )
         players = PlayerRegistry(settings)
         opening_library = OpeningLibrary(paths.openings_dir, store)
